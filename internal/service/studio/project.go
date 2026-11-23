@@ -430,6 +430,10 @@ func (s *Service) SaveScript(ctx context.Context, p contracts.StudioEpisodeSaveS
 	var normDomain *domainstudio.NormalizedScript
 	if p.NormalizedScript != nil {
 		converted := normalizedScriptFromDTO(*p.NormalizedScript)
+		if p.MergeScenes {
+			existing := s.readGuardedNormalizedScriptDomain(ctx, epRoot, ep.ScriptJSONPath)
+			converted = domainstudio.MergeNormalizedScript(existing, converted)
+		}
 		normDomain = &converted
 		if ep.ScriptJSONPath != "" {
 			data, merr := json.MarshalIndent(converted, "", "  ")

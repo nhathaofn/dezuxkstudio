@@ -1399,6 +1399,7 @@ export interface StudioEpisodeSaveScriptPayload {
   episode_id: string;
   raw_script?: string;
   normalized_script?: StudioNormalizedScript;
+  merge_scenes?: boolean;
   stage?: StudioEpisodeStage;
 }
 

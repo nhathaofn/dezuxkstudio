@@ -250,3 +250,76 @@ func TestOverrunPolicyAndRewriteAssetTagReferences(t *testing.T) {
 		t.Fatalf("shot0 ref_asset_tags deduplication failed: %v", shots[0].RefAssetTags)
 	}
 }
+
+func TestMergeNormalizedScript(t *testing.T) {
+	// 1. Nil existing: preserves patch metadata/scenes and deduplicates characters.
+	first := MergeNormalizedScript(nil, NormalizedScript{
+		Title:       "Ep 1",
+		Genre:       GenreDrama,
+		AspectRatio: "16:9",
+		Logline:     "Initial logline",
+		Language:    "vi",
+		Characters:  []string{"Minh", " ", "minh", "Lan", "\t"},
+		Scenes: []Scene{
+			{Code: "S01", Title: "Intro", Beats: []Beat{{Code: "B01", Description: "Start", DurationSec: 4}}},
+		},
+	})
+	if first.Title != "Ep 1" || first.Genre != GenreDrama || first.AspectRatio != "16:9" || first.Logline != "Initial logline" || first.Language != "vi" {
+		t.Fatalf("unexpected metadata when existing is nil: %+v", first)
+	}
+	if len(first.Characters) != 2 || first.Characters[0] != "Minh" || first.Characters[1] != "Lan" {
+		t.Fatalf("Characters = %v, want [Minh Lan]", first.Characters)
+	}
+	if len(first.Scenes) != 1 || first.Scenes[0].Code != "S01" {
+		t.Fatalf("Scenes = %+v, want [S01]", first.Scenes)
+	}
+
+	// 2. Existing non-nil: metadata fallback/override, case-insensitive in-place scene update, append new scenes, character dedup.
+	existing := &NormalizedScript{
+		Title:       "Original Title",
+		Genre:       GenreDrama,
+		AspectRatio: "16:9",
+		Logline:     "Original logline",
+		Language:    "vi",
+		Characters:  []string{"Minh", "Lan"},
+		Scenes: []Scene{
+			{Code: "S01", Title: "Scene 1"},
+			{Code: "S02", Title: "Scene 2"},
+			{Code: "S03", Title: "Scene 3"},
+		},
+	}
+	patch := NormalizedScript{
+		Title:       "",
+		Genre:       "",
+		AspectRatio: "9:16",
+		Logline:     "   ",
+		Language:    "en",
+		Characters:  []string{"LAN", "Tuan", "", "tuan", " minh "},
+		Scenes: []Scene{
+			{Code: " s02 ", Title: "Scene 2 Updated"},
+			{Code: "S04", Title: "Scene 4"},
+			{Code: "", Title: "Unnumbered Scene"},
+		},
+	}
+	merged := MergeNormalizedScript(existing, patch)
+
+	if merged.Title != "Original Title" || merged.Genre != GenreDrama || merged.Logline != "Original logline" {
+		t.Fatalf("expected empty patch metadata to preserve existing, got %+v", merged)
+	}
+	if merged.AspectRatio != "9:16" || merged.Language != "en" {
+		t.Fatalf("expected non-empty patch metadata to override existing, got %+v", merged)
+	}
+	if len(merged.Characters) != 3 || merged.Characters[0] != "Minh" || merged.Characters[1] != "Lan" || merged.Characters[2] != "Tuan" {
+		t.Fatalf("Characters = %v, want [Minh Lan Tuan]", merged.Characters)
+	}
+	if len(merged.Scenes) != 5 {
+		t.Fatalf("len(Scenes) = %d, want 5: %+v", len(merged.Scenes), merged.Scenes)
+	}
+	if merged.Scenes[0].Title != "Scene 1" || merged.Scenes[1].Title != "Scene 2 Updated" || merged.Scenes[2].Title != "Scene 3" || merged.Scenes[3].Code != "S04" || merged.Scenes[4].Title != "Unnumbered Scene" {
+		t.Fatalf("unexpected merged scene order/content: %+v", merged.Scenes)
+	}
+	// Verify existing was not mutated.
+	if len(existing.Scenes) != 3 || existing.Scenes[1].Title != "Scene 2" || len(existing.Characters) != 2 {
+		t.Fatalf("existing script was mutated: %+v", existing)
+	}
+}

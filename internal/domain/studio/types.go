@@ -820,6 +820,92 @@ func RewriteAssetTagReferences(oldTag, newTag, oldSpeaker, newSpeaker string, sc
 	return scriptModified, modifiedShotIDs
 }
 
+// MergeNormalizedScript merges patch onto an optional existing NormalizedScript without performing any I/O.
+// Existing metadata fields are preserved when empty in patch; non-empty patch metadata overrides existing values.
+// Characters are merged in order with case-insensitive deduplication (skipping blanks).
+// Scenes with matching non-empty case-insensitive Code replace existing scenes in place; new scenes are appended.
+func MergeNormalizedScript(existing *NormalizedScript, patch NormalizedScript) NormalizedScript {
+	var merged NormalizedScript
+	if existing != nil {
+		merged.Title = existing.Title
+		merged.Genre = existing.Genre
+		merged.AspectRatio = existing.AspectRatio
+		merged.Logline = existing.Logline
+		merged.Language = existing.Language
+	}
+
+	if v := strings.TrimSpace(patch.Title); v != "" {
+		merged.Title = v
+	}
+	if g := Genre(strings.TrimSpace(string(patch.Genre))); g != "" {
+		merged.Genre = g
+	}
+	if v := strings.TrimSpace(patch.AspectRatio); v != "" {
+		merged.AspectRatio = v
+	}
+	if v := strings.TrimSpace(patch.Logline); v != "" {
+		merged.Logline = v
+	}
+	if v := strings.TrimSpace(patch.Language); v != "" {
+		merged.Language = v
+	}
+
+	seenChars := make(map[string]bool)
+	var chars []string
+	appendChar := func(raw string) {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return
+		}
+		key := strings.ToLower(trimmed)
+		if seenChars[key] {
+			return
+		}
+		seenChars[key] = true
+		chars = append(chars, trimmed)
+	}
+	if existing != nil {
+		for _, ch := range existing.Characters {
+			appendChar(ch)
+		}
+	}
+	for _, ch := range patch.Characters {
+		appendChar(ch)
+	}
+	merged.Characters = chars
+
+	var existingCount int
+	if existing != nil {
+		existingCount = len(existing.Scenes)
+	}
+	scenes := make([]Scene, 0, existingCount+len(patch.Scenes))
+	sceneIdxByCode := make(map[string]int, existingCount+len(patch.Scenes))
+	if existing != nil {
+		for _, sc := range existing.Scenes {
+			codeKey := strings.ToLower(strings.TrimSpace(sc.Code))
+			if codeKey != "" {
+				if _, exists := sceneIdxByCode[codeKey]; !exists {
+					sceneIdxByCode[codeKey] = len(scenes)
+				}
+			}
+			scenes = append(scenes, sc)
+		}
+	}
+	for _, sc := range patch.Scenes {
+		codeKey := strings.ToLower(strings.TrimSpace(sc.Code))
+		if codeKey != "" {
+			if idx, exists := sceneIdxByCode[codeKey]; exists {
+				scenes[idx] = sc
+				continue
+			}
+			sceneIdxByCode[codeKey] = len(scenes)
+		}
+		scenes = append(scenes, sc)
+	}
+	merged.Scenes = scenes
+	return merged
+}
+
 // Slugify produces a lowercase kebab-case filesystem-safe slug from title.
 func Slugify(title string) string {
 	var b strings.Builder
