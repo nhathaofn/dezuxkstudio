@@ -303,3 +303,178 @@ func TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly(t *testing.T) {
 		t.Fatalf("expected AllDone=true SucceededCount=1, got %+v err=%v", doneRes, err)
 	}
 }
+
+func TestWorkflowPlanJobScanExceedsDefaultListLimit(t *testing.T) {
+	ctx := context.Background()
+	svc, db, _ := newTier123TestService(t, true, func(cfg *config.StudioConfig) {
+		cfg.DefaultListLimit = 5
+		cfg.WorkflowPlanJobScanLimit = 50
+	})
+	repo := sqlite.NewStudioRepository(db)
+
+	projDetail, err := svc.CreateProject(ctx, contracts.StudioProjectCreatePayload{
+		Title: "Job Scan Plan Demo",
+	})
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	projID := projDetail.Project.ID
+	epID := projDetail.ActiveEpisode.Episode.ID
+
+	baseTime := int64(1700000000000)
+	wantFailed := make(map[string]bool)
+	specs := []domainstudio.JobStatus{
+		// Oldest jobs sit outside DefaultListLimit=5 when ordered newest-first.
+		domainstudio.JobFailed,
+		domainstudio.JobFailed,
+		domainstudio.JobFailed,
+		domainstudio.JobQueued,
+		domainstudio.JobQueued,
+		domainstudio.JobQueued,
+		domainstudio.JobSubmitted,
+		domainstudio.JobPolling,
+		// Newest 4 jobs are succeeded so a 5-item scan would miss all failed jobs.
+		domainstudio.JobSucceeded,
+		domainstudio.JobSucceeded,
+		domainstudio.JobSucceeded,
+		domainstudio.JobSucceeded,
+	}
+	for i, st := range specs {
+		created, jerr := repo.CreateJob(ctx, domainstudio.Job{
+			ProjectID:      projID,
+			EpisodeID:      epID,
+			JobKind:        domainstudio.JobVideo,
+			IdempotencyKey: fmt.Sprintf("plan-scan-job-%d", i),
+			Status:         st,
+			CreatedAt:      baseTime + int64(i)*1000,
+		})
+		if jerr != nil {
+			t.Fatalf("CreateJob(%d): %v", i, jerr)
+		}
+		if st == domainstudio.JobFailed {
+			wantFailed[created.ID] = true
+		}
+	}
+
+	plan, err := svc.GetWorkflowPlan(ctx, epID)
+	if err != nil {
+		t.Fatalf("GetWorkflowPlan: %v", err)
+	}
+	if plan.Counts.QueueActive != 5 {
+		t.Fatalf("Counts.QueueActive = %d, want 5", plan.Counts.QueueActive)
+	}
+	if plan.Counts.QueueFailed != 3 {
+		t.Fatalf("Counts.QueueFailed = %d, want 3", plan.Counts.QueueFailed)
+	}
+	if len(plan.FailedJobIDs) != 3 {
+		t.Fatalf("len(FailedJobIDs) = %d, want 3 (%v)", len(plan.FailedJobIDs), plan.FailedJobIDs)
+	}
+	for _, id := range plan.FailedJobIDs {
+		if !wantFailed[id] {
+			t.Fatalf("unexpected failed job id %q in %v", id, plan.FailedJobIDs)
+		}
+	}
+}
+
+func TestSaveScriptMergeScenesSequentialAndReplace(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newTier123TestService(t, false)
+
+	projDetail, err := svc.CreateProject(ctx, contracts.StudioProjectCreatePayload{
+		Title: "Incremental Script Merge Demo",
+	})
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	epID := projDetail.ActiveEpisode.Episode.ID
+
+	// Block 1: initial save with MergeScenes=true when normalized_script.json does not yet exist.
+	res1, err := svc.SaveScript(ctx, contracts.StudioEpisodeSaveScriptPayload{
+		EpisodeID:   epID,
+		MergeScenes: true,
+		NormalizedScript: &contracts.StudioNormalizedScript{
+			Title:       "Long Ep",
+			Genre:       domainstudio.GenreDrama,
+			AspectRatio: "16:9",
+			Logline:     "Original logline",
+			Language:    "vi",
+			Characters:  []string{"Minh", "Lan"},
+			Scenes: []contracts.StudioScriptScene{
+				{Code: "S01", Title: "Opening", Beats: []contracts.StudioScriptBeat{{Code: "B01", Description: "Enter", DurationSec: 4}}},
+				{Code: "S02", Title: "Cafe v1", Beats: []contracts.StudioScriptBeat{{Code: "B02", Description: "Coffee", DurationSec: 4}}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveScript block 1: %v", err)
+	}
+	if res1.NormalizedScript == nil || len(res1.NormalizedScript.Scenes) != 2 {
+		t.Fatalf("block 1 unexpected script: %+v", res1.NormalizedScript)
+	}
+
+	// Block 2: sequential merge updates S02 in place (case-insensitive) and appends S03 while preserving metadata.
+	res2, err := svc.SaveScript(ctx, contracts.StudioEpisodeSaveScriptPayload{
+		EpisodeID:   epID,
+		MergeScenes: true,
+		NormalizedScript: &contracts.StudioNormalizedScript{
+			Characters: []string{"minh", "Tuan", " "},
+			Scenes: []contracts.StudioScriptScene{
+				{Code: "s02", Title: "Cafe v2", Beats: []contracts.StudioScriptBeat{{Code: "B02", Description: "Updated coffee", DurationSec: 5}}},
+				{Code: "S03", Title: "Rooftop", Beats: []contracts.StudioScriptBeat{{Code: "B03", Description: "View", DurationSec: 5}}},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveScript block 2: %v", err)
+	}
+	if res2.NormalizedScript == nil {
+		t.Fatal("block 2 expected non-nil NormalizedScript")
+	}
+	ns := res2.NormalizedScript
+	if ns.Title != "Long Ep" || ns.Genre != domainstudio.GenreDrama || ns.AspectRatio != "16:9" || ns.Logline != "Original logline" || ns.Language != "vi" {
+		t.Fatalf("metadata not preserved after merge: %+v", ns)
+	}
+	if len(ns.Characters) != 3 || ns.Characters[0] != "Minh" || ns.Characters[1] != "Lan" || ns.Characters[2] != "Tuan" {
+		t.Fatalf("merged characters = %v, want [Minh Lan Tuan]", ns.Characters)
+	}
+	if len(ns.Scenes) != 3 || ns.Scenes[0].Code != "S01" || ns.Scenes[1].Title != "Cafe v2" || ns.Scenes[2].Code != "S03" {
+		t.Fatalf("merged scenes = %+v", ns.Scenes)
+	}
+
+	// Verify normalized_script.json on disk matches the merged script.
+	diskBytes, err := os.ReadFile(res2.Episode.ScriptJSONPath)
+	if err != nil {
+		t.Fatalf("ReadFile(%s): %v", res2.Episode.ScriptJSONPath, err)
+	}
+	var diskScript domainstudio.NormalizedScript
+	if err := json.Unmarshal(diskBytes, &diskScript); err != nil {
+		t.Fatalf("Unmarshal normalized_script.json: %v", err)
+	}
+	if len(diskScript.Scenes) != 3 || diskScript.Scenes[1].Title != "Cafe v2" || len(diskScript.Characters) != 3 {
+		t.Fatalf("on-disk normalized_script.json mismatch: %+v", diskScript)
+	}
+
+	// Block 3: MergeScenes=false replaces the script completely as before.
+	res3, err := svc.SaveScript(ctx, contracts.StudioEpisodeSaveScriptPayload{
+		EpisodeID:   epID,
+		MergeScenes: false,
+		NormalizedScript: &contracts.StudioNormalizedScript{
+			Title:       "Replaced Ep",
+			Genre:       domainstudio.GenreNarration,
+			AspectRatio: "9:16",
+			Characters:  []string{"Solo"},
+			Scenes: []contracts.StudioScriptScene{
+				{Code: "S09", Title: "Reset"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SaveScript replace: %v", err)
+	}
+	if res3.NormalizedScript == nil || res3.NormalizedScript.Title != "Replaced Ep" || len(res3.NormalizedScript.Scenes) != 1 || res3.NormalizedScript.Scenes[0].Code != "S09" {
+		t.Fatalf("expected full replacement when MergeScenes=false, got %+v", res3.NormalizedScript)
+	}
+	if len(res3.NormalizedScript.Characters) != 1 || res3.NormalizedScript.Characters[0] != "Solo" {
+		t.Fatalf("expected replaced characters [Solo], got %v", res3.NormalizedScript.Characters)
+	}
+}

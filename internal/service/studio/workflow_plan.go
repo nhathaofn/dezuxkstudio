@@ -36,7 +36,7 @@ func (s *Service) GetWorkflowPlan(ctx context.Context, episodeID string) (contra
 	}
 	jobs, err := s.repo.ListJobs(ctx, domainstudio.JobFilter{
 		EpisodeID: ep.ID,
-		Limit:     s.cfg.DefaultListLimit,
+		Limit:     s.cfg.WorkflowPlanJobScanLimit,
 	})
 	if err != nil {
 		return contracts.StudioWorkflowPlanResult{}, err

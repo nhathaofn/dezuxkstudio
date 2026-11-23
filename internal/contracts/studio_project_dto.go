@@ -423,6 +423,7 @@ type StudioEpisodeSaveScriptPayload struct {
 	EpisodeID        string                     `json:"episode_id"`
 	RawScript        *string                    `json:"raw_script,omitempty"`
 	NormalizedScript *StudioNormalizedScript    `json:"normalized_script,omitempty"`
+	MergeScenes      bool                       `json:"merge_scenes,omitempty"`
 	Stage            *domainstudio.EpisodeStage `json:"stage,omitempty"`
 }
 
