@@ -157,6 +157,14 @@ func (c *Config) Validate() error {
 			"studio.contact_sheet_max_frames_per_shot": c.Studio.ContactSheetMaxFramesPerShot,
 			"studio.contact_sheet_max_edge_px":         c.Studio.ContactSheetMaxEdgePx,
 			"studio.contact_sheet_jpeg_quality":        c.Studio.ContactSheetJPEGQuality,
+			"studio.author_shots_chunk_beats":          c.Studio.AuthorShotsChunkBeats,
+			"studio.extract_assets_chunk_scenes":       c.Studio.ExtractAssetsChunkScenes,
+			"studio.workflow_plan_job_scan_limit":      c.Studio.WorkflowPlanJobScanLimit,
+			"studio.mcp_compact_shot_threshold":        c.Studio.MCPCompactShotThreshold,
+			"studio.mcp_default_shot_page_size":        c.Studio.MCPDefaultShotPageSize,
+			"studio.mcp_compact_text_preview_chars":    c.Studio.MCPCompactTextPreviewChars,
+			"studio.mcp_inspect_max_shots_per_call":    c.Studio.MCPInspectMaxShotsPerCall,
+			"studio.mcp_inspect_max_frames_per_call":   c.Studio.MCPInspectMaxFramesPerCall,
 		})
 		switch strings.ToLower(strings.TrimSpace(c.Agent.Mode)) {
 		case "", "assistant":
@@ -421,6 +429,12 @@ func (c *Config) Validate() error {
 		}
 		if c.Studio.QueueWaitPollInterval > c.Studio.QueueWaitMaxDuration {
 			add("studio.queue_wait_poll_interval must be <= studio.queue_wait_max_duration")
+		}
+		if c.Studio.MCPDefaultShotPageSize > c.Studio.MaxBatchShotsUpsert {
+			add("studio.mcp_default_shot_page_size must be <= studio.max_batch_shots_upsert")
+		}
+		if c.Studio.MCPInspectMaxFramesPerCall < c.Studio.MCPInspectMaxShotsPerCall {
+			add("studio.mcp_inspect_max_frames_per_call must be >= studio.mcp_inspect_max_shots_per_call")
 		}
 	}
 	if len(errs) > 0 {

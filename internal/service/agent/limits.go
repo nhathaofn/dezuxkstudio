@@ -26,28 +26,35 @@ const (
 
 // Limits tunes timeouts, caches and chat context size. Zero fields fall back to DefaultLimits.
 type Limits struct {
-	TurnTimeout              time.Duration
-	InitializeTimeout        time.Duration
-	VersionProbeTimeout      time.Duration
-	AuthProbeTimeout         time.Duration
-	LoginTimeout             time.Duration
-	ModelCatalogTimeout      time.Duration
-	MCPToolTimeout           time.Duration // max duration of one MCP tool call the CLI waits for (workflow runs)
-	MCPShutdownTimeout       time.Duration // graceful stop of the local MCP server
-	InterruptWait            time.Duration // how long a cancelled Codex turn waits for turn/completed
-	StatusCacheTTL           time.Duration
-	ApprovalTTL              time.Duration
-	CLISessionPersistTimeout time.Duration
-	MaxApprovalContinuations int
-	MaxPendingApprovals      int
-	HistoryLimit             int
-	MaxConcurrentSubagents   int
+	TurnTimeout                   time.Duration
+	InitializeTimeout             time.Duration
+	VersionProbeTimeout           time.Duration
+	AuthProbeTimeout              time.Duration
+	LoginTimeout                  time.Duration
+	ModelCatalogTimeout           time.Duration
+	MCPToolTimeout                time.Duration // max duration of one MCP tool call the CLI waits for (workflow runs)
+	MCPShutdownTimeout            time.Duration // graceful stop of the local MCP server
+	InterruptWait                 time.Duration // how long a cancelled Codex turn waits for turn/completed
+	StatusCacheTTL                time.Duration
+	ApprovalTTL                   time.Duration
+	CLISessionPersistTimeout      time.Duration
+	MaxApprovalContinuations      int
+	MaxPendingApprovals           int
+	HistoryLimit                  int
+	MaxConcurrentSubagents        int
+	StudioLongScriptChunkChars    int
+	StudioCompactShotThreshold    int
+	StudioDefaultShotPageSize     int
+	StudioCompactTextPreviewChars int
+	StudioInspectMaxShotsPerCall  int
+	StudioInspectMaxFramesPerCall int
 }
 
 // LimitsFrom builds the service limits from the application config — the only place their
 // values (and defaults, in config.Default) are declared.
 func LimitsFrom(c *config.Config) Limits {
 	a := c.Agent
+	s := c.Studio
 	return Limits{
 		TurnTimeout:         a.TurnTimeout,
 		InitializeTimeout:   a.InitializeTimeout,
@@ -56,16 +63,22 @@ func LimitsFrom(c *config.Config) Limits {
 		LoginTimeout:        a.LoginTimeout,
 		ModelCatalogTimeout: a.ModelCatalogTimeout,
 		// An MCP tool call may run a whole workflow, which the hub bounds by the long action timeout.
-		MCPToolTimeout:           c.Realtime.LongActionTimeout,
-		MCPShutdownTimeout:       c.Server.ShutdownTimeout,
-		InterruptWait:            a.InterruptWait,
-		StatusCacheTTL:           a.StatusCacheTTL,
-		ApprovalTTL:              a.ApprovalTTL,
-		CLISessionPersistTimeout: a.CLISessionPersistTimeout,
-		MaxApprovalContinuations: a.MaxApprovalContinuations,
-		MaxPendingApprovals:      a.MaxPendingApprovals,
-		HistoryLimit:             a.HistoryLimit,
-		MaxConcurrentSubagents:   a.MaxConcurrentSubagents,
+		MCPToolTimeout:                c.Realtime.LongActionTimeout,
+		MCPShutdownTimeout:            c.Server.ShutdownTimeout,
+		InterruptWait:                 a.InterruptWait,
+		StatusCacheTTL:                a.StatusCacheTTL,
+		ApprovalTTL:                   a.ApprovalTTL,
+		CLISessionPersistTimeout:      a.CLISessionPersistTimeout,
+		MaxApprovalContinuations:      a.MaxApprovalContinuations,
+		MaxPendingApprovals:           a.MaxPendingApprovals,
+		HistoryLimit:                  a.HistoryLimit,
+		MaxConcurrentSubagents:        a.MaxConcurrentSubagents,
+		StudioLongScriptChunkChars:    s.LongScriptChunkChars,
+		StudioCompactShotThreshold:    s.MCPCompactShotThreshold,
+		StudioDefaultShotPageSize:     s.MCPDefaultShotPageSize,
+		StudioCompactTextPreviewChars: s.MCPCompactTextPreviewChars,
+		StudioInspectMaxShotsPerCall:  s.MCPInspectMaxShotsPerCall,
+		StudioInspectMaxFramesPerCall: s.MCPInspectMaxFramesPerCall,
 	}
 }
 
@@ -98,6 +111,12 @@ func (l Limits) withDefaults() Limits {
 		{&l.HistoryLimit, &d.HistoryLimit},
 		{&l.MaxPendingApprovals, &d.MaxPendingApprovals},
 		{&l.MaxConcurrentSubagents, &d.MaxConcurrentSubagents},
+		{&l.StudioLongScriptChunkChars, &d.StudioLongScriptChunkChars},
+		{&l.StudioCompactShotThreshold, &d.StudioCompactShotThreshold},
+		{&l.StudioDefaultShotPageSize, &d.StudioDefaultShotPageSize},
+		{&l.StudioCompactTextPreviewChars, &d.StudioCompactTextPreviewChars},
+		{&l.StudioInspectMaxShotsPerCall, &d.StudioInspectMaxShotsPerCall},
+		{&l.StudioInspectMaxFramesPerCall, &d.StudioInspectMaxFramesPerCall},
 	}
 	for _, f := range ints {
 		if *f.v <= 0 {

@@ -393,6 +393,29 @@ func ResolveStudioConfig(cfg StudioConfig) StudioConfig {
 	if cfg.QueueWaitPollInterval > cfg.QueueWaitMaxDuration {
 		cfg.QueueWaitPollInterval = cfg.QueueWaitMaxDuration
 	}
+	for _, f := range []struct {
+		v   *int
+		def int
+	}{
+		{&cfg.AuthorShotsChunkBeats, def.AuthorShotsChunkBeats},
+		{&cfg.ExtractAssetsChunkScenes, def.ExtractAssetsChunkScenes},
+		{&cfg.WorkflowPlanJobScanLimit, def.WorkflowPlanJobScanLimit},
+		{&cfg.MCPCompactShotThreshold, def.MCPCompactShotThreshold},
+		{&cfg.MCPDefaultShotPageSize, def.MCPDefaultShotPageSize},
+		{&cfg.MCPCompactTextPreviewChars, def.MCPCompactTextPreviewChars},
+		{&cfg.MCPInspectMaxShotsPerCall, def.MCPInspectMaxShotsPerCall},
+		{&cfg.MCPInspectMaxFramesPerCall, def.MCPInspectMaxFramesPerCall},
+	} {
+		if *f.v <= 0 {
+			*f.v = f.def
+		}
+	}
+	if cfg.MCPDefaultShotPageSize > cfg.MaxBatchShotsUpsert {
+		cfg.MCPDefaultShotPageSize = cfg.MaxBatchShotsUpsert
+	}
+	if cfg.MCPInspectMaxFramesPerCall < cfg.MCPInspectMaxShotsPerCall {
+		cfg.MCPInspectMaxFramesPerCall = cfg.MCPInspectMaxShotsPerCall
+	}
 	return cfg
 }
 

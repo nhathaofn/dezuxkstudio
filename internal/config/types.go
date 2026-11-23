@@ -250,6 +250,14 @@ type StudioConfig struct {
 	TimelineMaxSpeedFitRatio     float64       // max allowed speed multiplier (>= 1.0) when overrun_policy == speed_fit
 	QueueWaitMaxDuration         time.Duration // max wait duration for studio:queue_wait
 	QueueWaitPollInterval        time.Duration // poll/heartbeat fallback interval for studio:queue_wait
+	AuthorShotsChunkBeats        int           // default beats per chunk when authoring shots via LLM
+	ExtractAssetsChunkScenes     int           // default scenes per chunk when extracting assets via LLM
+	WorkflowPlanJobScanLimit     int           // max queue jobs scanned when building a studio workflow plan
+	MCPCompactShotThreshold      int           // shot count threshold above which studio_episode_get uses compact paged output
+	MCPDefaultShotPageSize       int           // default shot page size returned by paged studio_episode_get calls
+	MCPCompactTextPreviewChars   int           // max preview characters per text field in compact MCP responses
+	MCPInspectMaxShotsPerCall    int           // max shots inspected per studio_inspect_shots call
+	MCPInspectMaxFramesPerCall   int           // max total frames sampled across shots per studio_inspect_shots call
 }
 
 // MediaConfig tunes the media assets library, signed ticket streaming, and staging GC.

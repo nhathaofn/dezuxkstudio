@@ -1027,3 +1027,255 @@ func TestConfigPlantingBlockedAndExplicitZeroPreserved(t *testing.T) {
 		t.Fatalf("expected explicit 0 FFmpegCRF preserved without FFmpegPreset, got %d", zeroCRFNoPreset.FFmpegCRF)
 	}
 }
+
+func TestStudioChunkingAndMCPCompactConfig(t *testing.T) {
+	// 1. Defaults across all 3 modes (desktop, client, server).
+	for _, m := range Modes() {
+		s := Default(m).Studio
+		if s.LongScriptChunkChars != 8000 ||
+			s.AuthorShotsChunkBeats != 24 ||
+			s.ExtractAssetsChunkScenes != 15 ||
+			s.WorkflowPlanJobScanLimit != 2000 ||
+			s.MCPCompactShotThreshold != 40 ||
+			s.MCPDefaultShotPageSize != 40 ||
+			s.MCPCompactTextPreviewChars != 240 ||
+			s.MCPInspectMaxShotsPerCall != 12 ||
+			s.MCPInspectMaxFramesPerCall != 96 {
+			t.Fatalf("mode %s: unexpected Studio chunking/MCP defaults: %+v", m, s)
+		}
+	}
+
+	// 2. Validation rejects <= 0 for all 8 new fields (both 0 and negative) plus relational invariants.
+	zeroMutators := map[string]func(*StudioConfig){
+		"author_shots_chunk_beats":       func(s *StudioConfig) { s.AuthorShotsChunkBeats = 0 },
+		"extract_assets_chunk_scenes":    func(s *StudioConfig) { s.ExtractAssetsChunkScenes = 0 },
+		"workflow_plan_job_scan_limit":   func(s *StudioConfig) { s.WorkflowPlanJobScanLimit = 0 },
+		"mcp_compact_shot_threshold":     func(s *StudioConfig) { s.MCPCompactShotThreshold = 0 },
+		"mcp_default_shot_page_size":     func(s *StudioConfig) { s.MCPDefaultShotPageSize = 0 },
+		"mcp_compact_text_preview_chars": func(s *StudioConfig) { s.MCPCompactTextPreviewChars = 0 },
+		"mcp_inspect_max_shots_per_call": func(s *StudioConfig) { s.MCPInspectMaxShotsPerCall = 0 },
+		"mcp_inspect_max_frames_per_call": func(s *StudioConfig) {
+			s.MCPInspectMaxFramesPerCall = 0
+		},
+	}
+	for name, mutate := range zeroMutators {
+		t.Run("zero_"+name, func(t *testing.T) {
+			c := Default(ModeDesktop)
+			mutate(&c.Studio)
+			if err := c.Validate(); err == nil {
+				t.Fatalf("zero %s: expected validation error", name)
+			}
+		})
+	}
+	negMutators := map[string]func(*StudioConfig){
+		"author_shots_chunk_beats":       func(s *StudioConfig) { s.AuthorShotsChunkBeats = -1 },
+		"extract_assets_chunk_scenes":    func(s *StudioConfig) { s.ExtractAssetsChunkScenes = -1 },
+		"workflow_plan_job_scan_limit":   func(s *StudioConfig) { s.WorkflowPlanJobScanLimit = -5 },
+		"mcp_compact_shot_threshold":     func(s *StudioConfig) { s.MCPCompactShotThreshold = -2 },
+		"mcp_default_shot_page_size":     func(s *StudioConfig) { s.MCPDefaultShotPageSize = -1 },
+		"mcp_compact_text_preview_chars": func(s *StudioConfig) { s.MCPCompactTextPreviewChars = -10 },
+		"mcp_inspect_max_shots_per_call": func(s *StudioConfig) { s.MCPInspectMaxShotsPerCall = -1 },
+		"mcp_inspect_max_frames_per_call": func(s *StudioConfig) {
+			s.MCPInspectMaxFramesPerCall = -3
+		},
+	}
+	for name, mutate := range negMutators {
+		t.Run("negative_"+name, func(t *testing.T) {
+			c := Default(ModeDesktop)
+			mutate(&c.Studio)
+			if err := c.Validate(); err == nil {
+				t.Fatalf("negative %s: expected validation error", name)
+			}
+		})
+	}
+
+	relFailCases := map[string]func(*StudioConfig){
+		"mcp_default_shot_page_size > max_batch_shots_upsert": func(s *StudioConfig) {
+			s.MaxBatchShotsUpsert = 50
+			s.MCPDefaultShotPageSize = 51
+		},
+		"mcp_inspect_max_frames_per_call < mcp_inspect_max_shots_per_call": func(s *StudioConfig) {
+			s.MCPInspectMaxShotsPerCall = 20
+			s.MCPInspectMaxFramesPerCall = 19
+		},
+	}
+	for name, mutate := range relFailCases {
+		t.Run(name, func(t *testing.T) {
+			c := Default(ModeDesktop)
+			mutate(&c.Studio)
+			if err := c.Validate(); err == nil {
+				t.Fatalf("%s: expected validation error", name)
+			}
+		})
+	}
+
+	// Boundary equality is valid for both relational invariants.
+	boundary := Default(ModeDesktop)
+	boundary.Studio.MaxBatchShotsUpsert = 30
+	boundary.Studio.MCPDefaultShotPageSize = 30
+	boundary.Studio.MCPInspectMaxShotsPerCall = 16
+	boundary.Studio.MCPInspectMaxFramesPerCall = 16
+	if err := boundary.Validate(); err != nil {
+		t.Fatalf("expected boundary equalities to validate, got %v", err)
+	}
+
+	// 3. ResolveStudioConfig defaults & relational clamps.
+	def := Default(ModeDesktop).Studio
+	if got := ResolveStudioConfig(StudioConfig{}); got != def {
+		t.Fatalf("ResolveStudioConfig(zero) mismatch: got %+v, want %+v", got, def)
+	}
+	var nilCfg *Config
+	if got := nilCfg.StudioOrDefault(); got != def {
+		t.Fatalf("nil.StudioOrDefault() mismatch: got %+v, want %+v", got, def)
+	}
+
+	partialNeg := ResolveStudioConfig(StudioConfig{
+		DefaultFPS:                 30,
+		AuthorShotsChunkBeats:      -1,
+		ExtractAssetsChunkScenes:   0,
+		WorkflowPlanJobScanLimit:   -10,
+		MCPCompactShotThreshold:    0,
+		MCPDefaultShotPageSize:     -4,
+		MCPCompactTextPreviewChars: 0,
+		MCPInspectMaxShotsPerCall:  -2,
+		MCPInspectMaxFramesPerCall: 0,
+	})
+	if partialNeg.AuthorShotsChunkBeats != def.AuthorShotsChunkBeats ||
+		partialNeg.ExtractAssetsChunkScenes != def.ExtractAssetsChunkScenes ||
+		partialNeg.WorkflowPlanJobScanLimit != def.WorkflowPlanJobScanLimit ||
+		partialNeg.MCPCompactShotThreshold != def.MCPCompactShotThreshold ||
+		partialNeg.MCPDefaultShotPageSize != def.MCPDefaultShotPageSize ||
+		partialNeg.MCPCompactTextPreviewChars != def.MCPCompactTextPreviewChars ||
+		partialNeg.MCPInspectMaxShotsPerCall != def.MCPInspectMaxShotsPerCall ||
+		partialNeg.MCPInspectMaxFramesPerCall != def.MCPInspectMaxFramesPerCall {
+		t.Fatalf("ResolveStudioConfig failed to fall back <= 0 fields: %+v", partialNeg)
+	}
+
+	clampedPageDefaultBatch := ResolveStudioConfig(StudioConfig{MCPDefaultShotPageSize: 250})
+	if clampedPageDefaultBatch.MCPDefaultShotPageSize != def.MaxBatchShotsUpsert {
+		t.Fatalf("expected MCPDefaultShotPageSize clamped to %d, got %d",
+			def.MaxBatchShotsUpsert, clampedPageDefaultBatch.MCPDefaultShotPageSize)
+	}
+	clampedPageLowBatch := ResolveStudioConfig(StudioConfig{MaxBatchShotsUpsert: 25})
+	if clampedPageLowBatch.MCPDefaultShotPageSize != 25 {
+		t.Fatalf("expected default MCPDefaultShotPageSize clamped to MaxBatchShotsUpsert=25, got %d",
+			clampedPageLowBatch.MCPDefaultShotPageSize)
+	}
+	clampedFramesExplicit := ResolveStudioConfig(StudioConfig{
+		MCPInspectMaxShotsPerCall:  20,
+		MCPInspectMaxFramesPerCall: 10,
+	})
+	if clampedFramesExplicit.MCPInspectMaxFramesPerCall != 20 {
+		t.Fatalf("expected MCPInspectMaxFramesPerCall clamped up to 20, got %d",
+			clampedFramesExplicit.MCPInspectMaxFramesPerCall)
+	}
+	clampedFramesDefault := ResolveStudioConfig(StudioConfig{MCPInspectMaxShotsPerCall: 120})
+	if clampedFramesDefault.MCPInspectMaxFramesPerCall != 120 {
+		t.Fatalf("expected default MCPInspectMaxFramesPerCall clamped up to 120, got %d",
+			clampedFramesDefault.MCPInspectMaxFramesPerCall)
+	}
+
+	// 4. Layered JSON -> env -> flag overrides for LongScriptChunkChars and all 8 new keys.
+	dir := t.TempDir()
+	writeFile(t, dir, FileName, `{
+		"studio": {
+			"long_script_chunk_chars": 9000,
+			"author_shots_chunk_beats": 16,
+			"extract_assets_chunk_scenes": 10,
+			"workflow_plan_job_scan_limit": 1000,
+			"mcp_compact_shot_threshold": 25,
+			"mcp_default_shot_page_size": 20,
+			"mcp_compact_text_preview_chars": 160,
+			"mcp_inspect_max_shots_per_call": 8,
+			"mcp_inspect_max_frames_per_call": 48
+		}
+	}`)
+
+	// First pass verifies JSON-only values beat defaults.
+	jsonOnly, err := Load(Source{Mode: ModeDesktop, ConfigDir: dir})
+	if err != nil {
+		t.Fatalf("Load JSON-only failed: %v", err)
+	}
+	js := jsonOnly.Config.Studio
+	if js.LongScriptChunkChars != 9000 ||
+		js.AuthorShotsChunkBeats != 16 ||
+		js.ExtractAssetsChunkScenes != 10 ||
+		js.WorkflowPlanJobScanLimit != 1000 ||
+		js.MCPCompactShotThreshold != 25 ||
+		js.MCPDefaultShotPageSize != 20 ||
+		js.MCPCompactTextPreviewChars != 160 ||
+		js.MCPInspectMaxShotsPerCall != 8 ||
+		js.MCPInspectMaxFramesPerCall != 48 {
+		t.Fatalf("unexpected JSON-loaded Studio config: %+v", js)
+	}
+
+	// Second pass verifies env beats JSON and CLI flags beat env across all keys.
+	layered, err := Load(Source{
+		Mode:      ModeDesktop,
+		ConfigDir: dir,
+		EnvPrefix: "T_",
+		LookupEnv: env(map[string]string{
+			"T_STUDIO_LONG_SCRIPT_CHUNK_CHARS":         "10000",
+			"T_STUDIO_AUTHOR_SHOTS_CHUNK_BEATS":        "18",
+			"T_STUDIO_EXTRACT_ASSETS_CHUNK_SCENES":     "12",
+			"T_STUDIO_WORKFLOW_PLAN_JOB_SCAN_LIMIT":    "1500",
+			"T_STUDIO_MCP_COMPACT_SHOT_THRESHOLD":      "30",
+			"T_STUDIO_MCP_DEFAULT_SHOT_PAGE_SIZE":      "25",
+			"T_STUDIO_MCP_COMPACT_TEXT_PREVIEW_CHARS":  "180",
+			"T_STUDIO_MCP_INSPECT_MAX_SHOTS_PER_CALL":  "10",
+			"T_STUDIO_MCP_INSPECT_MAX_FRAMES_PER_CALL": "60",
+		}),
+		Args: []string{
+			"--studio-author-shots-chunk-beats=20",
+			"--studio-workflow-plan-job-scan-limit=1800",
+			"--studio-mcp-default-shot-page-size=32",
+			"--studio-mcp-inspect-max-frames-per-call=80",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Load layered failed: %v", err)
+	}
+	ls := layered.Config.Studio
+	if ls.LongScriptChunkChars != 10000 ||
+		ls.AuthorShotsChunkBeats != 20 ||
+		ls.ExtractAssetsChunkScenes != 12 ||
+		ls.WorkflowPlanJobScanLimit != 1800 ||
+		ls.MCPCompactShotThreshold != 30 ||
+		ls.MCPDefaultShotPageSize != 32 ||
+		ls.MCPCompactTextPreviewChars != 180 ||
+		ls.MCPInspectMaxShotsPerCall != 10 ||
+		ls.MCPInspectMaxFramesPerCall != 80 {
+		t.Fatalf("unexpected layered Studio overrides: %+v", ls)
+	}
+
+	// Third pass verifies the remaining CLI flags also override env.
+	flagsOnly, err := Load(Source{
+		Mode:      ModeDesktop,
+		ConfigDir: dir,
+		EnvPrefix: "T_",
+		LookupEnv: env(map[string]string{
+			"T_STUDIO_EXTRACT_ASSETS_CHUNK_SCENES":    "12",
+			"T_STUDIO_MCP_COMPACT_SHOT_THRESHOLD":     "30",
+			"T_STUDIO_MCP_COMPACT_TEXT_PREVIEW_CHARS": "180",
+			"T_STUDIO_MCP_INSPECT_MAX_SHOTS_PER_CALL": "10",
+		}),
+		Args: []string{
+			"--studio-long-script-chunk-chars=11000",
+			"--studio-extract-assets-chunk-scenes=14",
+			"--studio-mcp-compact-shot-threshold=35",
+			"--studio-mcp-compact-text-preview-chars=200",
+			"--studio-mcp-inspect-max-shots-per-call=14",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Load flags override failed: %v", err)
+	}
+	fs := flagsOnly.Config.Studio
+	if fs.LongScriptChunkChars != 11000 ||
+		fs.ExtractAssetsChunkScenes != 14 ||
+		fs.MCPCompactShotThreshold != 35 ||
+		fs.MCPCompactTextPreviewChars != 200 ||
+		fs.MCPInspectMaxShotsPerCall != 14 {
+		t.Fatalf("unexpected CLI flag overrides: %+v", fs)
+	}
+}
