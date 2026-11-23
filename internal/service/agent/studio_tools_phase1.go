@@ -15,7 +15,8 @@ import (
 type studioProjectListToolInput struct{}
 
 type studioProjectGetToolInput struct {
-	ID string `json:"id" jsonschema:"Studio project ID or slug"`
+	ID      string `json:"id" jsonschema:"Studio project ID or slug"`
+	Compact *bool  `json:"compact,omitempty" jsonschema:"Optional compact projection override for active_episode (defaults to auto-compact on large episodes)"`
 }
 
 type studioProjectDeleteToolInput struct {
@@ -45,13 +46,19 @@ type studioEpisodeCreateToolInput struct {
 }
 
 type studioEpisodeGetToolInput struct {
-	EpisodeID string `json:"episode_id" jsonschema:"Studio episode ID"`
+	EpisodeID               string `json:"episode_id" jsonschema:"Studio episode ID"`
+	Compact                 *bool  `json:"compact,omitempty" jsonschema:"Optional compact summary/paged projection override (true forces compact, false forces full payload; omit for automatic compaction on large episodes)"`
+	ShotOffset              int    `json:"shot_offset,omitempty" jsonschema:"0-based starting shot index for paged compact view"`
+	ShotLimit               int    `json:"shot_limit,omitempty" jsonschema:"Max shots per page in compact view (defaults to StudioConfig mcp_default_shot_page_size; > 0 enables paged compact mode)"`
+	IncludeRawScript        bool   `json:"include_raw_script,omitempty" jsonschema:"Include full raw_script instead of preview truncation when compact mode is active"`
+	IncludeNormalizedScript bool   `json:"include_normalized_script,omitempty" jsonschema:"Include full normalized_script instead of normalized_script_summary when compact mode is active"`
 }
 
 type studioSaveScriptToolInput struct {
 	EpisodeID        string                            `json:"episode_id" jsonschema:"Studio episode ID"`
 	RawScript        *string                           `json:"raw_script,omitempty" jsonschema:"Full screenplay or narration text (replaces raw_screenplay.txt when provided)"`
 	NormalizedScript *contracts.StudioNormalizedScript `json:"normalized_script,omitempty" jsonschema:"Optional edited structured NormalizedScript JSON object"`
+	MergeScenes      bool                              `json:"merge_scenes,omitempty" jsonschema:"If true, merge normalized_script scenes/characters incrementally onto existing normalized_script.json instead of overwriting"`
 	Stage            *string                           `json:"stage,omitempty" jsonschema:"Optional episode stage: script|assets|storyboard|video|export"`
 }
 
@@ -135,7 +142,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectProjectForMCP(res, in.Compact))
 		})
 
 	addMCPTool(server, "studio_project_create",
@@ -218,7 +225,13 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectEpisodeForMCP(res, episodeMCPViewOpts{
+				Compact:                 in.Compact,
+				ShotOffset:              in.ShotOffset,
+				ShotLimit:               in.ShotLimit,
+				IncludeRawScript:        in.IncludeRawScript,
+				IncludeNormalizedScript: in.IncludeNormalizedScript,
+			}))
 		})
 
 	addMCPTool(server, "studio_save_script",
@@ -236,12 +249,13 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				EpisodeID:        in.EpisodeID,
 				RawScript:        in.RawScript,
 				NormalizedScript: in.NormalizedScript,
+				MergeScenes:      in.MergeScenes,
 				Stage:            stagePtr,
 			})
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectEpisodeForMCP(res, episodeMCPViewOpts{}))
 		})
 
 	addMCPTool(server, "studio_episode_create",
@@ -368,7 +382,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectShotUpsertForMCP(res))
 		})
 
 	addMCPTool(server, "studio_sync_workspace",
@@ -429,7 +443,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				if rerr != nil {
 					return mcpError(rerr.Error())
 				}
-				return mcpJSON(res)
+				return mcpJSON(s.projectRunStageForMCP(res))
 			}
 
 			prep := s.studioStageTargets(epDetail, p)
@@ -439,7 +453,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				if rerr != nil {
 					return mcpError(rerr.Error())
 				}
-				return mcpJSON(res)
+				return mcpJSON(s.projectRunStageForMCP(res))
 			}
 
 			title := fmt.Sprintf("Run studio stage %s", p.Stage)

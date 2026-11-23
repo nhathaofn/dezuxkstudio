@@ -30,7 +30,7 @@ type studioShotBatchItemToolInput struct {
 	Seq           *int                           `json:"seq,omitempty" jsonschema:"Optional 1-based sequence number"`
 	SceneCode     string                         `json:"scene_code,omitempty" jsonschema:"Scene code e.g. S01"`
 	Title         string                         `json:"title,omitempty" jsonschema:"Concise shot title or beat summary"`
-	ShotMode      string                         `json:"shot_mode,omitempty" jsonschema:"storyboard_i2v|r2v|tts_only"`
+	ShotMode      string                         `json:"shot_mode,omitempty" jsonschema:"single|grid_2x2|grid_3x3|r2v"`
 	DurationSec   *int                           `json:"duration_sec,omitempty" jsonschema:"Shot duration in integer seconds"`
 	ImagePrompt   *string                        `json:"image_prompt,omitempty" jsonschema:"Keyframe image generation prompt"`
 	VideoPrompt   *string                        `json:"video_prompt,omitempty" jsonschema:"Video motion/camera prompt"`
@@ -43,6 +43,7 @@ type studioShotsBatchUpsertToolInput struct {
 	EpisodeID  string                         `json:"episode_id" jsonschema:"Studio episode ID"`
 	Shots      []studioShotBatchItemToolInput `json:"shots" jsonschema:"Ordered batch of shots to create, update, or replace"`
 	ReplaceAll bool                           `json:"replace_all,omitempty" jsonschema:"If true, replaces all existing shots in the episode (requires approval if shots exist)"`
+	Compact    *bool                          `json:"compact,omitempty" jsonschema:"Optional compact receipt override (true forces compact receipt, false forces full shot list; defaults to auto-compact above threshold)"`
 }
 
 type studioAssetRenameToolInput struct {
@@ -159,11 +160,20 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 					}
 				}
 			}
+			upsertedIDs, upsertedSeqs, needsBeforeSnapshot := collectBatchTargetRefs(p)
+			var preExistingIDs map[string]bool
+			if needsBeforeSnapshot {
+				preExistingIDs = s.snapshotEpisodeShotIDs(guardedCtx, p.EpisodeID)
+			}
 			res, err := t123.BatchUpsertShots(guardedCtx, p)
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			markAppendedBatchShots(p, res, preExistingIDs, upsertedIDs, needsBeforeSnapshot)
+			if in.Compact != nil && !*in.Compact {
+				return mcpJSON(res)
+			}
+			return mcpJSON(s.projectBatchShotsForMCP(res, upsertedSeqs, upsertedIDs, in.Compact != nil && *in.Compact))
 		})
 
 	addMCPTool(server, "studio_asset_rename",
@@ -254,11 +264,17 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 			if err := p.Validate(); err != nil {
 				return mcpError(err.Error())
 			}
-			res, err := t123.InspectShots(engine.WithFileGuard(ctx, s.CheckTrustedFile), p)
+			guardedCtx := engine.WithFileGuard(ctx, s.CheckTrustedFile)
+			meta, err := s.applyInspectShotsWindow(guardedCtx, &p)
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return s.buildInspectShotsMCPResult(res)
+
+			res, err := t123.InspectShots(guardedCtx, p)
+			if err != nil {
+				return mcpError(err.Error())
+			}
+			return s.buildInspectShotsMCPResult(res, meta)
 		})
 
 	addMCPTool(server, "studio_queue_wait",
@@ -288,9 +304,166 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 		})
 }
 
-func (s *Service) buildInspectShotsMCPResult(res contracts.StudioInspectShotsResult) (*mcp.CallToolResult, any, error) {
+type studioInspectShotsWindowMeta struct {
+	Truncated          bool
+	RemainingShotIDs   []string
+	TotalTargetShots   int
+	FrameBudgetPerShot int
+}
+
+type studioInspectShotsMCPMetaPayload struct {
+	contracts.StudioInspectShotsResult
+	Truncated          bool     `json:"truncated"`
+	RemainingShotIDs   []string `json:"remaining_shot_ids,omitempty"`
+	TotalTargetShots   int      `json:"total_target_shots,omitempty"`
+	FrameBudgetPerShot int      `json:"frame_budget_per_shot,omitempty"`
+}
+
+func collectBatchTargetRefs(p contracts.StudioShotsBatchUpsertPayload) (map[string]bool, map[int]bool, bool) {
+	upsertedIDs := make(map[string]bool, len(p.Shots))
+	upsertedSeqs := make(map[int]bool, len(p.Shots))
+	needsBeforeSnapshot := false
+	for _, item := range p.Shots {
+		if item.ID != "" {
+			upsertedIDs[item.ID] = true
+		}
+		if item.Seq != nil && *item.Seq > 0 {
+			upsertedSeqs[*item.Seq] = true
+		}
+		if !p.ReplaceAll && item.ID == "" && (item.Seq == nil || *item.Seq <= 0) {
+			needsBeforeSnapshot = true
+		}
+	}
+	return upsertedIDs, upsertedSeqs, needsBeforeSnapshot
+}
+
+func (s *Service) snapshotEpisodeShotIDs(ctx context.Context, episodeID string) map[string]bool {
+	beforeEp, err := s.studio.GetEpisode(ctx, episodeID)
+	if err != nil {
+		return nil
+	}
+	ids := make(map[string]bool, len(beforeEp.Shots))
+	for _, sh := range beforeEp.Shots {
+		ids[sh.ID] = true
+	}
+	return ids
+}
+
+func markAppendedBatchShots(p contracts.StudioShotsBatchUpsertPayload, res contracts.StudioShotListResult, preExistingIDs, upsertedIDs map[string]bool, needsBeforeSnapshot bool) {
+	if p.ReplaceAll {
+		for _, sh := range res.Shots {
+			upsertedIDs[sh.ID] = true
+		}
+		return
+	}
+	if !needsBeforeSnapshot {
+		return
+	}
+	if preExistingIDs != nil {
+		for _, sh := range res.Shots {
+			if !preExistingIDs[sh.ID] {
+				upsertedIDs[sh.ID] = true
+			}
+		}
+		return
+	}
+	appendCount := 0
+	for _, item := range p.Shots {
+		if item.ID == "" && (item.Seq == nil || *item.Seq <= 0) {
+			appendCount++
+		}
+	}
+	if appendCount > 0 && len(res.Shots) >= appendCount {
+		for _, sh := range res.Shots[len(res.Shots)-appendCount:] {
+			upsertedIDs[sh.ID] = true
+		}
+	}
+}
+
+func (s *Service) applyInspectShotsWindow(guardedCtx context.Context, p *contracts.StudioInspectShotsPayload) (studioInspectShotsWindowMeta, error) {
+	var meta studioInspectShotsWindowMeta
+	targets := cleanUniqueShotIDs(p.ShotIDs)
+	if len(targets) == 0 {
+		epDetail, err := s.studio.GetEpisode(guardedCtx, p.EpisodeID)
+		if err != nil {
+			return meta, err
+		}
+		for _, sh := range epDetail.Shots {
+			if strings.TrimSpace(sh.VideoPath) != "" {
+				targets = append(targets, sh.ID)
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return meta, nil
+	}
+
+	limits := s.limits.withDefaults()
+	maxShots := max(1, limits.StudioInspectMaxShotsPerCall)
+	meta.TotalTargetShots = len(targets)
+	window := targets
+	if len(targets) > maxShots {
+		window = targets[:maxShots]
+		meta.RemainingShotIDs = append([]string(nil), targets[maxShots:]...)
+		meta.Truncated = true
+	}
+	p.ShotIDs = window
+
+	frameBudgetPerShot := max(1, limits.StudioInspectMaxFramesPerCall/max(1, len(window)))
+	if nodeMax := s.contactSheetMaxFrames(guardedCtx); nodeMax > 0 && frameBudgetPerShot > nodeMax {
+		frameBudgetPerShot = nodeMax
+	}
+	meta.FrameBudgetPerShot = frameBudgetPerShot
+	if p.MaxFrames <= 0 || p.MaxFrames > frameBudgetPerShot {
+		p.MaxFrames = frameBudgetPerShot
+	}
+	return meta, nil
+}
+
+func cleanUniqueShotIDs(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, r := range raw {
+		id := strings.TrimSpace(r)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+func (s *Service) contactSheetMaxFrames(ctx context.Context) int {
+	if s.workflow == nil {
+		return 0
+	}
+	for _, spec := range s.workflow.Specs(ctx) {
+		if spec.Type != contracts.NodeTypeVideoContactSheet {
+			continue
+		}
+		for _, param := range spec.Params {
+			if param.Name == "max_frames" && param.Max > 0 {
+				return param.Max
+			}
+		}
+	}
+	return 0
+}
+
+func (s *Service) buildInspectShotsMCPResult(res contracts.StudioInspectShotsResult, meta studioInspectShotsWindowMeta) (*mcp.CallToolResult, any, error) {
 	content := make([]mcp.Content, 0, 1+len(res.Shots))
-	metaBytes, err := json.Marshal(res)
+	metaPayload := studioInspectShotsMCPMetaPayload{
+		StudioInspectShotsResult: res,
+		Truncated:                meta.Truncated,
+		RemainingShotIDs:         meta.RemainingShotIDs,
+		TotalTargetShots:         meta.TotalTargetShots,
+		FrameBudgetPerShot:       meta.FrameBudgetPerShot,
+	}
+	metaBytes, err := json.Marshal(metaPayload)
 	if err != nil {
 		return mcpError(fmt.Sprintf("marshal inspect shots result: %v", err))
 	}
