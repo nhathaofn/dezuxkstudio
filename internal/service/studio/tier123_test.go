@@ -478,3 +478,80 @@ func TestSaveScriptMergeScenesSequentialAndReplace(t *testing.T) {
 		t.Fatalf("expected replaced characters [Solo], got %v", res3.NormalizedScript.Characters)
 	}
 }
+
+func TestWaitForQueueJobScanExceedsDefaultListLimit(t *testing.T) {
+	ctx := context.Background()
+	svc, db, _ := newTier123TestService(t, true, func(cfg *config.StudioConfig) {
+		cfg.DefaultListLimit = 3
+		cfg.WorkflowPlanJobScanLimit = 50
+		cfg.QueueWaitMaxDuration = 150 * time.Millisecond
+		cfg.QueueWaitPollInterval = 40 * time.Millisecond
+	})
+	repo := sqlite.NewStudioRepository(db)
+
+	projDetail, err := svc.CreateProject(ctx, contracts.StudioProjectCreatePayload{
+		Title: "WaitForQueue Scan Limit Demo",
+	})
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
+	projID := projDetail.Project.ID
+	epID := projDetail.ActiveEpisode.Episode.ID
+
+	baseTime := int64(1700000000000)
+	statuses := []domainstudio.JobStatus{
+		// Oldest jobs sit past DefaultListLimit=3 in DESC order.
+		domainstudio.JobQueued,
+		domainstudio.JobFailed,
+		domainstudio.JobQueued,
+		// Newest 3 jobs are all succeeded, so a 3-item scan would return AllDone=true prematurely.
+		domainstudio.JobSucceeded,
+		domainstudio.JobSucceeded,
+		domainstudio.JobSucceeded,
+	}
+	var queuedJobs []domainstudio.Job
+	for i, st := range statuses {
+		created, jerr := repo.CreateJob(ctx, domainstudio.Job{
+			ProjectID:      projID,
+			EpisodeID:      epID,
+			JobKind:        domainstudio.JobVideo,
+			IdempotencyKey: fmt.Sprintf("wait-scan-job-%d", i),
+			Status:         st,
+			CreatedAt:      baseTime + int64(i)*1000,
+		})
+		if jerr != nil {
+			t.Fatalf("CreateJob(%d): %v", i, jerr)
+		}
+		if st == domainstudio.JobQueued {
+			queuedJobs = append(queuedJobs, created)
+		}
+	}
+
+	// 1. WaitForQueue must see the queued and failed jobs beyond DefaultListLimit=3 and time out as still pending.
+	res1, err := svc.WaitForQueue(ctx, contracts.StudioQueueWaitPayload{
+		EpisodeID: epID,
+	})
+	if err != nil {
+		t.Fatalf("WaitForQueue(1): %v", err)
+	}
+	if !res1.TimedOut || res1.AllDone || res1.PendingCount != 2 || res1.FailedCount != 1 || res1.SucceededCount != 3 || len(res1.Jobs) != 6 {
+		t.Fatalf("unexpected WaitForQueue(1) result: %+v", res1)
+	}
+
+	// 2. Complete the older queued jobs and verify WaitForQueue observes all 6 jobs finished.
+	for _, qj := range queuedJobs {
+		qj.Status = domainstudio.JobSucceeded
+		if _, uerr := repo.UpdateJob(ctx, qj); uerr != nil {
+			t.Fatalf("UpdateJob(%s): %v", qj.ID, uerr)
+		}
+	}
+	res2, err := svc.WaitForQueue(ctx, contracts.StudioQueueWaitPayload{
+		EpisodeID: epID,
+	})
+	if err != nil {
+		t.Fatalf("WaitForQueue(2): %v", err)
+	}
+	if res2.TimedOut || !res2.AllDone || res2.PendingCount != 0 || res2.FailedCount != 1 || res2.SucceededCount != 5 || len(res2.Jobs) != 6 {
+		t.Fatalf("unexpected WaitForQueue(2) result: %+v", res2)
+	}
+}
