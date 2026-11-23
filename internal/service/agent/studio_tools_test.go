@@ -1128,4 +1128,114 @@ func TestStudioMCPCompactProjectionsAndMergeScenes(t *testing.T) {
 	if stageEp["compact"] != true || len(stageEp["shots"].([]any)) != 3 {
 		t.Fatalf("expected compact episode in studio_episode_run_stage response, got %+v", stageEp)
 	}
+
+	// 7. Approval-gated executions (both in-memory and post-restart ResolveApproval) persist and emit
+	// compact projections when shots exceed StudioCompactShotThreshold.
+	assertCompactApprovalResult := func(repo domainagent.ApprovalRepository, appID string, expectPagedRunStage bool) {
+		t.Helper()
+		rec, rerr := repo.GetApproval(ctx, appID)
+		if rerr != nil || rec == nil {
+			t.Fatalf("GetApproval(%s): err=%v rec=%v", appID, rerr, rec)
+		}
+		if rec.Status != contracts.ApprovalStatusApproved {
+			t.Fatalf("expected approved status for %s, got %s", appID, rec.Status)
+		}
+		if !strings.Contains(rec.ResultJSON, `"compact":true`) {
+			t.Fatalf("expected persisted ResultJSON to contain compact:true, got %s", rec.ResultJSON)
+		}
+		var parsed map[string]any
+		if uerr := json.Unmarshal([]byte(rec.ResultJSON), &parsed); uerr != nil {
+			t.Fatalf("unmarshal ResultJSON(%s): %v", appID, uerr)
+		}
+		if expectPagedRunStage {
+			epProj := parsed["episode"].(map[string]any)
+			if epProj["compact"] != true || int(epProj["total_shots"].(float64)) != 6 || len(epProj["shots"].([]any)) != 3 {
+				t.Fatalf("expected paged compact episode in approved run_stage result, got %+v", epProj)
+			}
+		} else {
+			if parsed["compact"] != true || int(parsed["total_shots"].(float64)) != 6 || int(parsed["upserted_count"].(float64)) != 6 {
+				t.Fatalf("expected compact receipt in approved batch_upsert result, got %+v", parsed)
+			}
+		}
+	}
+
+	// In-memory ResolveApproval (memItem.exec != nil)
+	gatedStage1 := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
+		"episode_id": epID,
+		"stage":      "script_normalize",
+	})
+	if gatedStage1["status"] != "needs_approval" {
+		t.Fatalf("expected needs_approval for gated script_normalize, got %+v", gatedStage1)
+	}
+	appStage1 := gatedStage1["approval_id"].(string)
+	if err := svc.ResolveApproval(ctx, appStage1, true); err != nil {
+		t.Fatalf("ResolveApproval(appStage1): %v", err)
+	}
+	assertCompactApprovalResult(agentRepo, appStage1, true)
+
+	replaceShots := make([]map[string]any, 0, 6)
+	for seq := 1; seq <= 6; seq++ {
+		replaceShots = append(replaceShots, map[string]any{
+			"seq":        seq,
+			"scene_code": "S01",
+			"title":      "Replaced Shot",
+			"shot_mode":  "single",
+		})
+	}
+	gatedBatch1 := callMCPJSON(t, cs, "studio_shots_batch_upsert", map[string]any{
+		"episode_id":  epID,
+		"replace_all": true,
+		"shots":       replaceShots,
+	})
+	if gatedBatch1["status"] != "needs_approval" {
+		t.Fatalf("expected needs_approval for replace_all batch upsert, got %+v", gatedBatch1)
+	}
+	appBatch1 := gatedBatch1["approval_id"].(string)
+	if err := svc.ResolveApproval(ctx, appBatch1, true); err != nil {
+		t.Fatalf("ResolveApproval(appBatch1): %v", err)
+	}
+	assertCompactApprovalResult(agentRepo, appBatch1, false)
+
+	// Post-restart ResolveApproval (memItem.exec == nil -> executeApprovedStudioTool)
+	gatedStage2 := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
+		"episode_id": epID,
+		"stage":      "script_normalize",
+	})
+	appStage2 := gatedStage2["approval_id"].(string)
+	gatedBatch2 := callMCPJSON(t, cs, "studio_shots_batch_upsert", map[string]any{
+		"episode_id":  epID,
+		"replace_all": true,
+		"shots":       replaceShots,
+	})
+	appBatch2 := gatedBatch2["approval_id"].(string)
+
+	_ = cs.Close()
+	_ = svc.Close()
+
+	svcRestart, err := New(Options{
+		Repo:         agentRepo,
+		DataDir:      filepath.Join(base, "data"),
+		WorkspaceDir: ws,
+		ProjectsDir:  projectsDir,
+		MediaDir:     mediaDir,
+		ProfilesDir:  profilesDir,
+		Logger:       slog.New(slog.DiscardHandler),
+		Workflow:     wf,
+		Studio:       stSvc,
+		Limits:       limits,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svcRestart.Close() })
+
+	if err := svcRestart.ResolveApproval(ctx, appStage2, true); err != nil {
+		t.Fatalf("post-restart ResolveApproval(appStage2): %v", err)
+	}
+	assertCompactApprovalResult(agentRepo, appStage2, true)
+
+	if err := svcRestart.ResolveApproval(ctx, appBatch2, true); err != nil {
+		t.Fatalf("post-restart ResolveApproval(appBatch2): %v", err)
+	}
+	assertCompactApprovalResult(agentRepo, appBatch2, false)
 }

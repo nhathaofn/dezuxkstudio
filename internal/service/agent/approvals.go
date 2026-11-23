@@ -523,7 +523,10 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		}
 		p.Approved = true
 		res, err := s.studio.RunStage(guardedCtx, p)
-		return res, true, err
+		if err != nil {
+			return nil, true, err
+		}
+		return s.projectRunStageForMCP(res), true, nil
 	case "studio_queue_enqueue":
 		p2, ok := s.studio.(StudioPhase2Manager)
 		if !ok {
@@ -639,7 +642,10 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 			return nil, true, fmt.Errorf("invalid studio project create input: %w", err)
 		}
 		res, err := s.studio.CreateProject(guardedCtx, p)
-		return res, true, err
+		if err != nil {
+			return nil, true, err
+		}
+		return s.projectProjectForMCP(res, nil), true, nil
 	case "studio_timeline_apply_ops":
 		p3, ok := s.studio.(StudioPhase3Manager)
 		if !ok {
@@ -671,8 +677,16 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio batch shot upsert input: %w", err)
 		}
+		_, _, needsBeforeSnapshot := collectBatchTargetRefs(p)
+		var preExistingIDs map[string]bool
+		if needsBeforeSnapshot {
+			preExistingIDs = s.snapshotEpisodeShotIDs(guardedCtx, p.EpisodeID)
+		}
 		res, err := t123.BatchUpsertShots(guardedCtx, p)
-		return res, true, err
+		if err != nil {
+			return nil, true, err
+		}
+		return s.projectBatchUpsertPayloadResult(p, res, preExistingIDs, needsBeforeSnapshot, nil), true, nil
 	case "studio_asset_merge":
 		t123, ok := s.studio.(StudioTier123Manager)
 		if !ok {
