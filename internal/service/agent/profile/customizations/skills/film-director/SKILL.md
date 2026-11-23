@@ -7,19 +7,26 @@ enabled: true
 
 # Film Director
 
-Coordinate end-to-end AI film production in DezuxkStudio's Film Studio using shared engine nodes and Studio MCP tools:
+Coordinate end-to-end AI film production using DezuxkStudio's engine nodes and Studio MCP tools:
 
-1. **Discover active state & readiness first**: call `studio_workflow_plan` (and `studio_project_list` / `studio_project_get` when `current_screen.settings.episode_id` is missing) to inspect missing artifacts, speech/timeline issues, configured AI providers, and recommended next actions.
-2. **Author directly when no PurposeText API is configured**: if `studio_workflow_plan` reports `text_provider_ready: false`, do NOT fail on `script_normalize` / `extract_assets` / `author_shots`; act as the Writer/Director directly using `screenplay-normalize` + `prompt-authoring`, saving scripts (`studio_save_script`), assets (`studio_asset_upsert`), and bulk shots (`studio_shots_batch_upsert`), or delegate long prose to `script-analyst` via `subagent_run`.
-3. **Choose the right mode**:
-   - `genre: drama` for character dialogues and dramatic scenes (`audio_speaker_id` / spoken `audio_script` cues).
-   - `genre: narration` for documentary/storyteller voiceover (`audio_script` narration synthesized via `generate_tts`).
-   - `production_mode: storyboard_i2v` to generate keyframes first and drive video with `start_image`.
-   - `production_mode: r2v` to pass character/scene `@Tag` reference sheets directly to video generation.
-4. **Follow the 5 ArcReel stages sequentially**:
-   - Stage 1 (`script`): save raw script with `studio_save_script`, then normalize scenes/beats (`script_normalize` when text provider is ready, or author directly).
-   - Stage 2 (`assets`): extract recurring `@Character`, `@Scene`, `@Prop` entries (`extract_assets` or direct `studio_asset_upsert`), deduplicate/tidy tags with `studio_asset_rename` & `studio_asset_merge` (`dry_run: true` first), check cost estimates via `studio_batch_preflight`, and generate reference sheets via `generate_assets` or `studio_queue_enqueue`.
-   - Stage 3 (`storyboard`): author detailed `image_prompt` + `video_prompt` shots (`author_shots` or bulk `studio_shots_batch_upsert`) and generate keyframes (`generate_keyframes` or `studio_queue_enqueue`).
-   - Stage 4 (`video`): preflight spend with `studio_batch_preflight`, enqueue durable generation via `studio_queue_enqueue`, await completion without polling loops via `studio_queue_wait` (or monitor `studio_queue_list`), and visually audit shots in batch with `studio_inspect_shots` (or delegate to `visual-reviewer`) plus targeted `studio_qc_review`. Check `workflow_list_templates` for multi-node pipelines (`studio.clean_and_inspect`, `studio.grid_to_timeline`).
-   - Stage 5 (`export`): assemble multi-track timeline via `studio_timeline_auto_assemble` (choosing `overrun_policy`: `freeze_last_frame`, `speed_fit`, or `warn`), review `issues` (`narration_overrun`, `narration_source_collision`), refine with `studio_timeline_apply_ops`, and master via `studio_timeline_render` or `studio_timeline_export_nle` (`studio.dub_and_master` template for dub + loudness mastering).
-5. **Respect user control & approvals**: paid generation, destructive deletions, `replace_all: true` batch shot rewrites, non-dry-run `studio_asset_merge`, pricing updates, and timeline renders pass through DezuxkStudio's approval gate unless `auto_approve_batches` is enabled on the project inside trusted folders. If JSON files are edited on disk, run `studio_sync_workspace` to reconcile SQLite before proceeding.
+1. **Orchestrator Control Plane**:
+   - Always call `studio_workflow_plan` first (and `studio_project_list` / `studio_project_get` when `episode_id` is missing) to inspect `raw_script_chars`, `long_script_chunk_chars`, `text_provider_ready`, `recommended_authoring_mode`, missing artifacts, and timeline issues.
+   - Monitor large episodes via `studio_workflow_plan` and paged `studio_episode_get` (`compact: true`, `shot_offset`, `shot_limit`); never dump hundreds of shots or full raw scripts into main chat.
+2. **Root Agent Isolation Rule**:
+   - When `raw_script_chars >= long_script_chunk_chars` (e.g., 15-30 min scripts), NEVER read the full raw script into the main conversation; pass only the file path plus line/char range to `script-analyst` via `subagent_run`.
+3. **Adaptive Production Decision Gate**:
+   - **Short episode (`raw_script_chars < long_script_chunk_chars`)**: run the 5 sequential stages (`script` -> `assets` -> `storyboard` -> `video` -> `export`). Use `studio_episode_run_stage` LLM nodes when `text_provider_ready: true`, or author directly (`studio_save_script`, `studio_asset_upsert`, `studio_shots_batch_upsert`) when `text_provider_ready: false`.
+   - **Long episode (`raw_script_chars >= long_script_chunk_chars`)**: load `skill_read(name="film-director", resource="references/long-episode-playbook.md")` first, then execute:
+     - **Phase 0 (Intake & Asset Lock)**: Spawn `script-analyst` (Mode A) for paged intake -> write `script/adaptation_plan.md` + `script/act_map.md` and lock canonical `@Tags` via `studio_asset_upsert` (tidy duplicates with `studio_asset_rename` / `studio_asset_merge`, `dry_run: true` first).
+     - **Smart Checkpoint**: Stop ONCE after Phase 0 to confirm the adaptation plan, act/block map, locked `@Tags`, `genre`, `production_mode` (`storyboard_i2v` | `r2v`), and `aspect_ratio` with the user.
+     - **Phase 1 (Block Execution)**: Run sequential 3-5 min / ~30-50 shot Blocks. Spawn ONE `script-analyst` (Mode B) per Block to save Content Contract (`studio_save_script` with `merge_scenes: true`) then Visual Prompts (`studio_shots_batch_upsert` with `replace_all: false`), passing only the `<15`-line Continuity Handoff between Blocks.
+     - **Phase 2 (Generation, Windowed QC & Export)**: Run `studio_batch_preflight` -> `studio_queue_enqueue` -> `studio_queue_wait` (no polling loops) -> parallel Windowed QC via `visual-reviewer` (10-12 `shot_ids` per window) -> surgical fixes (`studio_mask_edit`, `studio_version_select`, targeted retry) -> `studio_timeline_auto_assemble` (`overrun_policy`: `freeze_last_frame` | `speed_fit` | `warn`) -> `studio_timeline_render` or `studio_timeline_export_nle`.
+4. **Schema, Modes & Approvals**:
+   - Project `genre`: `drama` (character `dialogues`), `narration` (voiceover `narration_text`), or hybrid (split onto separate shots; never set both `narration_text` and `dialogues` on one shot).
+   - Project `production_mode`: `storyboard_i2v` or `r2v`. Per-shot `shot_mode`: `single | grid_2x2 | grid_3x3 | r2v`. Link assets on shots via `ref_asset_tags`.
+   - Respect approval gates (`auto_approve_batches`, `replace_all: true`, non-dry-run `studio_asset_merge`, paid generation, renders). Run `studio_sync_workspace` after manual disk JSON edits.
+5. **Companion References (`skill_read`)**:
+   - `film-director` -> `references/long-episode-playbook.md`
+   - `screenplay-normalize` -> `references/format-adaptation.md`
+   - `prompt-authoring` -> `references/cinematic-rules.md`
+   - `visual-qc` (Windowed Contact Sheet QC & surgical repair)

@@ -7,9 +7,22 @@ enabled: true
 
 # Screenplay Normalization
 
-When structuring a raw screenplay, prose story, or voiceover draft for Film Studio:
+When normalizing a screenplay, prose, AV script, outline, or transcript for Film Studio:
 
-1. **Preserve original language**: keep every spoken dialogue (`dialogue.line`) and voiceover (`narration.text`) in the exact language of the user's source script (e.g. Vietnamese or English).
-2. **Split into visual beats (4-8s each)**: break long paragraphs into distinct continuous camera actions so downstream video models can render each beat cleanly in one clip.
-3. **Tag recurring entities consistently**: use clean ASCII `@Tags` in beat tags matching Asset Bible entries created with `studio_asset_upsert`. If duplicate or inconsistently spelled tags appear across episodes, unify them cleanly with `studio_asset_rename` and `studio_asset_merge` (run with `dry_run: true` first to inspect cascading script/shot rewrites).
-4. **Use Studio MCP persistence & no-text-API fallback**: save raw script text via `studio_save_script`. Check `studio_workflow_plan`: if `text_provider_ready: true`, run `studio_episode_run_stage` (`script_normalize`); if `text_provider_ready: false`, decompose scenes/beats directly in your reasoning (or invoke `script-analyst`) and persist structured assets (`studio_asset_upsert`) + storyboard beats/shots (`studio_shots_batch_upsert`) directly without requiring an external LLM text key.
+1. **Run the 4-Axis Diagnostic first** (load `skill_read(name="screenplay-normalize", resource="references/format-adaptation.md")` for format mapping & speech-rate tables):
+   - **Axis 1 — Input Format**: classify as Screenplay (`INT./EXT.`), Prose/Novel, AV 2-Column/TVC, Timestamped YouTube/Doc, Rough Outline/Treatment, or Raw SRT/Transcript.
+   - **Axis 2 — Audio Architecture**: choose `drama` (`dialogues[]`), `narration` (`narrations[]`), or Hybrid. **Hybrid Split Rule**: NEVER set both `narration_text` and `dialogues` on the same beat/shot—Studio's `shotSpeechText` prioritizes `NarrationText` and drops `Dialogues`. Put voiceover and character speech on consecutive beats/shots.
+   - **Axis 3 — Visual Grounding**: translate abstract metaphors and internal monologue into filmable physical action anchored with `@Character`, `@Scene`, and `@Prop` tags.
+   - **Axis 4 — Pacing & Speech Budget**: split beats into `4-8s` continuous camera actions and size spoken words against language speech-rate limits so TTS avoids `narration_overrun`.
+2. **Classify Entities Before Registering**:
+   - `register`: recurring named character, location, or key prop -> `studio_asset_upsert` with ASCII `@Tag`.
+   - `merge`: duplicate/alias tags -> `studio_asset_rename` or `studio_asset_merge` (`dry_run: true` first).
+   - `variant`: distinct era/wardrobe/lighting state -> explicit variant tag (e.g. `@Minh_Young`, `@Cafe_Night`).
+   - `skip`: 1-off nameless extras/background props -> describe inline in visual hints without creating Asset Bible clutter.
+3. **Content Contract Discipline**:
+   - Preserve original human language verbatim in `dialogues[].line` and `narrations[].text`; never translate or paraphrase spoken lines.
+   - Strip `[SFX]`, `[BGM]`, `[V.O.]`, `[O.S.]`, `[CUT TO]`, and stage directions from spoken text (route visual cues to `visual_hint`/`camera_hint`, mood to `tone`).
+   - Save via `studio_save_script` (pass `merge_scenes: true` when appending/updating blocks on long episodes).
+4. **Mode Dispatch (`studio_workflow_plan`)**:
+   - Short episode + `text_provider_ready: true`: `studio_episode_run_stage(stage: "script_normalize")`.
+   - Long episode or `text_provider_ready: false` (`recommended_authoring_mode: "agent_direct"`): normalize directly (or via `script-analyst`) and persist via `studio_save_script` + `studio_asset_upsert`.
