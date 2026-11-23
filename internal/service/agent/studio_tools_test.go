@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"app/internal/config"
 	"app/internal/contracts"
@@ -755,5 +756,376 @@ func TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests(t *testing.
 	}
 	if err := svcNoConv.ResolveApproval(ctx, appID, true); err != nil {
 		t.Fatalf("ResolveApproval on headless MCP approval failed: %v", err)
+	}
+}
+
+func TestStudioMCPCompactProjectionsAndMergeScenes(t *testing.T) {
+	ctx := context.Background()
+	base := t.TempDir()
+	ws := filepath.Join(base, "data", "workspace")
+	projectsDir := filepath.Join(ws, "projects")
+	mediaDir := filepath.Join(base, "data", "media")
+	profilesDir := filepath.Join(base, "data", "agent-profiles")
+	for _, d := range []string{ws, projectsDir, mediaDir, profilesDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	db, err := sqlite.Open(ctx, sqlite.Options{
+		Path:          filepath.Join(base, "data", "studio_compact.db"),
+		BackupDir:     filepath.Join(base, "data", "backups"),
+		BackupsToKeep: 1,
+		BusyTimeout:   time.Second,
+		Logger:        slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	wf, err := workflow.New(workflow.Options{
+		Paths:   paths.Paths{Data: filepath.Join(base, "data")},
+		Logger:  slog.New(slog.DiscardHandler),
+		TextGen: &stubStudioMCPTextGen{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stSvc := studiosvc.New(studiosvc.Options{
+		Repo:         sqlite.NewStudioRepository(db),
+		Workflow:     wf,
+		StudioConfig: config.Default(config.ModeDesktop).Studio,
+		ProjectsDir:  projectsDir,
+		Logger:       slog.New(slog.DiscardHandler),
+	})
+
+	agentRepo := sqlite.NewAgentRepository(db)
+	if err := agentRepo.SaveConversation(ctx, domainagent.Conversation{
+		ID:         "conv-compact",
+		ProviderID: domainagent.ProviderCodex,
+		Title:      "Compact Projection Test",
+		CreatedAt:  time.Now().UnixMilli(),
+		UpdatedAt:  time.Now().UnixMilli(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	limits := DefaultLimits()
+	limits.StudioCompactShotThreshold = 4
+	limits.StudioDefaultShotPageSize = 3
+	limits.StudioCompactTextPreviewChars = 20
+	limits.StudioLongScriptChunkChars = 80
+
+	svc, err := New(Options{
+		Repo:         agentRepo,
+		DataDir:      filepath.Join(base, "data"),
+		WorkspaceDir: ws,
+		ProjectsDir:  projectsDir,
+		MediaDir:     mediaDir,
+		ProfilesDir:  profilesDir,
+		Logger:       slog.New(slog.DiscardHandler),
+		Workflow:     wf,
+		Studio:       stSvc,
+		Limits:       limits,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+	svc.mu.Lock()
+	svc.conversationID = "conv-compact"
+	svc.mu.Unlock()
+
+	sT, cT := mcp.NewInMemoryTransports()
+	if _, err := svc.buildMCPServer().Connect(ctx, sT, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "compact-test"}, nil).Connect(ctx, cT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+
+	created := callMCPJSON(t, cs, "studio_project_create", map[string]any{
+		"title":           "Compact Film",
+		"genre":           "drama",
+		"production_mode": "storyboard_i2v",
+	})
+	projID := created["project"].(map[string]any)["id"].(string)
+	epID := created["active_episode"].(map[string]any)["episode"].(map[string]any)["id"].(string)
+	epScriptJSONPath := created["active_episode"].(map[string]any)["episode"].(map[string]any)["script_json_path"].(string)
+
+	// 1. studio_save_script with merge_scenes: true merges sequential blocks into normalized_script.json.
+	shortRaw := "Cảnh 1 ngắn gọn."
+	callMCPJSON(t, cs, "studio_save_script", map[string]any{
+		"episode_id":   epID,
+		"raw_script":   shortRaw,
+		"merge_scenes": true,
+		"normalized_script": map[string]any{
+			"title":        "Ep 1 Merged",
+			"genre":        "drama",
+			"aspect_ratio": "16:9",
+			"logline":      "Two blocks merge",
+			"language":     "vi",
+			"characters":   []string{"An"},
+			"scenes": []map[string]any{
+				{
+					"code":        "S01",
+					"title":       "Alley",
+					"location":    "Hẻm nhỏ",
+					"time_of_day": "night",
+					"beats": []map[string]any{
+						{
+							"code":         "B01",
+							"description":  "An enters",
+							"duration_sec": 4,
+							"asset_tags":   []string{"@An"},
+							"dialogues":    []map[string]any{},
+							"narrations":   []map[string]any{},
+						},
+					},
+				},
+			},
+		},
+	})
+	block2Save := callMCPJSON(t, cs, "studio_save_script", map[string]any{
+		"episode_id":   epID,
+		"merge_scenes": true,
+		"normalized_script": map[string]any{
+			"title":        "",
+			"genre":        "",
+			"aspect_ratio": "",
+			"logline":      "",
+			"characters":   []string{"an", "Minh"},
+			"scenes": []map[string]any{
+				{
+					"code":        "S02",
+					"title":       "Cafe",
+					"location":    "Old Cafe",
+					"time_of_day": "night",
+					"beats": []map[string]any{
+						{
+							"code":         "B02",
+							"description":  "Minh waits",
+							"duration_sec": 5,
+							"asset_tags":   []string{"@Minh"},
+							"dialogues":    []map[string]any{},
+							"narrations":   []map[string]any{},
+						},
+						{
+							"code":         "B03",
+							"description":  "An sits",
+							"duration_sec": 3,
+							"asset_tags":   []string{"@An"},
+							"dialogues":    []map[string]any{},
+							"narrations":   []map[string]any{},
+						},
+					},
+				},
+			},
+		},
+	})
+	// Short script + 0 shots stays uncompacted.
+	if _, hasCompact := block2Save["compact"]; hasCompact {
+		t.Fatalf("expected uncompacted save_script result below thresholds, got %+v", block2Save)
+	}
+	nsMap := block2Save["normalized_script"].(map[string]any)
+	if len(nsMap["scenes"].([]any)) != 2 || len(nsMap["characters"].([]any)) != 2 {
+		t.Fatalf("expected 2 merged scenes and 2 deduped characters, got %+v", nsMap)
+	}
+	diskNormBytes, err := os.ReadFile(epScriptJSONPath)
+	if err != nil {
+		t.Fatalf("read normalized_script.json: %v", err)
+	}
+	var diskNorm contracts.StudioNormalizedScript
+	if err := json.Unmarshal(diskNormBytes, &diskNorm); err != nil {
+		t.Fatalf("unmarshal normalized_script.json: %v", err)
+	}
+	if len(diskNorm.Scenes) != 2 || diskNorm.Scenes[0].Code != "S01" || diskNorm.Scenes[1].Code != "S02" {
+		t.Fatalf("unexpected merged scenes on disk: %+v", diskNorm.Scenes)
+	}
+
+	// 2. Short episode (<= StudioCompactShotThreshold and <= StudioLongScriptChunkChars) stays full by default.
+	callMCPJSON(t, cs, "studio_asset_upsert", map[string]any{
+		"project_id": projID,
+		"kind":       "character",
+		"name":       "An",
+		"code_tag":   "@An",
+	})
+	epFull := callMCPJSON(t, cs, "studio_episode_get", map[string]any{"episode_id": epID})
+	if _, hasCompact := epFull["compact"]; hasCompact {
+		t.Fatalf("expected full studio_episode_get below threshold, got %+v", epFull)
+	}
+	projFull := callMCPJSON(t, cs, "studio_project_get", map[string]any{"id": projID})
+	if _, hasCompact := projFull["compact"]; hasCompact {
+		t.Fatalf("expected full studio_project_get below threshold, got %+v", projFull)
+	}
+
+	// 3. Long raw_script (> StudioLongScriptChunkChars=80) triggers auto-compact with rune-safe preview truncation.
+	longRaw := strings.Repeat("Mưa rơi trắng trời qua con hẻm nhỏ. ", 6) // > 80 runes with multi-byte Vietnamese
+	longRawRunes := utf8.RuneCountInString(longRaw)
+	if longRawRunes <= limits.StudioLongScriptChunkChars {
+		t.Fatalf("test setup error: expected longRawRunes > %d, got %d", limits.StudioLongScriptChunkChars, longRawRunes)
+	}
+	saveLongRes := callMCPJSON(t, cs, "studio_save_script", map[string]any{
+		"episode_id": epID,
+		"raw_script": longRaw,
+	})
+	if saveLongRes["compact"] != true || saveLongRes["raw_script_truncated"] != true {
+		t.Fatalf("expected auto-compacted save_script on long raw_script, got %+v", saveLongRes)
+	}
+	if gotPreview := utf8.RuneCountInString(saveLongRes["raw_script"].(string)); gotPreview != limits.StudioCompactTextPreviewChars {
+		t.Fatalf("expected preview truncated to %d runes, got %d", limits.StudioCompactTextPreviewChars, gotPreview)
+	}
+
+	// Verify normalized_script_summary vs include_raw_script / include_normalized_script & compact=false.
+	epCompactScript := callMCPJSON(t, cs, "studio_episode_get", map[string]any{"episode_id": epID})
+	if epCompactScript["compact"] != true || epCompactScript["normalized_script"] != nil {
+		t.Fatalf("expected compact episode with omitted full normalized_script, got %+v", epCompactScript)
+	}
+	summaryObj := epCompactScript["normalized_script_summary"].(map[string]any)
+	summaryScenes := summaryObj["scenes"].([]any)
+	if len(summaryScenes) != 2 {
+		t.Fatalf("expected 2 scenes in normalized_script_summary, got %+v", summaryObj)
+	}
+	s02 := summaryScenes[1].(map[string]any)
+	if s02["code"] != "S02" || s02["beat_count"].(float64) != 2 || s02["duration_sec"].(float64) != 8 {
+		t.Fatalf("unexpected S02 summary: %+v", s02)
+	}
+
+	epFullIncludes := callMCPJSON(t, cs, "studio_episode_get", map[string]any{
+		"episode_id":                epID,
+		"compact":                   true,
+		"include_raw_script":        true,
+		"include_normalized_script": true,
+	})
+	if epFullIncludes["compact"] != true || epFullIncludes["raw_script_truncated"] != false || epFullIncludes["raw_script"] != longRaw || epFullIncludes["normalized_script"] == nil {
+		t.Fatalf("expected full raw_script and normalized_script inside compact view when requested, got %+v", epFullIncludes)
+	}
+
+	epForcedFull := callMCPJSON(t, cs, "studio_episode_get", map[string]any{
+		"episode_id": epID,
+		"compact":    false,
+	})
+	if _, hasCompact := epForcedFull["compact"]; hasCompact || epForcedFull["raw_script"] != longRaw {
+		t.Fatalf("expected compact=false to return full uncompacted episode, got %+v", epForcedFull)
+	}
+
+	// Restore short raw_script so we also test shot-threshold-only compaction independently.
+	callMCPJSON(t, cs, "studio_save_script", map[string]any{
+		"episode_id": epID,
+		"raw_script": shortRaw,
+	})
+
+	// 4. Upsert shots up to threshold (<=4 stays full) then > threshold (compact receipt + auto-paged get).
+	projRoot := created["project"].(map[string]any)["root_dir"].(string)
+	kfFile := filepath.Join(projRoot, "assets", "kf1.png")
+	vidFile := filepath.Join(projRoot, "episodes", "ep01", "media", "videos", "v1.mp4")
+	audFile := filepath.Join(projRoot, "episodes", "ep01", "media", "audio", "a1.wav")
+	for _, f := range []string{kfFile, vidFile, audFile} {
+		_ = os.MkdirAll(filepath.Dir(f), 0o755)
+	}
+	writeTinyTestPNG(kfFile, 8, 8)
+	_ = os.WriteFile(vidFile, []byte("mp4"), 0o644)
+	_ = os.WriteFile(audFile, []byte("wav"), 0o644)
+	for seq := 1; seq <= 4; seq++ {
+		args := map[string]any{
+			"episode_id": epID,
+			"seq":        seq,
+			"scene_code": "S01",
+			"title":      "Shot",
+		}
+		if seq == 1 {
+			args["keyframe_path"] = kfFile
+			args["video_path"] = vidFile
+			args["audio_path"] = audFile
+		}
+		upRes := callMCPJSON(t, cs, "studio_shot_upsert", args)
+		if _, hasCompact := upRes["compact"]; hasCompact {
+			t.Fatalf("expected uncompacted studio_shot_upsert at %d shots (<= %d), got %+v", seq, limits.StudioCompactShotThreshold, upRes)
+		}
+	}
+	// Explicit shot_limit on <= threshold episode enables paged compact mode.
+	epExplicitPage := callMCPJSON(t, cs, "studio_episode_get", map[string]any{
+		"episode_id":  epID,
+		"shot_offset": 1,
+		"shot_limit":  2,
+	})
+	if epExplicitPage["compact"] != true || len(epExplicitPage["shots"].([]any)) != 2 ||
+		epExplicitPage["has_more_shots"] != true || epExplicitPage["next_shot_offset"].(float64) != 3 {
+		t.Fatalf("expected paged compact view for explicit shot_limit/offset, got %+v", epExplicitPage)
+	}
+
+	// Add 5th and 6th shots (> threshold=4): studio_shot_upsert returns compact receipt.
+	for seq := 5; seq <= 6; seq++ {
+		upRes := callMCPJSON(t, cs, "studio_shot_upsert", map[string]any{
+			"episode_id": epID,
+			"seq":        seq,
+			"scene_code": "S02",
+			"title":      "Shot",
+		})
+		if upRes["compact"] != true || int(upRes["total_shots"].(float64)) != seq || upRes["shot"] == nil {
+			t.Fatalf("expected compact studio_shot_upsert receipt at %d shots, got %+v", seq, upRes)
+		}
+	}
+
+	// Auto-compact & default pagination (page size 3) on studio_episode_get.
+	page1 := callMCPJSON(t, cs, "studio_episode_get", map[string]any{"episode_id": epID})
+	if page1["compact"] != true || page1["raw_script_truncated"] != false ||
+		int(page1["shot_offset"].(float64)) != 0 ||
+		int(page1["shot_limit"].(float64)) != limits.StudioDefaultShotPageSize ||
+		int(page1["total_shots"].(float64)) != 6 ||
+		len(page1["shots"].([]any)) != 3 ||
+		page1["has_more_shots"] != true ||
+		int(page1["next_shot_offset"].(float64)) != 3 {
+		t.Fatalf("unexpected page 1 compact response: %+v", page1)
+	}
+	counts := page1["counts"].(map[string]any)
+	if int(counts["assets"].(float64)) != 1 || int(counts["shots"].(float64)) != 6 ||
+		int(counts["scenes"].(float64)) != 2 || int(counts["beats"].(float64)) != 3 ||
+		int(counts["keyframes_ready"].(float64)) != 1 || int(counts["videos_ready"].(float64)) != 1 ||
+		int(counts["tts_ready"].(float64)) != 1 {
+		t.Fatalf("unexpected compact counts: %+v", counts)
+	}
+
+	page2 := callMCPJSON(t, cs, "studio_episode_get", map[string]any{
+		"episode_id":  epID,
+		"shot_offset": int(page1["next_shot_offset"].(float64)),
+		"shot_limit":  3,
+	})
+	if page2["compact"] != true || len(page2["shots"].([]any)) != 3 ||
+		page2["has_more_shots"] != false || int(page2["next_shot_offset"].(float64)) != 6 {
+		t.Fatalf("unexpected page 2 compact response: %+v", page2)
+	}
+
+	// 5. studio_project_get auto-compacts active_episode when > threshold, and honors compact=false.
+	projCompact := callMCPJSON(t, cs, "studio_project_get", map[string]any{"id": projID})
+	if projCompact["compact"] != true {
+		t.Fatalf("expected studio_project_get to auto-compact when active_episode > threshold, got %+v", projCompact)
+	}
+	activeCompact := projCompact["active_episode"].(map[string]any)
+	if activeCompact["compact"] != true || len(activeCompact["shots"].([]any)) != 3 {
+		t.Fatalf("expected compact active_episode inside studio_project_get, got %+v", activeCompact)
+	}
+	projForcedFull := callMCPJSON(t, cs, "studio_project_get", map[string]any{"id": projID, "compact": false})
+	if _, hasCompact := projForcedFull["compact"]; hasCompact {
+		t.Fatalf("expected studio_project_get compact=false to return uncompacted result, got %+v", projForcedFull)
+	}
+
+	// 6. studio_episode_run_stage synchronous response (probe_shots on a shot without video) returns compact projection above threshold.
+	shot2ID := page1["shots"].([]any)[1].(map[string]any)["id"].(string)
+	stageCompact := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
+		"episode_id": epID,
+		"stage":      "probe_shots",
+		"shot_ids":   []string{shot2ID},
+	})
+	if stageCompact["compact"] != true {
+		t.Fatalf("expected compact studio_episode_run_stage response above threshold, got %+v", stageCompact)
+	}
+	stageEp := stageCompact["episode"].(map[string]any)
+	if stageEp["compact"] != true || len(stageEp["shots"].([]any)) != 3 {
+		t.Fatalf("expected compact episode in studio_episode_run_stage response, got %+v", stageEp)
 	}
 }
