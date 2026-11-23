@@ -148,40 +148,43 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 			title = "Episode 1"
 		}
 
-		progress.Report(ctx, progress.Update{
-			Percent: 15,
-			Message: "Analyzing and normalizing screenplay…",
-			Key:     "studio.progress.script_normalize",
-		})
-
 		defaultDur := opts.StudioConfig.DefaultShotDurationSec
 		maxDur := opts.StudioConfig.MaxShotDurationSec
 		sysPrompt := fmt.Sprintf("You are an expert film director and screenplay structurer. "+
-			"Convert the provided script into a clean, faithful NormalizedScript JSON object preserving the original story language in dialogue and narration. "+
-			"Split each scene into concise visual beats (typically %d-%d seconds each) suitable for AI video shot production. "+
-			"For genre='drama', populate beat.dialogues with speaker lines; for genre='narration', populate beat.narrations with voiceover segments. "+
-			"Use consistent @Tag identifiers in beat.asset_tags (e.g. @Hero, @Cafe).",
+			"Accept any source format (standard screenplay INT./EXT., prose/novel, 2-column AV or timestamped documentary/TVC script, rough outline/treatment, or SRT/transcript) and convert it into a clean, faithful NormalizedScript JSON object. "+
+			"Hybrid audio separation: populate beat.dialogues for spoken character lines and beat.narrations for voiceover segments, and NEVER set both narrations and dialogues on the same beat—split consecutive narration and dialogue into separate sequential beats. "+
+			"Preserve the original human language verbatim in dialogue lines and narration text, and strip production/stage tags such as [SFX], [BGM], [CUT TO], or [V.O.] from spoken lines. "+
+			"Split each scene into concise visual beats (typically %d-%d seconds each) respecting natural spoken speech-duration pacing so spoken words fit comfortably within duration_sec. "+
+			"Write visual descriptions in clear English and use consistent ASCII @Tag identifiers in beat.asset_tags (e.g. @Hero, @Cafe). "+
+			"When Continuity Carryover context is provided for a multi-chunk script, reuse the established character names and @Tags and continue numbering from the requested next scene and beat codes.",
 			max(domainstudio.MinShotDurationSec, defaultDur-1), maxDur)
 
-		userPrompt := fmt.Sprintf("Genre: %s\nEpisode Title: %s\nTarget Aspect Ratio: %s\n\nRaw Script:\n%s",
-			genre, title, aspect, rawScript)
+		chunks := splitRawScriptChunks(rawScript, opts.StudioConfig.LongScriptChunkChars)
+		modelRef := strings.TrimSpace(in.Model)
 
-		res, err := opts.TextGen.GenerateText(ctx, domainmedia.TextRequest{
-			ModelRef:       strings.TrimSpace(in.Model),
-			SystemPrompt:   sysPrompt,
-			UserPrompt:     userPrompt,
-			JSONSchemaName: "normalized_script",
-			JSONSchema:     normalizedScriptSchema,
-		})
-		if err != nil {
-			return contracts.ScriptNormalizeOutput{}, err
+		var (
+			script   domainstudio.NormalizedScript
+			provider string
+			model    string
+			err      error
+		)
+		if len(chunks) <= 1 {
+			progress.Report(ctx, progress.Update{
+				Percent: 15,
+				Message: "Analyzing and normalizing screenplay…",
+				Key:     "studio.progress.script_normalize",
+			})
+			script, provider, model, err = runSingleScriptNormalize(ctx, opts.TextGen, modelRef, sysPrompt, genre, title, aspect, rawScript)
+			if err != nil {
+				return contracts.ScriptNormalizeOutput{}, err
+			}
+		} else {
+			script, provider, model, err = runChunkedScriptNormalize(ctx, opts.TextGen, modelRef, sysPrompt, genre, title, aspect, chunks)
+			if err != nil {
+				return contracts.ScriptNormalizeOutput{}, err
+			}
 		}
 
-		var script domainstudio.NormalizedScript
-		if err := json.Unmarshal(res.ParsedJSON, &script); err != nil {
-			return contracts.ScriptNormalizeOutput{}, apperr.Wrap(apperr.CodeUnavailable, "Failed to decode normalized script JSON", err).
-				WithMsg("errors.studio.llm_invalid_json", nil)
-		}
 		if strings.TrimSpace(script.Title) == "" {
 			script.Title = title
 		}
@@ -190,23 +193,8 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 			script.AspectRatio = aspect
 		}
 
-		beatCount := 0
-		for si := range script.Scenes {
-			if strings.TrimSpace(script.Scenes[si].Code) == "" {
-				script.Scenes[si].Code = fmt.Sprintf("S%02d", si+1)
-			}
-			for bi := range script.Scenes[si].Beats {
-				beatCount++
-				if strings.TrimSpace(script.Scenes[si].Beats[bi].Code) == "" {
-					script.Scenes[si].Beats[bi].Code = fmt.Sprintf("B%02d", beatCount)
-				}
-				if script.Scenes[si].Beats[bi].DurationSec <= 0 {
-					script.Scenes[si].Beats[bi].DurationSec = defaultDur
-				} else if script.Scenes[si].Beats[bi].DurationSec > maxDur {
-					script.Scenes[si].Beats[bi].DurationSec = maxDur
-				}
-			}
-		}
+		renumber := len(chunks) > 1
+		beatCount := normalizeScriptScenesAndBeats(&script, defaultDur, maxDur, renumber)
 
 		pretty, err := json.MarshalIndent(script, "", "  ")
 		if err != nil {
@@ -229,8 +217,216 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 			ScriptPath:           scriptPath,
 			SceneCount:           len(script.Scenes),
 			BeatCount:            beatCount,
-			Provider:             res.Provider,
-			Model:                res.Model,
+			Provider:             provider,
+			Model:                model,
 		}, nil
 	})
+}
+
+func runSingleScriptNormalize(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt string,
+	genre domainstudio.Genre,
+	title, aspect, rawScript string,
+) (domainstudio.NormalizedScript, string, string, error) {
+	userPrompt := fmt.Sprintf("Genre: %s\nEpisode Title: %s\nTarget Aspect Ratio: %s\n\nRaw Script:\n%s",
+		genre, title, aspect, rawScript)
+	return callScriptNormalizeLLM(ctx, textGen, modelRef, sysPrompt, userPrompt)
+}
+
+type normalizeBeatSummary struct {
+	sceneCode string
+	beatCode  string
+	beat      domainstudio.Beat
+}
+
+func runChunkedScriptNormalize(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt string,
+	genre domainstudio.Genre,
+	title, aspect string,
+	chunks []string,
+) (domainstudio.NormalizedScript, string, string, error) {
+	var (
+		merged           domainstudio.NormalizedScript
+		seenCharacters   = make(map[string]bool)
+		seenTags         = make(map[string]bool)
+		collectedTags    []string
+		recentBeats      []normalizeBeatSummary
+		runningBeatCount int
+		lastProvider     string
+		lastModel        string
+	)
+
+	for i, chunk := range chunks {
+		if err := ctx.Err(); err != nil {
+			return domainstudio.NormalizedScript{}, "", "", err
+		}
+		reportChunkProgress(ctx, i, len(chunks), "studio.progress.script_normalize", "Analyzing and normalizing screenplay")
+
+		var userPrompt string
+		if i == 0 {
+			userPrompt = fmt.Sprintf("Genre: %s\nEpisode Title: %s\nTarget Aspect Ratio: %s\nChunk: 1/%d\n\nRaw Script Chunk:\n%s",
+				genre, title, aspect, len(chunks), chunk)
+		} else {
+			carryover := formatNormalizeCarryover(merged.Characters, collectedTags, len(merged.Scenes)+1, runningBeatCount+1, recentBeats)
+			userPrompt = fmt.Sprintf("Genre: %s\nEpisode Title: %s\nTarget Aspect Ratio: %s\nChunk: %d/%d\n\n%s\n\nRaw Script Chunk:\n%s",
+				genre, title, aspect, i+1, len(chunks), carryover, chunk)
+		}
+
+		part, prov, mod, err := callScriptNormalizeLLM(ctx, textGen, modelRef, sysPrompt, userPrompt)
+		if err != nil {
+			return domainstudio.NormalizedScript{}, "", "", err
+		}
+		if prov != "" {
+			lastProvider = prov
+		}
+		if mod != "" {
+			lastModel = mod
+		}
+
+		if strings.TrimSpace(merged.Title) == "" && strings.TrimSpace(part.Title) != "" {
+			merged.Title = strings.TrimSpace(part.Title)
+		}
+		if strings.TrimSpace(merged.AspectRatio) == "" && strings.TrimSpace(part.AspectRatio) != "" {
+			merged.AspectRatio = strings.TrimSpace(part.AspectRatio)
+		}
+		if strings.TrimSpace(merged.Logline) == "" && strings.TrimSpace(part.Logline) != "" {
+			merged.Logline = strings.TrimSpace(part.Logline)
+		}
+		if strings.TrimSpace(merged.Language) == "" && strings.TrimSpace(part.Language) != "" {
+			merged.Language = strings.TrimSpace(part.Language)
+		}
+
+		for _, ch := range part.Characters {
+			trimmed := strings.TrimSpace(ch)
+			if trimmed == "" {
+				continue
+			}
+			key := strings.ToLower(trimmed)
+			if !seenCharacters[key] {
+				seenCharacters[key] = true
+				merged.Characters = append(merged.Characters, trimmed)
+			}
+		}
+
+		var chunkBeats []normalizeBeatSummary
+		for _, sc := range part.Scenes {
+			merged.Scenes = append(merged.Scenes, sc)
+			scCode := fmt.Sprintf("S%02d", len(merged.Scenes))
+			for _, bt := range sc.Beats {
+				runningBeatCount++
+				btCode := fmt.Sprintf("B%02d", runningBeatCount)
+				for _, tag := range bt.AssetTags {
+					norm := domainstudio.NormalizeCodeTag(tag, "")
+					if norm == "" {
+						continue
+					}
+					key := strings.ToLower(norm)
+					if !seenTags[key] {
+						seenTags[key] = true
+						collectedTags = append(collectedTags, norm)
+					}
+				}
+				chunkBeats = append(chunkBeats, normalizeBeatSummary{
+					sceneCode: scCode,
+					beatCode:  btCode,
+					beat:      bt,
+				})
+			}
+		}
+		if len(chunkBeats) > 0 {
+			if len(chunkBeats) > 2 {
+				recentBeats = chunkBeats[len(chunkBeats)-2:]
+			} else {
+				recentBeats = chunkBeats
+			}
+		}
+	}
+
+	progress.Report(ctx, progress.Update{
+		Percent: 90,
+		Message: "Finalizing normalized screenplay…",
+		Key:     "studio.progress.script_normalize",
+	})
+
+	return merged, lastProvider, lastModel, nil
+}
+
+func formatNormalizeCarryover(characters, tags []string, nextSceneNum, nextBeatNum int, recent []normalizeBeatSummary) string {
+	var b strings.Builder
+	b.WriteString("Continuity Carryover from Previous Chunks:\n")
+	if len(characters) > 0 {
+		fmt.Fprintf(&b, "- Existing Characters: %s\n", strings.Join(characters, ", "))
+	} else {
+		b.WriteString("- Existing Characters: (none yet)\n")
+	}
+	if len(tags) > 0 {
+		fmt.Fprintf(&b, "- Existing @Tags: %s\n", strings.Join(tags, ", "))
+	} else {
+		b.WriteString("- Existing @Tags: (none yet)\n")
+	}
+	fmt.Fprintf(&b, "- Next Codes: start new scenes at S%02d and new beats at B%02d.\n", nextSceneNum, nextBeatNum)
+	if len(recent) > 0 {
+		b.WriteString("- Summary of Last 2 Beats of Previous Chunk:\n")
+		for _, r := range recent {
+			desc := truncateRunes(r.beat.Description, 180)
+			if len(r.beat.Dialogues) > 0 {
+				d := r.beat.Dialogues[len(r.beat.Dialogues)-1]
+				fmt.Fprintf(&b, "  * [%s/%s] %s (Dialogue %s: %q)\n", r.sceneCode, r.beatCode, desc, d.Speaker, truncateRunes(d.Line, 100))
+			} else if len(r.beat.Narrations) > 0 {
+				n := r.beat.Narrations[len(r.beat.Narrations)-1]
+				fmt.Fprintf(&b, "  * [%s/%s] %s (Narration: %q)\n", r.sceneCode, r.beatCode, desc, truncateRunes(n.Text, 100))
+			} else {
+				fmt.Fprintf(&b, "  * [%s/%s] %s\n", r.sceneCode, r.beatCode, desc)
+			}
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func callScriptNormalizeLLM(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt, userPrompt string,
+) (domainstudio.NormalizedScript, string, string, error) {
+	res, err := textGen.GenerateText(ctx, domainmedia.TextRequest{
+		ModelRef:       modelRef,
+		SystemPrompt:   sysPrompt,
+		UserPrompt:     userPrompt,
+		JSONSchemaName: "normalized_script",
+		JSONSchema:     normalizedScriptSchema,
+	})
+	if err != nil {
+		return domainstudio.NormalizedScript{}, "", "", err
+	}
+	var script domainstudio.NormalizedScript
+	if err := json.Unmarshal(res.ParsedJSON, &script); err != nil {
+		return domainstudio.NormalizedScript{}, "", "", apperr.Wrap(apperr.CodeUnavailable, "Failed to decode normalized script JSON", err).
+			WithMsg("errors.studio.llm_invalid_json", nil)
+	}
+	return script, res.Provider, res.Model, nil
+}
+
+func normalizeScriptScenesAndBeats(script *domainstudio.NormalizedScript, defaultDur, maxDur int, forceRenumber bool) int {
+	beatCount := 0
+	for si := range script.Scenes {
+		if forceRenumber || strings.TrimSpace(script.Scenes[si].Code) == "" {
+			script.Scenes[si].Code = fmt.Sprintf("S%02d", si+1)
+		}
+		for bi := range script.Scenes[si].Beats {
+			beatCount++
+			if forceRenumber || strings.TrimSpace(script.Scenes[si].Beats[bi].Code) == "" {
+				script.Scenes[si].Beats[bi].Code = fmt.Sprintf("B%02d", beatCount)
+			}
+			if script.Scenes[si].Beats[bi].DurationSec <= 0 {
+				script.Scenes[si].Beats[bi].DurationSec = defaultDur
+			} else if script.Scenes[si].Beats[bi].DurationSec > maxDur {
+				script.Scenes[si].Beats[bi].DurationSec = maxDur
+			}
+		}
+	}
+	return beatCount
 }

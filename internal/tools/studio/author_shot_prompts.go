@@ -146,41 +146,51 @@ func NewAuthorShotPromptsNode(opts Options) engine.Node {
 			defaultDur = in.DefaultDurationSec
 		}
 
-		progress.Report(ctx, progress.Update{
-			Percent: 15,
-			Message: "Authoring storyboard and video prompts…",
-			Key:     "studio.progress.author_shots",
-		})
+		var script domainstudio.NormalizedScript
+		if err := json.Unmarshal([]byte(scriptRaw), &script); err != nil {
+			return contracts.AuthorShotPromptsOutput{}, apperr.Validation("normalized_script_json must be a valid NormalizedScript JSON object")
+		}
 
 		sysPrompt := fmt.Sprintf("You are an AI cinematography supervisor. Transform every beat of the normalized script into concrete, sequential video shots. "+
-			"For each shot, write: (1) image_prompt (detailed English keyframe composition, lighting, character wardrobe/appearance, framing), "+
-			"(2) video_prompt (motion, camera movement, acting beats, lip/audio cues; preserve dialogue cues when Drama), "+
-			"(3) ref_asset_tags matching the @Tags in the asset bible, "+
-			"(4) narration_text and dialogues preserved verbatim in the original script language. "+
+			"Strictly separate Still vs Motion: "+
+			"(1) image_prompt: static English keyframe composition ONLY (framing, character pose, wardrobe, facial expression, setting, lighting, @Tags; no camera motion or transition instructions); "+
+			"(2) video_prompt: motion ONLY (camera movement, character acting beats, physics, lip/speech cues); NEVER use edit-trigger verbs (replace, change, remove, delete, modify, extend, continue) in video_prompt—describe target motion narratively instead; "+
+			"NEVER include background music (BGM), subtitle/caption text, or watermark instructions in image_prompt or video_prompt; "+
+			"(3) ref_asset_tags matching canonical @Tags in the asset bible; "+
+			"(4) keep narration_text and dialogues verbatim in the original script language, and NEVER put both narration_text and dialogues on the same shot. "+
 			"Keep duration_sec realistic (%d-%d seconds per shot, default %ds).",
 			domainstudio.MinShotDurationSec, maxDur, defaultDur)
 
-		userPrompt := fmt.Sprintf("Production Mode: %s\nDefault Shot Mode: %s\nDefault Shot Duration (s): %d\nStyle Prompt: %s\n\nNormalized Script JSON:\n%s\n\nAsset Bible JSON:\n%s",
-			prodMode, shotModeDef, defaultDur, strings.TrimSpace(in.StylePrompt), scriptRaw, bibleRaw)
+		sceneChunks := chunkNormalizedScenesByBeats(script.Scenes, opts.StudioConfig.AuthorShotsChunkBeats)
+		modelRef := strings.TrimSpace(in.Model)
+		stylePrompt := strings.TrimSpace(in.StylePrompt)
 
-		res, err := opts.TextGen.GenerateText(ctx, domainmedia.TextRequest{
-			ModelRef:       strings.TrimSpace(in.Model),
-			SystemPrompt:   sysPrompt,
-			UserPrompt:     userPrompt,
-			JSONSchemaName: "shot_prompt_package",
-			JSONSchema:     shotPromptPackageSchema,
-		})
-		if err != nil {
-			return contracts.AuthorShotPromptsOutput{}, err
+		var (
+			pkg      domainstudio.ShotPromptPackage
+			provider string
+			model    string
+			err      error
+		)
+		if len(sceneChunks) <= 1 {
+			progress.Report(ctx, progress.Update{
+				Percent: 15,
+				Message: "Authoring storyboard and video prompts…",
+				Key:     "studio.progress.author_shots",
+			})
+			userPrompt := fmt.Sprintf("Production Mode: %s\nDefault Shot Mode: %s\nDefault Shot Duration (s): %d\nStyle Prompt: %s\n\nNormalized Script JSON:\n%s\n\nAsset Bible JSON:\n%s",
+				prodMode, shotModeDef, defaultDur, stylePrompt, scriptRaw, bibleRaw)
+			pkg, provider, model, err = callAuthorShotsLLM(ctx, opts.TextGen, modelRef, sysPrompt, userPrompt)
+			if err != nil {
+				return contracts.AuthorShotPromptsOutput{}, err
+			}
+		} else {
+			pkg, provider, model, err = runChunkedAuthorShots(ctx, opts.TextGen, modelRef, sysPrompt, prodMode, shotModeDef, defaultDur, stylePrompt, bibleRaw, script, sceneChunks)
+			if err != nil {
+				return contracts.AuthorShotPromptsOutput{}, err
+			}
 		}
 
-		var pkg domainstudio.ShotPromptPackage
-		if err := json.Unmarshal(res.ParsedJSON, &pkg); err != nil {
-			return contracts.AuthorShotPromptsOutput{}, apperr.Wrap(apperr.CodeUnavailable, "Failed to decode shots JSON", err).
-				WithMsg("errors.studio.llm_invalid_json", nil)
-		}
 		pkg.ProductionMode = prodMode
-
 		for i := range pkg.Shots {
 			pkg.Shots[i].Seq = i + 1
 			if pkg.Shots[i].ShotMode == "" {
@@ -215,8 +225,110 @@ func NewAuthorShotPromptsNode(opts Options) engine.Node {
 			ShotsJSON: string(pretty),
 			ShotsPath: shotsPath,
 			ShotCount: len(pkg.Shots),
-			Provider:  res.Provider,
-			Model:     res.Model,
+			Provider:  provider,
+			Model:     model,
 		}, nil
 	})
+}
+
+func runChunkedAuthorShots(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt string,
+	prodMode domainstudio.ProductionMode,
+	shotModeDef domainstudio.ShotMode,
+	defaultDur int,
+	stylePrompt, bibleRaw string,
+	script domainstudio.NormalizedScript,
+	sceneChunks [][]domainstudio.Scene,
+) (domainstudio.ShotPromptPackage, string, string, error) {
+	var (
+		merged       domainstudio.ShotPromptPackage
+		lastProvider string
+		lastModel    string
+	)
+
+	for i, scenes := range sceneChunks {
+		if err := ctx.Err(); err != nil {
+			return domainstudio.ShotPromptPackage{}, "", "", err
+		}
+		reportChunkProgress(ctx, i, len(sceneChunks), "studio.progress.author_shots", "Authoring storyboard and video prompts")
+
+		chunkScript := domainstudio.NormalizedScript{
+			Title:       script.Title,
+			Genre:       script.Genre,
+			AspectRatio: script.AspectRatio,
+			Logline:     script.Logline,
+			Language:    script.Language,
+			Characters:  script.Characters,
+			Scenes:      scenes,
+		}
+		chunkJSON, err := json.Marshal(chunkScript)
+		if err != nil {
+			return domainstudio.ShotPromptPackage{}, "", "", apperr.Internal(err)
+		}
+
+		startSeq := len(merged.Shots) + 1
+		var b strings.Builder
+		fmt.Fprintf(&b, "Production Mode: %s\nDefault Shot Mode: %s\nDefault Shot Duration (s): %d\nStyle Prompt: %s\nChunk: %d/%d\nStarting Seq Offset: %d\n",
+			prodMode, shotModeDef, defaultDur, stylePrompt, i+1, len(sceneChunks), startSeq)
+		if i > 0 && len(merged.Shots) > 0 {
+			tailStart := max(0, len(merged.Shots)-2)
+			b.WriteString("\nPrevious Chunk Tail (maintain visual and narrative continuity):\n")
+			for _, sh := range merged.Shots[tailStart:] {
+				fmt.Fprintf(&b, "- Seq %d | scene_code: %s | title: %s | video_prompt: %s\n",
+					sh.Seq, sh.SceneCode, sh.Title, truncateRunes(sh.VideoPrompt, 160))
+			}
+		}
+		fmt.Fprintf(&b, "\nNormalized Script Chunk JSON:\n%s\n\nAsset Bible JSON:\n%s", string(chunkJSON), bibleRaw)
+
+		chunkPkg, prov, mod, err := callAuthorShotsLLM(ctx, textGen, modelRef, sysPrompt, b.String())
+		if err != nil {
+			return domainstudio.ShotPromptPackage{}, "", "", err
+		}
+		if prov != "" {
+			lastProvider = prov
+		}
+		if mod != "" {
+			lastModel = mod
+		}
+		if strings.TrimSpace(merged.EpisodeTitle) == "" && strings.TrimSpace(chunkPkg.EpisodeTitle) != "" {
+			merged.EpisodeTitle = strings.TrimSpace(chunkPkg.EpisodeTitle)
+		}
+		for _, sh := range chunkPkg.Shots {
+			sh.Seq = len(merged.Shots) + 1
+			merged.Shots = append(merged.Shots, sh)
+		}
+	}
+
+	progress.Report(ctx, progress.Update{
+		Percent: 90,
+		Message: "Finalizing storyboard shot list…",
+		Key:     "studio.progress.author_shots",
+	})
+
+	return merged, lastProvider, lastModel, nil
+}
+
+func callAuthorShotsLLM(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt, userPrompt string,
+) (domainstudio.ShotPromptPackage, string, string, error) {
+	res, err := textGen.GenerateText(ctx, domainmedia.TextRequest{
+		ModelRef:       modelRef,
+		SystemPrompt:   sysPrompt,
+		UserPrompt:     userPrompt,
+		JSONSchemaName: "shot_prompt_package",
+		JSONSchema:     shotPromptPackageSchema,
+	})
+	if err != nil {
+		return domainstudio.ShotPromptPackage{}, "", "", err
+	}
+	var pkg domainstudio.ShotPromptPackage
+	if err := json.Unmarshal(res.ParsedJSON, &pkg); err != nil {
+		return domainstudio.ShotPromptPackage{}, "", "", apperr.Wrap(apperr.CodeUnavailable, "Failed to decode shots JSON", err).
+			WithMsg("errors.studio.llm_invalid_json", nil)
+	}
+	return pkg, res.Provider, res.Model, nil
 }
