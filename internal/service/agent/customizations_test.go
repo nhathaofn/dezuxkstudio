@@ -191,6 +191,325 @@ func TestCustomizationManagerSHA256SyncMatrix(t *testing.T) {
 	}
 }
 
+func readTestCustomizationManifest(t *testing.T, mgr *customizationManager) customizationManifest {
+	t.Helper()
+	raw, err := os.ReadFile(mgr.manifestPath())
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var mf customizationManifest
+	if err := json.Unmarshal(raw, &mf); err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	return mf
+}
+
+func TestCompanionResourcesSyncAndReadSkill(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "agent-customizations")
+	mgr := newCustomizationManager(dir)
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatalf("EnsureSynced: %v", err)
+	}
+
+	expected := []struct {
+		skill   string
+		res     string
+		snippet string
+	}{
+		{"film-director", "references/long-episode-playbook.md", "Long-Episode Production Playbook"},
+		{"screenplay-normalize", "references/format-adaptation.md", "Format Adaptation"},
+		{"prompt-authoring", "references/cinematic-rules.md", "Cinematic Prompting"},
+	}
+
+	mf := readTestCustomizationManifest(t, mgr)
+	for _, tc := range expected {
+		rel := "skills/" + tc.skill + "/" + tc.res
+		rec, ok := mf.Resources[rel]
+		if !ok || rec.State != domainagent.CustomizationManaged {
+			t.Fatalf("expected managed manifest resource %q, got ok=%v rec=%+v", rel, ok, rec)
+		}
+		if _, err := os.Stat(mgr.diskPath(rel)); err != nil {
+			t.Fatalf("expected companion file %q on disk: %v", rel, err)
+		}
+
+		sk, skillBody, err := mgr.ReadSkill(tc.skill, "")
+		if err != nil {
+			t.Fatalf("ReadSkill(%q, \"\"): %v", tc.skill, err)
+		}
+		if skillBody == "" {
+			t.Fatalf("expected non-empty SKILL.md body for %q", tc.skill)
+		}
+		var listed bool
+		for _, r := range sk.Resources {
+			if r == tc.res {
+				listed = true
+				break
+			}
+		}
+		if !listed {
+			t.Fatalf("expected ReadSkill(%q, \"\") resources to include %q, got %v", tc.skill, tc.res, sk.Resources)
+		}
+
+		_, resBody, err := mgr.ReadSkill(tc.skill, tc.res)
+		if err != nil {
+			t.Fatalf("ReadSkill(%q, %q): %v", tc.skill, tc.res, err)
+		}
+		if !strings.Contains(resBody, tc.snippet) {
+			t.Fatalf("expected %q body to contain %q, got:\n%s", rel, tc.snippet, resBody)
+		}
+	}
+
+	if _, _, err := mgr.ReadSkill("film-director", "../screenplay-normalize/SKILL.md"); err == nil {
+		t.Fatal("expected path traversal resource request to fail")
+	}
+
+	// Tier-1 catalog must remain compact and omit companion reference files/bodies.
+	skillsBlock, _ := mgr.PromptCatalogBlocks()
+	if !strings.Contains(skillsBlock, "film-director") {
+		t.Fatalf("expected film-director in Tier-1 catalog, got:\n%s", skillsBlock)
+	}
+	for _, leak := range []string{"long-episode-playbook.md", "format-adaptation.md", "cinematic-rules.md", "Long-Episode Production Playbook"} {
+		if strings.Contains(skillsBlock, leak) {
+			t.Fatalf("Tier-1 catalog should remain compact; unexpected %q in:\n%s", leak, skillsBlock)
+		}
+	}
+}
+
+func TestCompanionResourcesFastForwardAndUserModified(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "agent-customizations")
+	mgr := newCustomizationManager(dir)
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatalf("initial EnsureSynced: %v", err)
+	}
+
+	ffRel := "skills/film-director/references/long-episode-playbook.md"
+	umRel := "skills/screenplay-normalize/references/format-adaptation.md"
+
+	// Simulate user editing format-adaptation.md directly on disk.
+	userEdit := []byte("# Custom Adaptation Rules\nKeep user edits intact.\n")
+	if err := os.WriteFile(mgr.diskPath(umRel), userEdit, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate newer embedded built-in versions for both companion files.
+	v2Playbook := normalizeCustomizationBytes([]byte("# Long-Episode Playbook v2\nUpdated built-in guidance.\n"))
+	v2Adaptation := normalizeCustomizationBytes([]byte("# Format Adaptation v2\nShould not overwrite user edit.\n"))
+	mgr.builtinResources[ffRel] = builtinResource{
+		ParentSkill: "film-director",
+		RelPath:     ffRel,
+		Content:     v2Playbook,
+		Hash:        sha256HexBytes(v2Playbook),
+	}
+	mgr.builtinResources[umRel] = builtinResource{
+		ParentSkill: "screenplay-normalize",
+		RelPath:     umRel,
+		Content:     v2Adaptation,
+		Hash:        sha256HexBytes(v2Adaptation),
+	}
+
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatalf("upgrade EnsureSynced: %v", err)
+	}
+
+	// Managed untouched resource fast-forwards to v2.
+	gotFF, err := os.ReadFile(mgr.diskPath(ffRel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotFF) != string(v2Playbook) {
+		t.Fatalf("expected fast-forward upgrade to v2, got:\n%s", string(gotFF))
+	}
+
+	// User-modified resource stays intact on disk and keeps user_modified state.
+	gotUM, err := os.ReadFile(mgr.diskPath(umRel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotUM) != string(userEdit) {
+		t.Fatalf("expected user-modified companion file preserved, got:\n%s", string(gotUM))
+	}
+
+	// Re-running EnsureSynced preserves both states cleanly.
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatal(err)
+	}
+	mf := readTestCustomizationManifest(t, mgr)
+	if rec := mf.Resources[ffRel]; rec.State != domainagent.CustomizationManaged || rec.BaseHash != sha256HexBytes(v2Playbook) || rec.LocalHash != sha256HexBytes(v2Playbook) {
+		t.Fatalf("unexpected manifest record for fast-forwarded resource: %+v", rec)
+	}
+	if rec := mf.Resources[umRel]; rec.State != domainagent.CustomizationUserModified || rec.BaseHash != sha256HexBytes(v2Adaptation) || rec.LocalHash != sha256HexBytes(userEdit) {
+		t.Fatalf("unexpected manifest record for user_modified resource: %+v", rec)
+	}
+}
+
+func TestCompanionResourcesTombstonesAndRestore(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "agent-customizations")
+	mgr := newCustomizationManager(dir)
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatalf("EnsureSynced: %v", err)
+	}
+
+	// 1. Delete only a companion resource on disk -> tombstone persists across EnsureSynced & upgrades.
+	cinematicRel := "skills/prompt-authoring/references/cinematic-rules.md"
+	if err := os.Remove(mgr.diskPath(cinematicRel)); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mgr.diskPath(cinematicRel)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected deleted companion resource to remain absent, stat err=%v", err)
+	}
+	v2Cinematic := normalizeCustomizationBytes([]byte("# Cinematic Rules v2\n"))
+	mgr.builtinResources[cinematicRel] = builtinResource{
+		ParentSkill: "prompt-authoring",
+		RelPath:     cinematicRel,
+		Content:     v2Cinematic,
+		Hash:        sha256HexBytes(v2Cinematic),
+	}
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mgr.diskPath(cinematicRel)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("tombstoned companion resource resurrected after upgrade!")
+	}
+	mf := readTestCustomizationManifest(t, mgr)
+	if rec := mf.Resources[cinematicRel]; rec.State != domainagent.CustomizationTombstone || rec.BaseHash != sha256HexBytes(v2Cinematic) {
+		t.Fatalf("expected tombstoned resource with refreshed BaseHash, got %+v", rec)
+	}
+	if _, _, err := mgr.ReadSkill("prompt-authoring", "references/cinematic-rules.md"); err == nil {
+		t.Fatal("expected ReadSkill on tombstoned companion resource to fail")
+	}
+	if err := mgr.RestoreBuiltIn(domainagent.CustomizationSkill, "prompt-authoring"); err != nil {
+		t.Fatalf("RestoreBuiltIn(prompt-authoring): %v", err)
+	}
+	if _, content, err := mgr.ReadSkill("prompt-authoring", "references/cinematic-rules.md"); err != nil || content != string(v2Cinematic) {
+		t.Fatalf("expected restored companion resource content, err=%v content=%q", err, content)
+	}
+
+	// 2. Delete parent skill -> tombstones built-in resources, removes non-built-in resource entries,
+	//    and prevents both existing and newly-added built-in references from resurrecting.
+	playbookRel := "skills/film-director/references/long-episode-playbook.md"
+	staleRel := "skills/film-director/references/stale-custom.md"
+	mf = readTestCustomizationManifest(t, mgr)
+	mf.Resources[staleRel] = manifestRecord{
+		Kind:      domainagent.CustomizationSkill,
+		Name:      "film-director",
+		RelPath:   staleRel,
+		LocalHash: "deadbeef",
+		State:     domainagent.CustomizationUserOnly,
+	}
+	if err := mgr.saveManifestLocked(mf); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := mgr.Delete(domainagent.CustomizationSkill, "film-director"); err != nil {
+		t.Fatalf("Delete(film-director): %v", err)
+	}
+	if _, err := os.Stat(mgr.diskPath(playbookRel)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected deleted skill companion resource absent, stat err=%v", err)
+	}
+	mf = readTestCustomizationManifest(t, mgr)
+	if _, exists := mf.Resources[staleRel]; exists {
+		t.Fatalf("expected non-built-in resource entry %q deleted with parent skill", staleRel)
+	}
+	if rec := mf.Resources[playbookRel]; rec.State != domainagent.CustomizationTombstone {
+		t.Fatalf("expected built-in resource %q tombstoned, got %+v", playbookRel, rec)
+	}
+
+	// Even when a brand-new built-in resource is added to a tombstoned parent skill, EnsureSynced keeps it absent.
+	extraRel := "skills/film-director/references/extra-guide.md"
+	extraBody := normalizeCustomizationBytes([]byte("# Extra Guide\n"))
+	mgr.builtinResources[extraRel] = builtinResource{
+		ParentSkill: "film-director",
+		RelPath:     extraRel,
+		Content:     extraBody,
+		Hash:        sha256HexBytes(extraBody),
+	}
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(mgr.diskPath(playbookRel)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("playbook resurrected despite tombstoned parent skill!")
+	}
+	if _, err := os.Stat(mgr.diskPath(extraRel)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("new companion resource materialized under tombstoned parent skill!")
+	}
+
+	// RestoreBuiltIn(film-director) restores SKILL.md and all built-in companion resources to managed state.
+	if err := mgr.RestoreBuiltIn(domainagent.CustomizationSkill, "film-director"); err != nil {
+		t.Fatalf("RestoreBuiltIn(film-director): %v", err)
+	}
+	if _, err := os.Stat(mgr.diskPath("skills/film-director/SKILL.md")); err != nil {
+		t.Fatalf("expected restored SKILL.md on disk: %v", err)
+	}
+	if _, err := os.Stat(mgr.diskPath(playbookRel)); err != nil {
+		t.Fatalf("expected restored playbook on disk: %v", err)
+	}
+	mf = readTestCustomizationManifest(t, mgr)
+	if rec := mf.Entries["skills/film-director/SKILL.md"]; rec.State != domainagent.CustomizationManaged {
+		t.Fatalf("expected restored SKILL.md managed, got %+v", rec)
+	}
+	if rec := mf.Resources[playbookRel]; rec.State != domainagent.CustomizationManaged {
+		t.Fatalf("expected restored playbook managed, got %+v", rec)
+	}
+	sk, body, err := mgr.ReadSkill("film-director", "references/long-episode-playbook.md")
+	if err != nil || !strings.Contains(body, "Long-Episode Production Playbook") {
+		t.Fatalf("expected ReadSkill after restore to return playbook, err=%v body=%q", err, body)
+	}
+	if len(sk.Resources) < 1 {
+		t.Fatalf("expected restored skill Resources populated, got %v", sk.Resources)
+	}
+}
+
+func TestCompanionResourcesBackwardCompatibleManifest(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "agent-customizations")
+	if err := os.MkdirAll(filepath.Join(dir, "skills", "screenplay-normalize"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an older .manifest.json without a "resources" field where film-director was tombstoned.
+	legacyManifest := `{
+  "version": 1,
+  "entries": {
+    "skills/film-director/SKILL.md": {
+      "kind": "skill",
+      "name": "film-director",
+      "rel_path": "skills/film-director/SKILL.md",
+      "base_hash": "legacy-hash",
+      "state": "tombstone"
+    }
+  }
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, customizationManifestFile), []byte(legacyManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr := newCustomizationManager(dir)
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatalf("EnsureSynced on legacy manifest: %v", err)
+	}
+
+	// Tombstoned parent skill from legacy manifest must not resurrect its newly introduced companion reference.
+	playbookPath := mgr.diskPath("skills/film-director/references/long-episode-playbook.md")
+	if _, err := os.Stat(playbookPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected legacy tombstoned skill reference absent, stat err=%v", err)
+	}
+	// Active skill's companion reference is materialized automatically.
+	adaptRel := "skills/screenplay-normalize/references/format-adaptation.md"
+	if _, err := os.Stat(mgr.diskPath(adaptRel)); err != nil {
+		t.Fatalf("expected %q synced on legacy manifest upgrade: %v", adaptRel, err)
+	}
+	mf := readTestCustomizationManifest(t, mgr)
+	if rec := mf.Resources[adaptRel]; rec.State != domainagent.CustomizationManaged {
+		t.Fatalf("expected %q managed in manifest, got %+v", adaptRel, rec)
+	}
+	if rec := mf.Resources["skills/film-director/references/long-episode-playbook.md"]; rec.State != domainagent.CustomizationTombstone {
+		t.Fatalf("expected legacy tombstoned parent skill resource marked tombstone, got %+v", rec)
+	}
+}
+
 func TestAccessPolicyBlocksCustomizationsDir(t *testing.T) {
 	f := newAccessFixture(t)
 	custDir := filepath.Join(f.base, "data", "agent-customizations")
