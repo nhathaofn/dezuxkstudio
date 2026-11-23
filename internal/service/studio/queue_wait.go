@@ -44,7 +44,7 @@ func (s *Service) WaitForQueue(ctx context.Context, p contracts.StudioQueueWaitP
 		jobs, err := s.repo.ListJobs(ctx, domainstudio.JobFilter{
 			ProjectID: strings.TrimSpace(p.ProjectID),
 			EpisodeID: strings.TrimSpace(p.EpisodeID),
-			Limit:     s.cfg.DefaultListLimit,
+			Limit:     s.cfg.WorkflowPlanJobScanLimit,
 		})
 		if err != nil {
 			return contracts.StudioQueueWaitResult{}, err
