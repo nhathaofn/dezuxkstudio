@@ -155,12 +155,16 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 							fmt.Sprintf("Replace all %d existing shots in %s / %s with %d shots",
 								len(epDetail.Shots), epDetail.Project.Title, epDetail.Episode.Code, len(p.Shots)),
 							func(execCtx context.Context) (any, error) {
-								return t123.BatchUpsertShots(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+								res, berr := t123.BatchUpsertShots(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+								if berr != nil {
+									return nil, berr
+								}
+								return s.projectBatchUpsertPayloadResult(p, res, nil, false, nil), nil
 							})
 					}
 				}
 			}
-			upsertedIDs, upsertedSeqs, needsBeforeSnapshot := collectBatchTargetRefs(p)
+			_, _, needsBeforeSnapshot := collectBatchTargetRefs(p)
 			var preExistingIDs map[string]bool
 			if needsBeforeSnapshot {
 				preExistingIDs = s.snapshotEpisodeShotIDs(guardedCtx, p.EpisodeID)
@@ -169,11 +173,7 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			markAppendedBatchShots(p, res, preExistingIDs, upsertedIDs, needsBeforeSnapshot)
-			if in.Compact != nil && !*in.Compact {
-				return mcpJSON(res)
-			}
-			return mcpJSON(s.projectBatchShotsForMCP(res, upsertedSeqs, upsertedIDs, in.Compact != nil && *in.Compact))
+			return mcpJSON(s.projectBatchUpsertPayloadResult(p, res, preExistingIDs, needsBeforeSnapshot, in.Compact))
 		})
 
 	addMCPTool(server, "studio_asset_rename",
@@ -317,6 +317,15 @@ type studioInspectShotsMCPMetaPayload struct {
 	RemainingShotIDs   []string `json:"remaining_shot_ids,omitempty"`
 	TotalTargetShots   int      `json:"total_target_shots,omitempty"`
 	FrameBudgetPerShot int      `json:"frame_budget_per_shot,omitempty"`
+}
+
+func (s *Service) projectBatchUpsertPayloadResult(p contracts.StudioShotsBatchUpsertPayload, res contracts.StudioShotListResult, preExistingIDs map[string]bool, needsBeforeSnapshot bool, compact *bool) any {
+	upsertedIDs, upsertedSeqs, _ := collectBatchTargetRefs(p)
+	markAppendedBatchShots(p, res, preExistingIDs, upsertedIDs, needsBeforeSnapshot)
+	if compact != nil && !*compact {
+		return res
+	}
+	return s.projectBatchShotsForMCP(res, upsertedSeqs, upsertedIDs, compact != nil && *compact)
 }
 
 func collectBatchTargetRefs(p contracts.StudioShotsBatchUpsertPayload) (map[string]bool, map[int]bool, bool) {

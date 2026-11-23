@@ -170,7 +170,11 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 					"Create auto-approved studio project",
 					fmt.Sprintf("Create studio project %q with AutoApproveBatches=true", strings.TrimSpace(in.Title)),
 					func(execCtx context.Context) (any, error) {
-						return s.studio.CreateProject(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+						res, err := s.studio.CreateProject(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+						if err != nil {
+							return nil, err
+						}
+						return s.projectProjectForMCP(res, nil), nil
 					})
 			}
 			res, err := s.studio.CreateProject(engine.WithFileGuard(ctx, s.CheckTrustedFile), p)
@@ -465,7 +469,11 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			}
 			return s.needsApproval(ctx, "studio_episode_run_stage", "", p, title, summary, func(execCtx context.Context) (any, error) {
 				p.Approved = true
-				return s.studio.RunStage(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+				res, rerr := s.studio.RunStage(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+				if rerr != nil {
+					return nil, rerr
+				}
+				return s.projectRunStageForMCP(res), nil
 			})
 		})
 }
