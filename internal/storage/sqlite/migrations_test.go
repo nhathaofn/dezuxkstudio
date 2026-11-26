@@ -64,8 +64,17 @@ func TestMigrations(t *testing.T) {
 			}
 		}
 
+		// Ensure dropped timeline tables do not exist after v25
+		for _, tbl := range []string{"studio_timelines", "studio_timeline_revisions"} {
+			var exists int
+			err := db.sql.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", tbl).Scan(&exists)
+			if err != nil || exists != 0 {
+				t.Errorf("table %s should not exist after v25, exists=%d, err=%v", tbl, exists, err)
+			}
+		}
+
 		// Ensure core tables exist
-		for _, tbl := range []string{"_schema_migrations", "app_metadata", "user_settings", "binary_configs", "agent_providers", "agent_chat_messages", "agent_allowed_dirs", "studio_projects", "studio_episodes", "studio_assets", "studio_shots", "studio_jobs", "studio_pricing_catalog", "studio_cost_ledger", "studio_media_versions", "studio_qc_reports", "studio_timelines", "studio_timeline_revisions"} {
+		for _, tbl := range []string{"_schema_migrations", "app_metadata", "user_settings", "binary_configs", "agent_providers", "agent_chat_messages", "agent_allowed_dirs", "studio_projects", "studio_episodes", "studio_assets", "studio_shots", "studio_jobs", "studio_pricing_catalog", "studio_cost_ledger", "studio_media_versions", "studio_qc_reports", "editor_projects"} {
 			var exists int
 			err := db.sql.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", tbl).Scan(&exists)
 			if err != nil || exists != 1 {
@@ -548,9 +557,122 @@ func TestMigrations(t *testing.T) {
 			t.Fatal("expected PRAGMA foreign_key_check to be empty")
 		}
 	})
+
+	t.Run("UpgradeFromV24_DropsStudioTimelineAndCreatesEditorProjects", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "v24.db")
+		backupDir := filepath.Join(dir, "backups")
+
+		now := time.Now().UnixMilli()
+		seedDBAtVersion(t, dbPath, 24, func(raw *sql.DB) {
+			if _, err := raw.Exec(`
+				INSERT INTO studio_projects (id, slug, title, genre, production_mode, aspect_ratio, root_dir, created_at, updated_at)
+				VALUES ('sp-v24', 'pilot-v24', 'Pilot V24', 'sci-fi', 'hybrid', '16:9', '/tmp/pilot', ?, ?)`,
+				now, now,
+			); err != nil {
+				t.Fatalf("seed studio_projects: %v", err)
+			}
+			if _, err := raw.Exec(`
+				INSERT INTO studio_episodes (id, project_id, code, title, stage, timeline_json_path, created_at, updated_at)
+				VALUES ('ep-v24', 'sp-v24', 'ep01', 'Episode One', 'export', 'episodes/ep01/timeline.json', ?, ?)`,
+				now, now,
+			); err != nil {
+				t.Fatalf("seed studio_episodes: %v", err)
+			}
+			if _, err := raw.Exec(`
+				INSERT INTO studio_timelines (episode_id, revision, timeline_json, updated_at)
+				VALUES ('ep-v24', 3, '{"version":1,"tracks":[]}', ?)`,
+				now,
+			); err != nil {
+				t.Fatalf("seed studio_timelines: %v", err)
+			}
+			if _, err := raw.Exec(`
+				INSERT INTO studio_timeline_revisions (id, episode_id, revision, actor, summary, timeline_json, created_at)
+				VALUES ('rev-1', 'ep-v24', 1, 'user', 'init', '{"version":1,"tracks":[]}', ?)`,
+				now,
+			); err != nil {
+				t.Fatalf("seed studio_timeline_revisions: %v", err)
+			}
+		})
+
+		db, err := Open(context.Background(), Options{
+			Path:          dbPath,
+			BackupDir:     backupDir,
+			BackupsToKeep: 2,
+			BusyTimeout:   time.Second,
+			Logger:        slog.New(slog.DiscardHandler),
+		})
+		if err != nil {
+			t.Fatalf("upgrade v24 -> latest failed: %v", err)
+		}
+		defer db.Close()
+
+		var maxVer int
+		if err := db.sql.QueryRow("SELECT MAX(version) FROM _schema_migrations").Scan(&maxVer); err != nil {
+			t.Fatal(err)
+		}
+		if want := latestMigration(t); maxVer != want || maxVer < 26 {
+			t.Fatalf("expected version %d (>=26), got %d", want, maxVer)
+		}
+
+		// Legacy studio_timelines & studio_timeline_revisions must be dropped; editor_projects must exist.
+		for _, dropped := range []string{"studio_timelines", "studio_timeline_revisions"} {
+			var cnt int
+			if err := db.sql.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, dropped).Scan(&cnt); err != nil {
+				t.Fatal(err)
+			}
+			if cnt != 0 {
+				t.Fatalf("expected legacy table %q dropped by v25 migration", dropped)
+			}
+		}
+		var edProjCnt int
+		if err := db.sql.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='editor_projects'`).Scan(&edProjCnt); err != nil {
+			t.Fatal(err)
+		}
+		if edProjCnt != 1 {
+			t.Fatalf("expected editor_projects table created by v26 migration, got count=%d", edProjCnt)
+		}
+
+		// studio_episodes.timeline_json_path column must be removed, while episode/project rows survive.
+		rows, err := db.sql.Query(`PRAGMA table_info(studio_episodes)`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var cid int
+			var name, ctype string
+			var notnull, pk int
+			var dflt sql.NullString
+			if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+				t.Fatal(err)
+			}
+			if name == "timeline_json_path" {
+				t.Fatalf("expected timeline_json_path column dropped from studio_episodes")
+			}
+		}
+		var epTitle string
+		if err := db.sql.QueryRow(`SELECT title FROM studio_episodes WHERE id = 'ep-v24'`).Scan(&epTitle); err != nil || epTitle != "Episode One" {
+			t.Fatalf("expected seeded studio_episodes row preserved cleanly, title=%q err=%v", epTitle, err)
+		}
+
+		fkCheck, err := db.sql.Query("PRAGMA foreign_key_check")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fkCheck.Close()
+		if fkCheck.Next() {
+			t.Fatal("expected PRAGMA foreign_key_check to be clean after v24->v26 upgrade")
+		}
+	})
 }
 
 func seedPre014DB(t *testing.T, dbPath string, seed func(*sql.DB)) {
+	t.Helper()
+	seedDBAtVersion(t, dbPath, 13, seed)
+}
+
+func seedDBAtVersion(t *testing.T, dbPath string, maxVersion int, seed func(*sql.DB)) {
 	t.Helper()
 	raw, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -573,7 +695,7 @@ func seedPre014DB(t *testing.T, dbPath string, seed func(*sql.DB)) {
 		t.Fatal(err)
 	}
 	for _, m := range ms {
-		if m.version >= 14 {
+		if m.version > maxVersion {
 			continue
 		}
 		if _, err := raw.Exec(m.sql); err != nil {

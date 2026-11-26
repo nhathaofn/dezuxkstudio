@@ -390,8 +390,8 @@ func hasWarningContaining(warnings []string, substr string) bool {
 
 func TestMediaAndSubagentLimitConfig(t *testing.T) {
 	def := Default(ModeDesktop)
-	if def.Server.MaxMediaUploadBytes != 64<<20 {
-		t.Fatalf("MaxMediaUploadBytes = %d, want %d", def.Server.MaxMediaUploadBytes, 64<<20)
+	if def.Server.MaxMediaUploadBytes != 256<<20 {
+		t.Fatalf("MaxMediaUploadBytes = %d, want %d", def.Server.MaxMediaUploadBytes, 256<<20)
 	}
 	if def.Server.MediaStagingTTL != 24*time.Hour {
 		t.Fatalf("MediaStagingTTL = %v, want 24h", def.Server.MediaStagingTTL)
@@ -598,17 +598,14 @@ func TestStudioAndTextMediaGenConfig(t *testing.T) {
 		def.Studio.FFmpegPreset != "medium" || def.Studio.FFmpegCRF != 20 ||
 		def.Studio.FFmpegTimeout != 15*time.Minute || def.Studio.FFprobeTimeout != 30*time.Second ||
 		def.Studio.MaxConcurrentBatch != 4 || def.Studio.QueueWorkers != 2 ||
-		def.Studio.QueuePollInterval != 2*time.Second || def.Studio.QueueMaxAttempts != 3 ||
-		def.Studio.ExportMaxZipBytes != 512<<20 || def.Studio.ExportLoudnormLUFS != -14.0 ||
-		def.Studio.ExportSubtitleFontSize != 24 || def.Studio.TimelineThumbIntervalSec != 2.0 ||
-		def.Studio.TimelinePeakBins != 120 {
+		def.Studio.QueuePollInterval != 2*time.Second || def.Studio.QueueMaxAttempts != 3 {
 		t.Fatalf("unexpected default Studio config: %+v", def.Studio)
 	}
 
 	dir := t.TempDir()
 	writeFile(t, dir, FileName, `{
 		"mediagen": {"text_timeout": "90s", "text_max_tokens": 4096, "text_temperature": 0.25},
-		"studio": {"default_fps": 30, "default_resolution": "1280x720", "ffmpeg_preset": "fast", "ffmpeg_crf": 18, "ffmpeg_timeout": "10m", "ffprobe_timeout": "20s", "max_concurrent_batch": 6, "queue_workers": 3, "queue_poll_interval": "5s", "queue_max_attempts": 5, "export_max_zip_bytes": 104857600, "export_loudnorm_lufs": -16.0, "export_subtitle_font_size": 28, "timeline_thumb_interval_sec": 1.5, "timeline_peak_bins": 180}
+		"studio": {"default_fps": 30, "default_resolution": "1280x720", "ffmpeg_preset": "fast", "ffmpeg_crf": 18, "ffmpeg_timeout": "10m", "ffprobe_timeout": "20s", "max_concurrent_batch": 6, "queue_workers": 3, "queue_poll_interval": "5s", "queue_max_attempts": 5}
 	}`)
 	res, err := Load(Source{
 		Mode:      ModeDesktop,
@@ -629,33 +626,25 @@ func TestStudioAndTextMediaGenConfig(t *testing.T) {
 	}
 	if res.Config.Studio.DefaultFPS != 60 || res.Config.Studio.FFmpegCRF != 22 || res.Config.Studio.DefaultResolution != "1280x720" ||
 		res.Config.Studio.MaxConcurrentBatch != 6 || res.Config.Studio.QueueWorkers != 4 ||
-		res.Config.Studio.QueuePollInterval != 5*time.Second || res.Config.Studio.QueueMaxAttempts != 5 ||
-		res.Config.Studio.ExportMaxZipBytes != 104857600 || res.Config.Studio.ExportLoudnormLUFS != -16.0 ||
-		res.Config.Studio.ExportSubtitleFontSize != 28 || res.Config.Studio.TimelineThumbIntervalSec != 1.5 ||
-		res.Config.Studio.TimelinePeakBins != 180 {
+		res.Config.Studio.QueuePollInterval != 5*time.Second || res.Config.Studio.QueueMaxAttempts != 5 {
 		t.Fatalf("unexpected loaded Studio config: %+v", res.Config.Studio)
 	}
 
 	for name, mutate := range map[string]func(*Config){
-		"zero text_timeout":            func(c *Config) { c.MediaGen.TextTimeout = 0 },
-		"zero text_max_tokens":         func(c *Config) { c.MediaGen.TextMaxTokens = 0 },
-		"bad text_temperature":         func(c *Config) { c.MediaGen.TextTemperature = 2.5 },
-		"negative text_temp":           func(c *Config) { c.MediaGen.TextTemperature = -0.1 },
-		"zero studio fps":              func(c *Config) { c.Studio.DefaultFPS = 0 },
-		"bad studio resolution":        func(c *Config) { c.Studio.DefaultResolution = "1080p" },
-		"empty studio preset":          func(c *Config) { c.Studio.FFmpegPreset = " " },
-		"bad studio crf":               func(c *Config) { c.Studio.FFmpegCRF = 52 },
-		"zero studio ffmpeg":           func(c *Config) { c.Studio.FFmpegTimeout = 0 },
-		"zero studio ffprobe":          func(c *Config) { c.Studio.FFprobeTimeout = 0 },
-		"zero max_concurrent":          func(c *Config) { c.Studio.MaxConcurrentBatch = 0 },
-		"zero queue_workers":           func(c *Config) { c.Studio.QueueWorkers = 0 },
-		"zero queue_poll_intvl":        func(c *Config) { c.Studio.QueuePollInterval = 0 },
-		"zero queue_max_attempt":       func(c *Config) { c.Studio.QueueMaxAttempts = 0 },
-		"zero export_max_zip":          func(c *Config) { c.Studio.ExportMaxZipBytes = 0 },
-		"bad export_loudnorm":          func(c *Config) { c.Studio.ExportLoudnormLUFS = -2.0 },
-		"bad export_subtitle_font":     func(c *Config) { c.Studio.ExportSubtitleFontSize = 4 },
-		"zero timeline_thumb_interval": func(c *Config) { c.Studio.TimelineThumbIntervalSec = 0 },
-		"bad timeline_peak_bins":       func(c *Config) { c.Studio.TimelinePeakBins = 8 },
+		"zero text_timeout":      func(c *Config) { c.MediaGen.TextTimeout = 0 },
+		"zero text_max_tokens":   func(c *Config) { c.MediaGen.TextMaxTokens = 0 },
+		"bad text_temperature":   func(c *Config) { c.MediaGen.TextTemperature = 2.5 },
+		"negative text_temp":     func(c *Config) { c.MediaGen.TextTemperature = -0.1 },
+		"zero studio fps":        func(c *Config) { c.Studio.DefaultFPS = 0 },
+		"bad studio resolution":  func(c *Config) { c.Studio.DefaultResolution = "1080p" },
+		"empty studio preset":    func(c *Config) { c.Studio.FFmpegPreset = " " },
+		"bad studio crf":         func(c *Config) { c.Studio.FFmpegCRF = 52 },
+		"zero studio ffmpeg":     func(c *Config) { c.Studio.FFmpegTimeout = 0 },
+		"zero studio ffprobe":    func(c *Config) { c.Studio.FFprobeTimeout = 0 },
+		"zero max_concurrent":    func(c *Config) { c.Studio.MaxConcurrentBatch = 0 },
+		"zero queue_workers":     func(c *Config) { c.Studio.QueueWorkers = 0 },
+		"zero queue_poll_intvl":  func(c *Config) { c.Studio.QueuePollInterval = 0 },
+		"zero queue_max_attempt": func(c *Config) { c.Studio.QueueMaxAttempts = 0 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := Default(ModeDesktop)
@@ -697,15 +686,9 @@ func TestStudioAndMediaGenZeroHardcodeTunables(t *testing.T) {
 		def.Studio.QCSilenceWarnRatio != 0.90 ||
 		def.Studio.QueuePollLeaseMin != 15*time.Second ||
 		def.Studio.QueuePollBackoffMax != 60*time.Second ||
-		def.Studio.TimelineDefaultTransitionMs != 400 ||
-		def.Studio.TimelineDefaultBGMVolume != 0.22 ||
 		def.Studio.TimelineAudioDuckThreshold != 0.05 ||
 		def.Studio.TimelineAudioDuckOrigVol != 0.35 ||
-		def.Studio.TimelineThumbHeight != 90 ||
-		def.Studio.TimelineMaxStripThumbs != 60 ||
-		def.Studio.TimelineWaveSampleRate != 8000 ||
-		def.Studio.TimelineWaveBlockSamples != 80 ||
-		def.Studio.TimelineRevisionLimit != 30 {
+		def.Studio.DramaTurnPauseMs != 200 {
 		t.Fatalf("unexpected default Studio tunables: %+v", def.Studio)
 	}
 
@@ -724,9 +707,7 @@ func TestStudioAndMediaGenZeroHardcodeTunables(t *testing.T) {
 			"ffmpeg_video_codec": "libx265",
 			"ffmpeg_audio_sample_rate": 44100,
 			"max_video_dimension": 4096,
-			"grid_split_max_count": 12,
-			"timeline_wave_sample_rate": 16000,
-			"timeline_wave_block_samples": 160
+			"grid_split_max_count": 12
 		}
 	}`)
 	res, err := Load(Source{
@@ -752,9 +733,7 @@ func TestStudioAndMediaGenZeroHardcodeTunables(t *testing.T) {
 	if res.Config.Studio.FFmpegVideoCodec != "libx265" ||
 		res.Config.Studio.FFmpegAudioSampleRate != 44100 ||
 		res.Config.Studio.MaxVideoDimension != 8192 ||
-		res.Config.Studio.GridSplitMaxCount != 10 ||
-		res.Config.Studio.TimelineWaveSampleRate != 16000 ||
-		res.Config.Studio.TimelineWaveBlockSamples != 160 {
+		res.Config.Studio.GridSplitMaxCount != 10 {
 		t.Fatalf("unexpected overridden Studio config: %+v", res.Config.Studio)
 	}
 
@@ -818,7 +797,6 @@ func TestCentralizedWave1TunablesAndValidation(t *testing.T) {
 		def.Studio.ExtractFrameDefaultCount != 4 ||
 		def.Studio.ExtractFrameMaxCount != 24 ||
 		def.Studio.MaxMaskBytes != 8<<20 ||
-		def.Studio.ExportSubtitleFontFamily != "Arial" ||
 		def.Studio.DefaultListLimit != 200 ||
 		def.Studio.QCSampleFrameDefault != 3 ||
 		def.Studio.QCSampleFrameMax != 6 ||
@@ -853,19 +831,15 @@ func TestCentralizedWave1TunablesAndValidation(t *testing.T) {
 		t.Fatal("nil config *OrDefault() mismatch")
 	}
 
-	// ResolveStudioConfig preserves explicit 0 on transition_ms, bgm_volume, and duck_orig_vol when configured.
-	zeroTimelineKnobs := ResolveStudioConfig(StudioConfig{
-		DefaultFPS:                  24,
-		TimelineDefaultTransitionMs: 0,
-		TimelineDefaultBGMVolume:    0,
-		TimelineAudioDuckOrigVol:    0,
-		AudioOverflowToleranceSec:   0,
+	// ResolveStudioConfig preserves explicit 0 on duck_orig_vol and audio overflow tolerance when configured.
+	zeroAudioKnobs := ResolveStudioConfig(StudioConfig{
+		DefaultFPS:                24,
+		TimelineAudioDuckOrigVol:  0,
+		AudioOverflowToleranceSec: 0,
 	})
-	if zeroTimelineKnobs.TimelineDefaultTransitionMs != 0 ||
-		zeroTimelineKnobs.TimelineDefaultBGMVolume != 0 ||
-		zeroTimelineKnobs.TimelineAudioDuckOrigVol != 0 ||
-		zeroTimelineKnobs.AudioOverflowToleranceSec != 0 {
-		t.Fatalf("expected explicit 0 timeline/audio knobs preserved, got %+v", zeroTimelineKnobs)
+	if zeroAudioKnobs.TimelineAudioDuckOrigVol != 0 ||
+		zeroAudioKnobs.AudioOverflowToleranceSec != 0 {
+		t.Fatalf("expected explicit 0 audio knobs preserved, got %+v", zeroAudioKnobs)
 	}
 
 	// Layered file -> env -> flag overrides for new tunables.
@@ -879,7 +853,6 @@ func TestCentralizedWave1TunablesAndValidation(t *testing.T) {
 			"extract_frame_default_count": 5,
 			"extract_frame_max_count": 20,
 			"max_mask_bytes": 4194304,
-			"export_subtitle_font_family": "Noto Sans",
 			"default_list_limit": 150,
 			"qc_sample_frame_default": 2,
 			"qc_sample_frame_max": 5,
@@ -898,13 +871,12 @@ func TestCentralizedWave1TunablesAndValidation(t *testing.T) {
 			"T_STUDIO_DEFAULT_LIST_LIMIT":     "250",
 			"T_WATERMARK_VIDEO_DEFAULT_WIDTH": "240",
 		}),
-		Args: []string{"--studio-export-subtitle-font-family=Roboto", "--mediagen-oauth-refresh-skew=3m"},
+		Args: []string{"--mediagen-oauth-refresh-skew=3m"},
 	})
 	if err != nil {
 		t.Fatalf("Load Wave 1 tunables failed: %v", err)
 	}
 	if loaded.Config.Studio.DefaultListLimit != 250 ||
-		loaded.Config.Studio.ExportSubtitleFontFamily != "Roboto" ||
 		loaded.Config.Watermark.VideoDefaultWidth != 240 ||
 		loaded.Config.MediaGen.OAuthRefreshSkew != 3*time.Minute {
 		t.Fatalf("unexpected layered Wave 1 overrides: studio=%+v wm=%+v mg=%+v",
@@ -947,13 +919,10 @@ func TestCentralizedWave1TunablesAndValidation(t *testing.T) {
 			c.Studio.QueuePollInterval = 10 * time.Second
 			c.Studio.QueuePollLeaseMin = 5 * time.Second
 		},
-		"thumb_height < 32":                 func(c *Config) { c.Studio.TimelineThumbHeight = 16 },
-		"thumb_height > 360":                func(c *Config) { c.Studio.TimelineThumbHeight = 400 },
 		"extract_default > extract_max":     func(c *Config) { c.Studio.ExtractFrameDefaultCount = 10; c.Studio.ExtractFrameMaxCount = 5 },
 		"qc_sample_default > qc_sample_max": func(c *Config) { c.Studio.QCSampleFrameDefault = 8; c.Studio.QCSampleFrameMax = 4 },
 		"preflight_warn > preflight_max":    func(c *Config) { c.Studio.PreflightLargeBatchWarnCount = 600; c.Studio.PreflightMaxItems = 500 },
 		"max_mask_bytes <= 0":               func(c *Config) { c.Studio.MaxMaskBytes = 0 },
-		"empty subtitle_font_family":        func(c *Config) { c.Studio.ExportSubtitleFontFamily = "  " },
 		"negative overflow_tolerance":       func(c *Config) { c.Studio.AudioOverflowToleranceSec = -0.1 },
 		"nul byte in workspace_dir":         func(c *Config) { c.Agent.WorkspaceDir = "D:\\ws\x00bad" },
 		"nul byte in storage.data_dir":      func(c *Config) { c.Storage.DataDir = "D:\\data\x00bad" },
@@ -974,8 +943,6 @@ func TestCentralizedWave1TunablesAndValidation(t *testing.T) {
 		"bad signal_scene_cut_thresh":       func(c *Config) { c.Studio.SignalSceneCutThresh = 1.0 },
 		"bad signal_black_pixel_thresh":     func(c *Config) { c.Studio.SignalBlackPixelThresh = 1.2 },
 		"empty signal_freeze_noise_db":      func(c *Config) { c.Studio.SignalFreezeNoiseDB = "  " },
-		"bad timeline_overrun_policy":       func(c *Config) { c.Studio.TimelineOverrunPolicy = "drop" },
-		"low timeline_max_speed_fit_ratio":  func(c *Config) { c.Studio.TimelineMaxSpeedFitRatio = 0.8 },
 		"queue_wait_poll > max_duration":    func(c *Config) { c.Studio.QueueWaitPollInterval = c.Studio.QueueWaitMaxDuration + time.Second },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1277,5 +1244,161 @@ func TestStudioChunkingAndMCPCompactConfig(t *testing.T) {
 		fs.MCPCompactTextPreviewChars != 200 ||
 		fs.MCPInspectMaxShotsPerCall != 14 {
 		t.Fatalf("unexpected CLI flag overrides: %+v", fs)
+	}
+}
+
+func TestStudioDramaTurnPauseMsConfig(t *testing.T) {
+	def := Default(ModeDesktop)
+	if def.Studio.DramaTurnPauseMs != 200 {
+		t.Fatalf("default DramaTurnPauseMs = %d, want 200", def.Studio.DramaTurnPauseMs)
+	}
+
+	// Zero struct resolves to default 200ms; explicit 0 on partial struct is preserved; out-of-range resolves to default.
+	if got := ResolveStudioConfig(StudioConfig{}); got.DramaTurnPauseMs != 200 {
+		t.Fatalf("ResolveStudioConfig(zero).DramaTurnPauseMs = %d, want 200", got.DramaTurnPauseMs)
+	}
+	if got := ResolveStudioConfig(StudioConfig{DefaultFPS: 24, DramaTurnPauseMs: 0}); got.DramaTurnPauseMs != 0 {
+		t.Fatalf("ResolveStudioConfig(explicit 0).DramaTurnPauseMs = %d, want 0", got.DramaTurnPauseMs)
+	}
+	if got := ResolveStudioConfig(StudioConfig{DramaTurnPauseMs: -1}); got.DramaTurnPauseMs != 200 {
+		t.Fatalf("ResolveStudioConfig(-1).DramaTurnPauseMs = %d, want 200", got.DramaTurnPauseMs)
+	}
+	if got := ResolveStudioConfig(StudioConfig{DramaTurnPauseMs: 3001}); got.DramaTurnPauseMs != 200 {
+		t.Fatalf("ResolveStudioConfig(3001).DramaTurnPauseMs = %d, want 200", got.DramaTurnPauseMs)
+	}
+
+	// Validation boundary checks: 0 and 3000 pass; -1 and 3001 fail.
+	for _, validVal := range []int{0, 200, 3000} {
+		c := Default(ModeDesktop)
+		c.Studio.DramaTurnPauseMs = validVal
+		if err := c.Validate(); err != nil {
+			t.Fatalf("DramaTurnPauseMs=%d should validate, got %v", validVal, err)
+		}
+	}
+	for _, invalidVal := range []int{-1, 3001} {
+		c := Default(ModeDesktop)
+		c.Studio.DramaTurnPauseMs = invalidVal
+		if err := c.Validate(); err == nil {
+			t.Fatalf("DramaTurnPauseMs=%d should fail validation", invalidVal)
+		}
+	}
+
+	// Layered JSON -> env -> flag override.
+	dir := t.TempDir()
+	writeFile(t, dir, FileName, `{"studio":{"drama_turn_pause_ms":350}}`)
+	res, err := Load(Source{
+		Mode:      ModeDesktop,
+		ConfigDir: dir,
+		EnvPrefix: "T_",
+		LookupEnv: env(map[string]string{"T_STUDIO_DRAMA_TURN_PAUSE_MS": "500"}),
+		Args:      []string{"--studio-drama-turn-pause-ms=0"},
+	})
+	if err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	if res.Config.Studio.DramaTurnPauseMs != 0 {
+		t.Fatalf("DramaTurnPauseMs = %d, want 0 from CLI override", res.Config.Studio.DramaTurnPauseMs)
+	}
+}
+
+func TestEditorConfigDefaultsResolveLayersAndValidation(t *testing.T) {
+	for _, m := range Modes() {
+		ed := Default(m).Editor
+		if ed.CacheWorkers != 2 ||
+			ed.CacheQueueCapacity != 128 ||
+			ed.CacheTicketTTL != 2*time.Hour ||
+			ed.MaxUndoHistory != 100 ||
+			ed.FFprobeTimeout != 30*time.Second ||
+			ed.ExtractFrameTimeout != 45*time.Second ||
+			ed.WaveformTimeout != 90*time.Second ||
+			ed.FilmstripTimeout != 2*time.Minute ||
+			ed.ProxyTimeout != 5*time.Minute ||
+			ed.WaveformSampleRateHz != 8000 ||
+			ed.WaveformMaxBuckets != 1200 ||
+			ed.FilmstripTileWidth != 160 ||
+			ed.FilmstripTileHeight != 90 ||
+			ed.FilmstripMaxCols != 10 ||
+			ed.FilmstripMaxRows != 6 ||
+			ed.MaxLUTFileBytes != 16<<20 ||
+			ed.MaxBeatMarkersPerApply != 256 {
+			t.Fatalf("mode %s: unexpected default EditorConfig: %+v", m, ed)
+		}
+	}
+
+	def := Default(ModeDesktop).Editor
+	if got := ResolveEditorConfig(EditorConfig{}); got != def {
+		t.Fatalf("ResolveEditorConfig(zero) = %+v, want %+v", got, def)
+	}
+	var nilCfg *Config
+	if got := nilCfg.EditorOrDefault(); got != def {
+		t.Fatalf("nil.EditorOrDefault() = %+v, want %+v", got, def)
+	}
+	partial := ResolveEditorConfig(EditorConfig{CacheWorkers: 4, MaxUndoHistory: 50})
+	if partial.CacheWorkers != 4 || partial.MaxUndoHistory != 50 ||
+		partial.CacheQueueCapacity != def.CacheQueueCapacity || partial.CacheTicketTTL != def.CacheTicketTTL {
+		t.Fatalf("ResolveEditorConfig(partial) = %+v", partial)
+	}
+
+	for name, mutate := range map[string]func(*EditorConfig){
+		"zero cache_workers":              func(e *EditorConfig) { e.CacheWorkers = 0 },
+		"negative cache_queue_capacity":   func(e *EditorConfig) { e.CacheQueueCapacity = -1 },
+		"zero cache_ticket_ttl":           func(e *EditorConfig) { e.CacheTicketTTL = 0 },
+		"zero max_undo_history":           func(e *EditorConfig) { e.MaxUndoHistory = 0 },
+		"zero ffprobe_timeout":            func(e *EditorConfig) { e.FFprobeTimeout = 0 },
+		"zero extract_frame_timeout":      func(e *EditorConfig) { e.ExtractFrameTimeout = 0 },
+		"zero waveform_timeout":           func(e *EditorConfig) { e.WaveformTimeout = 0 },
+		"zero filmstrip_timeout":          func(e *EditorConfig) { e.FilmstripTimeout = 0 },
+		"zero proxy_timeout":              func(e *EditorConfig) { e.ProxyTimeout = 0 },
+		"zero waveform_sample_rate_hz":    func(e *EditorConfig) { e.WaveformSampleRateHz = 0 },
+		"zero waveform_max_buckets":       func(e *EditorConfig) { e.WaveformMaxBuckets = 0 },
+		"zero filmstrip_tile_width":       func(e *EditorConfig) { e.FilmstripTileWidth = 0 },
+		"zero filmstrip_tile_height":      func(e *EditorConfig) { e.FilmstripTileHeight = 0 },
+		"zero filmstrip_max_cols":         func(e *EditorConfig) { e.FilmstripMaxCols = 0 },
+		"zero filmstrip_max_rows":         func(e *EditorConfig) { e.FilmstripMaxRows = 0 },
+		"zero max_lut_file_bytes":         func(e *EditorConfig) { e.MaxLUTFileBytes = 0 },
+		"zero max_beat_markers_per_apply": func(e *EditorConfig) { e.MaxBeatMarkersPerApply = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := Default(ModeDesktop)
+			mutate(&c.Editor)
+			if err := c.Validate(); err == nil {
+				t.Fatalf("%s: expected validation error", name)
+			}
+		})
+	}
+
+	dir := t.TempDir()
+	writeFile(t, dir, FileName, `{
+		"editor": {
+			"cache_workers": 4,
+			"cache_queue_capacity": 256,
+			"cache_ticket_ttl": "4h",
+			"max_undo_history": 200,
+			"ffprobe_timeout": "40s",
+			"max_lut_file_bytes": 8388608
+		}
+	}`)
+	res, err := Load(Source{
+		Mode:      ModeDesktop,
+		ConfigDir: dir,
+		EnvPrefix: "T_",
+		LookupEnv: env(map[string]string{
+			"T_EDITOR_MAX_UNDO_HISTORY": "150",
+			"T_EDITOR_CACHE_WORKERS":    "6",
+		}),
+		Args: []string{"--editor-cache-workers=8", "--editor-extract-frame-timeout=60s"},
+	})
+	if err != nil {
+		t.Fatalf("Load EditorConfig failed: %v", err)
+	}
+	got := res.Config.Editor
+	if got.CacheWorkers != 8 ||
+		got.CacheQueueCapacity != 256 ||
+		got.CacheTicketTTL != 4*time.Hour ||
+		got.MaxUndoHistory != 150 ||
+		got.FFprobeTimeout != 40*time.Second ||
+		got.ExtractFrameTimeout != 60*time.Second ||
+		got.MaxLUTFileBytes != 8388608 {
+		t.Fatalf("unexpected layered EditorConfig: %+v", got)
 	}
 }

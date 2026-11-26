@@ -24,6 +24,8 @@ import (
 	"app/internal/config"
 	"app/internal/contracts"
 	domainagent "app/internal/domain/agent"
+	domainbinaries "app/internal/domain/binaries"
+	domaineditor "app/internal/domain/editor"
 	domainprefs "app/internal/domain/preferences"
 	domainprovider "app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
@@ -41,6 +43,7 @@ import (
 	agentclisvc "app/internal/service/agentcli"
 	binariessvc "app/internal/service/binaries"
 	"app/internal/service/diagnostics"
+	editorsvc "app/internal/service/editor"
 	mediasvc "app/internal/service/media"
 	mediagensvc "app/internal/service/mediagen"
 	"app/internal/service/preferences"
@@ -50,6 +53,8 @@ import (
 	"app/internal/service/update"
 	"app/internal/service/workflow"
 	"app/internal/storage/sqlite"
+	"app/internal/tools/mediautil"
+	studiotools "app/internal/tools/studio"
 )
 
 // Options are the externally provided dependencies.
@@ -83,6 +88,7 @@ type Core struct {
 	provSvc       *providersvc.Service
 	mediaSvc      *mediasvc.Service
 	mediaGenSvc   *mediagensvc.Service
+	editorSvc     *editorsvc.Service
 	studioSvc     *studiosvc.Service
 	prefSvc       *preferences.Service
 	chatCoalescer *chatEventCoalescer
@@ -114,6 +120,9 @@ func (c *Core) MediaGen() *mediagensvc.Service { return c.mediaGenSvc }
 
 // Studio returns the core AI film studio service.
 func (c *Core) Studio() *studiosvc.Service { return c.studioSvc }
+
+// Editor returns the standalone Video Editor service.
+func (c *Core) Editor() *editorsvc.Service { return c.editorSvc }
 
 // New opens storage, builds services and mounts every module. On error, everything
 // opened so far is released.
@@ -203,14 +212,15 @@ func New(ctx context.Context, o Options) (_ *Core, err error) {
 				LongAction:   cfg.Realtime.LongActionTimeout,
 				PingInterval: cfg.Realtime.PingInterval,
 			},
-			MediaDir:       c.WorkspaceTree().MediaDir,
-			MediaDirFunc:   func() string { return c.WorkspaceTree().MediaDir },
-			StagingDir:     o.Paths.Staging(),
-			MaxUploadBytes: cfg.Server.MaxMediaUploadBytes,
-			TicketSigner:   ticketSigner,
-			AssetResolver:  c.mediaSvc,
-			FileGuard:      workflowFileGuard(cfg.Mode, c.agentSvc),
-			Logger:         o.Logger,
+			MediaDir:            c.WorkspaceTree().MediaDir,
+			MediaDirFunc:        func() string { return c.WorkspaceTree().MediaDir },
+			StagingDir:          o.Paths.Staging(),
+			MaxUploadBytes:      cfg.Server.MaxMediaUploadBytes,
+			TicketSigner:        ticketSigner,
+			AssetResolver:       c.mediaSvc,
+			EditorCacheResolver: c.editorSvc,
+			FileGuard:           workflowFileGuard(cfg.Mode, c.agentSvc),
+			Logger:              o.Logger,
 		}),
 	})
 	if err != nil {
@@ -252,6 +262,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		agentSvc    *agentsvc.Service
 		mediaSvc    *mediasvc.Service
 		mediaGenSvc *mediagensvc.Service
+		editorSvc   *editorsvc.Service
 		studioSvc   *studiosvc.Service
 	)
 
@@ -299,6 +310,13 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 			}
 			if studioSvc != nil {
 				studioSvc.SetProjectsDir(newTree.ProjectsDir)
+			}
+			if editorSvc != nil {
+				editorSvc.SetWorkspaceDir(newTree.WorkspaceDir)
+				editorSvc.SetEditorDir(newTree.EditorDir)
+			}
+			if mediaSvc != nil {
+				mediaSvc.AddAllowedRoot(newTree.EditorDir)
 			}
 		}
 
@@ -419,7 +437,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 	}
 
 	agentRepo := sqlite.NewAgentRepository(c.db)
-	allowedRoots := []string{tree.MediaDir, o.Paths.Staging(), tree.WorkspaceDir, tree.ProjectsDir}
+	allowedRoots := []string{tree.MediaDir, o.Paths.Staging(), tree.WorkspaceDir, tree.ProjectsDir, tree.EditorDir}
 	if storedDirs, err := agentRepo.ListAllowedDirs(ctx); err == nil {
 		allowedRoots = append(allowedRoots, storedDirs...)
 	}
@@ -462,6 +480,13 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		},
 	})
 	c.mediaSvc = mediaSvc
+	mediaSvc.SetProbeFunc(func(probeCtx context.Context, filePath string) (mediautil.FFprobeResult, error) {
+		ffprobeExe, _, _, resolveErr := binSvc.Resolve(probeCtx, domainbinaries.IDFFprobe)
+		if resolveErr != nil || strings.TrimSpace(ffprobeExe) == "" {
+			return mediautil.FFprobeResult{}, nil
+		}
+		return mediautil.ProbeFile(probeCtx, ffprobeExe, filePath)
+	})
 
 	mediaGenSvc = mediagensvc.New(mediagensvc.Options{
 		Providers:               provSvc,
@@ -509,6 +534,13 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		Media:         mediaSvc,
 		VideoMedia:    mediaGenSvc,
 		TextReadiness: preflightAdapter,
+		AudioConcat: func(ctx context.Context, outDir string, items []studiosvc.AudioConcatItem, pauseMs int, prefix string) (string, error) {
+			toolItems := make([]studiotools.AudioConcatItem, len(items))
+			for i, it := range items {
+				toolItems[i] = studiotools.AudioConcatItem{Path: it.Path, TargetDurationSec: it.TargetDurationSec}
+			}
+			return studiotools.ConcatAudioItems(ctx, binSvc, outDir, toolItems, pauseMs, prefix, cfg.Studio)
+		},
 		OpenDirectory: o.OpenDirectory,
 		StudioConfig:  cfg.Studio,
 		ProjectsDir:   tree.ProjectsDir,
@@ -519,6 +551,28 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 	})
 	mediaGenSvc.SetUsageHook(studioSvc.HandleMediaUsage)
 	c.studioSvc = studioSvc
+
+	editorRepo := sqlite.NewEditorRepository(c.db)
+	editorSvc, err = editorsvc.New(editorsvc.Options{
+		Repo:         editorRepo,
+		WorkspaceDir: tree.WorkspaceDir,
+		EditorDir:    tree.EditorDir,
+		ToolsDir:     o.Paths.Tools(),
+		StudioConfig: cfg.Studio,
+		EditorConfig: cfg.Editor,
+		Studio:       studioSvc,
+		Workflow:     wfSvc,
+		Media:        mediaSvc,
+		MediaGen:     mediaGenSvc,
+		Binaries:     binSvc,
+		Signer:       ticketSigner,
+		Emitter:      &editorHubEmitter{hub: c.hub},
+		Logger:       o.Logger,
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.editorSvc = editorSvc
 
 	// The app's own copies of the agent CLIs live in one folder of its data; nothing installed elsewhere is touched.
 	agentCLIs := agentclisvc.New(agentclisvc.Options{
@@ -556,6 +610,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		Media:               mediaSvc,
 		Diagnostics:         diagSvc,
 		Studio:              studioSvc,
+		Editor:              &editorAgentAdapter{svc: editorSvc},
 		OnStatusChanged: func(info domainagent.ProviderInfo) {
 			c.hub.Publish(contracts.EventAgentStatusChanged, contracts.NewAgentProviderInfo(info))
 		},
@@ -581,6 +636,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 	agentSvc.SetMediaInspector(&mediaInspectorAdapter{svc: mediaSvc})
 	c.agentSvc = agentSvc
 	studioSvc.SetFileGuard(workflowFileGuard(cfg.Mode, agentSvc))
+	editorSvc.SetFileGuard(workflowFileGuard(cfg.Mode, agentSvc))
 	c.background("media-gc", mediaSvc.RunGC)
 	c.background("studio-queue-worker", studioSvc.RunQueueWorker)
 	c.background("agent-provision-clis", agentSvc.ProvisionCLIs)
@@ -608,6 +664,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		modules.Providers{Service: provSvc, LockHostAdmin: lockRemoteHost},
 		modules.Media{Service: mediaSvc, FileGuard: workflowFileGuard(cfg.Mode, agentSvc)},
 		modules.Studio{Service: studioSvc, FileGuard: workflowFileGuard(cfg.Mode, agentSvc), LockHostAdmin: lockRemoteHost},
+		modules.Editor{Service: editorSvc, FileGuard: workflowFileGuard(cfg.Mode, agentSvc)},
 	}, nil
 }
 
@@ -683,6 +740,9 @@ func (c *Core) Close() error {
 		bgCancel()
 	}
 
+	if c.editorSvc != nil {
+		c.editorSvc.Close()
+	}
 	if c.provSvc != nil {
 		c.provSvc.Close() // running key checks write to the database: finish them first
 	}
@@ -737,6 +797,169 @@ type studioPreflightAdapter struct {
 	studioRepo *sqlite.StudioRepository
 }
 
+type editorHubEmitter struct {
+	hub *realtime.Hub
+}
+
+func (e *editorHubEmitter) EmitProjectUpdated(n editorsvc.ProjectUpdatedNotice) {
+	if e.hub != nil {
+		e.hub.Publish(contracts.EventEditorProjectUpdated, n.ToContract())
+	}
+}
+
+func (e *editorHubEmitter) EmitMediaCacheReady(n editorsvc.MediaCacheReadyNotice) {
+	if e.hub != nil {
+		e.hub.Publish(contracts.EventEditorMediaCacheReady, n.ToContract())
+	}
+}
+
+type editorAgentAdapter struct {
+	svc *editorsvc.Service
+}
+
+func (a *editorAgentAdapter) ListProjects(ctx context.Context) ([]domaineditor.ProjectRecord, error) {
+	return a.svc.ListProjects(ctx)
+}
+
+func (a *editorAgentAdapter) CreateProject(ctx context.Context, p contracts.EditorProjectCreatePayload) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.CreateProject(ctx, editorsvc.CreateProjectParams{
+		Title:           p.Title,
+		Slug:            p.Slug,
+		Width:           p.Width,
+		Height:          p.Height,
+		FPS:             p.FPS,
+		StudioProjectID: p.StudioProjectID,
+		StudioEpisodeID: p.StudioEpisodeID,
+	})
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
+func (a *editorAgentAdapter) OpenFromStudioEpisode(ctx context.Context, episodeID string) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.OpenFromStudioEpisode(ctx, episodeID)
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
+func (a *editorAgentAdapter) GetProject(ctx context.Context, idOrSlug string) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.GetProject(ctx, idOrSlug)
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
+func (a *editorAgentAdapter) ImportMedia(ctx context.Context, p contracts.EditorImportMediaPayload) (contracts.EditorImportMediaResult, error) {
+	snap, added, err := a.svc.ImportMedia(ctx, editorsvc.ImportMediaParams{
+		ProjectID: p.ProjectID,
+		Paths:     p.Paths,
+		AssetIDs:  p.AssetIDs,
+		Folder:    p.Folder,
+	})
+	if err != nil {
+		return contracts.EditorImportMediaResult{}, err
+	}
+	return contracts.EditorImportMediaResult{
+		Snapshot: snap.ToContract(),
+		Added:    added,
+	}, nil
+}
+
+func (a *editorAgentAdapter) ExtractFrameBytes(ctx context.Context, p contracts.EditorExtractFramePayload) ([]byte, string, int64, error) {
+	res, err := a.svc.ExtractFrame(ctx, editorsvc.ExtractFrameParams{
+		ProjectID:    p.ProjectID,
+		TimeMs:       p.TimeMs,
+		ClipID:       p.ClipID,
+		ContactSheet: p.ContactSheet,
+	})
+	if err != nil {
+		return nil, "", 0, err
+	}
+	return res.JPEGBytes, res.FilePath, res.TimeMs, nil
+}
+
+func (a *editorAgentAdapter) ApplyOperations(ctx context.Context, p contracts.EditorApplyOpsPayload) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.ApplyOperations(ctx, editorsvc.ApplyOpsParams{
+		ProjectID:        p.ProjectID,
+		ExpectedRevision: p.ExpectedRevision,
+		Origin:           p.Origin,
+		Label:            p.Label,
+		Ops:              p.Ops,
+	})
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
+func (a *editorAgentAdapter) Undo(ctx context.Context, projectID string, origin domaineditor.EditOrigin) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.Undo(ctx, projectID, origin)
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
+func (a *editorAgentAdapter) Redo(ctx context.Context, projectID string, origin domaineditor.EditOrigin) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.Redo(ctx, projectID, origin)
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
+func (a *editorAgentAdapter) ExportProject(ctx context.Context, p contracts.EditorExportPayload) (contracts.EditorExportOutput, error) {
+	return a.svc.ExportProject(ctx, editorsvc.ExportProjectParams{
+		ProjectID:      p.ProjectID,
+		OutputDir:      p.OutputDir,
+		OutputName:     p.OutputName,
+		Encoder:        string(p.Encoder),
+		Quality:        string(p.Quality),
+		Resolution:     p.Resolution,
+		FPS:            p.FPS,
+		InPointMs:      p.InPointMs,
+		OutPointMs:     p.OutPointMs,
+		UseInOutRange:  p.UseInOutRange,
+		Overwrite:      p.Overwrite,
+		LoudnessTarget: p.LoudnessTarget,
+		AspectRatio:    p.AspectRatio,
+		ReframeX:       p.ReframeX,
+		ReframeY:       p.ReframeY,
+	})
+}
+
+func (a *editorAgentAdapter) ImportLUT(ctx context.Context, projectID, filePath string) (contracts.EditorImportLUTResult, error) {
+	return a.svc.ImportLUT(ctx, projectID, filePath)
+}
+
+func (a *editorAgentAdapter) AutoLevelClips(ctx context.Context, p contracts.EditorAutoLevelPayload) (contracts.EditorAutoLevelResult, error) {
+	return a.svc.AutoLevelClipsWithOrigin(ctx, p, domaineditor.OriginAgent)
+}
+
+func (a *editorAgentAdapter) AnalyzeMedia(ctx context.Context, p contracts.EditorAnalyzeMediaPayload) (contracts.EditorAnalyzeMediaResult, error) {
+	return a.svc.AnalyzeMediaWithOrigin(ctx, p, domaineditor.OriginAgent)
+}
+
+func (a *editorAgentAdapter) GetProjectAnalysis(ctx context.Context, projectID, mediaID string) (contracts.EditorGetAnalysisResult, error) {
+	return a.svc.GetProjectAnalysis(ctx, projectID, mediaID)
+}
+
+func (a *editorAgentAdapter) SearchProjectMedia(ctx context.Context, projectID, query string) (contracts.EditorSearchMediaResult, error) {
+	return a.svc.SearchProjectMedia(ctx, projectID, query)
+}
+
+func (a *editorAgentAdapter) CutToBeat(ctx context.Context, p contracts.EditorCutToBeatPayload) (contracts.EditorProjectSnapshot, error) {
+	snap, err := a.svc.CutToBeatWithOrigin(ctx, p, domaineditor.OriginAgent)
+	if err != nil {
+		return contracts.EditorProjectSnapshot{}, err
+	}
+	return snap.ToContract(), nil
+}
+
 func (a *studioPreflightAdapter) CheckCapability(ctx context.Context, capability domainprovider.Capability, modelRef string) (string, string, error) {
 	if a.provSvc == nil {
 		return "", "", fmt.Errorf("provider service is unavailable")
@@ -766,7 +989,7 @@ func (a *studioPreflightAdapter) EstimateUnitPriceUSD(ctx context.Context, provi
 	if !ok {
 		return domainstudio.PreflightSpecForCapability(capability).FallbackUnitPriceUSD, true, nil
 	}
-	wildcard := entry.ProviderID == "*" || entry.ModelID == "*"
+	wildcard := entry.ProviderID == "*"
 	return entry.UnitPriceUSD, wildcard, nil
 }
 

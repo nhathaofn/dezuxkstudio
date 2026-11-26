@@ -19,8 +19,6 @@ const (
 	minWindowSize      = 200
 	minMaxMessageBytes = 1024
 	maxStudioFPS       = 120
-	minThumbHeightPx   = 32
-	maxThumbHeightPx   = 360
 )
 
 // Validate checks every invariant and reports all violations at once.
@@ -94,6 +92,12 @@ func (c *Config) Validate() error {
 			"studio.queue_max_poll_age":             c.Studio.QueueMaxPollAge,
 			"studio.queue_wait_max_duration":        c.Studio.QueueWaitMaxDuration,
 			"studio.queue_wait_poll_interval":       c.Studio.QueueWaitPollInterval,
+			"editor.cache_ticket_ttl":               c.Editor.CacheTicketTTL,
+			"editor.ffprobe_timeout":                c.Editor.FFprobeTimeout,
+			"editor.extract_frame_timeout":          c.Editor.ExtractFrameTimeout,
+			"editor.waveform_timeout":               c.Editor.WaveformTimeout,
+			"editor.filmstrip_timeout":              c.Editor.FilmstripTimeout,
+			"editor.proxy_timeout":                  c.Editor.ProxyTimeout,
 			"network.idle_conn_timeout":             c.Network.IdleConnTimeout,
 			"agent.turn_timeout":                    c.Agent.TurnTimeout,
 			"agent.initialize_timeout":              c.Agent.InitializeTimeout,
@@ -146,11 +150,6 @@ func (c *Config) Validate() error {
 			"studio.queue_workers":                     c.Studio.QueueWorkers,
 			"studio.queue_max_attempts":                c.Studio.QueueMaxAttempts,
 			"studio.queue_max_poll_errors":             c.Studio.QueueMaxPollErrors,
-			"studio.timeline_thumb_height":             c.Studio.TimelineThumbHeight,
-			"studio.timeline_max_strip_thumbs":         c.Studio.TimelineMaxStripThumbs,
-			"studio.timeline_wave_sample_rate":         c.Studio.TimelineWaveSampleRate,
-			"studio.timeline_wave_block_samples":       c.Studio.TimelineWaveBlockSamples,
-			"studio.timeline_revision_limit":           c.Studio.TimelineRevisionLimit,
 			"studio.long_script_chunk_chars":           c.Studio.LongScriptChunkChars,
 			"studio.max_batch_shots_upsert":            c.Studio.MaxBatchShotsUpsert,
 			"studio.contact_sheet_frames_per_sheet":    c.Studio.ContactSheetFramesPerSheet,
@@ -165,6 +164,16 @@ func (c *Config) Validate() error {
 			"studio.mcp_compact_text_preview_chars":    c.Studio.MCPCompactTextPreviewChars,
 			"studio.mcp_inspect_max_shots_per_call":    c.Studio.MCPInspectMaxShotsPerCall,
 			"studio.mcp_inspect_max_frames_per_call":   c.Studio.MCPInspectMaxFramesPerCall,
+			"editor.cache_workers":                     c.Editor.CacheWorkers,
+			"editor.cache_queue_capacity":              c.Editor.CacheQueueCapacity,
+			"editor.max_undo_history":                  c.Editor.MaxUndoHistory,
+			"editor.waveform_sample_rate_hz":           c.Editor.WaveformSampleRateHz,
+			"editor.waveform_max_buckets":              c.Editor.WaveformMaxBuckets,
+			"editor.filmstrip_tile_width":              c.Editor.FilmstripTileWidth,
+			"editor.filmstrip_tile_height":             c.Editor.FilmstripTileHeight,
+			"editor.filmstrip_max_cols":                c.Editor.FilmstripMaxCols,
+			"editor.filmstrip_max_rows":                c.Editor.FilmstripMaxRows,
+			"editor.max_beat_markers_per_apply":        c.Editor.MaxBeatMarkersPerApply,
 		})
 		switch strings.ToLower(strings.TrimSpace(c.Agent.Mode)) {
 		case "", "assistant":
@@ -371,32 +380,8 @@ func (c *Config) Validate() error {
 		if c.Studio.QueuePollBackoffMax < c.Studio.QueuePollInterval {
 			add("studio.queue_poll_backoff_max must be >= studio.queue_poll_interval")
 		}
-		if c.Studio.ExportMaxZipBytes <= 0 {
-			add("studio.export_max_zip_bytes must be > 0")
-		}
-		if math.IsNaN(c.Studio.ExportLoudnormLUFS) || math.IsInf(c.Studio.ExportLoudnormLUFS, 0) || c.Studio.ExportLoudnormLUFS < -36 || c.Studio.ExportLoudnormLUFS > -5 {
-			add("studio.export_loudnorm_lufs must be between -36 and -5, got %v", c.Studio.ExportLoudnormLUFS)
-		}
-		if c.Studio.ExportSubtitleFontSize < 8 || c.Studio.ExportSubtitleFontSize > 96 {
-			add("studio.export_subtitle_font_size must be between 8 and 96, got %d", c.Studio.ExportSubtitleFontSize)
-		}
-		if strings.TrimSpace(c.Studio.ExportSubtitleFontFamily) == "" {
-			add("studio.export_subtitle_font_family must not be empty")
-		}
-		if c.Studio.TimelineDefaultTransitionMs < 0 {
-			add("studio.timeline_default_transition_ms must be >= 0")
-		}
-		if c.Studio.TimelineDefaultBGMVolume < 0 || c.Studio.TimelineDefaultBGMVolume > 2 || c.Studio.TimelineAudioDuckThreshold <= 0 || c.Studio.TimelineAudioDuckOrigVol < 0 || c.Studio.TimelineAudioDuckOrigVol > 2 {
-			add("studio timeline BGM volume and audio ducking settings are out of range")
-		}
-		if math.IsNaN(c.Studio.TimelineThumbIntervalSec) || math.IsInf(c.Studio.TimelineThumbIntervalSec, 0) || c.Studio.TimelineThumbIntervalSec <= 0 {
-			add("studio.timeline_thumb_interval_sec must be > 0, got %v", c.Studio.TimelineThumbIntervalSec)
-		}
-		if c.Studio.TimelineThumbHeight < minThumbHeightPx || c.Studio.TimelineThumbHeight > maxThumbHeightPx {
-			add("studio.timeline_thumb_height must be between %d and %d, got %d", minThumbHeightPx, maxThumbHeightPx, c.Studio.TimelineThumbHeight)
-		}
-		if c.Studio.TimelinePeakBins < 16 || c.Studio.TimelinePeakBins > 4096 {
-			add("studio.timeline_peak_bins must be between 16 and 4096, got %d", c.Studio.TimelinePeakBins)
+		if c.Studio.TimelineAudioDuckThreshold <= 0 || c.Studio.TimelineAudioDuckOrigVol < 0 || c.Studio.TimelineAudioDuckOrigVol > 2 {
+			add("studio audio ducking settings are out of range")
 		}
 		if c.Studio.ContactSheetMaxEdgePx < 64 {
 			add("studio.contact_sheet_max_edge_px must be >= 64, got %d", c.Studio.ContactSheetMaxEdgePx)
@@ -419,14 +404,6 @@ func (c *Config) Validate() error {
 		if math.IsNaN(c.Studio.SignalSceneCutThresh) || math.IsInf(c.Studio.SignalSceneCutThresh, 0) || c.Studio.SignalSceneCutThresh <= 0 || c.Studio.SignalSceneCutThresh >= 1 {
 			add("studio.signal_scene_cut_thresh must be in (0, 1), got %v", c.Studio.SignalSceneCutThresh)
 		}
-		switch strings.ToLower(strings.TrimSpace(c.Studio.TimelineOverrunPolicy)) {
-		case "warn", "freeze_last_frame", "speed_fit":
-		default:
-			add("studio.timeline_overrun_policy must be warn, freeze_last_frame, or speed_fit, got %q", c.Studio.TimelineOverrunPolicy)
-		}
-		if math.IsNaN(c.Studio.TimelineMaxSpeedFitRatio) || math.IsInf(c.Studio.TimelineMaxSpeedFitRatio, 0) || c.Studio.TimelineMaxSpeedFitRatio < 1.0 || c.Studio.TimelineMaxSpeedFitRatio > 4.0 {
-			add("studio.timeline_max_speed_fit_ratio must be between 1.0 and 4.0, got %v", c.Studio.TimelineMaxSpeedFitRatio)
-		}
 		if c.Studio.QueueWaitPollInterval > c.Studio.QueueWaitMaxDuration {
 			add("studio.queue_wait_poll_interval must be <= studio.queue_wait_max_duration")
 		}
@@ -435,6 +412,12 @@ func (c *Config) Validate() error {
 		}
 		if c.Studio.MCPInspectMaxFramesPerCall < c.Studio.MCPInspectMaxShotsPerCall {
 			add("studio.mcp_inspect_max_frames_per_call must be >= studio.mcp_inspect_max_shots_per_call")
+		}
+		if c.Studio.DramaTurnPauseMs < 0 || c.Studio.DramaTurnPauseMs > 3000 {
+			add("studio.drama_turn_pause_ms must be between 0 and 3000, got %d", c.Studio.DramaTurnPauseMs)
+		}
+		if c.Editor.MaxLUTFileBytes <= 0 {
+			add("editor.max_lut_file_bytes must be > 0")
 		}
 	}
 	if len(errs) > 0 {

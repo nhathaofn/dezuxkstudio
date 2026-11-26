@@ -8,6 +8,7 @@ import (
 	"app/internal/config"
 	"app/internal/domain/agent"
 	"app/internal/domain/binaries"
+	domaineditor "app/internal/domain/editor"
 	"app/internal/domain/preferences"
 	"app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
@@ -93,15 +94,16 @@ func LongActions() []string {
 		ActionDiagnosticsExport,
 		ActionAgentResolveApproval, // an approved action runs a workflow node or graph
 		ActionStudioEpisodeRunStage,
+		ActionStudioShotDubMux,
+		ActionStudioShotLipSync,
 		ActionStudioGridSplit,
 		ActionStudioMaskEdit,
 		ActionStudioExtractLastFrame,
 		ActionStudioQCReview,
-		ActionStudioTimelineAutoAssemble,
-		ActionStudioMediaPeaksThumbs,
-		ActionStudioTimelineRender,
-		ActionStudioTimelineExportNLE,
 		ActionStudioQueueWait,
+		ActionEditorExport,
+		ActionEditorAutoLevel,
+		ActionEditorAnalyzeMedia,
 	}
 }
 
@@ -249,8 +251,10 @@ func Actions() []ActionSpec {
 		{ActionStudioEpisodeGet, "Gets full episode detail including script, asset bible, shots, and export path.", t[StudioIDPayload](), t[StudioEpisodeDetailResult]()},
 		{ActionStudioEpisodeSaveScript, "Saves raw screenplay text or structured script edits for an episode.", t[StudioEpisodeSaveScriptPayload](), t[StudioEpisodeDetailResult]()},
 		{ActionStudioAssetUpsert, "Creates, updates, or deletes a studio project asset bible entry.", t[StudioAssetUpsertPayload](), t[StudioAssetUpsertResult]()},
-		{ActionStudioShotUpsert, "Creates or updates a storyboard shot inside an episode.", t[StudioShotUpsertPayload](), t[StudioShotUpsertResult]()},
+		{ActionStudioShotUpsert, "Creates, updates, or deletes a storyboard shot inside an episode.", t[StudioShotUpsertPayload](), t[StudioShotUpsertResult]()},
 		{ActionStudioShotReorder, "Reorders storyboard shots in an episode.", t[StudioShotReorderPayload](), t[StudioShotListResult]()},
+		{ActionStudioShotDubMux, "Generates or muxes TTS dubbing onto a single shot with preflight, usage tracking, and media versioning.", t[StudioShotDubMuxPayload](), t[StudioShotDubMuxResult]()},
+		{ActionStudioShotLipSync, "Generates lip-synced video for a single shot with preflight, usage tracking, and media versioning.", t[StudioShotLipSyncPayload](), t[StudioShotLipSyncResult]()},
 		{ActionStudioEpisodeRunStage, "Executes a Phase 1 production stage or batch across episode shots and assets.", t[StudioEpisodeRunStagePayload](), t[StudioRunStageResult]()},
 		{ActionStudioQueueEnqueue, "Enqueues durable background studio generation jobs with idempotency keys.", t[StudioQueueEnqueuePayload](), t[StudioQueueEnqueueResult]()},
 		{ActionStudioQueueList, "Lists durable studio queue jobs for a project or episode.", t[StudioQueueListPayload](), t[StudioQueueListResult]()},
@@ -264,22 +268,33 @@ func Actions() []ActionSpec {
 		{ActionStudioExtractLastFrame, "Extracts the final frame of a shot video to seed the next shot keyframe.", t[StudioExtractLastFramePayload](), t[StudioExtractLastFrameResult]()},
 		{ActionStudioQCReview, "Runs FFprobe + multimodal Vision QC review and saves a QC report.", t[StudioQCReviewPayload](), t[StudioQCReport]()},
 		{ActionStudioBatchPreflight, "Validates active providers and estimates USD cost before batch execution.", t[StudioBatchPreflightPayload](), t[BatchPreflightOutput]()},
-		{ActionStudioTimelineGet, "Gets an episode's multi-track EditTimeline, current revision, and Undo/Redo history.", t[StudioIDPayload](), t[StudioTimelineResult]()},
-		{ActionStudioTimelineApplyOps, "Applies atomic EditTimeline operations with optimistic revision concurrency checking.", t[StudioTimelineApplyOpsPayload](), t[StudioTimelineResult]()},
-		{ActionStudioTimelineUndo, "Undoes the latest timeline revision while enforcing expected_revision.", t[StudioTimelineRevisionNavPayload](), t[StudioTimelineResult]()},
-		{ActionStudioTimelineRedo, "Redoes the next timeline revision while enforcing expected_revision.", t[StudioTimelineRevisionNavPayload](), t[StudioTimelineResult]()},
-		{ActionStudioTimelineAutoAssemble, "Auto-assembles an EditTimeline from episode shots, TTS audio, subtitles, and optional BGM.", t[StudioTimelineAutoAssemblePayload](), t[StudioTimelineResult]()},
-		{ActionStudioMediaPeaksThumbs, "Generates audio waveform peaks and thumbnail sprite strip for timeline scrubbing.", t[StudioMediaPeaksThumbsPayload](), t[MediaPeaksThumbsOutput]()},
-		{ActionStudioTimelineRender, "Renders the episode EditTimeline via FFmpeg filter_complex with transitions, loudnorm, and optional Vietnamese subtitle burn-in.", t[StudioTimelineRenderPayload](), t[StudioTimelineRenderResult]()},
-		{ActionStudioTimelineExportNLE, "Exports the episode EditTimeline as a CapCut/Jianying draft zip, FCPXML, or OTIO file.", t[StudioTimelineExportNLEPayload](), t[ExportNLEDraftOutput]()},
-		{ActionStudioOpenExportFolder, "Reveals the episode exports folder in the OS file manager (desktop/host admin only).", t[StudioOpenExportFolderPayload](), t[Empty]()},
-		{ActionStudioSyncWorkspace, "Synchronizes workspace project.json, asset_bible.json, shots.json, and timeline.json files with SQLite.", t[StudioSyncWorkspacePayload](), t[StudioSyncWorkspaceResult]()},
+		{ActionStudioSyncWorkspace, "Synchronizes workspace project.json, asset_bible.json, and shots.json files with SQLite.", t[StudioSyncWorkspacePayload](), t[StudioSyncWorkspaceResult]()},
 		{ActionStudioWorkflowPlan, "Projects deterministic episode production readiness, missing items, and next recommended action.", t[StudioWorkflowPlanPayload](), t[StudioWorkflowPlanResult]()},
 		{ActionStudioShotsBatchUpsert, "Batch creates, updates, or replaces storyboard shots for an episode.", t[StudioShotsBatchUpsertPayload](), t[StudioShotListResult]()},
 		{ActionStudioAssetRename, "Renames an Asset Bible entry and cascades @Tag and speaker references across scripts and shots.", t[StudioAssetRenamePayload](), t[StudioAssetRefactorResult]()},
 		{ActionStudioAssetMerge, "Merges a duplicate Asset Bible entry into a target asset and cascades @Tag references.", t[StudioAssetMergePayload](), t[StudioAssetRefactorResult]()},
 		{ActionStudioInspectShots, "Generates labeled JPEG contact sheets with BLACK/FREEZE/CUT signals for episode shots.", t[StudioInspectShotsPayload](), t[StudioInspectShotsResult]()},
 		{ActionStudioQueueWait, "Waits until active durable queue jobs for an episode or project reach terminal state.", t[StudioQueueWaitPayload](), t[StudioQueueWaitResult]()},
+		{ActionEditorProjectList, "Lists all standalone /editor projects ordered by most recently updated.", t[Empty](), t[EditorProjectListResult]()},
+		{ActionEditorProjectCreate, "Creates a new standalone /editor project directory and SQLite index record.", t[EditorProjectCreatePayload](), t[EditorProjectSnapshot]()},
+		{ActionEditorProjectGet, "Loads an /editor project record, document v2, undo/redo state, and signed cache URLs.", t[EditorIDPayload](), t[EditorProjectSnapshot]()},
+		{ActionEditorProjectRename, "Renames an existing /editor project without breaking slugs or disk paths.", t[EditorProjectRenamePayload](), t[domaineditor.ProjectRecord]()},
+		{ActionEditorProjectDelete, "Deletes an /editor project directory inside Workspace/editor and its SQLite record.", t[EditorIDPayload](), t[Empty]()},
+		{ActionEditorOpenFromStudio, "Opens or creates a linked /editor project from a Studio episode (including 1-way legacy timeline import).", t[EditorOpenFromStudioPayload](), t[EditorProjectSnapshot]()},
+		{ActionEditorApplyOps, "Atomically applies NLE edit operations with CAS revision check and pushes unified undo history.", t[EditorApplyOpsPayload](), t[EditorProjectSnapshot]()},
+		{ActionEditorUndo, "Undoes the most recent user or AI agent edit on an /editor project.", t[EditorHistoryPayload](), t[EditorProjectSnapshot]()},
+		{ActionEditorRedo, "Redoes the most recently undone edit on an /editor project.", t[EditorHistoryPayload](), t[EditorProjectSnapshot]()},
+		{ActionEditorImportMedia, "Imports media files, 1-level folders, or Media Library assets into an /editor project bin.", t[EditorImportMediaPayload](), t[EditorImportMediaResult]()},
+		{ActionEditorExport, "Exports an /editor project timeline to MP4 using Windows GPU encoders with libx264 fallback.", t[EditorExportPayload](), t[EditorExportOutput]()},
+		{ActionEditorEncoders, "Lists supported Windows H.264 encoders (NVENC, QSV, AMF, libx264) on the host FFmpeg binary.", t[Empty](), t[EditorEncodersResult]()},
+		{ActionEditorSignCacheURL, "Mints a short-lived signed HTTP URL for an /editor project cache file.", t[EditorSignCacheURLPayload](), t[EditorSignCacheURLResult]()},
+		{ActionEditorExtractFrame, "Extracts a JPEG preview frame or 3x3 contact sheet for an /editor project timeline or clip.", t[EditorExtractFramePayload](), t[EditorExtractFrameResult]()},
+		{ActionEditorImportLUT, "Imports and validates a .cube 3D LUT into an /editor project cache for WebGL2 and FFmpeg.", t[EditorImportLUTPayload](), t[EditorImportLUTResult]()},
+		{ActionEditorAutoLevel, "Measures audio loudness (ebur128) and normalizes clip gains atomically.", t[EditorAutoLevelPayload](), t[EditorAutoLevelResult]()},
+		{ActionEditorAnalyzeMedia, "Runs beat detection DSP, speech-to-text captions, or multimodal visual scene tagging.", t[EditorAnalyzeMediaPayload](), t[EditorAnalyzeMediaResult]()},
+		{ActionEditorGetAnalysis, "Fetches persisted beat and transcript analysis metadata for an /editor project.", t[EditorGetAnalysisPayload](), t[EditorGetAnalysisResult]()},
+		{ActionEditorSearchMedia, "Searches bin items by filename, scene tags, notes, and transcript text.", t[EditorSearchMediaPayload](), t[EditorSearchMediaResult]()},
+		{ActionEditorCutToBeat, "Aligns or cuts clips to detected audio beats/bars as an atomic undoable edit.", t[EditorCutToBeatPayload](), t[EditorProjectSnapshot]()},
 	}
 }
 
@@ -301,7 +316,8 @@ func Events() []EventSpec {
 		{EventStudioBatchProgress, "Progress of a multi-item studio stage batch execution.", t[StudioBatchProgressEvent]()},
 		{EventStudioQueueUpdated, "A durable studio queue job changed status or progress.", t[StudioQueueUpdatedEvent]()},
 		{EventStudioCostUpdated, "Studio cost ledger totals updated.", t[StudioCostUpdatedEvent]()},
-		{EventStudioTimelineChanged, "Episode multi-track EditTimeline was updated, undone, redone, or auto-assembled.", t[StudioTimelineChangedEvent]()},
+		{EventEditorProjectUpdated, "An /editor project changed via user edit, AI agent edit, or undo/redo.", t[EditorProjectUpdatedEvent]()},
+		{EventEditorMediaCacheReady, "Background waveform peaks, filmstrip sprite, or preview proxy completed for a media bin item.", t[EditorMediaCacheReadyEvent]()},
 	}
 }
 
@@ -322,6 +338,8 @@ func Bridge() []BridgeMethod {
 		{Name: "BrowseExecutable", Summary: "Opens a native file picker to select an executable file.", Params: []reflect.Type{t[string]()}, Result: t[string]()},
 		{Name: "BrowseImage", Summary: "Opens a native file picker to select an image file.", Params: []reflect.Type{t[string]()}, Result: t[string]()},
 		{Name: "BrowseImages", Summary: "Opens a native file picker to select multiple image files.", Params: []reflect.Type{t[string]()}, Result: t[[]string]()},
+		{Name: "BrowseMedia", Summary: "Opens a native file picker to select a media file (video, audio, or image).", Params: []reflect.Type{t[string]()}, Result: t[string]()},
+		{Name: "BrowseMediaFiles", Summary: "Opens a native file picker to select multiple media files (video, audio, or image).", Params: []reflect.Type{t[string]()}, Result: t[[]string]()},
 		{Name: "BrowseDirectory", Summary: "Opens a native directory picker to select a folder.", Params: []reflect.Type{t[string]()}, Result: t[string]()},
 	}
 }
@@ -359,21 +377,24 @@ func Enums() []EnumSpec {
 		{"StudioShotStatus", t[domainstudio.ShotStatus](), stringsOf(domainstudio.ShotStatuses())},
 		{"StudioEpisodeStage", t[domainstudio.EpisodeStage](), stringsOf(domainstudio.EpisodeStages())},
 		{"StudioRunStageAction", t[StudioRunStageAction](), stringsOf(StudioRunStageActions())},
-		{"StudioTrackKind", t[domainstudio.TrackKind](), stringsOf(domainstudio.TrackKinds())},
-		{"StudioTransitionType", t[domainstudio.TransitionType](), stringsOf(domainstudio.TransitionTypes())},
-		{"StudioKenBurnsPreset", t[domainstudio.KenBurnsPreset](), stringsOf(domainstudio.KenBurnsPresets())},
-		{"StudioNLEExportFormat", t[domainstudio.NLEExportFormat](), stringsOf(domainstudio.NLEExportFormats())},
 		{"StudioJobStatus", t[domainstudio.JobStatus](), stringsOf(domainstudio.JobStatuses())},
 		{"StudioJobKind", t[domainstudio.JobKind](), stringsOf(domainstudio.JobKinds())},
 		{"StudioQueueAction", t[StudioQueueAction](), stringsOf(StudioQueueActions())},
 		{"StudioCostStatus", t[domainstudio.CostStatus](), stringsOf(domainstudio.CostStatuses())},
 		{"StudioMediaTargetKind", t[domainstudio.MediaTargetKind](), stringsOf(domainstudio.MediaTargetKinds())},
 		{"StudioQCStatus", t[domainstudio.QCStatus](), stringsOf(domainstudio.QCStatuses())},
-		{"StudioTimelineActor", t[domainstudio.TimelineActor](), stringsOf(domainstudio.TimelineActors())},
-		{"StudioTimelineOpKind", t[domainstudio.TimelineOpKind](), stringsOf(domainstudio.TimelineOpKinds())},
 		{"StudioBatchStatus", t[StudioBatchStatus](), stringsOf(StudioBatchStatuses())},
 		{"StudioProjectChangedAction", t[StudioProjectChangedAction](), stringsOf(StudioProjectChangedActions())},
-		{"StudioOverrunPolicy", t[domainstudio.OverrunPolicy](), stringsOf(domainstudio.OverrunPolicies())},
+		{"EditorTrackKind", t[domaineditor.TrackKind](), stringsOf(domaineditor.TrackKinds())},
+		{"EditorClipKind", t[domaineditor.ClipKind](), stringsOf(domaineditor.ClipKinds())},
+		{"EditorEditOrigin", t[domaineditor.EditOrigin](), stringsOf(domaineditor.EditOrigins())},
+		{"EditorFadeCurve", t[domaineditor.FadeCurve](), stringsOf(domaineditor.FadeCurves())},
+		{"EditorTransitionKind", t[domaineditor.TransitionKind](), stringsOf(domaineditor.TransitionKinds())},
+		{"EditorOpKind", t[domaineditor.OpKind](), stringsOf(domaineditor.OpKinds())},
+		{"EditorExportQuality", t[EditorExportQuality](), stringsOf(EditorExportQualities())},
+		{"EditorExportEncoder", t[EditorExportEncoder](), stringsOf(EditorExportEncoders())},
+		{"EditorCacheKind", t[EditorCacheKind](), stringsOf(EditorCacheKinds())},
+		{"EditorLoudnessTarget", t[domaineditor.LoudnessTarget](), stringsOf(domaineditor.LoudnessTargets())},
 	}
 }
 

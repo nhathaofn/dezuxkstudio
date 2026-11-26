@@ -220,6 +220,7 @@ func TestBridgeBrowseNilContext(t *testing.T) {
 	}{
 		{"BrowseExecutable", b.BrowseExecutable},
 		{"BrowseImage", b.BrowseImage},
+		{"BrowseMedia", b.BrowseMedia},
 		{"BrowseDirectory", b.BrowseDirectory},
 	} {
 		got, err := tc.call("")
@@ -234,6 +235,12 @@ func TestBridgeBrowseNilContext(t *testing.T) {
 		t.Errorf("BrowseImages: got %v, want nil", gotImgs)
 	}
 	checkUnavailable("BrowseImages", err)
+
+	gotMediaFiles, err := b.BrowseMediaFiles("")
+	if gotMediaFiles != nil {
+		t.Errorf("BrowseMediaFiles: got %v, want nil", gotMediaFiles)
+	}
+	checkUnavailable("BrowseMediaFiles", err)
 
 	ctxKey := struct{}{}
 	wantCtx := context.WithValue(context.Background(), ctxKey, "ready")
@@ -259,6 +266,21 @@ func TestBridgePickerTitleAndFilters(t *testing.T) {
 	}
 	if !reflect.DeepEqual(imgFilters, wantImgFilters) {
 		t.Errorf("imageWindowsFilters() = %+v, want %+v", imgFilters, wantImgFilters)
+	}
+
+	mediaFilters := mediaWindowsFilters()
+	wantMediaFilters := []wailsruntime.FileFilter{
+		{
+			DisplayName: "Media Files (*.mp4;*.mov;*.webm;*.mkv;*.avi;*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac;*.png;*.jpg;*.jpeg;*.webp)",
+			Pattern:     "*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi;*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.png;*.jpg;*.jpeg;*.webp",
+		},
+		{DisplayName: "Video Files (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)", Pattern: "*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi"},
+		{DisplayName: "Audio Files (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac)", Pattern: "*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac"},
+		{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+	}
+	if !reflect.DeepEqual(mediaFilters, wantMediaFilters) {
+		t.Errorf("mediaWindowsFilters() = %+v, want %+v", mediaFilters, wantMediaFilters)
 	}
 
 	gotFilters := pickerFilters(imgFilters)

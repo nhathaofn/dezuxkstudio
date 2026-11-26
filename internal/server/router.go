@@ -20,6 +20,7 @@ const (
 	PathBroadcast     = "/api/events/broadcast"
 	PathMediaUpload   = "/api/media/upload"
 	PathMediaDownload = "/api/media/download"
+	PathEditorCache   = "/api/editor/cache"
 )
 
 // RouterOptions configures NewRouter.
@@ -42,6 +43,7 @@ type RouterOptions struct {
 	MaxUploadBytes        int64
 	TicketSigner          *security.TicketSigner
 	AssetResolver         handlers.AssetResolver
+	EditorCacheResolver   handlers.EditorCacheResolver
 	FileGuard             engine.FileGuard
 	Logger                *slog.Logger
 }
@@ -93,6 +95,9 @@ func NewRouter(o RouterOptions) http.Handler {
 			o.MediaDir,
 			opts...,
 		)))
+	}
+	if o.EditorCacheResolver != nil {
+		mux.Handle(PathEditorCache, cors(handlers.EditorCache(o.EditorCacheResolver, o.FileGuard)))
 	}
 
 	var handler http.Handler = mux

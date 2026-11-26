@@ -753,6 +753,7 @@ func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 		})
 
 	s.registerStudioTools(server)
+	s.registerEditorTools(server)
 
 	return server
 }
@@ -818,6 +819,11 @@ func (s *Service) buildCapabilitiesSnapshot(ctx context.Context) map[string]any 
 			appFeatures["studio"] = studioList
 		}
 	}
+	if s.editor != nil {
+		if editorList, err := s.editor.ListProjects(engine.WithFileGuard(ctx, s.CheckTrustedFile)); err == nil {
+			appFeatures["editor"] = editorList
+		}
+	}
 
 	// Group 2: what the assistant does by itself. These are NOT DezuxkStudio features and must never be presented as such.
 	assistantExtras := map[string]any{
@@ -879,6 +885,21 @@ func isPaidWorkflowNode(nodeType string, input map[string]any) bool {
 			return false
 		}
 		return true
+	case contracts.NodeTypeEditorAnalyze:
+		mode, _ := input["mode"].(string)
+		eng, _ := input["engine"].(string)
+		return isPaidEditorAnalyzeMode(mode, eng)
+	default:
+		return false
+	}
+}
+
+func isPaidEditorAnalyzeMode(mode, engineName string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "scene_tags":
+		return true
+	case "transcript":
+		return strings.ToLower(strings.TrimSpace(engineName)) != "whisper_cpp"
 	default:
 		return false
 	}

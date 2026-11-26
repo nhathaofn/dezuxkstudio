@@ -30,7 +30,7 @@ func (s *Service) GenerateText(ctx context.Context, req domainmedia.TextRequest)
 	releaseLeases := s.leaseInputs(norm.ImageInputs...)
 	defer releaseLeases()
 
-	images, err := s.readReferenceImages(norm.ImageInputs)
+	images, err := s.readReferenceImages(ctx, norm.ImageInputs)
 	if err != nil {
 		return domainmedia.TextResult{}, err
 	}

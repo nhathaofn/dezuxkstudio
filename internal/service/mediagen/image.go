@@ -30,13 +30,13 @@ func (s *Service) GenerateImage(ctx context.Context, req domainmedia.ImageReques
 	releaseLeases := s.leaseInputs(leasePaths...)
 	defer releaseLeases()
 
-	refs, err := s.readReferenceImages(norm.ReferenceImages)
+	refs, err := s.readReferenceImages(ctx, norm.ReferenceImages)
 	if err != nil {
 		return domainmedia.Result{}, err
 	}
 	var mask *localImageData
 	if norm.MaskPath != "" {
-		m, err := s.readReferenceImage(norm.MaskPath)
+		m, err := s.readReferenceImage(ctx, norm.MaskPath)
 		if err != nil {
 			return domainmedia.Result{}, err
 		}

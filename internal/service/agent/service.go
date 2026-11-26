@@ -74,6 +74,7 @@ type Options struct {
 	Media                    MediaManager
 	Diagnostics              DiagnosticsExporter
 	Studio                   StudioManager
+	Editor                   EditorManager
 	OnStatusChanged          func(domainagent.ProviderInfo)
 	OnChatEvent              func(domainagent.ChatEvent)
 	OnApprovalsChanged       func([]domainagent.ApprovalRequest)
@@ -119,6 +120,7 @@ type Service struct {
 	media             MediaManager
 	diagnostics       DiagnosticsExporter
 	studio            StudioManager
+	editor            EditorManager
 
 	linksMu                 sync.RWMutex
 	providerLinks           ProviderLinkStore
@@ -249,6 +251,7 @@ func New(o Options) (*Service, error) {
 		media:                    o.Media,
 		diagnostics:              o.Diagnostics,
 		studio:                   o.Studio,
+		editor:                   o.Editor,
 		onStatusChanged:          o.OnStatusChanged,
 		onChatEvent:              o.OnChatEvent,
 		onApprovalsChanged:       o.OnApprovalsChanged,

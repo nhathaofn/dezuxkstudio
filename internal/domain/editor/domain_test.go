@@ -1,0 +1,1253 @@
+package editor
+
+import (
+	"testing"
+
+	"app/internal/apperr"
+)
+
+func TestValidateAndNormalize(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.Tracks[0].Clips = []Clip{
+		{ID: "c2", TrackID: "v1", Kind: ClipImage, Name: "Two", StartMs: 3999, DurationMs: 1000, MediaPath: "b.png"},
+		{ID: "c1", TrackID: "v1", Kind: ClipVideo, Name: "One", StartMs: 0, DurationMs: 4000, MediaPath: "a.mp4"},
+		{ID: "c3", TrackID: "v1", Kind: ClipSolid, Name: "Black", StartMs: 5000, DurationMs: 500},
+	}
+	if err := ValidateAndNormalize(&doc, 0); err != nil {
+		t.Fatalf("expected valid document with 1ms rounding snap, got %v", err)
+	}
+	if doc.Tracks[0].Clips[0].ID != "c1" || doc.Tracks[0].Clips[1].StartMs != 4000 {
+		t.Fatalf("expected sorted clips with 1ms snap to 4000ms, got %+v", doc.Tracks[0].Clips)
+	}
+	if doc.Tracks[0].Clips[2].SolidColor != "#000000" {
+		t.Fatalf("expected default solid color #000000, got %q", doc.Tracks[0].Clips[2].SolidColor)
+	}
+
+	// Reject >1ms overlap.
+	doc.Tracks[0].Clips[1].StartMs = 3990
+	if err := ValidateAndNormalize(&doc, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected ERR_VALIDATION on 10ms overlap, got %v", err)
+	}
+
+	// Reject audio clip on video track.
+	badKind := NewEmptyDocument(1280, 720, 24)
+	badKind.Tracks[0].Clips = []Clip{{ID: "bad", TrackID: "v1", Kind: ClipAudio, Name: "Bad", StartMs: 0, DurationMs: 1000, MediaPath: "a.wav"}}
+	if err := ValidateAndNormalize(&badKind, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected ERR_VALIDATION for audio on video track, got %v", err)
+	}
+}
+
+func TestApplyOps_OverwriteAllFourCases(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	// Base clips: [0..4000], [5000..10000], [11000..13000]
+	_, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "a", Kind: ClipVideo, Name: "A", StartMs: 0, DurationMs: 4000, MediaPath: "a.mp4", SourceDurMs: 10000}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "b", Kind: ClipVideo, Name: "B", StartMs: 5000, DurationMs: 5000, MediaPath: "b.mp4", SourceDurMs: 10000}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c", Kind: ClipVideo, Name: "C", StartMs: 11000, DurationMs: 2000, MediaPath: "c.mp4", SourceDurMs: 10000}},
+	}, 0)
+	if err != nil {
+		t.Fatalf("seed clips failed: %v", err)
+	}
+
+	// 1) Middle split: [6000..8000] splits B [5000..10000] into [5000..6000] and [8000..10000]
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "mid", Kind: ClipImage, Name: "Mid", StartMs: 6000, DurationMs: 2000, MediaPath: "m.png"}},
+	}, 0); err != nil {
+		t.Fatalf("middle split failed: %v", err)
+	}
+	clips := doc.Tracks[0].Clips
+	if len(clips) != 5 || clips[1].ID != "b" || clips[1].DurationMs != 1000 || clips[2].ID != "mid" || clips[3].StartMs != 8000 || clips[3].SourceStartMs != 3000 || clips[3].DurationMs != 2000 {
+		t.Fatalf("unexpected middle overwrite result: %+v", clips)
+	}
+
+	// 2) Full cover + right/left trims: [3000..11500] removes B-left, mid, B-right; trims A to 3000ms and C start to 11500ms.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "big", Kind: ClipSolid, Name: "Big", StartMs: 3000, DurationMs: 8500, SolidColor: "#112233"}},
+	}, 0); err != nil {
+		t.Fatalf("cover+trim overwrite failed: %v", err)
+	}
+	clips = doc.Tracks[0].Clips
+	if len(clips) != 3 {
+		t.Fatalf("expected 3 clips after overwrite, got %d: %+v", len(clips), clips)
+	}
+	if clips[0].ID != "a" || clips[0].DurationMs != 3000 {
+		t.Fatalf("expected A trimmed to 3000ms, got %+v", clips[0])
+	}
+	if clips[1].ID != "big" || clips[1].StartMs != 3000 || clips[1].DurationMs != 8500 {
+		t.Fatalf("expected big [3000..11500], got %+v", clips[1])
+	}
+	if clips[2].ID != "c" || clips[2].StartMs != 11500 || clips[2].DurationMs != 1500 || clips[2].SourceStartMs != 500 {
+		t.Fatalf("expected C trimmed head to 11500ms/1500ms/src 500ms, got %+v", clips[2])
+	}
+}
+
+func TestApplyOps_LinkedClipsSplitMoveTrimDeleteDetachAndRipple(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	// Add linked video+audio clip [0..6000]
+	_, err := ApplyOps(&doc, []EditOp{
+		{
+			Op:          OpAddClip,
+			TrackID:     "v1",
+			LinkedAudio: true,
+			Clip: &Clip{
+				ID:          "shot1",
+				Kind:        ClipVideo,
+				Name:        "Shot 1",
+				StartMs:     0,
+				DurationMs:  6000,
+				MediaPath:   "shot1.mp4",
+				SourceDurMs: 10000,
+			},
+		},
+	}, 0)
+	if err != nil {
+		t.Fatalf("add linked clip failed: %v", err)
+	}
+	vClip := doc.Tracks[0].Clips[0]
+	aClip := doc.Tracks[1].Clips[0]
+	if !vClip.Muted || vClip.LinkID == "" || aClip.LinkID != vClip.LinkID || aClip.ID != "shot1-aud" {
+		t.Fatalf("expected linked pair shot1 & shot1-aud, got v=%+v a=%+v", vClip, aClip)
+	}
+
+	// Move video clip -> moves linked audio too.
+	start1000 := int64(1000)
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpMoveClip, ClipID: "shot1", StartMs: &start1000}}, 0); err != nil {
+		t.Fatalf("move linked clip failed: %v", err)
+	}
+	if doc.Tracks[0].Clips[0].StartMs != 1000 || doc.Tracks[1].Clips[0].StartMs != 1000 {
+		t.Fatalf("expected both linked clips moved to 1000ms, got v=%d a=%d", doc.Tracks[0].Clips[0].StartMs, doc.Tracks[1].Clips[0].StartMs)
+	}
+
+	// Split at 3500ms -> splits both video and audio, creates fresh shared LinkID on right pair.
+	splitAt := int64(3500)
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpSplitClip, ClipID: "shot1", SplitTimeMs: &splitAt}}, 0); err != nil {
+		t.Fatalf("split linked clip failed: %v", err)
+	}
+	if len(doc.Tracks[0].Clips) != 2 || len(doc.Tracks[1].Clips) != 2 {
+		t.Fatalf("expected 2 video and 2 audio clips after split, got v=%d a=%d", len(doc.Tracks[0].Clips), len(doc.Tracks[1].Clips))
+	}
+	vRight := doc.Tracks[0].Clips[1]
+	aRight := doc.Tracks[1].Clips[1]
+	if vRight.StartMs != 3500 || vRight.DurationMs != 3500 || vRight.SourceStartMs != 2500 || vRight.LinkID == "" || vRight.LinkID != aRight.LinkID || vRight.LinkID == doc.Tracks[0].Clips[0].LinkID {
+		t.Fatalf("unexpected split right pair: v=%+v a=%+v", vRight, aRight)
+	}
+
+	// Trim right video clip start to 4000ms -> linked audio right clip also trims to 4000ms.
+	trimStart := int64(4000)
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpTrimClip, ClipID: vRight.ID, StartMs: &trimStart}}, 0); err != nil {
+		t.Fatalf("trim linked clip failed: %v", err)
+	}
+	if doc.Tracks[0].Clips[1].DurationMs != 3000 || doc.Tracks[0].Clips[1].SourceStartMs != 3000 ||
+		doc.Tracks[1].Clips[1].StartMs != 4000 || doc.Tracks[1].Clips[1].DurationMs != 3000 {
+		t.Fatalf("linked trim mismatch: v=%+v a=%+v", doc.Tracks[0].Clips[1], doc.Tracks[1].Clips[1])
+	}
+
+	// Detach audio on left pair, then ripple delete left video clip only -> audio left remains, right video shifts left by 2500ms!
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDetachAudio, ClipID: "shot1"}}, 0); err != nil {
+		t.Fatalf("detach_audio failed: %v", err)
+	}
+	if doc.Tracks[0].Clips[0].LinkID != "" || doc.Tracks[1].Clips[0].LinkID != "" {
+		t.Fatalf("expected link_id cleared after detach_audio")
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteClips, ClipIDs: []string{"shot1"}, Ripple: true}}, 0); err != nil {
+		t.Fatalf("ripple delete failed: %v", err)
+	}
+	if len(doc.Tracks[0].Clips) != 1 || doc.Tracks[0].Clips[0].StartMs != 1500 || len(doc.Tracks[1].Clips) != 2 {
+		t.Fatalf("unexpected state after detach+ripple delete: v=%+v a=%+v", doc.Tracks[0].Clips, doc.Tracks[1].Clips)
+	}
+
+	// Close gaps on v1 compacts vRight to 0ms.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpCloseGaps, TrackID: "v1"}}, 0); err != nil {
+		t.Fatalf("close_gaps failed: %v", err)
+	}
+	if doc.Tracks[0].Clips[0].StartMs != 0 {
+		t.Fatalf("expected close_gaps to move vRight to 0ms, got %d", doc.Tracks[0].Clips[0].StartMs)
+	}
+}
+
+func TestApplyOps_LockedTrackAndTracksMarkersInOut(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 29.97)
+	locked := true
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpUpdateTrack, TrackID: "v1", TrackLocked: &locked},
+	}, 0); err != nil {
+		t.Fatalf("lock track failed: %v", err)
+	}
+
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "x", Kind: ClipSolid, Name: "X", StartMs: 0, DurationMs: 1000}},
+	}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected ERR_VALIDATION adding clip to locked track, got %v", err)
+	}
+
+	inMs, outMs := int64(500), int64(2500)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddTrack, TrackKind: TrackVideo},
+		{Op: OpAddMarker, Marker: &Marker{ID: "m1", TimeMs: 1200, Name: "Beat 1", Color: "#38BDF8"}},
+		{Op: OpSetInOut, InPointMs: &inMs, OutPointMs: &outMs},
+	}, 0); err != nil {
+		t.Fatalf("add track/marker/inout failed: %v", err)
+	}
+	if len(doc.Tracks) != 3 || doc.Tracks[1].ID != "v2" || len(doc.Markers) != 1 || *doc.InPointMs != 500 || *doc.OutPointMs != 2500 {
+		t.Fatalf("unexpected track/marker/inout state: tracks=%d markers=%d in=%v out=%v", len(doc.Tracks), len(doc.Markers), doc.InPointMs, doc.OutPointMs)
+	}
+}
+
+func TestPhase23_GradeTransformSpeedAndCaptionSyncOps(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	_, err := ApplyOps(&doc, []EditOp{
+		{
+			Op:      OpAddClip,
+			TrackID: "v1",
+			Clip: &Clip{
+				ID:         "c1",
+				Kind:       ClipVideo,
+				MediaPath:  "shot1.mp4",
+				Name:       "Shot 1",
+				StartMs:    0,
+				DurationMs: 4000,
+			},
+		},
+		{
+			Op:      OpAddClip,
+			TrackID: "v1",
+			Clip: &Clip{
+				ID:         "c2",
+				Kind:       ClipSolid,
+				Name:       "Tail",
+				StartMs:    4000,
+				DurationMs: 2000,
+				SolidColor: "#111111",
+			},
+		},
+	}, 0)
+	if err != nil {
+		t.Fatalf("add clips failed: %v", err)
+	}
+
+	spd := 1.5
+	fadeIn := int64(300)
+	fadeCurve := FadeSCurve
+	grade := &ColorGrade{LookID: "cinematic", Exposure: 0.4, Saturation: 0.15}
+	trf := &ClipTransform{Scale: 1.2, CropTop: 0.1, ZoomMove: &ZoomMove{Enabled: true, StartScale: 1.0, EndScale: 1.25}}
+	trans := &ClipTransition{Kind: TransitionDissolve, DurationMs: 500}
+
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op:           OpUpdateClip,
+			ClipID:       "c2",
+			Speed:        &spd,
+			FadeInMs:     &fadeIn,
+			FadeInCurve:  &fadeCurve,
+			Grade:        grade,
+			Transform:    trf,
+			TransitionIn: trans,
+		},
+	}, 0); err != nil {
+		t.Fatalf("update phase2 fields failed: %v", err)
+	}
+	c2 := doc.Tracks[0].Clips[1]
+	resolved := ResolveLookGrade(c2.Grade)
+	if resolved.Exposure <= 0.3 || c2.FadeInCurve != FadeSCurve || c2.TransitionIn.Kind != TransitionDissolve {
+		t.Fatalf("unexpected resolved phase2 state: grade=%+v c2=%+v", resolved, c2)
+	}
+
+	// Verify SpeedRamp evaluation & source offset integration.
+	ramp := &SpeedRamp{
+		Ease: "smooth",
+		Points: []SpeedRampPoint{
+			{TimeRatio: 0, Speed: 1.0},
+			{TimeRatio: 0.5, Speed: 0.5},
+			{TimeRatio: 1.0, Speed: 2.0},
+		},
+	}
+	if mid := EvaluateSpeedRamp(nil, ramp, 0.5); mid < 0.49 || mid > 0.51 {
+		t.Fatalf("expected midpoint speed ~0.5, got %v", mid)
+	}
+	rampClip := Clip{DurationMs: 2000, SourceStartMs: 100, SpeedRamp: ramp}
+	if off := SpeedRampSourceOffsetMs(rampClip, 2000); off <= 1500 {
+		t.Fatalf("expected integrated speed ramp offset > 1500, got %d", off)
+	}
+
+	// Verify Captions track sync on SplitClip and Ripple Delete.
+	enabled := true
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op:              OpUpdateCaptions,
+			CaptionsEnabled: &enabled,
+			CaptionBlocks: []CaptionBlock{
+				{
+					ID:      "cap-1",
+					ClipID:  "c1",
+					StartMs: 0,
+					EndMs:   3000,
+					Text:    "hello world",
+					Words: []CaptionWord{
+						{Text: "hello", StartMs: 200, EndMs: 900},
+						{Text: "world", StartMs: 1600, EndMs: 2800},
+					},
+				},
+			},
+		},
+	}, 0); err != nil {
+		t.Fatalf("update captions failed: %v", err)
+	}
+
+	splitAt := int64(1500)
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpSplitClip, ClipID: "c1", SplitTimeMs: &splitAt}}, 0); err != nil {
+		t.Fatalf("split clip with caption failed: %v", err)
+	}
+	if doc.Captions == nil || len(doc.Captions.Blocks) != 2 {
+		t.Fatalf("expected caption block split into 2 blocks, got %+v", doc.Captions)
+	}
+	if doc.Captions.Blocks[0].Text != "hello" || doc.Captions.Blocks[1].Text != "world" || doc.Captions.Blocks[1].ClipID != "c1-part" {
+		t.Fatalf("unexpected split caption blocks: %+v", doc.Captions.Blocks)
+	}
+
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteClips, ClipIDs: []string{"c1"}, Ripple: true}}, 0); err != nil {
+		t.Fatalf("ripple delete with caption failed: %v", err)
+	}
+	if len(doc.Captions.Blocks) != 1 || doc.Captions.Blocks[0].ClipID != "c1-part" || doc.Captions.Blocks[0].StartMs != 0 {
+		t.Fatalf("expected remaining caption shifted left to 0ms on ripple delete, got %+v", doc.Captions.Blocks)
+	}
+}
+
+func TestApplyOps_MissingSevenOps(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.MediaBin = []MediaItem{
+		{ID: "m1", MediaPath: "a.mp4", Name: "Clip A", Kind: ClipVideo, DurationMs: 5000, HasAudio: true},
+		{ID: "m2", MediaPath: "unused.wav", Name: "Unused", Kind: ClipAudio, DurationMs: 3000, HasAudio: true},
+	}
+
+	// Seed linked clip + extra track + marker + caption bound to v2 clip.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddTrack, TrackID: "v2", TrackKind: TrackVideo},
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: true, Clip: &Clip{
+			ID: "c1", Kind: ClipVideo, MediaID: "m1", MediaPath: "a.mp4", Name: "C1", StartMs: 0, DurationMs: 2000, SourceDurMs: 5000,
+		}},
+		{Op: OpAddClip, TrackID: "v2", Clip: &Clip{
+			ID: "c-v2", Kind: ClipSolid, Name: "Overlay", StartMs: 0, DurationMs: 1500, SolidColor: "#112233",
+		}},
+		{Op: OpAddMarker, Marker: &Marker{ID: "mk1", TimeMs: 1000, Name: "Intro"}},
+		{Op: OpUpdateCaptions, Captions: &CaptionTrack{
+			Enabled: true,
+			Blocks: []CaptionBlock{
+				{ID: "cap-v2", ClipID: "c-v2", StartMs: 0, EndMs: 1000, Text: "Overlay sub"},
+			},
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed ops: %v", err)
+	}
+
+	// 1. OpDuplicateClip (linked + unlink variant).
+	dupStart := int64(3000)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDuplicateClip, ClipID: "c1", StartMs: &dupStart},
+	}, 0); err != nil {
+		t.Fatalf("OpDuplicateClip linked: %v", err)
+	}
+	if len(doc.Tracks[0].Clips) != 2 || len(doc.Tracks[2].Clips) != 2 {
+		t.Fatalf("expected 2 video + 2 audio clips after linked duplicate, got v=%d a=%d", len(doc.Tracks[0].Clips), len(doc.Tracks[2].Clips))
+	}
+	dupV := doc.Tracks[0].Clips[1]
+	dupA := doc.Tracks[2].Clips[1]
+	if dupV.StartMs != 3000 || dupA.StartMs != 3000 || dupV.LinkID == "" || dupV.LinkID != dupA.LinkID || dupV.LinkID == doc.Tracks[0].Clips[0].LinkID {
+		t.Fatalf("unexpected linked duplicate pair: v=%+v a=%+v", dupV, dupA)
+	}
+	unlinkStart := int64(6000)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDuplicateClip, ClipID: "c1", StartMs: &unlinkStart, Unlink: true},
+	}, 0); err != nil {
+		t.Fatalf("OpDuplicateClip unlink: %v", err)
+	}
+	if len(doc.Tracks[0].Clips) != 3 || len(doc.Tracks[2].Clips) != 2 || doc.Tracks[0].Clips[2].LinkID != "" {
+		t.Fatalf("expected unlinked duplicate without audio partner, got v=%+v a=%d", doc.Tracks[0].Clips, len(doc.Tracks[2].Clips))
+	}
+
+	// 2. OpReorderTracks (valid + invalid permutations).
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpReorderTracks, TrackOrder: []string{"v2", "v1"}},
+	}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected ERR_VALIDATION on incomplete TrackOrder, got %v", err)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpReorderTracks, TrackOrder: []string{"v2", "v2", "a1"}},
+	}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected ERR_VALIDATION on duplicate TrackOrder, got %v", err)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpReorderTracks, TrackOrder: []string{"v2", "v1", "a1"}},
+	}, 0); err != nil {
+		t.Fatalf("OpReorderTracks: %v", err)
+	}
+	if doc.Tracks[0].ID != "v2" || doc.Tracks[1].ID != "v1" || doc.Tracks[2].ID != "a1" {
+		t.Fatalf("unexpected track order: %+v", doc.Tracks)
+	}
+
+	// 3. OpDeleteTrack removes track's captions and clears dangling DuckUnderTrackID.
+	duckTarget := "a1"
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddTrack, TrackID: "a2", TrackKind: TrackAudio},
+		{Op: OpUpdateTrack, TrackID: "a2", DuckUnderTrackID: &duckTarget},
+	}, 0); err != nil {
+		t.Fatalf("add/update a2 ducking: %v", err)
+	}
+	if doc.Tracks[3].DuckDB != DefaultDuckDB {
+		t.Fatalf("expected DefaultDuckDB=%v, got %v", DefaultDuckDB, doc.Tracks[3].DuckDB)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDeleteTrack, TrackID: "v2"},
+		{Op: OpDeleteTrack, TrackID: "a1"},
+	}, 0); err != nil {
+		t.Fatalf("OpDeleteTrack: %v", err)
+	}
+	if len(doc.Captions.Blocks) != 0 {
+		t.Fatalf("expected captions on deleted v2 track removed, got %+v", doc.Captions.Blocks)
+	}
+	if doc.Tracks[1].ID != "a2" || doc.Tracks[1].DuckUnderTrackID != "" {
+		t.Fatalf("expected dangling DuckUnderTrackID cleared after deleting a1, got %+v", doc.Tracks[1])
+	}
+
+	// 4. OpDeleteMarker.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteMarker, MarkerID: "missing"}}, 0); !apperr.IsCode(err, apperr.CodeNotFound) {
+		t.Fatalf("expected CodeNotFound deleting missing marker, got %v", err)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteMarker, MarkerID: "mk1"}}, 0); err != nil {
+		t.Fatalf("OpDeleteMarker: %v", err)
+	}
+	if len(doc.Markers) != 0 {
+		t.Fatalf("expected 0 markers after OpDeleteMarker, got %+v", doc.Markers)
+	}
+
+	// 5. OpUpdateSequence (valid + invalid dims rollback).
+	badW := 33
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpUpdateSequence, Width: &badW}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation for invalid width %d, got %v", badW, err)
+	}
+	if doc.Width != 1920 {
+		t.Fatalf("expected doc.Width unchanged after failed OpUpdateSequence, got %d", doc.Width)
+	}
+	newW, newH, newFPS := 1080, 1920, 60.0
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpUpdateSequence, Width: &newW, Height: &newH, FPS: &newFPS}}, 0); err != nil {
+		t.Fatalf("OpUpdateSequence: %v", err)
+	}
+	if doc.Width != 1080 || doc.Height != 1920 || doc.FPS != 60.0 {
+		t.Fatalf("unexpected sequence dimensions: %dx%d @ %.1f", doc.Width, doc.Height, doc.FPS)
+	}
+
+	// 6. OpRemoveMedia (rejects in-use m1, removes unused m2).
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpRemoveMedia, MediaID: "m1"}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation removing in-use media m1, got %v", err)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpRemoveMedia, MediaID: "m2"}}, 0); err != nil {
+		t.Fatalf("OpRemoveMedia m2: %v", err)
+	}
+	if len(doc.MediaBin) != 1 || doc.MediaBin[0].ID != "m1" {
+		t.Fatalf("expected only m1 remaining in MediaBin, got %+v", doc.MediaBin)
+	}
+
+	// 7. OpUpdateMediaMeta.
+	name := "Renamed A"
+	folder := "B-Roll"
+	notes := "Hero shot"
+	beatsReady := true
+	trReady := true
+	beatsPath := "m1_beats.json"
+	trPath := "m1_tr.json"
+	bpm := 124.5
+	beatCount := 32
+	if _, err := ApplyOps(&doc, []EditOp{{
+		Op:              OpUpdateMediaMeta,
+		MediaID:         "m1",
+		Name:            &name,
+		Folder:          &folder,
+		Notes:           &notes,
+		SceneTags:       []string{"night", "neon"},
+		BeatsReady:      &beatsReady,
+		TranscriptReady: &trReady,
+		BeatsPath:       &beatsPath,
+		TranscriptPath:  &trPath,
+		BPM:             &bpm,
+		BeatCount:       &beatCount,
+	}}, 0); err != nil {
+		t.Fatalf("OpUpdateMediaMeta: %v", err)
+	}
+	m1 := doc.MediaBin[0]
+	if m1.Name != "Renamed A" || m1.Folder != "B-Roll" || m1.Notes != "Hero shot" ||
+		len(m1.SceneTags) != 2 || !m1.BeatsReady || !m1.TranscriptReady ||
+		m1.BeatsPath != "m1_beats.json" || m1.TranscriptPath != "m1_tr.json" ||
+		m1.BPM != 124.5 || m1.BeatCount != 32 {
+		t.Fatalf("unexpected MediaItem after OpUpdateMediaMeta: %+v", m1)
+	}
+}
+
+func TestApplyOps_RetimedReversedSplitTrimOverwriteAndSpeedBounds(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	spd2 := 2.0
+	ramp := &SpeedRamp{
+		Ease:   "linear",
+		Points: []SpeedRampPoint{{TimeRatio: 0, Speed: 1.0}, {TimeRatio: 1, Speed: 3.0}},
+	}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "fwd-2x", Kind: ClipVideo, MediaPath: "a.mp4", Name: "Fwd2x",
+			StartMs: 0, DurationMs: 2000, SourceStartMs: 1000, SourceDurMs: 10000, Speed: &spd2,
+		}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "rev-2x", Kind: ClipVideo, MediaPath: "b.mp4", Name: "Rev2x",
+			StartMs: 3000, DurationMs: 2000, SourceStartMs: 1000, SourceDurMs: 10000, Speed: &spd2, Reversed: true,
+		}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "ramp-rev", Kind: ClipVideo, MediaPath: "c.mp4", Name: "RampRev",
+			StartMs: 6000, DurationMs: 2000, SourceStartMs: 500, SourceDurMs: 10000, SpeedRamp: ramp, Reversed: true,
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed retimed clips: %v", err)
+	}
+
+	// Split forward 2x at 1000ms -> right.SourceStartMs = 1000 + 1000*2 = 3000.
+	splitFwd := int64(1000)
+	// Split reversed 2x at 3500ms (leftDur=500ms) -> left.SourceStartMs = 1000 + (2000-500)*2 = 4000, right.SourceStartMs = 1000.
+	splitRev := int64(3500)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpSplitClip, ClipID: "fwd-2x", SplitTimeMs: &splitFwd},
+		{Op: OpSplitClip, ClipID: "rev-2x", SplitTimeMs: &splitRev},
+	}, 0); err != nil {
+		t.Fatalf("split retimed/reversed: %v", err)
+	}
+	var fwdR, revL, revR Clip
+	for _, cl := range doc.Tracks[0].Clips {
+		switch cl.ID {
+		case "fwd-2x-part":
+			fwdR = cl
+		case "rev-2x":
+			revL = cl
+		case "rev-2x-part":
+			revR = cl
+		}
+	}
+	if fwdR.SourceStartMs != 3000 {
+		t.Fatalf("expected fwd-2x-part SourceStartMs=3000, got %d", fwdR.SourceStartMs)
+	}
+	if revL.SourceStartMs != 4000 || revR.SourceStartMs != 1000 {
+		t.Fatalf("expected rev-2x left SourceStartMs=4000 right=1000, got left=%d right=%d", revL.SourceStartMs, revR.SourceStartMs)
+	}
+
+	// Trim head of forward 2x-part (start 1000->1250ms, dur 1000->750ms) => SourceStartMs 3000 + 500 = 3500.
+	trimFwdStart := int64(1250)
+	// Trim right end of reversed rev-2x (start 3000, dur 500->400ms => deltaEnd=-100) => SourceStartMs advances by 100*2 = 4200.
+	trimRevDur := int64(400)
+	// Extend right end of reversed rev-2x-part (start 3500, dur 1500->1700ms => deltaEnd=+200) => SourceStartMs decreases by 200*2 = 600.
+	extRevDur := int64(1700)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpTrimClip, ClipID: "fwd-2x-part", StartMs: &trimFwdStart},
+		{Op: OpTrimClip, ClipID: "rev-2x", DurationMs: &trimRevDur},
+		{Op: OpTrimClip, ClipID: "rev-2x-part", DurationMs: &extRevDur},
+	}, 0); err != nil {
+		t.Fatalf("trim retimed/reversed: %v", err)
+	}
+	for _, cl := range doc.Tracks[0].Clips {
+		switch cl.ID {
+		case "fwd-2x-part":
+			if cl.SourceStartMs != 3500 || cl.DurationMs != 750 {
+				t.Fatalf("unexpected trimmed fwd-2x-part: %+v", cl)
+			}
+		case "rev-2x":
+			if cl.SourceStartMs != 4200 || cl.DurationMs != 400 {
+				t.Fatalf("unexpected right-trimmed rev-2x: %+v", cl)
+			}
+		case "rev-2x-part":
+			if cl.SourceStartMs != 600 || cl.DurationMs != 1700 {
+				t.Fatalf("unexpected extended rev-2x-part: %+v", cl)
+			}
+		}
+	}
+
+	// Extending reversed clip past SourceStartMs < 0 must fail validation.
+	tooLongDur := int64(3000)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpTrimClip, ClipID: "rev-2x-part", DurationMs: &tooLongDur},
+	}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected validation error when reversed extension makes SourceStartMs < 0, got %v", err)
+	}
+
+	// insertWithOverwrite Case 2 (interior split) on ramp-rev [6000..8000] with [6500..7500].
+	expectedRampLeftSrc := SpeedRampSourceOffsetMs(doc.Tracks[0].Clips[4], 500)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "cut-mid", Kind: ClipSolid, StartMs: 6500, DurationMs: 1000, SolidColor: "#000000",
+		}},
+	}, 0); err != nil {
+		t.Fatalf("overwrite ramp-rev middle: %v", err)
+	}
+	var rampLeft, rampRight Clip
+	for _, cl := range doc.Tracks[0].Clips {
+		if cl.ID == "ramp-rev" {
+			rampLeft = cl
+		} else if cl.ID == "ramp-rev-r" {
+			rampRight = cl
+		}
+	}
+	if rampLeft.SourceStartMs != expectedRampLeftSrc || rampRight.SourceStartMs != 500 {
+		t.Fatalf("unexpected reversed speed-ramp overwrite sources: left=%d (want %d) right=%d", rampLeft.SourceStartMs, expectedRampLeftSrc, rampRight.SourceStartMs)
+	}
+
+	// OpUpdateClip speed overflow bounds: clamping when SourceStartMs < SourceDurMs and error when SourceStartMs >= SourceDurMs.
+	docBounds := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&docBounds, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "bounded", Kind: ClipVideo, MediaPath: "b.mp4", StartMs: 0, DurationMs: 2000, SourceStartMs: 1000, SourceDurMs: 3000,
+		}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "exhausted", Kind: ClipVideo, MediaPath: "b.mp4", StartMs: 3000, DurationMs: 1000, SourceStartMs: 3000, SourceDurMs: 3000,
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed bounds doc: %v", err)
+	}
+	spd4 := 4.0
+	if _, err := ApplyOps(&docBounds, []EditOp{
+		{Op: OpUpdateClip, ClipID: "bounded", Speed: &spd4},
+	}, 0); err != nil {
+		t.Fatalf("expected OpUpdateClip speed 4.0 to clamp DurationMs within available 2000ms source, got %v", err)
+	}
+	if docBounds.Tracks[0].Clips[0].DurationMs != 500 {
+		t.Fatalf("expected DurationMs clamped to 500ms (2000/4.0), got %d", docBounds.Tracks[0].Clips[0].DurationMs)
+	}
+	if _, err := ApplyOps(&docBounds, []EditOp{
+		{Op: OpUpdateClip, ClipID: "exhausted", Speed: &spd2},
+	}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation when SourceStartMs >= SourceDurMs on speed update, got %v", err)
+	}
+}
+
+func TestCaptions_SyncCloseGapsOverwriteClampAndSplitPrecedence(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c1", Kind: ClipSolid, StartMs: 500, DurationMs: 1500}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c2", Kind: ClipSolid, StartMs: 3000, DurationMs: 3000}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c3", Kind: ClipSolid, StartMs: 7000, DurationMs: 1000}},
+		{Op: OpUpdateCaptions, Captions: &CaptionTrack{
+			Enabled: true,
+			Blocks: []CaptionBlock{
+				{
+					ID: "cap-c1", ClipID: "c1", StartMs: 600, EndMs: 1800, Text: "keep edge",
+					Words: []CaptionWord{
+						{Text: "keep", StartMs: 600, EndMs: 1000},
+						{Text: "edge", StartMs: 1500, EndMs: 1900},
+					},
+				},
+				{
+					// Words only in right half after split at 4500ms -> left half has 0 words and must be dropped!
+					ID: "cap-c2", ClipID: "c2", StartMs: 3200, EndMs: 5800, Text: "late words",
+					Words: []CaptionWord{
+						{Text: "late", StartMs: 4600, EndMs: 5000},
+						{Text: "words", StartMs: 5100, EndMs: 5700},
+					},
+				},
+				{ID: "cap-c3", ClipID: "c3", StartMs: 7100, EndMs: 7900, Text: "tail"},
+			},
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed caption sync doc: %v", err)
+	}
+
+	// OpCloseGaps shifts c1 (-500ms), c2 (-1500ms), c3 (-2500ms) and their captions.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpCloseGaps, TrackID: "v1"}}, 0); err != nil {
+		t.Fatalf("OpCloseGaps: %v", err)
+	}
+	if doc.Captions.Blocks[0].StartMs != 100 || doc.Captions.Blocks[1].StartMs != 1700 || doc.Captions.Blocks[2].StartMs != 4600 {
+		t.Fatalf("unexpected caption positions after OpCloseGaps: %+v", doc.Captions.Blocks)
+	}
+
+	// Trim c1 to [0..1000] -> clampCaptionsForClip drops "edge" (we==ws at 1000ms) and rebuilds Text="keep".
+	trimDur := int64(1000)
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpTrimClip, ClipID: "c1", DurationMs: &trimDur}}, 0); err != nil {
+		t.Fatalf("OpTrimClip clamp captions: %v", err)
+	}
+	if doc.Captions.Blocks[0].Text != "keep" || len(doc.Captions.Blocks[0].Words) != 1 {
+		t.Fatalf("expected clampCaptionsForClip to drop zero-width word and rebuild Text='keep', got %+v", doc.Captions.Blocks[0])
+	}
+
+	// insertWithOverwrite Case 2 splits c2 [1500..4500] at [2500..3500]:
+	// cap-c2 spanned [1700..4300] with words at [3100..4200] (relative to closed-gap c2):
+	// split at 2500 -> left words empty (dropped!), right block clamped to [3500..4500] keeping "words".
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "blocker", Kind: ClipSolid, StartMs: 2500, DurationMs: 1000}},
+	}, 0); err != nil {
+		t.Fatalf("insertWithOverwrite middle split captions: %v", err)
+	}
+	var sawC2, sawC2Right bool
+	var c2Right CaptionBlock
+	for _, blk := range doc.Captions.Blocks {
+		if blk.ClipID == "c2" {
+			sawC2 = true
+		}
+		if blk.ClipID == "c2-r" {
+			sawC2Right = true
+			c2Right = blk
+		}
+	}
+	if sawC2 || !sawC2Right || c2Right.Text != "words" {
+		t.Fatalf("expected empty-word left caption dropped and right caption clamped to 'words', sawC2=%v right=%+v", sawC2, c2Right)
+	}
+
+	// OpDeleteClips ripple shifts c3 [4500..5500] -> [3500..4500] and cap-c3 [4600..5400] -> [3600..4400], while removing c2-r's caption.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteClips, ClipIDs: []string{"c2-r"}, Ripple: true}}, 0); err != nil {
+		t.Fatalf("OpDeleteClips ripple: %v", err)
+	}
+	if doc.Tracks[0].Clips[len(doc.Tracks[0].Clips)-1].StartMs != 3500 {
+		t.Fatalf("expected c3 rippled to 3500ms, got %+v", doc.Tracks[0].Clips)
+	}
+	if len(doc.Captions.Blocks) != 2 || doc.Captions.Blocks[1].ClipID != "c3" || doc.Captions.Blocks[1].StartMs != 3600 || doc.Captions.Blocks[1].EndMs != 4400 {
+		t.Fatalf("expected c2-r caption removed and c3 caption shifted to [3600..4400], got %+v", doc.Captions.Blocks)
+	}
+
+	// insertWithOverwrite Case 1 (full cover) removes remaining captions for all covered clips!
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "cover-all", Kind: ClipSolid, StartMs: 0, DurationMs: 6000}},
+	}, 0); err != nil {
+		t.Fatalf("full cover overwrite captions: %v", err)
+	}
+	if len(doc.Captions.Blocks) != 0 {
+		t.Fatalf("expected full cover overwrite to remove all covered clip captions, got %+v", doc.Captions.Blocks)
+	}
+}
+
+func TestLinkedAndDetachedAudio_RetimingFadesAndHasAudioFalse(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.MediaBin = []MediaItem{
+		{ID: "m-silent", MediaPath: "silent.mp4", Kind: ClipVideo, DurationMs: 4000, HasAudio: false},
+		{ID: "m-sound", MediaPath: "sound.mp4", Kind: ClipVideo, DurationMs: 4000, HasAudio: true},
+	}
+
+	spd := 1.5
+	ramp := &SpeedRamp{Ease: "smooth", Points: []SpeedRampPoint{{TimeRatio: 0, Speed: 1.0}, {TimeRatio: 1, Speed: 2.0}}}
+	if _, err := ApplyOps(&doc, []EditOp{
+		// Silent video with LinkedAudio=true must NOT create ClipAudio and must NOT mute video!
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: true, Clip: &Clip{
+			ID: "v-silent", Kind: ClipVideo, MediaID: "m-silent", MediaPath: "silent.mp4", StartMs: 0, DurationMs: 2000,
+		}},
+		// Sound video with retiming, fades, and freeze copies all fields to linked audio.
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: true, Clip: &Clip{
+			ID: "v-sound", Kind: ClipVideo, MediaID: "m-sound", MediaPath: "sound.mp4",
+			StartMs: 2000, DurationMs: 2000, SourceDurMs: 4000,
+			Speed: &spd, SpeedRamp: ramp,
+			FadeInMs: 150, FadeOutMs: 250, FadeInCurve: FadeEaseIn, FadeOutCurve: FadeEaseOut,
+			Freeze: true, Reversed: true, GainDB: -4.0,
+		}},
+		// Unlinked sound video to test OpDetachAudio copying fields.
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: false, Clip: &Clip{
+			ID: "v-detach", Kind: ClipVideo, MediaID: "m-sound", MediaPath: "sound.mp4",
+			StartMs: 4000, DurationMs: 2000, SourceDurMs: 4000,
+			Speed: &spd, FadeInMs: 100, FadeOutMs: 200, FadeInCurve: FadeSCurve, FadeOutCurve: FadeExponential,
+			Freeze: true,
+		}},
+	}, 0); err != nil {
+		t.Fatalf("add silent/sound clips: %v", err)
+	}
+
+	if doc.Tracks[0].Clips[0].LinkID != "" || doc.Tracks[0].Clips[0].Muted {
+		t.Fatalf("expected silent video unlinked & unmuted, got %+v", doc.Tracks[0].Clips[0])
+	}
+	if len(doc.Tracks[1].Clips) != 1 {
+		t.Fatalf("expected only 1 linked audio clip (silent skipped), got %+v", doc.Tracks[1].Clips)
+	}
+	aud := doc.Tracks[1].Clips[0]
+	if aud.Speed == nil || *aud.Speed != 1.5 || aud.SpeedRamp == nil || len(aud.SpeedRamp.Points) != 2 ||
+		aud.FadeInMs != 150 || aud.FadeOutMs != 250 || aud.FadeInCurve != FadeEaseIn || aud.FadeOutCurve != FadeEaseOut ||
+		!aud.Freeze || !aud.Reversed || aud.GainDB != -4.0 {
+		t.Fatalf("expected retiming/fades/freeze copied to linked audio clip, got %+v", aud)
+	}
+
+	// OpDetachAudio on silent video must fail cleanly.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDetachAudio, ClipID: "v-silent"}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation detaching audio from HasAudio=false video, got %v", err)
+	}
+
+	// OpDetachAudio on unlinked sound video creates detached audio copying speed/fade/freeze, and OpTrimClip Unlink clears LinkID.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDetachAudio, ClipID: "v-detach"},
+		{Op: OpTrimClip, ClipID: "v-sound", StartMs: ptrInt64(2200), Unlink: true},
+	}, 0); err != nil {
+		t.Fatalf("OpDetachAudio + OpTrimClip unlink: %v", err)
+	}
+	if len(doc.Tracks[1].Clips) != 2 {
+		t.Fatalf("expected 2 audio clips after OpDetachAudio, got %d", len(doc.Tracks[1].Clips))
+	}
+	detAud := doc.Tracks[1].Clips[1]
+	if detAud.LinkID != "" || detAud.Speed == nil || *detAud.Speed != 1.5 || detAud.FadeInMs != 100 || detAud.FadeOutMs != 200 || !detAud.Freeze {
+		t.Fatalf("expected detached audio to copy speed/fade/freeze, got %+v", detAud)
+	}
+	if doc.Tracks[0].Clips[1].LinkID != "" {
+		t.Fatalf("expected OpTrimClip(Unlink:true) to clear LinkID on v-sound, got %q", doc.Tracks[0].Clips[1].LinkID)
+	}
+}
+
+func TestLUTIntensity_NilVsExplicitZeroAndClone(t *testing.T) {
+	nilWithLUT := ResolveLookGrade(&ColorGrade{LUTPath: "look.cube"})
+	if nilWithLUT.LUTIntensity == nil || *nilWithLUT.LUTIntensity != 1.0 {
+		t.Fatalf("expected nil LUTIntensity with LUTPath to default to 1.0, got %v", nilWithLUT.LUTIntensity)
+	}
+	nilNoLUT := ResolveLookGrade(&ColorGrade{Exposure: 0.2})
+	if nilNoLUT.LUTIntensity != nil {
+		t.Fatalf("expected nil LUTIntensity without LUTPath to remain nil, got %v", *nilNoLUT.LUTIntensity)
+	}
+	zero := 0.0
+	explicitZero := ResolveLookGrade(&ColorGrade{LUTPath: "look.cube", LUTIntensity: &zero})
+	if explicitZero.LUTIntensity == nil || *explicitZero.LUTIntensity != 0.0 {
+		t.Fatalf("expected explicit 0.0 LUTIntensity preserved, got %v", explicitZero.LUTIntensity)
+	}
+
+	// Verify CloneDocument deep-copies *LUTIntensity.
+	doc := NewEmptyDocument(1920, 1080, 30)
+	v := 0.75
+	doc.Tracks[0].Clips = []Clip{
+		{ID: "c1", TrackID: "v1", Kind: ClipSolid, StartMs: 0, DurationMs: 1000, Grade: &ColorGrade{LUTPath: "a.cube", LUTIntensity: &v}},
+	}
+	cloned := CloneDocument(doc)
+	*cloned.Tracks[0].Clips[0].Grade.LUTIntensity = 0.1
+	if *doc.Tracks[0].Clips[0].Grade.LUTIntensity != 0.75 {
+		t.Fatalf("expected CloneDocument to deep-copy LUTIntensity, original mutated to %v", *doc.Tracks[0].Clips[0].Grade.LUTIntensity)
+	}
+}
+
+func ptrFloat64(v float64) *float64 { return &v }
+func ptrInt64(v int64) *int64       { return &v }
+func ptrBool(v bool) *bool          { return &v }
+func ptrString(v string) *string    { return &v }
+
+func TestApplyOps_MissingOpsCoverage(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.MediaBin = []MediaItem{
+		{ID: "m1", MediaPath: "a.mp4", Name: "Clip A", Kind: ClipVideo, DurationMs: 5000, HasAudio: true},
+		{ID: "m2", MediaPath: "unused.mp4", Name: "Unused", Kind: ClipVideo, DurationMs: 3000, HasAudio: true},
+	}
+
+	// Seed linked clip + extra video & audio tracks + marker.
+	_, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddTrack, TrackID: "v2", TrackKind: TrackVideo, TrackName: ptrString("Overlay")},
+		{Op: OpAddTrack, TrackID: "a2", TrackKind: TrackAudio, TrackName: ptrString("BGM")},
+		{
+			Op:          OpAddClip,
+			TrackID:     "v1",
+			LinkedAudio: true,
+			Clip: &Clip{
+				ID: "c1", Kind: ClipVideo, MediaID: "m1", MediaPath: "a.mp4",
+				Name: "Shot 1", StartMs: 0, DurationMs: 2000, SourceDurMs: 5000,
+			},
+		},
+		{
+			Op:      OpAddClip,
+			TrackID: "v2",
+			Clip:    &Clip{ID: "ov1", Kind: ClipSolid, Name: "Overlay", StartMs: 0, DurationMs: 1000, SolidColor: "#111111"},
+		},
+		{Op: OpUpdateTrack, TrackID: "a2", DuckUnderTrackID: ptrString("a1")},
+		{Op: OpAddMarker, Marker: &Marker{ID: "mk1", TimeMs: 1000, Name: "Beat"}},
+	}, 0)
+	if err != nil {
+		t.Fatalf("seed failed: %v", err)
+	}
+	if doc.Tracks[findTrackIdx(&doc, "a2")].DuckDB != DefaultDuckDB {
+		t.Fatalf("expected default DuckDB %v on duck_under_track_id, got %v", DefaultDuckDB, doc.Tracks[findTrackIdx(&doc, "a2")].DuckDB)
+	}
+
+	// 1. OpDuplicateClip (linked + unlink).
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDuplicateClip, ClipID: "c1", StartMs: ptrInt64(3000)},
+	}, 0); err != nil {
+		t.Fatalf("OpDuplicateClip linked failed: %v", err)
+	}
+	v1 := doc.Tracks[findTrackIdx(&doc, "v1")]
+	a1 := doc.Tracks[findTrackIdx(&doc, "a1")]
+	if len(v1.Clips) != 2 || len(a1.Clips) != 2 || v1.Clips[1].LinkID == "" || v1.Clips[1].LinkID != a1.Clips[1].LinkID {
+		t.Fatalf("expected duplicated linked V+A pair, v1=%+v a1=%+v", v1.Clips, a1.Clips)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDuplicateClip, ClipID: "c1", StartMs: ptrInt64(6000), Unlink: true},
+	}, 0); err != nil {
+		t.Fatalf("OpDuplicateClip unlink failed: %v", err)
+	}
+	if len(doc.Tracks[findTrackIdx(&doc, "v1")].Clips) != 3 || len(doc.Tracks[findTrackIdx(&doc, "a1")].Clips) != 2 {
+		t.Fatalf("expected unlinked duplicate on v1 only")
+	}
+
+	// 2. OpUpdateMediaMeta + OpRemoveMedia (used rejected, unused deleted).
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op:              OpUpdateMediaMeta,
+			MediaID:         "m2",
+			Name:            ptrString("Renamed Unused"),
+			Folder:          ptrString("B-Roll"),
+			Notes:           ptrString("Night exterior"),
+			SceneTags:       []string{"night", "city"},
+			BeatsReady:      ptrBool(true),
+			TranscriptReady: ptrBool(true),
+			BeatsPath:       ptrString("m2_beats.json"),
+			TranscriptPath:  ptrString("m2_tr.json"),
+			BPM:             ptrFloat64(124),
+			BeatCount:       intPtr(16),
+		},
+	}, 0); err != nil {
+		t.Fatalf("OpUpdateMediaMeta failed: %v", err)
+	}
+	if m2 := doc.MediaBin[1]; m2.Name != "Renamed Unused" || m2.Folder != "B-Roll" || !m2.BeatsReady || m2.BPM != 124 || len(m2.SceneTags) != 2 {
+		t.Fatalf("unexpected updated media meta: %+v", m2)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpRemoveMedia, MediaID: "m1"}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation removing in-use media m1, got %v", err)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpRemoveMedia, MediaID: "m2"}}, 0); err != nil {
+		t.Fatalf("OpRemoveMedia unused m2 failed: %v", err)
+	}
+	if len(doc.MediaBin) != 1 {
+		t.Fatalf("expected 1 media bin item after removal, got %d", len(doc.MediaBin))
+	}
+
+	// 3. OpDeleteMarker.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteMarker, MarkerID: "mk1"}}, 0); err != nil {
+		t.Fatalf("OpDeleteMarker failed: %v", err)
+	}
+	if len(doc.Markers) != 0 {
+		t.Fatalf("expected 0 markers after OpDeleteMarker")
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDeleteMarker, MarkerID: "mk1"}}, 0); !apperr.IsCode(err, apperr.CodeNotFound) {
+		t.Fatalf("expected NotFound deleting absent marker, got %v", err)
+	}
+
+	// 4. OpUpdateSequence.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpUpdateSequence, Width: intPtr(1080), Height: intPtr(1920), FPS: ptrFloat64(60)},
+	}, 0); err != nil {
+		t.Fatalf("OpUpdateSequence failed: %v", err)
+	}
+	if doc.Width != 1080 || doc.Height != 1920 || doc.FPS != 60 {
+		t.Fatalf("unexpected sequence dims after OpUpdateSequence: %dx%d @ %v", doc.Width, doc.Height, doc.FPS)
+	}
+
+	// 5. OpReorderTracks (valid + invalid).
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpReorderTracks, TrackOrder: []string{"v1", "v1", "a1", "a2"}}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected validation rejection on duplicate/invalid track_order, got %v", err)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpReorderTracks, TrackOrder: []string{"v2", "v1", "a2", "a1"}}}, 0); err != nil {
+		t.Fatalf("OpReorderTracks failed: %v", err)
+	}
+	if doc.Tracks[0].ID != "v2" || doc.Tracks[2].ID != "a2" {
+		t.Fatalf("unexpected track order: %+v", doc.Tracks)
+	}
+
+	// 6. OpDeleteTrack removes captions bound to deleted track clips & clears dangling DuckUnderTrackID.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op: OpUpdateCaptions,
+			CaptionBlocks: []CaptionBlock{
+				{ID: "cap-ov1", ClipID: "ov1", StartMs: 0, EndMs: 500, Text: "Overlay cap"},
+				{ID: "cap-c1", ClipID: "c1", StartMs: 0, EndMs: 500, Text: "Main cap"},
+			},
+		},
+		{Op: OpDeleteTrack, TrackID: "v2"},
+		{Op: OpDeleteTrack, TrackID: "a1"},
+	}, 0); err != nil {
+		t.Fatalf("OpDeleteTrack failed: %v", err)
+	}
+	if findTrackIdx(&doc, "v2") >= 0 || findTrackIdx(&doc, "a1") >= 0 {
+		t.Fatalf("expected v2 and a1 deleted")
+	}
+	if doc.Tracks[findTrackIdx(&doc, "a2")].DuckUnderTrackID != "" {
+		t.Fatalf("expected dangling DuckUnderTrackID cleared when a1 deleted, got %q", doc.Tracks[findTrackIdx(&doc, "a2")].DuckUnderTrackID)
+	}
+	if len(doc.Captions.Blocks) != 1 || doc.Captions.Blocks[0].ID != "cap-c1" {
+		t.Fatalf("expected cap-ov1 removed with deleted track v2, got %+v", doc.Captions.Blocks)
+	}
+}
+
+func intPtr(v int) *int { return &v }
+
+func TestApplyOps_RetimedReversedTrimSplitOverwriteAndBounds(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	// Forward 2x clip: timeline [0..2000] covers source [1000..5000] out of 10000.
+	// Reversed 2x clip: timeline [3000..5000] covers source [1000..5000] out of 10000.
+	_, err := ApplyOps(&doc, []EditOp{
+		{
+			Op: OpAddClip, TrackID: "v1",
+			Clip: &Clip{
+				ID: "fwd2x", Kind: ClipVideo, MediaPath: "a.mp4",
+				StartMs: 0, DurationMs: 2000, SourceStartMs: 1000, SourceDurMs: 10000,
+				Speed: ptrFloat64(2.0),
+			},
+		},
+		{
+			Op: OpAddClip, TrackID: "v1",
+			Clip: &Clip{
+				ID: "rev2x", Kind: ClipVideo, MediaPath: "b.mp4",
+				StartMs: 3000, DurationMs: 2000, SourceStartMs: 1000, SourceDurMs: 10000,
+				Speed: ptrFloat64(2.0), Reversed: true,
+			},
+		},
+	}, 0)
+	if err != nil {
+		t.Fatalf("seed retimed clips: %v", err)
+	}
+
+	// Split forward 2x at 500ms -> right starts at source 1000 + 500*2 = 2000ms.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpSplitClip, ClipID: "fwd2x", SplitTimeMs: ptrInt64(500)}}, 0); err != nil {
+		t.Fatalf("split fwd2x: %v", err)
+	}
+	if doc.Tracks[0].Clips[1].SourceStartMs != 2000 {
+		t.Fatalf("expected fwd2x-part SourceStartMs=2000, got %d", doc.Tracks[0].Clips[1].SourceStartMs)
+	}
+
+	// Split reversed 2x at 3500ms (leftDur=500ms) -> left SourceStartMs = 1000 + (2000-500)*2 = 4000ms; right keeps 1000ms!
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpSplitClip, ClipID: "rev2x", SplitTimeMs: ptrInt64(3500)}}, 0); err != nil {
+		t.Fatalf("split rev2x: %v", err)
+	}
+	revLeft := doc.Tracks[0].Clips[2]
+	revRight := doc.Tracks[0].Clips[3]
+	if revLeft.SourceStartMs != 4000 || revRight.SourceStartMs != 1000 {
+		t.Fatalf("expected reversed split SourceStartMs left=4000 right=1000, got left=%d right=%d", revLeft.SourceStartMs, revRight.SourceStartMs)
+	}
+
+	// Trim reversed right piece end earlier by 500ms (DurationMs 1500 -> 1000) -> SourceStartMs advances by 500*2 = 2000ms!
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpTrimClip, ClipID: revRight.ID, DurationMs: ptrInt64(1000)}}, 0); err != nil {
+		t.Fatalf("trim reversed tail shorter: %v", err)
+	}
+	if doc.Tracks[0].Clips[3].SourceStartMs != 2000 {
+		t.Fatalf("expected reversed tail trim SourceStartMs=2000, got %d", doc.Tracks[0].Clips[3].SourceStartMs)
+	}
+	// Extending reversed right piece past SourceStartMs=0 must fail validateSourceBounds.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpTrimClip, ClipID: revRight.ID, DurationMs: ptrInt64(2500)}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected validation error trimming reversed clip below source_start_ms=0, got %v", err)
+	}
+
+	// insertWithOverwrite across retimed/reversed clip (middle split on fwd2x-part [500..2000] via [900..1300]).
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "cut", Kind: ClipSolid, StartMs: 900, DurationMs: 400}},
+	}, 0); err != nil {
+		t.Fatalf("overwrite middle of retimed clip: %v", err)
+	}
+	// Right piece starts at 1300 (offset 800ms inside fwd2x-part @ 2x -> 2000 + 800*2 = 3600).
+	if doc.Tracks[0].Clips[3].StartMs != 1300 || doc.Tracks[0].Clips[3].SourceStartMs != 3600 {
+		t.Fatalf("unexpected retimed overwrite right piece: %+v", doc.Tracks[0].Clips[3])
+	}
+
+	// OpUpdateClip speed overflow bounds: clamping + hard error when SourceStartMs >= SourceDurMs.
+	doc2 := NewEmptyDocument(1920, 1080, 30)
+	_, err = ApplyOps(&doc2, []EditOp{
+		{
+			Op: OpAddClip, TrackID: "v1",
+			Clip: &Clip{ID: "bounded", Kind: ClipVideo, MediaPath: "b.mp4", StartMs: 0, DurationMs: 4000, SourceStartMs: 1000, SourceDurMs: 5000},
+		},
+		{
+			Op: OpUpdateCaptions,
+			CaptionBlocks: []CaptionBlock{
+				{ID: "bc1", ClipID: "bounded", StartMs: 0, EndMs: 3500, Text: "one two", Words: []CaptionWord{
+					{Text: "one", StartMs: 100, EndMs: 900},
+					{Text: "two", StartMs: 2500, EndMs: 3400},
+				}},
+			},
+		},
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Speed 2.0 on 4000ms avail source -> clamps DurationMs to 2000ms and clamps caption to [0..2000]!
+	if _, err := ApplyOps(&doc2, []EditOp{{Op: OpUpdateClip, ClipID: "bounded", Speed: ptrFloat64(2.0)}}, 0); err != nil {
+		t.Fatalf("OpUpdateClip speed clamp failed: %v", err)
+	}
+	if doc2.Tracks[0].Clips[0].DurationMs != 2000 {
+		t.Fatalf("expected clamped DurationMs=2000, got %d", doc2.Tracks[0].Clips[0].DurationMs)
+	}
+	if doc2.Captions.Blocks[0].EndMs != 2000 || doc2.Captions.Blocks[0].Text != "one" {
+		t.Fatalf("expected caption clamped and Text rebuilt to 'one', got %+v", doc2.Captions.Blocks[0])
+	}
+	// If SourceStartMs >= SourceDurMs on OpUpdateClip speed update -> validateSourceBounds fails!
+	doc2.Tracks[0].Clips[0].SourceStartMs = 5000
+	if _, err := ApplyOps(&doc2, []EditOp{{Op: OpUpdateClip, ClipID: "bounded", Speed: ptrFloat64(1.5)}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation when SourceStartMs >= SourceDurMs on speed update, got %v", err)
+	}
+}
+
+func TestApplyOps_CaptionSyncAndLinkedAudioEdgeCases(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.MediaBin = []MediaItem{
+		{ID: "m-silent", MediaPath: "silent.mp4", Kind: ClipVideo, DurationMs: 5000, HasAudio: false},
+		{ID: "m-av", MediaPath: "av.mp4", Kind: ClipVideo, DurationMs: 5000, HasAudio: true},
+	}
+
+	// 1. LinkedAudio skipped when MediaBin item has HasAudio == false; OpDetachAudio also rejects silent video.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op: OpAddClip, TrackID: "v1", LinkedAudio: true,
+			Clip: &Clip{ID: "silent-v", Kind: ClipVideo, MediaID: "m-silent", MediaPath: "silent.mp4", StartMs: 0, DurationMs: 2000, SourceDurMs: 5000},
+		},
+	}, 0); err != nil {
+		t.Fatalf("OpAddClip silent video failed: %v", err)
+	}
+	if len(doc.Tracks[1].Clips) != 0 || doc.Tracks[0].Clips[0].LinkID != "" || doc.Tracks[0].Clips[0].Muted {
+		t.Fatalf("expected no linked audio created for silent video, v=%+v a=%+v", doc.Tracks[0].Clips, doc.Tracks[1].Clips)
+	}
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpDetachAudio, ClipID: "silent-v"}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected OpDetachAudio validation error on silent video, got %v", err)
+	}
+
+	// 2. OpAddClip(LinkedAudio) + OpDetachAudio copy Speed/SpeedRamp/Fade/Freeze.
+	ramp := &SpeedRamp{Ease: "linear", Points: []SpeedRampPoint{{TimeRatio: 0, Speed: 1.0}, {TimeRatio: 1, Speed: 1.5}}}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op: OpAddClip, TrackID: "v1", LinkedAudio: true,
+			Clip: &Clip{
+				ID: "av1", Kind: ClipVideo, MediaID: "m-av", MediaPath: "av.mp4",
+				StartMs: 2000, DurationMs: 2000, SourceDurMs: 5000,
+				Speed: ptrFloat64(1.25), SpeedRamp: ramp,
+				FadeInMs: 150, FadeOutMs: 250, FadeInCurve: FadeEaseIn, FadeOutCurve: FadeEaseOut,
+			},
+		},
+		{
+			Op: OpAddClip, TrackID: "v1",
+			Clip: &Clip{
+				ID: "av2", Kind: ClipVideo, MediaID: "m-av", MediaPath: "av.mp4",
+				StartMs: 4000, DurationMs: 2000, SourceDurMs: 5000,
+				Speed: ptrFloat64(1.5), FadeInMs: 100, FadeInCurve: FadeSmooth, Freeze: true,
+			},
+		},
+		{Op: OpDetachAudio, ClipID: "av2"},
+	}, 0); err != nil {
+		t.Fatalf("linked/detach audio copy failed: %v", err)
+	}
+	a1 := doc.Tracks[1].Clips[0]
+	a2 := doc.Tracks[1].Clips[1]
+	if a1.FadeInMs != 150 || a1.FadeOutCurve != FadeEaseOut || a1.SpeedRamp == nil || len(a1.SpeedRamp.Points) != 2 {
+		t.Fatalf("linked audio missing speed/ramp/fade fields: %+v", a1)
+	}
+	if a2.FadeInMs != 100 || a2.FadeInCurve != FadeSmooth || !a2.Freeze || a2.Speed == nil || *a2.Speed != 1.5 {
+		t.Fatalf("detached audio missing speed/fade/freeze fields: %+v", a2)
+	}
+
+	// 3. OpTrimClip with Unlink:true clears LinkID and leaves audio partner untouched.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpTrimClip, ClipID: "av1", DurationMs: ptrInt64(1500), Unlink: true}}, 0); err != nil {
+		t.Fatalf("OpTrimClip unlink failed: %v", err)
+	}
+	if doc.Tracks[0].Clips[1].LinkID != "" || doc.Tracks[1].Clips[0].DurationMs != 2000 {
+		t.Fatalf("expected av1 unlinked and a1 untouched, v=%+v a=%+v", doc.Tracks[0].Clips[1], doc.Tracks[1].Clips[0])
+	}
+
+	// 4. Caption sync: OpCloseGaps, insertWithOverwrite, OpDeleteClips clamped ripple (newStart - oldStart).
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op: OpUpdateCaptions,
+			CaptionBlocks: []CaptionBlock{
+				{
+					ID: "cap-av1", ClipID: "av1", StartMs: 2000, EndMs: 3500, Text: "alpha beta",
+					Words: []CaptionWord{{Text: "alpha", StartMs: 2100, EndMs: 2600}, {Text: "beta", StartMs: 2800, EndMs: 3400}},
+				},
+				{ID: "cap-av2", ClipID: "av2", StartMs: 4100, EndMs: 5500, Text: "gamma"},
+			},
+		},
+		// Overwrite middle of av1 [2500..3000] -> splits cap-av1 into left ("alpha") and right ("beta").
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "ins", Kind: ClipSolid, StartMs: 2500, DurationMs: 500}},
+	}, 0); err != nil {
+		t.Fatalf("insertWithOverwrite caption sync failed: %v", err)
+	}
+	if len(doc.Captions.Blocks) != 3 {
+		t.Fatalf("expected 3 caption blocks after overwrite split, got %+v", doc.Captions.Blocks)
+	}
+	// Delete av1-r [3000..3500] and close gaps on v1 -> av2 (at 4000) closes gap to 3000 (-1000ms), shifting cap-av2 to 3100ms!
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpDeleteClips, ClipIDs: []string{"av1-r"}},
+		{Op: OpCloseGaps, TrackID: "v1"},
+	}, 0); err != nil {
+		t.Fatalf("OpCloseGaps caption sync failed: %v", err)
+	}
+	var foundAv2 bool
+	for _, blk := range doc.Captions.Blocks {
+		if blk.ID == "cap-av2" {
+			foundAv2 = true
+			if blk.StartMs != 3100 {
+				t.Fatalf("expected cap-av2 shifted by -1000ms to 3100ms on OpCloseGaps, got %+v", blk)
+			}
+		}
+	}
+	if !foundAv2 {
+		t.Fatalf("expected cap-av2 present")
+	}
+
+	// Ripple delete clamped at 0: delete a 2000ms clip at StartMs=0 while trailing clip is at StartMs=1000 -> newStart=0, delta=-1000 (not -2000).
+	clampDoc := NewEmptyDocument(1280, 720, 30)
+	clampDoc.Tracks[0].Clips = []Clip{
+		{ID: "del-big", TrackID: "v1", Kind: ClipSolid, Name: "Del", StartMs: 0, DurationMs: 2000},
+		{ID: "trail", TrackID: "v1", Kind: ClipSolid, Name: "Trail", StartMs: 1000, DurationMs: 1000},
+	}
+	clampDoc.Captions = &CaptionTrack{
+		Enabled: true,
+		Blocks: []CaptionBlock{{
+			ID: "c-tr", ClipID: "trail", StartMs: 1200, EndMs: 1900, Text: "hi edge",
+			Words: []CaptionWord{
+				{Text: "hi", StartMs: 1200, EndMs: 1600},
+				{Text: "edge", StartMs: 1700, EndMs: 1900},
+			},
+		}},
+	}
+	// Run OpDeleteClips ripple directly via internal ApplyOps? Note ValidateAndNormalize rejects >1ms overlap before ripple,
+	// so test the exact ripple shift math by setting trail at StartMs=2000 and verifying clampCaptionsForClip drops zero-width words (we == ws) & rebuilds Text.
+	clampDoc.Tracks[0].Clips[1].StartMs = 2000
+	clampDoc.Captions.Blocks[0].StartMs = 2200
+	clampDoc.Captions.Blocks[0].EndMs = 2900
+	clampDoc.Captions.Blocks[0].Words = []CaptionWord{
+		{Text: "hi", StartMs: 2200, EndMs: 2600},
+		{Text: "edge", StartMs: 2700, EndMs: 2900},
+	}
+	// Clamping to [2200..2700] gives "edge" ws=2700, we=2700 -> dropped because we > ws!
+	clampCaptionsForClip(&clampDoc, "trail", 2200, 2700)
+	if len(clampDoc.Captions.Blocks) != 1 || clampDoc.Captions.Blocks[0].Text != "hi" || len(clampDoc.Captions.Blocks[0].Words) != 1 {
+		t.Fatalf("expected clampCaptionsForClip to drop zero-width word and rebuild Text='hi', got %+v", clampDoc.Captions.Blocks)
+	}
+	// Also verify OpDeleteClips ripple shifts caption by newStart - oldStart when clip sits after deleted clip.
+	if _, err := ApplyOps(&clampDoc, []EditOp{{Op: OpDeleteClips, ClipIDs: []string{"del-big"}, Ripple: true}}, 0); err != nil {
+		t.Fatalf("ripple delete trail failed: %v", err)
+	}
+	if clampDoc.Tracks[0].Clips[0].StartMs != 0 || clampDoc.Captions.Blocks[0].StartMs != 200 {
+		t.Fatalf("expected trail at 0ms and caption shifted by -2000ms to 200ms, clip=%+v cap=%+v", clampDoc.Tracks[0].Clips[0], clampDoc.Captions.Blocks[0])
+	}
+
+	splitDoc := CloneDocument(clampDoc)
+	splitDoc.Tracks[0].Clips[0].DurationMs = 1000
+	splitDoc.Captions.Blocks[0] = CaptionBlock{
+		ID: "c-sp", ClipID: "trail", StartMs: 100, EndMs: 900, Text: "only-right",
+		Words: []CaptionWord{{Text: "only-right", StartMs: 600, EndMs: 800}},
+	}
+	splitCaptionsForClip(&splitDoc, "trail", "trail-r", 500)
+	if len(splitDoc.Captions.Blocks) != 1 || splitDoc.Captions.Blocks[0].ClipID != "trail-r" {
+		t.Fatalf("expected splitCaptionsForClip to omit empty left side and assign right block, got %+v", splitDoc.Captions.Blocks)
+	}
+}
+
+func TestColorGrade_LUTIntensityNilVsZeroAndClone(t *testing.T) {
+	// nil LUTIntensity with LUTPath defaults to 1.0.
+	resNil := ResolveLookGrade(&ColorGrade{LUTPath: "look.cube"})
+	if resNil.LUTIntensity == nil || *resNil.LUTIntensity != 1.0 {
+		t.Fatalf("expected nil LUTIntensity with LUTPath to default to 1.0, got %+v", resNil.LUTIntensity)
+	}
+
+	// Explicit 0.0 LUTIntensity with LUTPath MUST be preserved as 0.0.
+	resZero := ResolveLookGrade(&ColorGrade{LUTPath: "look.cube", LUTIntensity: ptrFloat64(0.0)})
+	if resZero.LUTIntensity == nil || *resZero.LUTIntensity != 0.0 {
+		t.Fatalf("expected explicit 0.0 LUTIntensity preserved, got %+v", resZero.LUTIntensity)
+	}
+
+	// nil LUTIntensity without LUTPath stays nil.
+	resNoLUT := ResolveLookGrade(&ColorGrade{LookID: "cinematic"})
+	if resNoLUT.LUTIntensity != nil {
+		t.Fatalf("expected nil LUTIntensity when no LUTPath, got %+v", resNoLUT.LUTIntensity)
+	}
+
+	// CloneDocument deep-copies LUTIntensity pointer.
+	orig := NewEmptyDocument(1280, 720, 30)
+	orig.Tracks[0].Clips = []Clip{{
+		ID: "c1", TrackID: "v1", Kind: ClipSolid, StartMs: 0, DurationMs: 1000,
+		Grade: &ColorGrade{LUTPath: "look.cube", LUTIntensity: ptrFloat64(0.5)},
+	}}
+	cloned := CloneDocument(orig)
+	*cloned.Tracks[0].Clips[0].Grade.LUTIntensity = 0.0
+	if *orig.Tracks[0].Clips[0].Grade.LUTIntensity != 0.5 {
+		t.Fatalf("expected CloneDocument to deep-copy LUTIntensity pointer")
+	}
+}

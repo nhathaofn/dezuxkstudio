@@ -12,50 +12,42 @@ import (
 
 // Action names for AI Film Studio (Phase 1 MVP).
 const (
-	ActionStudioProjectList          = "studio:project_list"
-	ActionStudioProjectCreate        = "studio:project_create"
-	ActionStudioProjectGet           = "studio:project_get"
-	ActionStudioProjectUpdate        = "studio:project_update"
-	ActionStudioProjectDelete        = "studio:project_delete"
-	ActionStudioEpisodeCreate        = "studio:episode_create"
-	ActionStudioEpisodeGet           = "studio:episode_get"
-	ActionStudioEpisodeSaveScript    = "studio:episode_save_script"
-	ActionStudioAssetUpsert          = "studio:asset_upsert"
-	ActionStudioShotUpsert           = "studio:shot_upsert"
-	ActionStudioShotReorder          = "studio:shot_reorder"
-	ActionStudioEpisodeRunStage      = "studio:episode_run_stage"
-	ActionStudioQueueEnqueue         = "studio:queue_enqueue"
-	ActionStudioQueueList            = "studio:queue_list"
-	ActionStudioQueueControl         = "studio:queue_control"
-	ActionStudioCostSummary          = "studio:cost_summary"
-	ActionStudioPricingUpsert        = "studio:pricing_upsert"
-	ActionStudioVersionsList         = "studio:versions_list"
-	ActionStudioVersionSelect        = "studio:version_select"
-	ActionStudioGridSplit            = "studio:grid_split"
-	ActionStudioMaskEdit             = "studio:mask_edit"
-	ActionStudioExtractLastFrame     = "studio:extract_last_frame"
-	ActionStudioQCReview             = "studio:qc_review"
-	ActionStudioBatchPreflight       = "studio:batch_preflight"
-	ActionStudioTimelineGet          = "studio:timeline_get"
-	ActionStudioTimelineApplyOps     = "studio:timeline_apply_ops"
-	ActionStudioTimelineUndo         = "studio:timeline_undo"
-	ActionStudioTimelineRedo         = "studio:timeline_redo"
-	ActionStudioTimelineAutoAssemble = "studio:timeline_auto_assemble"
-	ActionStudioMediaPeaksThumbs     = "studio:media_peaks_thumbs"
-	ActionStudioTimelineRender       = "studio:timeline_render"
-	ActionStudioTimelineExportNLE    = "studio:timeline_export_nle"
-	ActionStudioOpenExportFolder     = "studio:open_export_folder"
-	ActionStudioSyncWorkspace        = "studio:sync_workspace"
+	ActionStudioProjectList       = "studio:project_list"
+	ActionStudioProjectCreate     = "studio:project_create"
+	ActionStudioProjectGet        = "studio:project_get"
+	ActionStudioProjectUpdate     = "studio:project_update"
+	ActionStudioProjectDelete     = "studio:project_delete"
+	ActionStudioEpisodeCreate     = "studio:episode_create"
+	ActionStudioEpisodeGet        = "studio:episode_get"
+	ActionStudioEpisodeSaveScript = "studio:episode_save_script"
+	ActionStudioAssetUpsert       = "studio:asset_upsert"
+	ActionStudioShotUpsert        = "studio:shot_upsert"
+	ActionStudioShotReorder       = "studio:shot_reorder"
+	ActionStudioShotDubMux        = "studio:shot_dub_mux"
+	ActionStudioShotLipSync       = "studio:shot_lipsync"
+	ActionStudioEpisodeRunStage   = "studio:episode_run_stage"
+	ActionStudioQueueEnqueue      = "studio:queue_enqueue"
+	ActionStudioQueueList         = "studio:queue_list"
+	ActionStudioQueueControl      = "studio:queue_control"
+	ActionStudioCostSummary       = "studio:cost_summary"
+	ActionStudioPricingUpsert     = "studio:pricing_upsert"
+	ActionStudioVersionsList      = "studio:versions_list"
+	ActionStudioVersionSelect     = "studio:version_select"
+	ActionStudioGridSplit         = "studio:grid_split"
+	ActionStudioMaskEdit          = "studio:mask_edit"
+	ActionStudioExtractLastFrame  = "studio:extract_last_frame"
+	ActionStudioQCReview          = "studio:qc_review"
+	ActionStudioBatchPreflight    = "studio:batch_preflight"
+	ActionStudioSyncWorkspace     = "studio:sync_workspace"
 )
 
 // Server-pushed event names for AI Film Studio.
 const (
-	EventStudioProjectChanged  = "studio:project_changed"
-	EventStudioEpisodeUpdated  = "studio:episode_updated"
-	EventStudioBatchProgress   = "studio:batch_progress"
-	EventStudioQueueUpdated    = "studio:queue_updated"
-	EventStudioCostUpdated     = "studio:cost_updated"
-	EventStudioTimelineChanged = "studio:timeline_changed"
+	EventStudioProjectChanged = "studio:project_changed"
+	EventStudioEpisodeUpdated = "studio:episode_updated"
+	EventStudioBatchProgress  = "studio:batch_progress"
+	EventStudioQueueUpdated   = "studio:queue_updated"
+	EventStudioCostUpdated    = "studio:cost_updated"
 )
 
 // StudioRunStageAction enumerates the executable stage/step operations accepted by studio:episode_run_stage.
@@ -153,18 +145,17 @@ type StudioProject struct {
 
 // StudioEpisode is the transport DTO for one project episode.
 type StudioEpisode struct {
-	ID               string                    `json:"id"`
-	ProjectID        string                    `json:"project_id"`
-	Code             string                    `json:"code"`
-	Title            string                    `json:"title"`
-	Stage            domainstudio.EpisodeStage `json:"stage"`
-	RawScriptPath    string                    `json:"raw_script_path"`
-	ScriptJSONPath   string                    `json:"script_json_path"`
-	AssetsJSONPath   string                    `json:"assets_json_path"`
-	ShotsJSONPath    string                    `json:"shots_json_path"`
-	TimelineJSONPath string                    `json:"timeline_json_path"`
-	CreatedAt        int64                     `json:"created_at"`
-	UpdatedAt        int64                     `json:"updated_at"`
+	ID             string                    `json:"id"`
+	ProjectID      string                    `json:"project_id"`
+	Code           string                    `json:"code"`
+	Title          string                    `json:"title"`
+	Stage          domainstudio.EpisodeStage `json:"stage"`
+	RawScriptPath  string                    `json:"raw_script_path"`
+	ScriptJSONPath string                    `json:"script_json_path"`
+	AssetsJSONPath string                    `json:"assets_json_path"`
+	ShotsJSONPath  string                    `json:"shots_json_path"`
+	CreatedAt      int64                     `json:"created_at"`
+	UpdatedAt      int64                     `json:"updated_at"`
 }
 
 // StudioAsset is the transport DTO for one asset bible entry.
@@ -241,6 +232,7 @@ type StudioShot struct {
 	Title           string                  `json:"title"`
 	ShotMode        domainstudio.ShotMode   `json:"shot_mode"`
 	DurationSec     int                     `json:"duration_sec"`
+	Seed            *int                    `json:"seed,omitempty"`
 	ImagePrompt     string                  `json:"image_prompt"`
 	VideoPrompt     string                  `json:"video_prompt"`
 	NarrationText   string                  `json:"narration_text"`
@@ -494,6 +486,7 @@ type StudioShotUpsertPayload struct {
 	Title           string                   `json:"title,omitempty"`
 	ShotMode        domainstudio.ShotMode    `json:"shot_mode,omitempty"`
 	DurationSec     *int                     `json:"duration_sec,omitempty"`
+	Seed            *int                     `json:"seed,omitempty"`
 	ImagePrompt     *string                  `json:"image_prompt,omitempty"`
 	VideoPrompt     *string                  `json:"video_prompt,omitempty"`
 	NarrationText   *string                  `json:"narration_text,omitempty"`
@@ -507,10 +500,17 @@ type StudioShotUpsertPayload struct {
 	AudioPath       *string                  `json:"audio_path,omitempty"`
 	Status          *domainstudio.ShotStatus `json:"status,omitempty"`
 	ErrorText       *string                  `json:"error_text,omitempty"`
+	Delete          bool                     `json:"delete,omitempty"`
 }
 
 // Validate checks StudioShotUpsertPayload.
 func (p StudioShotUpsertPayload) Validate() error {
+	if p.Delete {
+		if strings.TrimSpace(p.ID) == "" {
+			return apperr.Validation("shot id is required for delete")
+		}
+		return nil
+	}
 	if strings.TrimSpace(p.EpisodeID) == "" {
 		return apperr.Validation("episode_id is required")
 	}

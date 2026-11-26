@@ -7,6 +7,7 @@ import (
 	"app/internal/contracts"
 	domainagent "app/internal/domain/agent"
 	domainbinaries "app/internal/domain/binaries"
+	domaineditor "app/internal/domain/editor"
 	domainprefs "app/internal/domain/preferences"
 	"app/internal/engine"
 )
@@ -80,6 +81,7 @@ type StudioManager interface {
 type StudioPhase2Manager interface {
 	EnqueueBatch(ctx context.Context, p contracts.StudioQueueEnqueuePayload) (contracts.StudioQueueEnqueueResult, error)
 	ListJobs(ctx context.Context, p contracts.StudioQueueListPayload) (contracts.StudioQueueListResult, error)
+	GetJob(ctx context.Context, id string) (contracts.StudioJob, error)
 	ControlQueue(ctx context.Context, p contracts.StudioQueueControlPayload) (contracts.StudioQueueControlResult, error)
 	GetCostSummary(ctx context.Context, p contracts.StudioCostSummaryPayload) (contracts.StudioCostSummaryResult, error)
 	ListVersions(ctx context.Context, p contracts.StudioVersionsListPayload) (contracts.StudioVersionsListResult, error)
@@ -88,16 +90,8 @@ type StudioPhase2Manager interface {
 	RunBatchPreflight(ctx context.Context, p contracts.StudioBatchPreflightPayload) (contracts.BatchPreflightOutput, error)
 }
 
-// StudioPhase3Manager exposes multi-track EditTimeline read and revision-checked mutations to MCP tools.
-type StudioPhase3Manager interface {
-	GetTimeline(ctx context.Context, episodeID string) (contracts.StudioTimelineResult, error)
-	ApplyTimelineOps(ctx context.Context, p contracts.StudioTimelineApplyOpsPayload) (contracts.StudioTimelineResult, error)
-	UndoTimeline(ctx context.Context, p contracts.StudioTimelineRevisionNavPayload) (contracts.StudioTimelineResult, error)
-	RedoTimeline(ctx context.Context, p contracts.StudioTimelineRevisionNavPayload) (contracts.StudioTimelineResult, error)
-}
-
 // StudioExtendedManager exposes full UI-parity Studio operations (project updates, shot reorder,
-// pricing catalog updates, grid split, mask edit, continuity frame extraction, timeline assemble/peaks/render/NLE export).
+// pricing catalog updates, grid split, mask edit, continuity frame extraction).
 type StudioExtendedManager interface {
 	ProjectsDir() string
 	UpdateProject(ctx context.Context, p contracts.StudioProjectUpdatePayload) (contracts.StudioProjectDetailResult, error)
@@ -107,10 +101,6 @@ type StudioExtendedManager interface {
 	SplitGrid(ctx context.Context, p contracts.StudioGridSplitPayload) (contracts.StudioGridSplitResult, error)
 	ApplyMaskEdit(ctx context.Context, p contracts.StudioMaskEditPayload) (contracts.StudioMaskEditResult, error)
 	ExtractLastFrame(ctx context.Context, p contracts.StudioExtractLastFramePayload) (contracts.StudioExtractLastFrameResult, error)
-	AutoAssembleTimeline(ctx context.Context, p contracts.StudioTimelineAutoAssemblePayload) (contracts.StudioTimelineResult, error)
-	ComputeMediaPeaksThumbs(ctx context.Context, p contracts.StudioMediaPeaksThumbsPayload) (contracts.MediaPeaksThumbsOutput, error)
-	RenderTimeline(ctx context.Context, p contracts.StudioTimelineRenderPayload) (contracts.StudioTimelineRenderResult, error)
-	ExportNLEDraft(ctx context.Context, p contracts.StudioTimelineExportNLEPayload) (contracts.ExportNLEDraftOutput, error)
 }
 
 // StudioTier123Manager exposes agent-ergonomic workflow planning, batch refactoring,
@@ -127,4 +117,25 @@ type StudioTier123Manager interface {
 // WorkflowTemplateLister optionally lists canonical workflow templates built into WorkflowService.
 type WorkflowTemplateLister interface {
 	Templates() []contracts.WorkflowTemplate
+}
+
+// EditorManager exposes standalone /editor project operations, visual frame extraction,
+// atomic NLE edits with unified undo/redo, and FFmpeg export to AI Agent MCP tools.
+type EditorManager interface {
+	ListProjects(ctx context.Context) ([]domaineditor.ProjectRecord, error)
+	CreateProject(ctx context.Context, p contracts.EditorProjectCreatePayload) (contracts.EditorProjectSnapshot, error)
+	OpenFromStudioEpisode(ctx context.Context, episodeID string) (contracts.EditorProjectSnapshot, error)
+	GetProject(ctx context.Context, idOrSlug string) (contracts.EditorProjectSnapshot, error)
+	ImportMedia(ctx context.Context, p contracts.EditorImportMediaPayload) (contracts.EditorImportMediaResult, error)
+	ExtractFrameBytes(ctx context.Context, p contracts.EditorExtractFramePayload) (jpegBytes []byte, filePath string, timeMs int64, err error)
+	ApplyOperations(ctx context.Context, p contracts.EditorApplyOpsPayload) (contracts.EditorProjectSnapshot, error)
+	Undo(ctx context.Context, projectID string, origin domaineditor.EditOrigin) (contracts.EditorProjectSnapshot, error)
+	Redo(ctx context.Context, projectID string, origin domaineditor.EditOrigin) (contracts.EditorProjectSnapshot, error)
+	ExportProject(ctx context.Context, p contracts.EditorExportPayload) (contracts.EditorExportOutput, error)
+	ImportLUT(ctx context.Context, projectID, filePath string) (contracts.EditorImportLUTResult, error)
+	AutoLevelClips(ctx context.Context, p contracts.EditorAutoLevelPayload) (contracts.EditorAutoLevelResult, error)
+	AnalyzeMedia(ctx context.Context, p contracts.EditorAnalyzeMediaPayload) (contracts.EditorAnalyzeMediaResult, error)
+	GetProjectAnalysis(ctx context.Context, projectID, mediaID string) (contracts.EditorGetAnalysisResult, error)
+	SearchProjectMedia(ctx context.Context, projectID, query string) (contracts.EditorSearchMediaResult, error)
+	CutToBeat(ctx context.Context, p contracts.EditorCutToBeatPayload) (contracts.EditorProjectSnapshot, error)
 }

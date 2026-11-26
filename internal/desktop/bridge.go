@@ -100,18 +100,17 @@ func (b *Bridge) BrowseImage(title string) (string, error) {
 
 // BrowseImages opens a native file picker to select multiple image files.
 func (b *Bridge) BrowseImages(title string) ([]string, error) {
-	ctx, err := b.requireContext()
-	if err != nil {
-		return nil, err
-	}
-	selected, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title:   defaultPickerTitle(title, "Select Images"),
-		Filters: pickerFilters(imageWindowsFilters()),
-	})
-	if err != nil {
-		return nil, apperr.Wrap(apperr.CodeInternal, "failed to open multiple files dialog", err)
-	}
-	return selected, nil
+	return b.browseFiles(title, "Select Images", imageWindowsFilters())
+}
+
+// BrowseMedia opens a native file picker to select a video, audio, or image file.
+func (b *Bridge) BrowseMedia(title string) (string, error) {
+	return b.browseFile(title, "Select Media", mediaWindowsFilters())
+}
+
+// BrowseMediaFiles opens a native file picker to select multiple video, audio, or image files.
+func (b *Bridge) BrowseMediaFiles(title string) ([]string, error) {
+	return b.browseFiles(title, "Select Media Files", mediaWindowsFilters())
 }
 
 // BrowseDirectory opens a native directory picker to select a folder.
@@ -154,6 +153,21 @@ func (b *Bridge) browseFile(title, defaultTitle string, windowsFilters []wailsru
 	return selected, nil
 }
 
+func (b *Bridge) browseFiles(title, defaultTitle string, windowsFilters []wailsruntime.FileFilter) ([]string, error) {
+	ctx, err := b.requireContext()
+	if err != nil {
+		return nil, err
+	}
+	selected, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
+		Title:   defaultPickerTitle(title, defaultTitle),
+		Filters: pickerFilters(windowsFilters),
+	})
+	if err != nil {
+		return nil, apperr.Wrap(apperr.CodeInternal, "failed to open multiple files dialog", err)
+	}
+	return selected, nil
+}
+
 func defaultPickerTitle(title, fallback string) string {
 	if title == "" {
 		return fallback
@@ -172,6 +186,19 @@ func pickerFilters(windowsFilters []wailsruntime.FileFilter) []wailsruntime.File
 
 func imageWindowsFilters() []wailsruntime.FileFilter {
 	return []wailsruntime.FileFilter{
+		{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+	}
+}
+
+func mediaWindowsFilters() []wailsruntime.FileFilter {
+	return []wailsruntime.FileFilter{
+		{
+			DisplayName: "Media Files (*.mp4;*.mov;*.webm;*.mkv;*.avi;*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac;*.png;*.jpg;*.jpeg;*.webp)",
+			Pattern:     "*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi;*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.png;*.jpg;*.jpeg;*.webp",
+		},
+		{DisplayName: "Video Files (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)", Pattern: "*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi"},
+		{DisplayName: "Audio Files (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac)", Pattern: "*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac"},
 		{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
 		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 	}

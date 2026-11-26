@@ -468,6 +468,8 @@ func (s *Service) ResolveApproval(ctx context.Context, id string, approve bool) 
 		}
 	} else if studioRes, handled, studioErr := s.executeApprovedStudioTool(guardedCtx, rec.ToolName, rec.InputJSON); handled {
 		res, execErr = studioRes, studioErr
+	} else if editorRes, handled, editorErr := s.executeApprovedEditorTool(guardedCtx, rec.ToolName, rec.InputJSON); handled {
+		res, execErr = editorRes, editorErr
 	} else {
 		execErr = fmt.Errorf("no executor available for approved action %s", rec.ToolName)
 	}
@@ -581,6 +583,13 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		}
 		res, err := s.studio.UpsertAsset(guardedCtx, p)
 		return res, true, err
+	case "studio_shot_upsert":
+		var p contracts.StudioShotUpsertPayload
+		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
+			return nil, true, fmt.Errorf("invalid studio shot upsert input: %w", err)
+		}
+		res, err := s.studio.UpsertShot(guardedCtx, p)
+		return res, true, err
 	case "studio_pricing_upsert":
 		ext, ok := s.studio.(StudioExtendedManager)
 		if !ok {
@@ -614,28 +623,6 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		}
 		res, err := p2.RunQCReview(guardedCtx, p)
 		return res, true, err
-	case "studio_timeline_auto_assemble":
-		ext, ok := s.studio.(StudioExtendedManager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio timeline auto-assemble unavailable")
-		}
-		var p contracts.StudioTimelineAutoAssemblePayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio timeline auto-assemble input: %w", err)
-		}
-		res, err := ext.AutoAssembleTimeline(guardedCtx, p)
-		return res, true, err
-	case "studio_timeline_render":
-		ext, ok := s.studio.(StudioExtendedManager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio timeline render unavailable")
-		}
-		var p contracts.StudioTimelineRenderPayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio timeline render input: %w", err)
-		}
-		res, err := ext.RenderTimeline(guardedCtx, p)
-		return res, true, err
 	case "studio_project_create":
 		var p contracts.StudioProjectCreatePayload
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
@@ -646,28 +633,6 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 			return nil, true, err
 		}
 		return s.projectProjectForMCP(res, nil), true, nil
-	case "studio_timeline_apply_ops":
-		p3, ok := s.studio.(StudioPhase3Manager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio timeline management unavailable")
-		}
-		var p contracts.StudioTimelineApplyOpsPayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio timeline ops input: %w", err)
-		}
-		res, err := p3.ApplyTimelineOps(guardedCtx, p)
-		return res, true, err
-	case "studio_timeline_export_nle":
-		ext, ok := s.studio.(StudioExtendedManager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio NLE export unavailable")
-		}
-		var p contracts.StudioTimelineExportNLEPayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio NLE export input: %w", err)
-		}
-		res, err := ext.ExportNLEDraft(guardedCtx, p)
-		return res, true, err
 	case "studio_shots_batch_upsert":
 		t123, ok := s.studio.(StudioTier123Manager)
 		if !ok {

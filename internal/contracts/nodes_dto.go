@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	domainstudio "app/internal/domain/studio"
+	domaineditor "app/internal/domain/editor"
 	"app/internal/engine"
 )
 
@@ -38,11 +38,9 @@ const (
 	NodeTypeLipSyncGenerate       = "tool.lipsync_generate"
 	NodeTypeQCReview              = "tool.qc_review"
 	NodeTypeVideoWMRemove         = "tool.video_watermark_remove"
-	NodeTypeTimelineAutoAssem     = "tool.timeline_auto_assemble"
-	NodeTypeMediaPeaksThumbs      = "tool.media_peaks_thumbs"
-	NodeTypeRenderTimeline        = "tool.render_timeline"
-	NodeTypeExportNLEDraft        = "tool.export_nle_draft"
 	NodeTypeVideoContactSheet     = "tool.video_contact_sheet"
+	NodeTypeEditorExport          = "tool.editor_export"
+	NodeTypeEditorAnalyze         = "tool.editor_analyze"
 )
 
 // RemoverInput is the input payload for the watermark remover node.
@@ -501,112 +499,6 @@ type VideoWatermarkRemoveOutput struct {
 	DurationSec float64         `json:"duration_sec,omitempty"`
 }
 
-// TimelineAutoAssembleInput is the input+params contract for tool.timeline_auto_assemble.
-type TimelineAutoAssembleInput struct {
-	ShotsJSON         string                     `json:"shots_json"`
-	AudioManifestJSON string                     `json:"audio_manifest_json,omitempty"`
-	EpisodeID         string                     `json:"episode_id,omitempty"`
-	Resolution        string                     `json:"resolution,omitempty"`
-	FPS               int                        `json:"fps,omitempty"`
-	TransitionDefault string                     `json:"transition_default,omitempty"`
-	TransitionMs      *int64                     `json:"transition_ms,omitempty"`
-	BGMPath           string                     `json:"bgm_path,omitempty"`
-	BGMVolume         *float64                   `json:"bgm_volume,omitempty"`
-	OverrunPolicy     domainstudio.OverrunPolicy `json:"overrun_policy,omitempty"`
-	MaxSpeedFitRatio  *float64                   `json:"max_speed_fit_ratio,omitempty"`
-	ProjectDir        string                     `json:"project_dir,omitempty"`
-}
-
-// TimelineAssembleIssue describes a speech overrun or source collision encountered during timeline assembly.
-type TimelineAssembleIssue struct {
-	Code       string `json:"code"`
-	ShotID     string `json:"shot_id,omitempty"`
-	ClipID     string `json:"clip_id,omitempty"`
-	TrackID    string `json:"track_id,omitempty"`
-	OverflowMs int64  `json:"overflow_ms,omitempty"`
-	OverlapMs  int64  `json:"overlap_ms,omitempty"`
-	Policy     string `json:"policy,omitempty"`
-	Resolved   bool   `json:"resolved,omitempty"`
-	Message    string `json:"message"`
-}
-
-// TimelineAutoAssembleOutput is returned by tool.timeline_auto_assemble.
-type TimelineAutoAssembleOutput struct {
-	TimelineJSON  string                  `json:"timeline_json"`
-	TimelinePath  string                  `json:"timeline_path,omitempty"`
-	DurationMs    int64                   `json:"duration_ms"`
-	TrackCount    int                     `json:"track_count"`
-	ClipCount     int                     `json:"clip_count"`
-	SubtitleCount int                     `json:"subtitle_count"`
-	Warnings      []string                `json:"warnings,omitempty"`
-	Issues        []TimelineAssembleIssue `json:"issues,omitempty"`
-}
-
-// MediaPeaksThumbsInput is the input+params contract for tool.media_peaks_thumbs.
-type MediaPeaksThumbsInput struct {
-	Media            engine.ImageInputRef `json:"media,omitempty"`
-	Audio            engine.ImageInputRef `json:"audio,omitempty"`
-	ThumbIntervalSec float64              `json:"thumb_interval_sec,omitempty"`
-	PeakBins         int                  `json:"peak_bins,omitempty"`
-	ThumbHeight      int                  `json:"thumb_height,omitempty"`
-	OutputDir        string               `json:"output_dir,omitempty"`
-}
-
-// MediaPeaksThumbsOutput is returned by tool.media_peaks_thumbs.
-type MediaPeaksThumbsOutput struct {
-	PeaksThumbsJSON  string    `json:"peaks_thumbs_json"`
-	SpriteSheetPath  string    `json:"sprite_sheet_path,omitempty"`
-	SpriteAssetID    string    `json:"sprite_asset_id,omitempty"`
-	SpriteCols       int       `json:"sprite_cols,omitempty"`
-	SpriteRows       int       `json:"sprite_rows,omitempty"`
-	PeaksJSONPath    string    `json:"peaks_json_path"`
-	Peaks            []float64 `json:"peaks"`
-	ThumbCount       int       `json:"thumb_count"`
-	ThumbIntervalSec float64   `json:"thumb_interval_sec"`
-	DurationMs       int64     `json:"duration_ms"`
-}
-
-// RenderTimelineInput is the input+params contract for tool.render_timeline.
-type RenderTimelineInput struct {
-	TimelineJSON     string  `json:"timeline_json"`
-	OutputDir        string  `json:"output_dir,omitempty"`
-	Filename         string  `json:"filename,omitempty"`
-	BurnSubtitles    bool    `json:"burn_subtitles,omitempty"`
-	SubtitleFontSize int     `json:"subtitle_font_size,omitempty"`
-	LoudnormLUFS     float64 `json:"loudnorm_lufs,omitempty"`
-	CRF              *int    `json:"crf,omitempty"`
-	Preset           string  `json:"preset,omitempty"`
-	Overwrite        bool    `json:"overwrite,omitempty"`
-}
-
-// RenderTimelineOutput is returned by tool.render_timeline.
-type RenderTimelineOutput struct {
-	Video       engine.MediaRef `json:"video"`
-	OutputPath  string          `json:"output_path"`
-	AssetID     string          `json:"asset_id,omitempty"`
-	SRTPath     string          `json:"srt_path,omitempty"`
-	ASSPath     string          `json:"ass_path,omitempty"`
-	DurationSec float64         `json:"duration_sec"`
-}
-
-// ExportNLEDraftInput is the input+params contract for tool.export_nle_draft.
-type ExportNLEDraftInput struct {
-	TimelineJSON     string `json:"timeline_json"`
-	Format           string `json:"format,omitempty"`
-	OutputDir        string `json:"output_dir,omitempty"`
-	ProjectName      string `json:"project_name,omitempty"`
-	IncludeMediaCopy *bool  `json:"include_media_copy,omitempty"`
-}
-
-// ExportNLEDraftOutput is returned by tool.export_nle_draft.
-type ExportNLEDraftOutput struct {
-	ExportPath string `json:"export_path"`
-	AssetID    string `json:"asset_id,omitempty"`
-	Format     string `json:"format"`
-	FileCount  int    `json:"file_count"`
-	TotalBytes int64  `json:"total_bytes"`
-}
-
 // VideoContactSheetInput is the input+params contract for tool.video_contact_sheet.
 type VideoContactSheetInput struct {
 	VideoPath      engine.ImageInputRef `json:"video_path"`
@@ -669,6 +561,62 @@ type VideoContactSheetOutput struct {
 	Signals    VideoSignals            `json:"signals"`
 	Frames     []ContactSheetFrameMeta `json:"frames"`
 	Summary    string                  `json:"summary"`
+}
+
+// EditorExportInput is the input payload for tool.editor_export.
+type EditorExportInput struct {
+	ProjectJSON    string   `json:"project_json"`
+	OutputDir      string   `json:"output_dir,omitempty"`
+	OutputName     string   `json:"output_name,omitempty"`
+	Encoder        string   `json:"encoder,omitempty"`
+	Quality        string   `json:"quality,omitempty"`
+	Resolution     string   `json:"resolution,omitempty"`
+	FPS            float64  `json:"fps,omitempty"`
+	InPointMs      *int64   `json:"in_point_ms,omitempty"`
+	OutPointMs     *int64   `json:"out_point_ms,omitempty"`
+	UseInOutRange  *bool    `json:"use_in_out_range,omitempty"`
+	Overwrite      bool     `json:"overwrite,omitempty"`
+	LoudnessTarget string   `json:"loudness_target,omitempty"`
+	AspectRatio    string   `json:"aspect_ratio,omitempty"`
+	ReframeX       *float64 `json:"reframe_x,omitempty"` // [-1.0, 1.0], 0 = centered
+	ReframeY       *float64 `json:"reframe_y,omitempty"` // [-1.0, 1.0], 0 = centered
+}
+
+// EditorExportOutput is returned by tool.editor_export.
+type EditorExportOutput struct {
+	Video         engine.MediaRef `json:"video"`
+	OutputPath    string          `json:"output_path"`
+	DurationMs    int64           `json:"duration_ms"`
+	DurationSec   float64         `json:"duration_sec"`
+	Width         int             `json:"width"`
+	Height        int             `json:"height"`
+	FPS           float64         `json:"fps"`
+	EncoderUsed   string          `json:"encoder_used"`
+	FileSizeBytes int64           `json:"file_size_bytes"`
+	Summary       string          `json:"summary"`
+}
+
+// EditorAnalyzeInput is the input payload for tool.editor_analyze (beats DSP, STT transcript, vision scene tags, ebur128 auto-level).
+type EditorAnalyzeInput struct {
+	Mode             string `json:"mode"`
+	MediaPath        string `json:"media_path"`
+	Engine           string `json:"engine,omitempty"`
+	Language         string `json:"language,omitempty"`
+	ModelRef         string `json:"model_ref,omitempty"`
+	SrcStartMs       int64  `json:"src_start_ms,omitempty"`
+	DurationMs       int64  `json:"duration_ms,omitempty"`
+	WhisperModelPath string `json:"whisper_model_path,omitempty"`
+}
+
+// EditorAnalyzeOutput is returned by tool.editor_analyze.
+type EditorAnalyzeOutput struct {
+	Mode           string                                `json:"mode"`
+	Beats          *domaineditor.MediaBeatsAnalysis      `json:"beats,omitempty"`
+	Transcript     *domaineditor.MediaTranscriptAnalysis `json:"transcript,omitempty"`
+	SceneTags      []string                              `json:"scene_tags,omitempty"`
+	Notes          string                                `json:"notes,omitempty"`
+	IntegratedLUFS *float64                              `json:"integrated_lufs,omitempty"`
+	Summary        string                                `json:"summary"`
 }
 
 func decodeTextOrJSON(raw json.RawMessage) string {
@@ -993,130 +941,94 @@ func (in *TTSDubMuxInput) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// UnmarshalJSON accepts shots_json/audio_manifest_json as strings or inline JSON and numeric strings for floats.
-func (in *TimelineAutoAssembleInput) UnmarshalJSON(data []byte) error {
+// UnmarshalJSON accepts project_json as JSON string or inline JSON object, and fps as number or string.
+func (in *EditorExportInput) UnmarshalJSON(data []byte) error {
 	type raw struct {
-		ShotsJSON         json.RawMessage            `json:"shots_json"`
-		AudioManifestJSON json.RawMessage            `json:"audio_manifest_json,omitempty"`
-		EpisodeID         string                     `json:"episode_id,omitempty"`
-		Resolution        string                     `json:"resolution,omitempty"`
-		FPS               int                        `json:"fps,omitempty"`
-		TransitionDefault string                     `json:"transition_default,omitempty"`
-		TransitionMs      any                        `json:"transition_ms,omitempty"`
-		BGMPath           string                     `json:"bgm_path,omitempty"`
-		BGMVolume         any                        `json:"bgm_volume,omitempty"`
-		OverrunPolicy     domainstudio.OverrunPolicy `json:"overrun_policy,omitempty"`
-		MaxSpeedFitRatio  any                        `json:"max_speed_fit_ratio,omitempty"`
-		ProjectDir        string                     `json:"project_dir,omitempty"`
+		ProjectJSON    json.RawMessage `json:"project_json"`
+		OutputDir      string          `json:"output_dir,omitempty"`
+		OutputName     string          `json:"output_name,omitempty"`
+		Encoder        string          `json:"encoder,omitempty"`
+		Quality        string          `json:"quality,omitempty"`
+		Resolution     string          `json:"resolution,omitempty"`
+		FPS            any             `json:"fps,omitempty"`
+		InPointMs      any             `json:"in_point_ms,omitempty"`
+		OutPointMs     any             `json:"out_point_ms,omitempty"`
+		UseInOutRange  *bool           `json:"use_in_out_range,omitempty"`
+		Overwrite      bool            `json:"overwrite,omitempty"`
+		LoudnessTarget string          `json:"loudness_target,omitempty"`
+		AspectRatio    string          `json:"aspect_ratio,omitempty"`
+		ReframeX       *float64        `json:"reframe_x,omitempty"`
+		ReframeY       *float64        `json:"reframe_y,omitempty"`
 	}
 	var r raw
 	if err := json.Unmarshal(data, &r); err != nil {
 		return err
 	}
-	transMs, err := parseOptionalFlexibleInt64(r.TransitionMs)
+	fps, err := parseFlexibleFloat(r.FPS)
 	if err != nil {
 		return err
 	}
-	vol, err := parseOptionalFlexibleFloat(r.BGMVolume)
+	inPt, err := parseOptionalFlexibleInt64(r.InPointMs)
 	if err != nil {
 		return err
 	}
-	speedFit, err := parseOptionalFlexibleFloat(r.MaxSpeedFitRatio)
+	outPt, err := parseOptionalFlexibleInt64(r.OutPointMs)
 	if err != nil {
 		return err
 	}
-	in.ShotsJSON = decodeTextOrJSON(r.ShotsJSON)
-	in.AudioManifestJSON = decodeTextOrJSON(r.AudioManifestJSON)
-	in.EpisodeID = r.EpisodeID
+	in.ProjectJSON = decodeTextOrJSON(r.ProjectJSON)
+	in.OutputDir = r.OutputDir
+	in.OutputName = r.OutputName
+	in.Encoder = r.Encoder
+	in.Quality = r.Quality
 	in.Resolution = r.Resolution
-	in.FPS = r.FPS
-	in.TransitionDefault = r.TransitionDefault
-	in.TransitionMs = transMs
-	in.BGMPath = r.BGMPath
-	in.BGMVolume = vol
-	in.OverrunPolicy = r.OverrunPolicy
-	in.MaxSpeedFitRatio = speedFit
-	in.ProjectDir = r.ProjectDir
-	return nil
-}
-
-// UnmarshalJSON accepts thumb_interval_sec encoded as either number or string.
-func (in *MediaPeaksThumbsInput) UnmarshalJSON(data []byte) error {
-	type raw struct {
-		Media            engine.ImageInputRef `json:"media,omitempty"`
-		Audio            engine.ImageInputRef `json:"audio,omitempty"`
-		ThumbIntervalSec any                  `json:"thumb_interval_sec,omitempty"`
-		PeakBins         int                  `json:"peak_bins,omitempty"`
-		ThumbHeight      int                  `json:"thumb_height,omitempty"`
-		OutputDir        string               `json:"output_dir,omitempty"`
-	}
-	var r raw
-	if err := json.Unmarshal(data, &r); err != nil {
-		return err
-	}
-	in.Media = r.Media
-	in.Audio = r.Audio
-	in.PeakBins = r.PeakBins
-	in.ThumbHeight = r.ThumbHeight
-	in.OutputDir = r.OutputDir
-	interval, err := parseFlexibleFloat(r.ThumbIntervalSec)
-	if err != nil {
-		return err
-	}
-	in.ThumbIntervalSec = interval
-	return nil
-}
-
-// UnmarshalJSON accepts timeline_json as string or inline JSON object and loudnorm_lufs as number or string.
-func (in *RenderTimelineInput) UnmarshalJSON(data []byte) error {
-	type raw struct {
-		TimelineJSON     json.RawMessage `json:"timeline_json"`
-		OutputDir        string          `json:"output_dir,omitempty"`
-		Filename         string          `json:"filename,omitempty"`
-		BurnSubtitles    bool            `json:"burn_subtitles,omitempty"`
-		SubtitleFontSize int             `json:"subtitle_font_size,omitempty"`
-		LoudnormLUFS     any             `json:"loudnorm_lufs,omitempty"`
-		CRF              *int            `json:"crf,omitempty"`
-		Preset           string          `json:"preset,omitempty"`
-		Overwrite        bool            `json:"overwrite,omitempty"`
-	}
-	var r raw
-	if err := json.Unmarshal(data, &r); err != nil {
-		return err
-	}
-	in.TimelineJSON = decodeTextOrJSON(r.TimelineJSON)
-	in.OutputDir = r.OutputDir
-	in.Filename = r.Filename
-	in.BurnSubtitles = r.BurnSubtitles
-	in.SubtitleFontSize = r.SubtitleFontSize
-	in.CRF = r.CRF
-	in.Preset = r.Preset
+	in.FPS = fps
+	in.InPointMs = inPt
+	in.OutPointMs = outPt
+	in.LoudnessTarget = r.LoudnessTarget
+	in.UseInOutRange = r.UseInOutRange
 	in.Overwrite = r.Overwrite
-	lufs, err := parseFlexibleFloat(r.LoudnormLUFS)
-	if err != nil {
-		return err
-	}
-	in.LoudnormLUFS = lufs
+	in.AspectRatio = r.AspectRatio
+	in.ReframeX = r.ReframeX
+	in.ReframeY = r.ReframeY
 	return nil
 }
 
-// UnmarshalJSON accepts timeline_json as either a JSON string or an inline JSON object.
-func (in *ExportNLEDraftInput) UnmarshalJSON(data []byte) error {
+// UnmarshalJSON accepts src_start_ms and duration_ms encoded as integers or numeric strings.
+func (in *EditorAnalyzeInput) UnmarshalJSON(data []byte) error {
 	type raw struct {
-		TimelineJSON     json.RawMessage `json:"timeline_json"`
-		Format           string          `json:"format,omitempty"`
-		OutputDir        string          `json:"output_dir,omitempty"`
-		ProjectName      string          `json:"project_name,omitempty"`
-		IncludeMediaCopy *bool           `json:"include_media_copy,omitempty"`
+		Mode             string `json:"mode"`
+		MediaPath        string `json:"media_path"`
+		Engine           string `json:"engine,omitempty"`
+		Language         string `json:"language,omitempty"`
+		ModelRef         string `json:"model_ref,omitempty"`
+		SrcStartMs       any    `json:"src_start_ms,omitempty"`
+		DurationMs       any    `json:"duration_ms,omitempty"`
+		WhisperModelPath string `json:"whisper_model_path,omitempty"`
 	}
 	var r raw
 	if err := json.Unmarshal(data, &r); err != nil {
 		return err
 	}
-	in.TimelineJSON = decodeTextOrJSON(r.TimelineJSON)
-	in.Format = r.Format
-	in.OutputDir = r.OutputDir
-	in.ProjectName = r.ProjectName
-	in.IncludeMediaCopy = r.IncludeMediaCopy
+	sMs, err := parseOptionalFlexibleInt64(r.SrcStartMs)
+	if err != nil {
+		return err
+	}
+	dMs, err := parseOptionalFlexibleInt64(r.DurationMs)
+	if err != nil {
+		return err
+	}
+	in.Mode = r.Mode
+	in.MediaPath = r.MediaPath
+	in.Engine = r.Engine
+	in.Language = r.Language
+	in.ModelRef = r.ModelRef
+	if sMs != nil {
+		in.SrcStartMs = *sMs
+	}
+	if dMs != nil {
+		in.DurationMs = *dMs
+	}
+	in.WhisperModelPath = r.WhisperModelPath
 	return nil
 }

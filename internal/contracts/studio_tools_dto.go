@@ -9,21 +9,22 @@ import (
 )
 
 type StudioMediaVersion struct {
-	ID         string                       `json:"id"`
-	ProjectID  string                       `json:"project_id"`
-	EpisodeID  string                       `json:"episode_id,omitempty"`
-	TargetKind domainstudio.MediaTargetKind `json:"target_kind"`
-	TargetID   string                       `json:"target_id"`
-	VersionNum int                          `json:"version_num"`
-	MediaPath  string                       `json:"media_path"`
-	SourceNode string                       `json:"source_node,omitempty"`
-	PromptUsed string                       `json:"prompt_used,omitempty"`
-	ModelRef   string                       `json:"model_ref,omitempty"`
-	Seed       *int                         `json:"seed,omitempty"`
-	CostUSD    float64                      `json:"cost_usd"`
-	QCStatus   domainstudio.QCStatus        `json:"qc_status"`
-	IsSelected bool                         `json:"is_selected"`
-	CreatedAt  int64                        `json:"created_at"`
+	ID           string                       `json:"id"`
+	ProjectID    string                       `json:"project_id"`
+	EpisodeID    string                       `json:"episode_id,omitempty"`
+	TargetKind   domainstudio.MediaTargetKind `json:"target_kind"`
+	TargetID     string                       `json:"target_id"`
+	VersionNum   int                          `json:"version_num"`
+	MediaPath    string                       `json:"media_path"`
+	MediaAssetID string                       `json:"media_asset_id,omitempty"`
+	SourceNode   string                       `json:"source_node,omitempty"`
+	PromptUsed   string                       `json:"prompt_used,omitempty"`
+	ModelRef     string                       `json:"model_ref,omitempty"`
+	Seed         *int                         `json:"seed,omitempty"`
+	CostUSD      float64                      `json:"cost_usd"`
+	QCStatus     domainstudio.QCStatus        `json:"qc_status"`
+	IsSelected   bool                         `json:"is_selected"`
+	CreatedAt    int64                        `json:"created_at"`
 }
 
 // StudioVersionsListPayload lists versions for a target asset or shot slot.

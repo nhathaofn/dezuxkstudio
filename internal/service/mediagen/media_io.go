@@ -42,7 +42,10 @@ type localImageData struct {
 	Filename string
 }
 
-func (s *Service) readReferenceImage(path string) (localImageData, error) {
+func (s *Service) readReferenceImage(ctx context.Context, path string) (localImageData, error) {
+	if err := engine.CheckFile(ctx, path, false); err != nil {
+		return localImageData{}, err
+	}
 	baseName := filepath.Base(path)
 	info, err := os.Stat(path)
 	if err != nil {
@@ -332,13 +335,13 @@ func uniqueFilename(prefix, ext string) string {
 	return fmt.Sprintf("%s-%s-%s%s", prefix, ts, hex.EncodeToString(rnd[:]), ext)
 }
 
-func (s *Service) readReferenceImages(paths []string) ([]localImageData, error) {
+func (s *Service) readReferenceImages(ctx context.Context, paths []string) ([]localImageData, error) {
 	refs := make([]localImageData, 0, len(paths))
 	for _, p := range paths {
 		if strings.TrimSpace(p) == "" {
 			continue
 		}
-		img, err := s.readReferenceImage(p)
+		img, err := s.readReferenceImage(ctx, p)
 		if err != nil {
 			return nil, err
 		}

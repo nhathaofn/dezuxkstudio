@@ -931,3 +931,211 @@ func TestMediaDownloadNoExistenceOracleJSONWhitelistAndSingleUseDownload(t *test
 		t.Fatalf("replayed download ticket expected 403, got %d", recDl2.Code)
 	}
 }
+
+func TestMediaUploadAcceptsVideoAudioAndImages(t *testing.T) {
+	mediaDir := t.TempDir()
+	h := MediaUpload(mediaDir, 0)
+
+	cases := []struct {
+		name     string
+		filename string
+		payload  []byte
+		wantName string
+	}{
+		{
+			name:     "mp4-isom",
+			filename: "clip.mp4",
+			payload:  []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0x00, 0x00, 0x02, 0x00},
+			wantName: "clip.mp4",
+		},
+		{
+			name:     "mov-qt-mislabeled",
+			filename: "clip.html",
+			payload:  []byte{0x00, 0x00, 0x00, 0x14, 'f', 't', 'y', 'p', 'q', 't', ' ', ' ', 0x00, 0x00, 0x00, 0x00},
+			wantName: "clip.mov",
+		},
+		{
+			name:     "m4v-brand",
+			filename: "clip.bin",
+			payload:  []byte{0x00, 0x00, 0x00, 0x14, 'f', 't', 'y', 'p', 'M', '4', 'V', ' ', 0x00, 0x00, 0x00, 0x00},
+			wantName: "clip.m4v",
+		},
+		{
+			name:     "m4a-brand-or-user-ext",
+			filename: "voice.m4a",
+			payload:  []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0x00, 0x00, 0x02, 0x00},
+			wantName: "voice.m4a",
+		},
+		{
+			name:     "webm-doctype",
+			filename: "scene.bin",
+			payload:  append([]byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x82, 0x84}, []byte("webm")...),
+			wantName: "scene.webm",
+		},
+		{
+			name:     "mkv-matroska",
+			filename: "scene.mkv",
+			payload:  append([]byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x82, 0x88}, []byte("matroska")...),
+			wantName: "scene.mkv",
+		},
+		{
+			name:     "avi-riff",
+			filename: "capture.avi",
+			payload:  []byte("RIFF\x24\x00\x00\x00AVI LIST"),
+			wantName: "capture.avi",
+		},
+		{
+			name:     "wav-riff",
+			filename: "voice.wav",
+			payload:  []byte("RIFF\x24\x00\x00\x00WAVEfmt "),
+			wantName: "voice.wav",
+		},
+		{
+			name:     "webp-riff",
+			filename: "frame.webp",
+			payload:  []byte("RIFF\x24\x00\x00\x00WEBPVP8 "),
+			wantName: "frame.webp",
+		},
+		{
+			name:     "jpeg-keep-ext",
+			filename: "frame.jpeg",
+			payload:  []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F'},
+			wantName: "frame.jpeg",
+		},
+		{
+			name:     "mp3-id3",
+			filename: "bgm.mp3",
+			payload:  []byte("ID3\x03\x00\x00\x00\x00\x00\x00"),
+			wantName: "bgm.mp3",
+		},
+		{
+			name:     "mp3-frame-sync",
+			filename: "track.mp3",
+			payload:  []byte{0xFF, 0xFB, 0x90, 0x64, 0x00, 0x00},
+			wantName: "track.mp3",
+		},
+		{
+			name:     "aac-adts-distinguished-from-mp3",
+			filename: "track.mp3",
+			payload:  []byte{0xFF, 0xF1, 0x50, 0x80, 0x02, 0x1F, 0xFC},
+			wantName: "track.aac",
+		},
+		{
+			name:     "ogg-vorbis",
+			filename: "sfx.ogg",
+			payload:  []byte("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00"),
+			wantName: "sfx.ogg",
+		},
+		{
+			name:     "opus-head",
+			filename: "voice.ogg",
+			payload:  append([]byte("OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00"), []byte("OpusHead")...),
+			wantName: "voice.opus",
+		},
+		{
+			name:     "flac",
+			filename: "master.flac",
+			payload:  []byte("fLaC\x00\x00\x00\x22\x10\x00\x10\x00"),
+			wantName: "master.flac",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := multipartUploadRequest(t, "file", tc.filename, tc.payload)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+			}
+			var resp mediaUploadResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if resp.Name != tc.wantName {
+				t.Fatalf("name=%q, want %q", resp.Name, tc.wantName)
+			}
+		})
+	}
+}
+
+func TestMediaUploadRejectsDisguisedDangerousPayloads(t *testing.T) {
+	mediaDir := t.TempDir()
+	h := MediaUpload(mediaDir, 0)
+
+	cases := []struct {
+		name     string
+		filename string
+		payload  []byte
+	}{
+		{"html-as-mp4", "evil.mp4", []byte("<html><script>alert(1)</script></html>")},
+		{"doctype-as-mp3", "evil.mp3", []byte("<!DOCTYPE html><body>xss</body>")},
+		{"bom-script-as-webm", "evil.webm", append([]byte{0xEF, 0xBB, 0xBF}, []byte("  <script>alert(1)</script>")...)},
+		{"mz-exe-as-mp4", "trojan.mp4", []byte("MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00")},
+		{"mz-exe-as-mp3", "trojan.mp3", []byte("MZ\x90\x00\x03\x00\x00\x00")},
+		{"elf-as-wav", "bin.wav", []byte("\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00")},
+		{"zip-as-ogg", "archive.ogg", []byte("PK\x03\x04\x14\x00\x00\x00")},
+		{"plain-text-as-mp3", "note.mp3", []byte("just plain text pretending to be audio")},
+		{"utf16-bom-as-mp3", "utf16.mp3", []byte{0xFF, 0xFE, '<', 0x00, 'h', 0x00}},
+		{"ascii-ftyp-text-as-mp4", "fake.mp4", []byte("abcdftypisom\x00\x00\x02\x00")},
+		{"unknown-binary-as-mp4", "rand.mp4", []byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := multipartUploadRequest(t, "file", tc.filename, tc.payload)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnsupportedMediaType {
+				t.Fatalf("%s: expected 415, got %d (%s)", tc.name, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestMediaDownload_CSPAndScriptableAttachment(t *testing.T) {
+	mediaDir := t.TempDir()
+	signer := security.NewTicketSigner([]byte("media-signing-secret-key-32bytes"))
+	h := MediaDownload(mediaDir, WithTicketSigner(signer))
+
+	// Normal image preview may be inline, yet must still carry strict sandbox CSP.
+	imgName := "thumb.png"
+	setupTestAsset(t, mediaDir, imgName, makeTestPNG(t))
+	imgTicket, err := signer.SignTicket(imgName, security.PurposePreview, 10*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imgRec := httptest.NewRecorder()
+	h.ServeHTTP(imgRec, httptest.NewRequest(http.MethodGet, "/api/media/download?asset_id="+url.QueryEscape(imgName)+"&ticket="+url.QueryEscape(imgTicket), nil))
+	if imgRec.Code != http.StatusOK {
+		t.Fatalf("image preview status=%d body=%s", imgRec.Code, imgRec.Body.String())
+	}
+	if got := imgRec.Header().Get("Content-Security-Policy"); got != "default-src 'none'; sandbox" {
+		t.Fatalf("unexpected CSP header on preview image: %q", got)
+	}
+	if got := imgRec.Header().Get("Content-Disposition"); !strings.HasPrefix(got, "inline") {
+		t.Fatalf("expected inline disposition for png preview, got %q", got)
+	}
+
+	// XML/scriptable/subtitle/LUT formats must ALWAYS force Content-Disposition: attachment even on preview tickets.
+	for _, filename := range []string{"cut.fcpxml", "timeline.otio", "subs.ass", "subs.srt", "subs.vtt", "look.cube"} {
+		t.Run(filename, func(t *testing.T) {
+			setupTestAsset(t, mediaDir, filename, []byte("<svg onload=alert(1)>"))
+			ticket, err := signer.SignTicket(filename, security.PurposePreview, 10*time.Minute)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/media/download?asset_id="+url.QueryEscape(filename)+"&ticket="+url.QueryEscape(ticket), nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+			}
+			if got := rec.Header().Get("Content-Security-Policy"); got != "default-src 'none'; sandbox" {
+				t.Fatalf("unexpected CSP header: %q", got)
+			}
+			if got := rec.Header().Get("Content-Disposition"); !strings.HasPrefix(got, "attachment") {
+				t.Fatalf("expected attachment disposition for %s even on preview, got %q", filename, got)
+			}
+		})
+	}
+}

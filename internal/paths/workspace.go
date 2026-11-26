@@ -19,6 +19,7 @@ type WorkspaceTree struct {
 	WatermarkDir string
 	WorkspaceDir string
 	ProjectsDir  string
+	EditorDir    string
 }
 
 func cleanAbsPath(raw string) string {
@@ -57,6 +58,7 @@ func ResolveWorkspaceTree(appPaths Paths, customRoot, agentWorkspaceOverride str
 	}
 
 	projectsDir := filepath.Join(workspaceDir, "projects")
+	editorDir := filepath.Join(workspaceDir, "editor")
 
 	return WorkspaceTree{
 		Root:         root,
@@ -67,10 +69,11 @@ func ResolveWorkspaceTree(appPaths Paths, customRoot, agentWorkspaceOverride str
 		WatermarkDir: watermarkDir,
 		WorkspaceDir: workspaceDir,
 		ProjectsDir:  projectsDir,
+		EditorDir:    editorDir,
 	}
 }
 
-// Ensure creates all 8 directories in the workspace tree with 0o755 permissions.
+// Ensure creates all 9 directories in the workspace tree with 0o755 permissions.
 func (t WorkspaceTree) Ensure() error {
 	dirs := []string{
 		t.Root,
@@ -81,6 +84,7 @@ func (t WorkspaceTree) Ensure() error {
 		t.WatermarkDir,
 		t.WorkspaceDir,
 		t.ProjectsDir,
+		t.EditorDir,
 	}
 	for _, dir := range dirs {
 		if dir == "" {

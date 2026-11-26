@@ -12,6 +12,7 @@ import (
 	"app/internal/contracts"
 	"app/internal/engine"
 	"app/internal/paths"
+	editortools "app/internal/tools/editor"
 	mediagennodes "app/internal/tools/mediagen"
 	providernodes "app/internal/tools/provider"
 	studionodes "app/internal/tools/studio"
@@ -106,6 +107,7 @@ func New(o Options) (*Service, error) {
 		studioCfg = o.Config.StudioOrDefault()
 	}
 	watermarkCfg := o.Config.WatermarkOrDefault()
+	editorCfg := o.Config.EditorOrDefault()
 
 	wmOpts := watermark.Options{
 		MediaDir:          defaultMedia,
@@ -133,6 +135,22 @@ func New(o Options) (*Service, error) {
 		Binaries:          o.Binaries,
 		Registrar:         o.Registrar,
 		StudioConfig:      studioCfg,
+		MediaDir:          defaultMedia,
+		WorkspaceDir:      defaultWorkspace,
+		WorkspaceTreeFunc: o.WorkspaceTreeFunc,
+		Logger:            o.Logger,
+	})...)
+	var editorMediaGen editortools.MediaGenerator
+	if mg, ok := o.MediaGen.(editortools.MediaGenerator); ok {
+		editorMediaGen = mg
+	}
+	nodes = append(nodes, editortools.NewNodes(editortools.Options{
+		Binaries:          o.Binaries,
+		Registrar:         o.Registrar,
+		MediaGen:          editorMediaGen,
+		ToolsDir:          o.Paths.Tools(),
+		StudioConfig:      studioCfg,
+		EditorConfig:      editorCfg,
 		MediaDir:          defaultMedia,
 		WorkspaceDir:      defaultWorkspace,
 		WorkspaceTreeFunc: o.WorkspaceTreeFunc,
