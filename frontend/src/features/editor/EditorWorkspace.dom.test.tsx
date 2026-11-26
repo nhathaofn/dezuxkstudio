@@ -7,6 +7,7 @@ import { useAgentDrawerStore } from "../agent/useAgentDrawerStore";
 import { useAgentStore } from "../agent/useAgentStore";
 import { useNodeSpecsStore } from "../workflow/useNodeSpecs";
 import { EditorWorkspace } from "./components/EditorWorkspace";
+import { editorClock } from "./engine/editorClock";
 import { useEditorStore } from "./useEditorStore";
 
 function buildSnapshot(): EditorProjectSnapshot {
@@ -592,5 +593,127 @@ describe("EditorWorkspace DOM behavior", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useEditorStore.getState().reframeGuide.enabled).toBe(false);
     expect(container.querySelector(".editor-reframe-overlay")).toBeNull();
+  });
+
+  it("supports Editroom 2-col media grid/list toggle, 3-way color wheels live preview, ruler drag scrub, and cross-track clip move", async () => {
+    const snap = buildSnapshot();
+    snap.document.tracks.unshift({
+      id: "v2",
+      kind: "video",
+      name: "V2",
+      clips: [],
+    });
+    snap.document.tracks[1].clips[0] = {
+      ...snap.document.tracks[1].clips[0],
+      kind: "video",
+      media_id: "m-1",
+      media_path: "C:/workspace/clip.mp4",
+    };
+    snap.document.media_bin = [
+      {
+        id: "m-1",
+        media_path: "C:/workspace/clip.mp4",
+        name: "nyc-trip-1.mp4",
+        kind: "video",
+        duration_ms: 5000,
+        has_audio: true,
+      },
+    ];
+    useEditorStore.setState({ snapshot: snap, selectedClipIds: ["clip-1"], selectedTrackId: "v1" });
+
+    const requestSpy = vi.spyOn(rtClient, "request").mockResolvedValue(snap as never);
+    const { container } = render(<EditorWorkspace />);
+
+    // 1. Media Library defaults to 2-column thumbnail grid and switches to detailed list mode cleanly.
+    expect(container.querySelector(".editor-media-grid .editor-media-tile")).toBeTruthy();
+    const listToggleBtn = container.querySelector(
+      'button[aria-label="List view"]'
+    ) as HTMLButtonElement | null;
+    expect(listToggleBtn).toBeTruthy();
+    fireEvent.click(listToggleBtn!);
+    expect(container.querySelector(".editor-media-card")).toBeTruthy();
+
+    // 2. ContextInspector shows Editroom 3-way Color Wheels and Fade Curve Picker with live preview override.
+    const wheels = container.querySelectorAll<HTMLElement>('.editor-wheels-row [role="slider"]');
+    expect(wheels).toHaveLength(3);
+    vi.spyOn(wheels[0], "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 68,
+      height: 68,
+      right: 68,
+      bottom: 68,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.pointerDown(wheels[0], { clientX: 51, clientY: 17 });
+    expect(editorClock.getClipOverride("clip-1")?.grade).toBeTruthy();
+    fireEvent.pointerUp(window);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: expect.arrayContaining([
+            expect.objectContaining({ op: "update_clip", clip_id: "clip-1" }),
+          ]),
+        })
+      );
+    });
+
+    // 3. Ruler click-and-drag smoothly updates editorClock playheadMs and commits on mouseup.
+    const ruler = container.querySelector(".editor-ruler") as HTMLDivElement;
+    const lanesScroller = container.querySelector(".editor-lanes-scroll") as HTMLDivElement;
+    vi.spyOn(lanesScroller, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 800,
+      height: 200,
+      right: 800,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.mouseDown(ruler, { clientX: 80 });
+    expect(editorClock.getPlayheadMs()).toBe(1000);
+    fireEvent.mouseMove(window, { clientX: 240 });
+    expect(editorClock.getPlayheadMs()).toBe(3000);
+    fireEvent.mouseUp(window, { clientX: 240 });
+    expect(useEditorStore.getState().playheadMs).toBe(3000);
+
+    // 4. Cross-track drag from v1 clip to v2 lane sends target_track_id in move_clip op.
+    const v2Lane = container.querySelector('.editor-track-lane[data-track-id="v2"]') as HTMLElement;
+    expect(v2Lane).toBeTruthy();
+    vi.spyOn(v2Lane, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 100,
+      width: 800,
+      height: 64,
+      right: 800,
+      bottom: 164,
+      x: 0,
+      y: 100,
+      toJSON: () => ({}),
+    });
+    requestSpy.mockClear();
+    const clipEl = container.querySelector('[data-clip-id="clip-1"]') as HTMLElement;
+    fireEvent.mouseDown(clipEl, { clientX: 100, clientY: 200 });
+    fireEvent.mouseMove(window, { clientX: 180, clientY: 130 });
+    fireEvent.mouseUp(window);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: [
+            expect.objectContaining({
+              op: "move_clip",
+              clip_id: "clip-1",
+              target_track_id: "v2",
+            }),
+          ],
+        })
+      );
+    });
   });
 });

@@ -12,38 +12,49 @@ import {
 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import {
-  EditorFadeCurveValues,
   EditorTransitionKindValues,
   type Clip,
   type ClipTransform,
   type ColorGrade,
+  type EditorFadeCurve,
   type Track,
 } from "../../../contracts/generated";
-import { isMessageKey, useT } from "../../../lib/i18n";
 import { getBridge, isDesktop } from "../../../lib/bridge";
+import { isMessageKey, useT } from "../../../lib/i18n";
 import { evaluateSpeedMultiplier, LOOK_PRESETS, SPEED_RAMP_PRESETS } from "../core/looks";
 import { computeDocumentDurationMs, formatTimecode } from "../core/timelineMath";
 import { FPS_PRESETS, SOLID_COLOR_PRESETS } from "../core/types";
+import { editorClock } from "../engine/editorClock";
 import { useEditorStore } from "../useEditorStore";
+import { ColorWheel } from "./ColorWheel";
+import { FadeCurvePicker } from "./FadeCurvePicker";
 
 interface DeferredRangeFieldProps {
-  label: (val: number) => React.ReactNode;
+  labelText: string;
+  formatValue: (val: number) => string;
+  ariaLabel?: string;
   value: number;
   min: number;
   max: number;
   step?: number;
   resetKey: string;
+  onLiveChange?: (next: number) => void;
   onCommit: (next: number) => Promise<unknown> | void;
+  onCancelLive?: () => void;
 }
 
 const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
-  label,
+  labelText,
+  formatValue,
+  ariaLabel,
   value,
   min,
   max,
   step,
   resetKey,
+  onLiveChange,
   onCommit,
+  onCancelLive,
 }) => {
   const [draftState, setDraftState] = useState<{
     key: string;
@@ -54,6 +65,7 @@ const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
   const dirtyRef = useRef(false);
   const latestRef = useRef(value);
   const windowCleanupRef = useRef<(() => void) | null>(null);
+  const liveGenRef = useRef(0);
 
   useEffect(() => {
     windowCleanupRef.current?.();
@@ -70,10 +82,15 @@ const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
     const next = latestRef.current;
     if (next === value) {
       setDraftState(null);
+      onCancelLive?.();
       return;
     }
+    const gen = ++liveGenRef.current;
     setDraftState({ key: resetKey, base: value, val: next, committed: true });
     Promise.resolve(onCommit(next)).finally(() => {
+      if (liveGenRef.current === gen) {
+        onCancelLive?.();
+      }
       setDraftState((cur) => (cur && !cur.committed ? cur : null));
     });
   };
@@ -86,10 +103,12 @@ const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
       : value;
 
   return (
-    <label className="editor-field">
-      <span>{label(displayVal)}</span>
+    <label className="editor-slider-row">
+      <span className="editor-slider-row__label">{labelText}</span>
       <input
         type="range"
+        className="editor-range"
+        aria-label={ariaLabel || labelText}
         min={min}
         max={max}
         step={step}
@@ -112,12 +131,15 @@ const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
           const next = Number(e.target.value);
           latestRef.current = next;
           dirtyRef.current = true;
+          liveGenRef.current += 1;
           setDraftState({ key: resetKey, base: value, val: next, committed: false });
+          onLiveChange?.(next);
         }}
         onPointerUp={commit}
         onBlur={commit}
         onKeyUp={commit}
       />
+      <span className="editor-slider-row__val">{formatValue(displayVal)}</span>
     </label>
   );
 };
@@ -127,7 +149,9 @@ interface DeferredColorFieldProps {
   ariaLabel?: string;
   value: string;
   resetKey: string;
+  onLiveChange?: (next: string) => void;
   onCommit: (next: string) => Promise<unknown> | void;
+  onCancelLive?: () => void;
 }
 
 const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
@@ -135,7 +159,9 @@ const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
   ariaLabel,
   value,
   resetKey,
+  onLiveChange,
   onCommit,
+  onCancelLive,
 }) => {
   const [draftState, setDraftState] = useState<{
     key: string;
@@ -169,10 +195,12 @@ const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
     const next = latestRef.current;
     if (next === value) {
       setDraftState(null);
+      onCancelLive?.();
       return;
     }
     setDraftState({ key: resetKey, base: value, val: next, committed: true });
     Promise.resolve(onCommit(next)).finally(() => {
+      onCancelLive?.();
       setDraftState((cur) => (cur && !cur.committed ? cur : null));
     });
   };
@@ -195,6 +223,7 @@ const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
         latestRef.current = next;
         dirtyRef.current = true;
         setDraftState({ key: resetKey, base: value, val: next, committed: false });
+        onLiveChange?.(next);
         clearPending();
         timerRef.current = setTimeout(() => {
           timerRef.current = null;
@@ -214,6 +243,15 @@ const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
     </label>
   );
 };
+
+const FRAME_SIZE_PRESETS = [
+  { key: "uhd", w: 3840, h: 2160, label: "4K UHD (3840×2160)" },
+  { key: "qhd", w: 2560, h: 1440, label: "1440p QHD (2560×1440)" },
+  { key: "hd", w: 1920, h: 1080, label: "1080p HD (1920×1080)" },
+  { key: "hd720", w: 1280, h: 720, label: "720p (1280×720)" },
+  { key: "vert", w: 1080, h: 1920, label: "Vertical 9:16 (1080×1920)" },
+  { key: "sq", w: 1080, h: 1080, label: "Square 1:1 (1080×1080)" },
+] as const;
 
 export const ContextInspector: React.FC = () => {
   const t = useT();
@@ -252,8 +290,6 @@ export const ContextInspector: React.FC = () => {
   }
 
   const totalDurMs = computeDocumentDurationMs(doc);
-
-  // Sequence Inspector when no clip is selected.
   const captionTrack = doc.captions;
   const selectedCapBlock =
     selectedCaptionBlockId && captionTrack?.blocks
@@ -326,10 +362,11 @@ export const ContextInspector: React.FC = () => {
               </label>
               <DeferredRangeField
                 resetKey={selectedCapBlock.id}
+                labelText={t("editor.inspector.posY")}
+                formatValue={(pct) => `${pct}%`}
                 min={10}
                 max={95}
                 value={Math.round((capStyle.pos_y ?? 0.84) * 100)}
-                label={(pct) => `${t("editor.inspector.posY")} (${pct}%)`}
                 onCommit={(pct) =>
                   updateCaptions({
                     caption_style: { ...capStyle, pos_y: pct / 100 },
@@ -374,6 +411,8 @@ export const ContextInspector: React.FC = () => {
   }
 
   if (!selectedClip || !selectedTrack) {
+    const matchedPreset =
+      FRAME_SIZE_PRESETS.find((p) => p.w === doc.width && p.h === doc.height)?.key ?? "custom";
     return (
       <aside
         className="editor-pane editor-inspector"
@@ -386,6 +425,35 @@ export const ContextInspector: React.FC = () => {
         <div className="editor-pane__scroll editor-inspector__body">
           <div className="editor-inspector__section">
             <div className="editor-inspector__heading">{t("editor.inspector.format")}</div>
+
+            <label className="editor-field">
+              <span>{t("editor.inspector.framePreset")}</span>
+              <select
+                className="editor-select"
+                value={matchedPreset}
+                onChange={(e) => {
+                  const found = FRAME_SIZE_PRESETS.find((p) => p.key === e.target.value);
+                  if (found) {
+                    void applyOps(
+                      [{ op: "update_sequence", width: found.w, height: found.h }],
+                      t("editor.op.updateSeq")
+                    );
+                  }
+                }}
+              >
+                {matchedPreset === "custom" && (
+                  <option value="custom">
+                    {doc.width}×{doc.height}
+                  </option>
+                )}
+                {FRAME_SIZE_PRESETS.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <div className="editor-inspector__grid">
               <label className="editor-field">
                 <span>{t("editor.inspector.width")}</span>
@@ -495,9 +563,29 @@ export const ContextInspector: React.FC = () => {
   }
 
   const clip = selectedClip;
+  const linkedAudioClip: Clip | null =
+    clip.kind === "video" && clip.link_id
+      ? (doc.tracks
+          .filter((tr) => tr.kind === "audio")
+          .flatMap((tr) => tr.clips)
+          .find((c) => c.link_id === clip.link_id) ?? null)
+      : null;
+  const audioFadeTarget: Clip | null = selectedTrack.kind === "audio" ? clip : linkedAudioClip;
   const clipKindKey = `editor.clipKind.${clip.kind}`;
+
   const patchClip = (patch: Partial<Parameters<typeof applyOps>[0][number]>, label: string) =>
     applyOps([{ op: "update_clip", clip_id: clip.id, ...patch }], label);
+
+  const patchSpecificClip = (
+    clipId: string,
+    patch: Partial<Parameters<typeof applyOps>[0][number]>,
+    label: string
+  ) => applyOps([{ op: "update_clip", clip_id: clipId, ...patch }], label);
+
+  const curveLabel = (fc: EditorFadeCurve) => {
+    const k = `editor.inspector.fadeCurve.${fc}`;
+    return isMessageKey(k) ? t(k) : fc;
+  };
 
   return (
     <aside className="editor-pane editor-inspector" aria-label={t("editor.inspector.clipTitle")}>
@@ -518,137 +606,176 @@ export const ContextInspector: React.FC = () => {
             defaultValue={clip.name}
             onBlur={(e) => {
               const v = e.target.value.trim();
-              if (v && v !== clip.name) patchClip({ name: v }, t("editor.op.renameClip"));
+              if (v && v !== clip.name) void patchClip({ name: v }, t("editor.op.renameClip"));
             }}
           />
         </label>
 
-        <div className="editor-inspector__section">
-          <div className="editor-inspector__heading">{t("editor.inspector.timing")}</div>
-          <div className="editor-inspector__grid">
-            <label className="editor-field">
-              <span>{t("editor.inspector.startMs")}</span>
-              <input
-                type="number"
-                className="editor-input"
-                key={`start-${clip.id}-${clip.start_ms}`}
-                defaultValue={clip.start_ms}
-                min={0}
-                step={100}
-                onBlur={(e) => {
-                  const v = Math.max(0, Number(e.target.value));
-                  if (Number.isFinite(v) && v !== clip.start_ms) {
-                    void applyOps(
-                      [{ op: "move_clip", clip_id: clip.id, start_ms: v, keep_linked: true }],
-                      t("editor.op.moveClip")
-                    );
-                  }
-                }}
-              />
-            </label>
-            <label className="editor-field">
-              <span>{t("editor.inspector.durationMs")}</span>
-              <input
-                type="number"
-                className="editor-input"
-                key={`dur-${clip.id}-${clip.duration_ms}`}
-                defaultValue={clip.duration_ms}
-                min={100}
-                step={100}
-                onBlur={(e) => {
-                  const v = Math.max(100, Number(e.target.value));
-                  if (Number.isFinite(v) && v !== clip.duration_ms) {
-                    void applyOps(
-                      [{ op: "trim_clip", clip_id: clip.id, duration_ms: v, keep_linked: true }],
-                      t("editor.op.trimClip")
-                    );
-                  }
-                }}
-              />
-            </label>
-          </div>
-        </div>
-
         {selectedTrack.kind === "video" && (
           <div className="editor-inspector__section">
-            <div className="editor-inspector__heading">{t("editor.inspector.visualPlayback")}</div>
-            <DeferredRangeField
-              resetKey={clip.id}
-              min={0}
-              max={100}
-              value={Math.round((clip.opacity ?? 1) * 100)}
-              label={(pct) => `${t("editor.inspector.opacity")} (${pct}%)`}
-              onCommit={(pct) => patchClip({ opacity: pct / 100 }, t("editor.op.opacity"))}
-            />
+            <div className="editor-inspector__heading">{t("editor.inspector.videoFade")}</div>
+            <div className="editor-fade-row">
+              <DeferredRangeField
+                resetKey={clip.id}
+                labelText={t("editor.inspector.fadeInMs")}
+                formatValue={(ms) => `${(ms / 1000).toFixed(2)}s`}
+                min={0}
+                max={Math.min(5000, clip.duration_ms)}
+                step={50}
+                value={clip.fade_in_ms ?? 0}
+                onLiveChange={(ms) => editorClock.setClipOverride(clip.id, { fade_in_ms: ms })}
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+                onCommit={(ms) => patchClip({ fade_in_ms: ms }, t("editor.op.transition"))}
+              />
+              <FadeCurvePicker
+                value={(clip.fade_in_curve ?? "linear") as EditorFadeCurve}
+                active={(clip.fade_in_ms ?? 0) > 0}
+                ariaLabel={t("editor.inspector.fadeCurveIn")}
+                labelForCurve={curveLabel}
+                onChange={(fc) => void patchClip({ fade_in_curve: fc }, t("editor.op.transition"))}
+              />
+            </div>
 
-            {clip.kind === "video" && (
-              <div className="editor-inspector__btn-row">
-                <Button
-                  variant={clip.freeze ? "primary" : "secondary"}
-                  size="xs"
-                  onClick={() => void patchClip({ freeze: !clip.freeze }, t("editor.op.freeze"))}
-                >
-                  <Snowflake size={12} />
-                  <span>{t("editor.inspector.freeze")}</span>
-                </Button>
-                <Button
-                  variant={clip.reversed ? "primary" : "secondary"}
-                  size="xs"
-                  onClick={() =>
-                    void patchClip({ reversed: !clip.reversed }, t("editor.op.reverse"))
-                  }
-                >
-                  <RotateCcw size={12} />
-                  <span>{t("editor.inspector.reverse")}</span>
-                </Button>
-                {clip.link_id && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() =>
-                      void applyOps(
-                        [{ op: "detach_audio", clip_id: clip.id }],
-                        t("editor.op.detachAudio")
-                      )
-                    }
-                  >
-                    <Unlink size={12} />
-                    <span>{t("editor.inspector.detachAudio")}</span>
-                  </Button>
-                )}
-              </div>
-            )}
+            <div className="editor-fade-row">
+              <DeferredRangeField
+                resetKey={clip.id}
+                labelText={t("editor.inspector.fadeOutMs")}
+                formatValue={(ms) => `${(ms / 1000).toFixed(2)}s`}
+                min={0}
+                max={Math.min(5000, clip.duration_ms)}
+                step={50}
+                value={clip.fade_out_ms ?? 0}
+                onLiveChange={(ms) => editorClock.setClipOverride(clip.id, { fade_out_ms: ms })}
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+                onCommit={(ms) => patchClip({ fade_out_ms: ms }, t("editor.op.transition"))}
+              />
+              <FadeCurvePicker
+                value={(clip.fade_out_curve ?? "linear") as EditorFadeCurve}
+                active={(clip.fade_out_ms ?? 0) > 0}
+                ariaLabel={t("editor.inspector.fadeCurveOut")}
+                labelForCurve={curveLabel}
+                onChange={(fc) => void patchClip({ fade_out_curve: fc }, t("editor.op.transition"))}
+              />
+            </div>
           </div>
         )}
 
-        {selectedTrack.kind === "audio" && (
+        {audioFadeTarget && (
           <div className="editor-inspector__section">
-            <div className="editor-inspector__heading">{t("editor.inspector.audio")}</div>
+            <div className="editor-inspector__heading">{t("editor.inspector.audioFade")}</div>
+            <div className="editor-fade-row">
+              <DeferredRangeField
+                resetKey={audioFadeTarget.id}
+                labelText={t("editor.inspector.fadeInMs")}
+                formatValue={(ms) => `${(ms / 1000).toFixed(2)}s`}
+                min={0}
+                max={Math.min(5000, audioFadeTarget.duration_ms)}
+                step={50}
+                value={audioFadeTarget.fade_in_ms ?? 0}
+                onLiveChange={(ms) =>
+                  editorClock.setClipOverride(audioFadeTarget.id, { fade_in_ms: ms })
+                }
+                onCancelLive={() => editorClock.setClipOverride(audioFadeTarget.id, null)}
+                onCommit={(ms) =>
+                  patchSpecificClip(
+                    audioFadeTarget.id,
+                    { fade_in_ms: ms },
+                    t("editor.op.transition")
+                  )
+                }
+              />
+              <FadeCurvePicker
+                value={(audioFadeTarget.fade_in_curve ?? "linear") as EditorFadeCurve}
+                active={(audioFadeTarget.fade_in_ms ?? 0) > 0}
+                ariaLabel={t("editor.inspector.fadeCurveIn")}
+                labelForCurve={curveLabel}
+                onChange={(fc) =>
+                  void patchSpecificClip(
+                    audioFadeTarget.id,
+                    { fade_in_curve: fc },
+                    t("editor.op.transition")
+                  )
+                }
+              />
+            </div>
+
+            <div className="editor-fade-row">
+              <DeferredRangeField
+                resetKey={audioFadeTarget.id}
+                labelText={t("editor.inspector.fadeOutMs")}
+                formatValue={(ms) => `${(ms / 1000).toFixed(2)}s`}
+                min={0}
+                max={Math.min(5000, audioFadeTarget.duration_ms)}
+                step={50}
+                value={audioFadeTarget.fade_out_ms ?? 0}
+                onLiveChange={(ms) =>
+                  editorClock.setClipOverride(audioFadeTarget.id, { fade_out_ms: ms })
+                }
+                onCancelLive={() => editorClock.setClipOverride(audioFadeTarget.id, null)}
+                onCommit={(ms) =>
+                  patchSpecificClip(
+                    audioFadeTarget.id,
+                    { fade_out_ms: ms },
+                    t("editor.op.transition")
+                  )
+                }
+              />
+              <FadeCurvePicker
+                value={(audioFadeTarget.fade_out_curve ?? "linear") as EditorFadeCurve}
+                active={(audioFadeTarget.fade_out_ms ?? 0) > 0}
+                ariaLabel={t("editor.inspector.fadeCurveOut")}
+                labelForCurve={curveLabel}
+                onChange={(fc) =>
+                  void patchSpecificClip(
+                    audioFadeTarget.id,
+                    { fade_out_curve: fc },
+                    t("editor.op.transition")
+                  )
+                }
+              />
+            </div>
+
             <DeferredRangeField
-              resetKey={clip.id}
+              resetKey={audioFadeTarget.id}
+              labelText={t("editor.inspector.gainDb")}
+              formatValue={(db) => `${db.toFixed(1)}dB`}
               min={-60}
               max={12}
               step={0.5}
-              value={clip.gain_db ?? 0}
-              label={(db) => `${t("editor.inspector.gainDb")} (${db.toFixed(1)} dB)`}
-              onCommit={(db) => patchClip({ gain_db: db }, t("editor.op.gain"))}
+              value={audioFadeTarget.gain_db ?? 0}
+              onLiveChange={(db) =>
+                editorClock.setClipOverride(audioFadeTarget.id, { gain_db: db })
+              }
+              onCancelLive={() => editorClock.setClipOverride(audioFadeTarget.id, null)}
+              onCommit={(db) =>
+                patchSpecificClip(audioFadeTarget.id, { gain_db: db }, t("editor.op.gain"))
+              }
             />
-            <label className="editor-checkbox">
-              <input
-                type="checkbox"
-                checked={Boolean(clip.muted)}
-                onChange={(e) => void patchClip({ muted: e.target.checked }, t("editor.op.mute"))}
-              />
-              <span>{t("editor.inspector.muted")}</span>
-            </label>
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={() => void autoLevelClips([clip.id], -14)}
-            >
-              <Wand2 size={12} />
-              <span>{t("editor.inspector.autoLevelBtn")}</span>
-            </Button>
+
+            <div className="editor-inspector__subrow">
+              <label className="editor-checkbox">
+                <input
+                  type="checkbox"
+                  checked={Boolean(audioFadeTarget.muted)}
+                  onChange={(e) =>
+                    void patchSpecificClip(
+                      audioFadeTarget.id,
+                      { muted: e.target.checked },
+                      t("editor.op.mute")
+                    )
+                  }
+                />
+                <span>{t("editor.inspector.muted")}</span>
+              </label>
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => void autoLevelClips([audioFadeTarget.id], -14)}
+              >
+                <Wand2 size={12} />
+                <span>{t("editor.inspector.autoLevelBtn")}</span>
+              </Button>
+            </div>
           </div>
         )}
 
@@ -684,11 +811,80 @@ export const ContextInspector: React.FC = () => {
                   <Button
                     variant="ghost"
                     size="xs"
-                    onClick={() => void patchClip({ clear_grade: true }, t("editor.op.grade"))}
+                    onClick={() => {
+                      editorClock.setClipOverride(clip.id, null);
+                      void patchClip({ clear_grade: true }, t("editor.op.grade"));
+                    }}
                   >
                     {t("editor.inspector.resetGrade")}
                   </Button>
                 </div>
+              </div>
+
+              <div className="editor-wheels-row" aria-label={t("editor.inspector.gradeWheels")}>
+                <ColorWheel
+                  label={t("editor.inspector.wheelShadows")}
+                  x={clip.grade?.contrast ?? 0}
+                  y={-(clip.grade?.shadows ?? 0)}
+                  onLiveChange={(wx, wy) =>
+                    editorClock.setClipOverride(clip.id, {
+                      grade: { contrast: Number(wx.toFixed(2)), shadows: Number((-wy).toFixed(2)) },
+                    })
+                  }
+                  onCommit={(wx, wy) => {
+                    const nextGrade: ColorGrade = {
+                      ...(clip.grade ?? {}),
+                      contrast: Number(wx.toFixed(2)),
+                      shadows: Number((-wy).toFixed(2)),
+                    };
+                    void patchClip({ grade: nextGrade }, t("editor.op.grade")).finally(() =>
+                      editorClock.setClipOverride(clip.id, null)
+                    );
+                  }}
+                />
+                <ColorWheel
+                  label={t("editor.inspector.wheelMidtones")}
+                  x={clip.grade?.temperature ?? 0}
+                  y={clip.grade?.tint ?? 0}
+                  onLiveChange={(wx, wy) =>
+                    editorClock.setClipOverride(clip.id, {
+                      grade: { temperature: Number(wx.toFixed(2)), tint: Number(wy.toFixed(2)) },
+                    })
+                  }
+                  onCommit={(wx, wy) => {
+                    const nextGrade: ColorGrade = {
+                      ...(clip.grade ?? {}),
+                      temperature: Number(wx.toFixed(2)),
+                      tint: Number(wy.toFixed(2)),
+                    };
+                    void patchClip({ grade: nextGrade }, t("editor.op.grade")).finally(() =>
+                      editorClock.setClipOverride(clip.id, null)
+                    );
+                  }}
+                />
+                <ColorWheel
+                  label={t("editor.inspector.wheelHighlights")}
+                  x={(clip.grade?.exposure ?? 0) / 2}
+                  y={-(clip.grade?.highlights ?? 0)}
+                  onLiveChange={(wx, wy) =>
+                    editorClock.setClipOverride(clip.id, {
+                      grade: {
+                        exposure: Number((wx * 2).toFixed(2)),
+                        highlights: Number((-wy).toFixed(2)),
+                      },
+                    })
+                  }
+                  onCommit={(wx, wy) => {
+                    const nextGrade: ColorGrade = {
+                      ...(clip.grade ?? {}),
+                      exposure: Number((wx * 2).toFixed(2)),
+                      highlights: Number((-wy).toFixed(2)),
+                    };
+                    void patchClip({ grade: nextGrade }, t("editor.op.grade")).finally(() =>
+                      editorClock.setClipOverride(clip.id, null)
+                    );
+                  }}
+                />
               </div>
 
               <div
@@ -762,11 +958,16 @@ export const ContextInspector: React.FC = () => {
               {clip.grade?.lut_path && (
                 <DeferredRangeField
                   resetKey={clip.id}
+                  labelText={t("editor.inspector.lutIntensity")}
+                  formatValue={(v) => `${Math.round(v * 100)}%`}
                   min={0}
                   max={1}
                   step={0.05}
                   value={clip.grade.lut_intensity ?? 1}
-                  label={(v) => `${t("editor.inspector.lutIntensity")} (${Math.round(v * 100)}%)`}
+                  onLiveChange={(v) =>
+                    editorClock.setClipOverride(clip.id, { grade: { lut_intensity: v } })
+                  }
+                  onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
                   onCommit={(v) =>
                     patchClip({ grade: { ...clip.grade, lut_intensity: v } }, t("editor.op.grade"))
                   }
@@ -777,9 +978,9 @@ export const ContextInspector: React.FC = () => {
                 [
                   { key: "exposure", min: -2, max: 2, step: 0.05 },
                   { key: "contrast", min: -1, max: 1, step: 0.05 },
+                  { key: "saturation", min: -1, max: 2, step: 0.05 },
                   { key: "temperature", min: -1, max: 1, step: 0.05 },
                   { key: "tint", min: -1, max: 1, step: 0.05 },
-                  { key: "saturation", min: -1, max: 2, step: 0.05 },
                   { key: "highlights", min: -1, max: 1, step: 0.05 },
                   { key: "shadows", min: -1, max: 1, step: 0.05 },
                 ] as const
@@ -787,11 +988,16 @@ export const ContextInspector: React.FC = () => {
                 <DeferredRangeField
                   key={key}
                   resetKey={clip.id}
+                  labelText={t(`editor.inspector.${key}` as never)}
+                  formatValue={(v) => v.toFixed(2)}
                   min={min}
                   max={max}
                   step={step}
                   value={clip.grade?.[key] ?? 0}
-                  label={(v) => `${t(`editor.inspector.${key}` as never)} (${v.toFixed(2)})`}
+                  onLiveChange={(v) =>
+                    editorClock.setClipOverride(clip.id, { grade: { [key]: v } })
+                  }
+                  onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
                   onCommit={(v) =>
                     patchClip({ grade: { ...(clip.grade ?? {}), [key]: v } }, t("editor.op.grade"))
                   }
@@ -807,97 +1013,119 @@ export const ContextInspector: React.FC = () => {
                 <Button
                   variant="ghost"
                   size="xs"
-                  onClick={() =>
-                    void patchClip({ clear_transform: true }, t("editor.op.transform"))
-                  }
+                  onClick={() => {
+                    editorClock.setClipOverride(clip.id, null);
+                    void patchClip({ clear_transform: true }, t("editor.op.transform"));
+                  }}
                 >
                   {t("editor.inspector.resetTransform")}
                 </Button>
               </div>
-              <div className="editor-inspector__grid">
+              <DeferredRangeField
+                resetKey={clip.id}
+                labelText={t("editor.inspector.scale")}
+                formatValue={(v) => `${v.toFixed(2)}×`}
+                min={0.1}
+                max={4}
+                step={0.05}
+                value={clip.transform?.scale ?? 1}
+                onLiveChange={(v) =>
+                  editorClock.setClipOverride(clip.id, { transform: { scale: v } })
+                }
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+                onCommit={(v) =>
+                  patchClip(
+                    { transform: { ...(clip.transform ?? {}), scale: v } },
+                    t("editor.op.transform")
+                  )
+                }
+              />
+              <DeferredRangeField
+                resetKey={clip.id}
+                labelText={t("editor.inspector.rotation")}
+                formatValue={(v) => `${Math.round(v)}°`}
+                min={-180}
+                max={180}
+                step={1}
+                value={clip.transform?.rotation ?? 0}
+                onLiveChange={(v) =>
+                  editorClock.setClipOverride(clip.id, { transform: { rotation: v } })
+                }
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+                onCommit={(v) =>
+                  patchClip(
+                    { transform: { ...(clip.transform ?? {}), rotation: v } },
+                    t("editor.op.transform")
+                  )
+                }
+              />
+              <DeferredRangeField
+                resetKey={clip.id}
+                labelText={t("editor.inspector.posX")}
+                formatValue={(v) => v.toFixed(2)}
+                min={-1}
+                max={1}
+                step={0.02}
+                value={clip.transform?.pos_x ?? 0}
+                onLiveChange={(v) =>
+                  editorClock.setClipOverride(clip.id, { transform: { pos_x: v } })
+                }
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+                onCommit={(v) =>
+                  patchClip(
+                    { transform: { ...(clip.transform ?? {}), pos_x: v } },
+                    t("editor.op.transform")
+                  )
+                }
+              />
+              <DeferredRangeField
+                resetKey={clip.id}
+                labelText={t("editor.inspector.posY")}
+                formatValue={(v) => v.toFixed(2)}
+                min={-1}
+                max={1}
+                step={0.02}
+                value={clip.transform?.pos_y ?? 0}
+                onLiveChange={(v) =>
+                  editorClock.setClipOverride(clip.id, { transform: { pos_y: v } })
+                }
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+                onCommit={(v) =>
+                  patchClip(
+                    { transform: { ...(clip.transform ?? {}), pos_y: v } },
+                    t("editor.op.transform")
+                  )
+                }
+              />
+              {(
+                [
+                  ["cropTop", "crop_top"],
+                  ["cropBottom", "crop_bottom"],
+                  ["cropLeft", "crop_left"],
+                  ["cropRight", "crop_right"],
+                ] as const
+              ).map(([labelKey, fieldKey]) => (
                 <DeferredRangeField
+                  key={fieldKey}
                   resetKey={clip.id}
-                  min={0.1}
-                  max={4}
-                  step={0.05}
-                  value={clip.transform?.scale ?? 1}
-                  label={(v) => `${t("editor.inspector.scale")} (${v.toFixed(2)}×)`}
+                  labelText={t(`editor.inspector.${labelKey}` as never)}
+                  formatValue={(v) => `${Math.round(v * 100)}%`}
+                  min={0}
+                  max={0.45}
+                  step={0.01}
+                  value={clip.transform?.[fieldKey] ?? 0}
+                  onLiveChange={(v) =>
+                    editorClock.setClipOverride(clip.id, { transform: { [fieldKey]: v } })
+                  }
+                  onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
                   onCommit={(v) =>
                     patchClip(
-                      { transform: { ...(clip.transform ?? {}), scale: v } },
+                      { transform: { ...(clip.transform ?? {}), [fieldKey]: v } },
                       t("editor.op.transform")
                     )
                   }
                 />
-                <DeferredRangeField
-                  resetKey={clip.id}
-                  min={-180}
-                  max={180}
-                  step={1}
-                  value={clip.transform?.rotation ?? 0}
-                  label={(v) => `${t("editor.inspector.rotation")} (${Math.round(v)}°)`}
-                  onCommit={(v) =>
-                    patchClip(
-                      { transform: { ...(clip.transform ?? {}), rotation: v } },
-                      t("editor.op.transform")
-                    )
-                  }
-                />
-                <DeferredRangeField
-                  resetKey={clip.id}
-                  min={-1}
-                  max={1}
-                  step={0.02}
-                  value={clip.transform?.pos_x ?? 0}
-                  label={(v) => `${t("editor.inspector.posX")} (${v.toFixed(2)})`}
-                  onCommit={(v) =>
-                    patchClip(
-                      { transform: { ...(clip.transform ?? {}), pos_x: v } },
-                      t("editor.op.transform")
-                    )
-                  }
-                />
-                <DeferredRangeField
-                  resetKey={clip.id}
-                  min={-1}
-                  max={1}
-                  step={0.02}
-                  value={clip.transform?.pos_y ?? 0}
-                  label={(v) => `${t("editor.inspector.posY")} (${v.toFixed(2)})`}
-                  onCommit={(v) =>
-                    patchClip(
-                      { transform: { ...(clip.transform ?? {}), pos_y: v } },
-                      t("editor.op.transform")
-                    )
-                  }
-                />
-                {(
-                  [
-                    ["cropTop", "crop_top"],
-                    ["cropBottom", "crop_bottom"],
-                    ["cropLeft", "crop_left"],
-                    ["cropRight", "crop_right"],
-                  ] as const
-                ).map(([labelKey, fieldKey]) => (
-                  <DeferredRangeField
-                    key={fieldKey}
-                    resetKey={clip.id}
-                    min={0}
-                    max={0.45}
-                    step={0.01}
-                    value={clip.transform?.[fieldKey] ?? 0}
-                    label={(v) =>
-                      `${t(`editor.inspector.${labelKey}` as never)} (${Math.round(v * 100)}%)`
-                    }
-                    onCommit={(v) =>
-                      patchClip(
-                        { transform: { ...(clip.transform ?? {}), [fieldKey]: v } },
-                        t("editor.op.transform")
-                      )
-                    }
-                  />
-                ))}
-              </div>
+              ))}
 
               <label className="editor-checkbox">
                 <input
@@ -921,14 +1149,15 @@ export const ContextInspector: React.FC = () => {
               </label>
 
               {clip.transform?.zoom_move?.enabled && (
-                <div className="editor-inspector__grid">
+                <div className="editor-inspector__body">
                   <DeferredRangeField
                     resetKey={clip.id}
+                    labelText={t("editor.inspector.startScale")}
+                    formatValue={(v) => v.toFixed(2)}
                     min={0.5}
                     max={3}
                     step={0.05}
                     value={clip.transform.zoom_move.start_scale ?? 1}
-                    label={(v) => `${t("editor.inspector.startScale")} (${v.toFixed(2)})`}
                     onCommit={(v) =>
                       patchClip(
                         {
@@ -946,11 +1175,12 @@ export const ContextInspector: React.FC = () => {
                   />
                   <DeferredRangeField
                     resetKey={clip.id}
+                    labelText={t("editor.inspector.endScale")}
+                    formatValue={(v) => v.toFixed(2)}
                     min={0.5}
                     max={3}
                     step={0.05}
                     value={clip.transform.zoom_move.end_scale ?? 1.18}
-                    label={(v) => `${t("editor.inspector.endScale")} (${v.toFixed(2)})`}
                     onCommit={(v) =>
                       patchClip(
                         {
@@ -976,11 +1206,12 @@ export const ContextInspector: React.FC = () => {
               </div>
               <DeferredRangeField
                 resetKey={clip.id}
+                labelText={t("editor.inspector.speed")}
+                formatValue={(v) => `${v.toFixed(2)}×`}
                 min={0.25}
                 max={4}
                 step={0.05}
                 value={clip.speed ?? 1}
-                label={(v) => `${t("editor.inspector.speed")} (${v.toFixed(2)}×)`}
                 onCommit={(v) => patchClip({ speed: v }, t("editor.op.speed"))}
               />
               <div className="editor-chip-row">
@@ -1031,7 +1262,21 @@ export const ContextInspector: React.FC = () => {
         )}
 
         <div className="editor-inspector__section">
-          <div className="editor-inspector__heading">{t("editor.inspector.transitionsFades")}</div>
+          <div className="editor-inspector__heading">{t("editor.inspector.visualPlayback")}</div>
+          {selectedTrack.kind === "video" && (
+            <DeferredRangeField
+              resetKey={clip.id}
+              labelText={t("editor.inspector.opacity")}
+              formatValue={(pct) => `${pct}%`}
+              min={0}
+              max={100}
+              value={Math.round((clip.opacity ?? 1) * 100)}
+              onLiveChange={(pct) => editorClock.setClipOverride(clip.id, { opacity: pct / 100 })}
+              onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
+              onCommit={(pct) => patchClip({ opacity: pct / 100 }, t("editor.op.opacity"))}
+            />
+          )}
+
           {(clip.kind === "video" || clip.kind === "image" || clip.kind === "solid") && (
             <div className="editor-inspector__grid">
               <label className="editor-field">
@@ -1090,78 +1335,83 @@ export const ContextInspector: React.FC = () => {
               )}
             </div>
           )}
+
+          {clip.kind === "video" && (
+            <div className="editor-inspector__btn-row">
+              <Button
+                variant={clip.freeze ? "primary" : "secondary"}
+                size="xs"
+                onClick={() => void patchClip({ freeze: !clip.freeze }, t("editor.op.freeze"))}
+              >
+                <Snowflake size={12} />
+                <span>{t("editor.inspector.freeze")}</span>
+              </Button>
+              <Button
+                variant={clip.reversed ? "primary" : "secondary"}
+                size="xs"
+                onClick={() => void patchClip({ reversed: !clip.reversed }, t("editor.op.reverse"))}
+              >
+                <RotateCcw size={12} />
+                <span>{t("editor.inspector.reverse")}</span>
+              </Button>
+              {clip.link_id && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() =>
+                    void applyOps(
+                      [{ op: "detach_audio", clip_id: clip.id }],
+                      t("editor.op.detachAudio")
+                    )
+                  }
+                >
+                  <Unlink size={12} />
+                  <span>{t("editor.inspector.detachAudio")}</span>
+                </Button>
+              )}
+            </div>
+          )}
+
           <div className="editor-inspector__grid">
             <label className="editor-field">
-              <span>{t("editor.inspector.fadeInMs")}</span>
+              <span>{t("editor.inspector.startMs")}</span>
               <input
                 type="number"
                 className="editor-input"
+                key={`start-${clip.id}-${clip.start_ms}`}
+                defaultValue={clip.start_ms}
                 min={0}
-                max={clip.duration_ms}
-                step={50}
-                value={clip.fade_in_ms ?? 0}
-                onChange={(e) =>
-                  void patchClip(
-                    { fade_in_ms: Math.max(0, Number(e.target.value)) },
-                    t("editor.op.transition")
-                  )
-                }
+                step={100}
+                onBlur={(e) => {
+                  const v = Math.max(0, Number(e.target.value));
+                  if (Number.isFinite(v) && v !== clip.start_ms) {
+                    void applyOps(
+                      [{ op: "move_clip", clip_id: clip.id, start_ms: v, keep_linked: true }],
+                      t("editor.op.moveClip")
+                    );
+                  }
+                }}
               />
             </label>
             <label className="editor-field">
-              <span>{t("editor.inspector.fadeOutMs")}</span>
+              <span>{t("editor.inspector.durationMs")}</span>
               <input
                 type="number"
                 className="editor-input"
-                min={0}
-                max={clip.duration_ms}
-                step={50}
-                value={clip.fade_out_ms ?? 0}
-                onChange={(e) =>
-                  void patchClip(
-                    { fade_out_ms: Math.max(0, Number(e.target.value)) },
-                    t("editor.op.transition")
-                  )
-                }
+                key={`dur-${clip.id}-${clip.duration_ms}`}
+                defaultValue={clip.duration_ms}
+                min={100}
+                step={100}
+                onBlur={(e) => {
+                  const v = Math.max(100, Number(e.target.value));
+                  if (Number.isFinite(v) && v !== clip.duration_ms) {
+                    void applyOps(
+                      [{ op: "trim_clip", clip_id: clip.id, duration_ms: v, keep_linked: true }],
+                      t("editor.op.trimClip")
+                    );
+                  }
+                }}
               />
-            </label>
-            <label className="editor-field">
-              <span>{t("editor.inspector.fadeCurveIn")}</span>
-              <select
-                className="editor-select"
-                value={clip.fade_in_curve ?? "linear"}
-                onChange={(e) =>
-                  void patchClip(
-                    { fade_in_curve: e.target.value as (typeof EditorFadeCurveValues)[number] },
-                    t("editor.op.transition")
-                  )
-                }
-              >
-                {EditorFadeCurveValues.map((fc) => (
-                  <option key={fc} value={fc}>
-                    {t(`editor.inspector.fadeCurve.${fc}` as never)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="editor-field">
-              <span>{t("editor.inspector.fadeCurveOut")}</span>
-              <select
-                className="editor-select"
-                value={clip.fade_out_curve ?? "linear"}
-                onChange={(e) =>
-                  void patchClip(
-                    { fade_out_curve: e.target.value as (typeof EditorFadeCurveValues)[number] },
-                    t("editor.op.transition")
-                  )
-                }
-              >
-                {EditorFadeCurveValues.map((fc) => (
-                  <option key={fc} value={fc}>
-                    {t(`editor.inspector.fadeCurve.${fc}` as never)}
-                  </option>
-                ))}
-              </select>
             </label>
           </div>
         </div>
@@ -1185,6 +1435,8 @@ export const ContextInspector: React.FC = () => {
               resetKey={clip.id}
               ariaLabel={t("editor.inspector.solidColor")}
               value={clip.solid_color || "#000000"}
+              onLiveChange={(solid_color) => editorClock.setClipOverride(clip.id, { solid_color })}
+              onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
               onCommit={(solid_color) => patchClip({ solid_color }, t("editor.op.solidColor"))}
             />
           </div>
@@ -1251,6 +1503,12 @@ export const ContextInspector: React.FC = () => {
                 resetKey={clip.id}
                 label={t("editor.inspector.textColor")}
                 value={clip.text_style.color || "#FFFFFF"}
+                onLiveChange={(color) =>
+                  editorClock.setClipOverride(clip.id, {
+                    text_style: { ...clip.text_style!, color },
+                  })
+                }
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
                 onCommit={(color) =>
                   patchClip({ text_style: { ...clip.text_style!, color } }, t("editor.op.editText"))
                 }
@@ -1259,6 +1517,12 @@ export const ContextInspector: React.FC = () => {
                 resetKey={clip.id}
                 label={t("editor.inspector.bgColor")}
                 value={clip.text_style.bg_color || "#000000"}
+                onLiveChange={(bg_color) =>
+                  editorClock.setClipOverride(clip.id, {
+                    text_style: { ...clip.text_style!, bg_color },
+                  })
+                }
+                onCancelLive={() => editorClock.setClipOverride(clip.id, null)}
                 onCommit={(bg_color) =>
                   patchClip(
                     { text_style: { ...clip.text_style!, bg_color } },

@@ -377,6 +377,11 @@ export class WebGL2Renderer implements PreviewRenderer {
   private dummyLutTex: WebGLTexture | null = null;
   private lutTextures = new Map<ParsedCubeLUT, WebGLTexture>();
   private textCanvas: HTMLCanvasElement | null = null;
+  private lastTextKey = "";
+  private texW = 0;
+  private texH = 0;
+  private fromTexW = 0;
+  private fromTexH = 0;
   private contextLost = false;
   private width = 1280;
   private height = 720;
@@ -497,6 +502,11 @@ export class WebGL2Renderer implements PreviewRenderer {
       gl.UNSIGNED_BYTE,
       new Uint8Array([0, 0, 0, 255])
     );
+    this.texW = 0;
+    this.texH = 0;
+    this.fromTexW = 1;
+    this.fromTexH = 1;
+    this.lastTextKey = "";
 
     if (gl.TEXTURE_3D && typeof gl.texImage3D === "function") {
       this.dummyLutTex = gl.createTexture();
@@ -693,7 +703,21 @@ export class WebGL2Renderer implements PreviewRenderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.fromTex);
     if (transInt > 0 && trans?.fromSource) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, trans.fromSource);
+      const fw = trans.fromWidth ?? 0;
+      const fh = trans.fromHeight ?? 0;
+      if (
+        fw > 0 &&
+        fh > 0 &&
+        fw === this.fromTexW &&
+        fh === this.fromTexH &&
+        typeof gl.texSubImage2D === "function"
+      ) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, trans.fromSource);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, trans.fromSource);
+        this.fromTexW = fw;
+        this.fromTexH = fh;
+      }
       gl.uniform1i(this.uHasFromTex, 1);
     } else {
       gl.uniform1i(this.uHasFromTex, 0);
@@ -742,17 +766,26 @@ export class WebGL2Renderer implements PreviewRenderer {
         if (!this.textCanvas) {
           this.textCanvas = document.createElement("canvas");
         }
-        if (this.textCanvas.width !== this.width || this.textCanvas.height !== this.height) {
+        const sizeChanged =
+          this.textCanvas.width !== this.width || this.textCanvas.height !== this.height;
+        if (sizeChanged) {
           this.textCanvas.width = this.width;
           this.textCanvas.height = this.height;
         }
-        const tctx = this.textCanvas.getContext("2d");
-        if (!tctx) continue;
-        tctx.clearRect(0, 0, this.width, this.height);
-        if (layer.kind === "caption" && layer.caption) {
-          drawCaptionLayer2D(tctx, this.width, this.height, layer.caption, 1);
-        } else if (layer.textStyle) {
-          drawTextLayer2D(tctx, this.width, this.height, layer.textStyle, 1);
+        const nextTextKey =
+          layer.kind === "caption" && layer.caption
+            ? `cap:${this.width}x${this.height}:${layer.caption.block.id}:${layer.caption.block.text}:${layer.caption.activeWordIndex}:${JSON.stringify(layer.caption.style)}`
+            : `txt:${this.width}x${this.height}:${JSON.stringify(layer.textStyle)}`;
+        if (sizeChanged || nextTextKey !== this.lastTextKey) {
+          const tctx = this.textCanvas.getContext("2d");
+          if (!tctx) continue;
+          tctx.clearRect(0, 0, this.width, this.height);
+          if (layer.kind === "caption" && layer.caption) {
+            drawCaptionLayer2D(tctx, this.width, this.height, layer.caption, 1);
+          } else if (layer.textStyle) {
+            drawTextLayer2D(tctx, this.width, this.height, layer.textStyle, 1);
+          }
+          this.lastTextKey = nextTextKey;
         }
         gl.uniform1i(this.uIsSolid, 0);
         gl.uniform2f(this.uFitScale, 1, 1);
@@ -762,7 +795,17 @@ export class WebGL2Renderer implements PreviewRenderer {
         this.applyUniformDefaults(gl);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
+        if (
+          this.texW === this.width &&
+          this.texH === this.height &&
+          typeof gl.texSubImage2D === "function"
+        ) {
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
+        } else {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
+          this.texW = this.width;
+          this.texH = this.height;
+        }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (layer.source && layer.sourceWidth && layer.sourceHeight) {
         this.configureVisualUniforms(
@@ -775,7 +818,17 @@ export class WebGL2Renderer implements PreviewRenderer {
         );
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source);
+        if (
+          this.texW === layer.sourceWidth &&
+          this.texH === layer.sourceHeight &&
+          typeof gl.texSubImage2D === "function"
+        ) {
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, layer.source);
+        } else {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.source);
+          this.texW = layer.sourceWidth;
+          this.texH = layer.sourceHeight;
+        }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     }
@@ -819,6 +872,11 @@ export class WebGL2Renderer implements PreviewRenderer {
       gl.deleteProgram(this.program);
       this.program = null;
     }
+    this.lastTextKey = "";
+    this.texW = 0;
+    this.texH = 0;
+    this.fromTexW = 0;
+    this.fromTexH = 0;
   }
 }
 

@@ -33,6 +33,7 @@ import type {
   ReframeGuideState,
 } from "./core/types";
 import { parseCubeLUT, type ParsedCubeLUT } from "./engine/cubeLutParser";
+import { editorClock } from "./engine/editorClock";
 
 interface PendingOpMutation {
   kind: "ops";
@@ -112,6 +113,7 @@ function resolvePendingMutationsForEpoch(epoch: number): void {
 }
 
 function resetPerProjectUIState() {
+  editorClock.reset({ fromStore: true });
   return {
     selectedClipIds: [] as string[],
     selectedCaptionBlockId: null,
@@ -457,9 +459,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
     selectedTrackId: null,
     selectedMediaId: null,
     paneSizes: {
-      libraryWidthPx: 270,
-      inspectorWidthPx: 290,
-      timelineHeightPx: 300,
+      libraryWidthPx: 256,
+      inspectorWidthPx: 320,
+      timelineHeightPx: 340,
     },
 
     snapToBeat: true,
@@ -485,6 +487,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       pendingWaveformFetches.clear();
       pendingAssetSigns.clear();
       pendingLutLoads.clear();
+      editorClock.clearAllOverrides();
       set({
         loadingProjects: false,
         openingProject: false,
@@ -495,8 +498,14 @@ export const useEditorStore = create<EditorState>((set, get) => {
       });
     },
 
-    setPlayheadMs: (ms) => set({ playheadMs: Math.max(0, Math.round(ms)) }),
-    setSkimMs: (ms) => set({ skimMs: ms == null ? null : Math.max(0, Math.round(ms)) }),
+    setPlayheadMs: (ms) => {
+      const safe = Math.max(0, Math.round(ms));
+      set({ playheadMs: safe });
+    },
+    setSkimMs: (ms) => {
+      const safe = ms == null ? null : Math.max(0, Math.round(ms));
+      set({ skimMs: safe });
+    },
     setPlaying: (playing) => set({ playing, ...(playing ? {} : { shuttleRate: 1 }) }),
     setShuttleRate: (rate) => set({ shuttleRate: rate }),
     setLoopInOut: (loopInOut) => set({ loopInOut }),
@@ -1235,4 +1244,24 @@ export const useEditorStore = create<EditorState>((set, get) => {
       await get().refreshActiveProject({ preservePlayback: false });
     },
   };
+});
+
+let syncingFromClock = false;
+editorClock.bindStoreSync((patch) => {
+  syncingFromClock = true;
+  try {
+    useEditorStore.setState(patch);
+  } finally {
+    syncingFromClock = false;
+  }
+});
+
+useEditorStore.subscribe((state, prev) => {
+  if (syncingFromClock) return;
+  if (state.playheadMs !== prev.playheadMs) {
+    editorClock.setPlayheadMs(state.playheadMs, { fromStore: true });
+  }
+  if (state.skimMs !== prev.skimMs) {
+    editorClock.setSkimMs(state.skimMs, { fromStore: true });
+  }
 });

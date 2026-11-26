@@ -2,10 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Download, Keyboard, Redo2, Undo2 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { ErrorText } from "../../../components/ui/ErrorText";
+import { getBridge, isDesktop } from "../../../lib/bridge";
 import { useT } from "../../../lib/i18n";
-import { loadShortcuts, matchShortcutAction, isEditableTarget } from "../core/shortcuts";
+import { uploadMediaFile } from "../../../lib/rtClient/media";
+import { useConnectionStore } from "../../connection/useConnectionStore";
+import { isEditableTarget, loadShortcuts, matchShortcutAction } from "../core/shortcuts";
 import { stepFrames } from "../core/timelineMath";
 import type { ShortcutMap } from "../core/types";
+import { editorClock } from "../engine/editorClock";
 import { useEditorStore } from "../useEditorStore";
 import { ContextInspector } from "./ContextInspector";
 import { ExportDialog } from "./ExportDialog";
@@ -25,12 +29,17 @@ export const EditorWorkspace: React.FC = () => {
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const setPaneSizes = useEditorStore((s) => s.setPaneSizes);
+  const importMedia = useEditorStore((s) => s.importMedia);
+  const endpoint = useConnectionStore((s) => s.endpoint);
 
   const [showExport, setShowExport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [viewerOnly, setViewerOnly] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
 
   const splitCleanupRef = useRef<(() => void) | null>(null);
+  const quickFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     return () => {
@@ -48,12 +57,36 @@ export const EditorWorkspace: React.FC = () => {
       ) {
         return;
       }
+      if (e.key === "Escape" && viewerOnly) {
+        e.preventDefault();
+        setViewerOnly(false);
+        return;
+      }
       if (isEditableTarget(e.target)) return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        if (isDesktop()) {
+          const bridge = getBridge();
+          if (bridge) {
+            void bridge.BrowseMediaFiles(t("editor.library.pickMedia")).then((files) => {
+              if (files.length > 0) {
+                void importMedia({ paths: files });
+              }
+            });
+          }
+        } else {
+          quickFileRef.current?.click();
+        }
+        return;
+      }
+
       const action = matchShortcutAction(e, shortcuts);
       if (!action) return;
       e.preventDefault();
       const st = useEditorStore.getState();
       const fps = st.snapshot?.document.fps ?? 30;
+      const curPlayheadMs = editorClock.getPlayheadMs();
       switch (action) {
         case "tool_select":
           st.setToolMode("select");
@@ -79,21 +112,21 @@ export const EditorWorkspace: React.FC = () => {
           break;
         case "step_back":
           st.setPlaying(false);
-          st.setPlayheadMs(stepFrames(st.playheadMs, fps, -1));
+          st.setPlayheadMs(stepFrames(curPlayheadMs, fps, -1));
           break;
         case "step_forward":
           st.setPlaying(false);
-          st.setPlayheadMs(stepFrames(st.playheadMs, fps, 1));
+          st.setPlayheadMs(stepFrames(curPlayheadMs, fps, 1));
           break;
         case "set_in":
           void st.applyOps(
-            [{ op: "set_in_out", in_point_ms: st.playheadMs }],
+            [{ op: "set_in_out", in_point_ms: curPlayheadMs }],
             t("editor.op.setIn")
           );
           break;
         case "set_out":
           void st.applyOps(
-            [{ op: "set_in_out", out_point_ms: st.playheadMs }],
+            [{ op: "set_in_out", out_point_ms: curPlayheadMs }],
             t("editor.op.setOut")
           );
           break;
@@ -104,7 +137,7 @@ export const EditorWorkspace: React.FC = () => {
                 op: "add_marker",
                 marker: {
                   id: "",
-                  time_ms: st.playheadMs,
+                  time_ms: curPlayheadMs,
                   name: t("editor.timeline.defaultMarkerName"),
                 },
               },
@@ -116,7 +149,7 @@ export const EditorWorkspace: React.FC = () => {
           const cid = st.selectedClipIds[0];
           if (cid) {
             void st.applyOps(
-              [{ op: "split_clip", clip_id: cid, split_time_ms: st.playheadMs, keep_linked: true }],
+              [{ op: "split_clip", clip_id: cid, split_time_ms: curPlayheadMs, keep_linked: true }],
               t("editor.op.splitClip")
             );
           }
@@ -170,9 +203,25 @@ export const EditorWorkspace: React.FC = () => {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [shortcuts, t, showExport, showShortcuts]);
+  }, [shortcuts, t, showExport, showShortcuts, viewerOnly, importMedia]);
 
   if (!snapshot) return null;
+
+  const uploadDroppedOrSelectedFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const uploadedPaths: string[] = [];
+    for (const f of Array.from(fileList)) {
+      try {
+        const up = await uploadMediaFile(f, endpoint);
+        if (up.path) uploadedPaths.push(up.path);
+      } catch {
+        // ignore individual upload failures
+      }
+    }
+    if (uploadedPaths.length > 0) {
+      await importMedia({ paths: uploadedPaths });
+    }
+  };
 
   const startSplitResize = (axis: "library" | "inspector" | "timeline", e: React.MouseEvent) => {
     e.preventDefault();
@@ -188,15 +237,15 @@ export const EditorWorkspace: React.FC = () => {
     const onMove = (ev: MouseEvent) => {
       if (axis === "library") {
         setPaneSizes({
-          libraryWidthPx: Math.min(480, Math.max(180, origLib + (ev.clientX - startX))),
+          libraryWidthPx: Math.min(440, Math.max(190, origLib + (ev.clientX - startX))),
         });
       } else if (axis === "inspector") {
         setPaneSizes({
-          inspectorWidthPx: Math.min(480, Math.max(200, origInsp - (ev.clientX - startX))),
+          inspectorWidthPx: Math.min(460, Math.max(220, origInsp - (ev.clientX - startX))),
         });
       } else {
         setPaneSizes({
-          timelineHeightPx: Math.min(520, Math.max(180, origTl - (ev.clientY - startY))),
+          timelineHeightPx: Math.min(540, Math.max(180, origTl - (ev.clientY - startY))),
         });
       }
     };
@@ -216,7 +265,45 @@ export const EditorWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="editor-workspace">
+    <div
+      className={`editor-workspace ${dropActive ? "editor-workspace--drop-active" : ""}`}
+      onDragOver={(e) => {
+        if (
+          e.dataTransfer?.types?.includes("Files") &&
+          !e.dataTransfer.types.includes("application/x-dezuxk-media-id")
+        ) {
+          e.preventDefault();
+          setDropActive(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) {
+          setDropActive(false);
+        }
+      }}
+      onDrop={(e) => {
+        setDropActive(false);
+        if (
+          e.dataTransfer?.files?.length &&
+          !e.dataTransfer.types.includes("application/x-dezuxk-media-id")
+        ) {
+          e.preventDefault();
+          void uploadDroppedOrSelectedFiles(e.dataTransfer.files);
+        }
+      }}
+    >
+      <input
+        ref={quickFileRef}
+        type="file"
+        multiple
+        accept="video/*,audio/*,image/*"
+        hidden
+        onChange={(e) => {
+          void uploadDroppedOrSelectedFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
       <header className="editor-topbar">
         <div className="editor-topbar__left">
           <Button variant="ghost" size="xs" onClick={closeProject}>
@@ -225,7 +312,7 @@ export const EditorWorkspace: React.FC = () => {
           </Button>
           <span className="editor-topbar__title">{snapshot.record.title}</span>
           <span className="editor-badge">
-            {snapshot.document.width}x{snapshot.document.height} · {snapshot.document.fps}fps
+            {snapshot.document.width}×{snapshot.document.height} · {snapshot.document.fps}fps
           </span>
         </div>
 
@@ -272,10 +359,10 @@ export const EditorWorkspace: React.FC = () => {
             <Keyboard size={14} />
           </Button>
 
-          <Button variant="primary" size="xs" onClick={() => setShowExport(true)}>
-            <Download size={13} />
+          <button type="button" className="editor-export-btn" onClick={() => setShowExport(true)}>
+            <Download size={12} />
             <span>{t("editor.export.button")}</span>
-          </Button>
+          </button>
         </div>
       </header>
 
@@ -286,42 +373,58 @@ export const EditorWorkspace: React.FC = () => {
       )}
 
       <div className="editor-workspace__upper">
-        <div className="editor-slot" style={{ width: `${paneSizes.libraryWidthPx}px` }}>
-          <MediaLibraryPanel />
-        </div>
-        <div
-          className="editor-splitter editor-splitter--v"
-          onMouseDown={(e) => startSplitResize("library", e)}
-          role="separator"
-          aria-orientation="vertical"
-        />
+        {!viewerOnly && (
+          <>
+            <div className="editor-slot" style={{ width: `${paneSizes.libraryWidthPx}px` }}>
+              <MediaLibraryPanel />
+            </div>
+            <div
+              className="editor-splitter editor-splitter--v"
+              onMouseDown={(e) => startSplitResize("library", e)}
+              role="separator"
+              aria-orientation="vertical"
+            />
+          </>
+        )}
+
         <div className="editor-slot editor-slot--center">
-          <PreviewViewer />
+          <PreviewViewer
+            viewerOnly={viewerOnly}
+            onToggleViewerOnly={() => setViewerOnly((v) => !v)}
+          />
         </div>
-        <div
-          className="editor-splitter editor-splitter--v"
-          onMouseDown={(e) => startSplitResize("inspector", e)}
-          role="separator"
-          aria-orientation="vertical"
-        />
-        <div className="editor-slot" style={{ width: `${paneSizes.inspectorWidthPx}px` }}>
-          <ContextInspector />
-        </div>
+
+        {!viewerOnly && (
+          <>
+            <div
+              className="editor-splitter editor-splitter--v"
+              onMouseDown={(e) => startSplitResize("inspector", e)}
+              role="separator"
+              aria-orientation="vertical"
+            />
+            <div className="editor-slot" style={{ width: `${paneSizes.inspectorWidthPx}px` }}>
+              <ContextInspector />
+            </div>
+          </>
+        )}
       </div>
 
-      <div
-        className="editor-splitter editor-splitter--h"
-        onMouseDown={(e) => startSplitResize("timeline", e)}
-        role="separator"
-        aria-orientation="horizontal"
-      />
-
-      <div
-        className="editor-workspace__lower"
-        style={{ height: `${paneSizes.timelineHeightPx}px` }}
-      >
-        <TimelinePanel shortcuts={shortcuts} />
-      </div>
+      {!viewerOnly && (
+        <>
+          <div
+            className="editor-splitter editor-splitter--h"
+            onMouseDown={(e) => startSplitResize("timeline", e)}
+            role="separator"
+            aria-orientation="horizontal"
+          />
+          <div
+            className="editor-workspace__lower"
+            style={{ height: `${paneSizes.timelineHeightPx}px` }}
+          >
+            <TimelinePanel shortcuts={shortcuts} />
+          </div>
+        </>
+      )}
 
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showShortcuts && (

@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EditorVideoPool } from "./videoPool";
+import { editorAudioEngine } from "./webAudioEngine";
+
+describe("EditorVideoPool", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("coalesces rapid seeks while vid.seeking is true and flushes latest target on seeked", () => {
+    const onFrameReady = vi.fn();
+    const pool = new EditorVideoPool({ onFrameReady });
+    const vid = pool.acquireVideo("c1", "http://localhost/video1.mp4");
+
+    let seeking = true;
+    let readyState = 1;
+    let curTime = 0;
+    Object.defineProperty(vid, "seeking", { get: () => seeking, configurable: true });
+    Object.defineProperty(vid, "readyState", { get: () => readyState, configurable: true });
+    Object.defineProperty(vid, "currentTime", {
+      get: () => curTime,
+      set: (v: number) => {
+        curTime = v;
+      },
+      configurable: true,
+    });
+
+    // While seeking is true, rapid scrubs must queue without hammering vid.currentTime.
+    pool.seekVideo("c1", vid, 1.2, false);
+    pool.seekVideo("c1", vid, 2.8, false);
+    pool.seekVideo("c1", vid, 4.4, false);
+    expect(curTime).toBe(0);
+
+    // Once seek finishes, only the latest queued seek (4.4s) is executed.
+    seeking = false;
+    vid.dispatchEvent(new Event("seeked"));
+    expect(curTime).toBe(4.4);
+    expect(onFrameReady).not.toHaveBeenCalled();
+
+    // Next seeked after settling triggers onFrameReady.
+    readyState = 4;
+    vid.dispatchEvent(new Event("seeked"));
+    expect(onFrameReady).toHaveBeenCalledTimes(1);
+
+    // Fast-scrub mode uses fastSeek when delta exceeds threshold.
+    const fastSeek = vi.fn((t: number) => {
+      curTime = t;
+    });
+    (vid as HTMLVideoElement & { fastSeek?: (t: number) => void }).fastSeek = fastSeek;
+    pool.seekVideo("c1", vid, 7.2, true);
+    expect(fastSeek).toHaveBeenCalledWith(7.2);
+
+    pool.disposeAll();
+  });
+
+  it("enforces bounded LRU decoder cap while protecting active pinned clips and cleaning audio engine", () => {
+    const detachSpy = vi.spyOn(editorAudioEngine, "detachElement");
+    const pool = new EditorVideoPool({ maxVideoDecoders: 2 });
+
+    pool.acquireVideo("c1", "http://localhost/1.mp4");
+    pool.markActiveVideoIds(new Set(["c1"]));
+    pool.acquireVideo("c2", "http://localhost/2.mp4");
+    pool.acquireVideo("c3", "http://localhost/3.mp4");
+
+    // c1 was pinned active, so c2 (oldest unpinned) must have been evicted to stay within cap=2.
+    expect(pool.getActiveVideoCount()).toBe(2);
+    expect(pool.getVideo("c1")).toBeTruthy();
+    expect(pool.getVideo("c2")).toBeUndefined();
+    expect(pool.getVideo("c3")).toBeTruthy();
+    expect(detachSpy).toHaveBeenCalledWith("c2");
+
+    pool.disposeAll();
+    expect(pool.getActiveVideoCount()).toBe(0);
+    expect(detachSpy).toHaveBeenCalledWith("c1");
+    expect(detachSpy).toHaveBeenCalledWith("c3");
+  });
+
+  it("flushes queued seek on loadedmetadata after route remount and isolates CORS filmstrip URL", () => {
+    const onFrameReady = vi.fn();
+    const pool = new EditorVideoPool({ onFrameReady });
+    const vid = pool.acquireVideo("remount-1", "http://localhost/clip.mp4");
+
+    const seeking = false;
+    let readyState = 0;
+    let curTime = 0;
+    Object.defineProperty(vid, "seeking", { get: () => seeking, configurable: true });
+    Object.defineProperty(vid, "readyState", { get: () => readyState, configurable: true });
+    Object.defineProperty(vid, "currentTime", {
+      get: () => curTime,
+      set: (v: number) => {
+        curTime = v;
+      },
+      configurable: true,
+    });
+
+    // Seek queued before metadata arrives does not move currentTime yet.
+    pool.seekVideo("remount-1", vid, 3.0, false);
+    expect(curTime).toBe(0);
+
+    // When loadedmetadata arrives with readyState >= 1, queued seek fires immediately.
+    readyState = 1;
+    vid.dispatchEvent(new Event("loadedmetadata"));
+    expect(curTime).toBe(3.0);
+
+    // Filmstrip fallback URL appends &cors=1 so Chromium won't reuse non-CORS CSS cache.
+    const createdImages: HTMLImageElement[] = [];
+    const OrigImage = globalThis.Image;
+    vi.stubGlobal(
+      "Image",
+      class extends OrigImage {
+        constructor() {
+          super();
+          createdImages.push(this);
+        }
+      }
+    );
+    pool.resolveVideoDrawSource(
+      {
+        id: "remount-1",
+        track_id: "v1",
+        kind: "video",
+        name: "clip.mp4",
+        start_ms: 0,
+        duration_ms: 5000,
+      },
+      vid,
+      1000,
+      "http://127.0.0.1:18422/api/editor/cache?project_id=p1&kind=filmstrips&file=f.jpg&ticket=abc",
+      4,
+      1,
+      160,
+      90
+    );
+    expect(createdImages.length).toBe(1);
+    expect(createdImages[0].crossOrigin).toBe("anonymous");
+    expect(createdImages[0].src).toContain("&cors=1");
+
+    vi.unstubAllGlobals();
+    pool.disposeAll();
+  });
+});

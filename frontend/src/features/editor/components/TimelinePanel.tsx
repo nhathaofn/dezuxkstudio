@@ -6,7 +6,6 @@ import {
   Eye,
   EyeOff,
   Film,
-  Headphones,
   Link2,
   Lock,
   Magnet,
@@ -18,8 +17,6 @@ import {
   Snowflake,
   Trash2,
   Unlock,
-  Volume2,
-  VolumeX,
   Zap,
 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
@@ -38,16 +35,23 @@ import {
   snapTimeMs,
 } from "../core/timelineMath";
 import type { ShortcutMap } from "../core/types";
+import { editorClock } from "../engine/editorClock";
 import { editorAudioEngine } from "../engine/webAudioEngine";
 import { useEditorStore } from "../useEditorStore";
+import { ClipFadeOverlay, ClipFilmstrip, ClipWaveform } from "./ClipMediaCanvas";
 
 interface DragState {
-  mode: "move" | "trim-start" | "trim-end";
+  mode: "move" | "trim-start" | "trim-end" | "fade-in" | "fade-out";
   clip: Clip;
+  originTrackId: string;
+  originTrackKind: "video" | "audio";
+  targetTrackId: string;
   origStartX: number;
   previewStartMs: number;
   previewDurMs: number;
   previewSourceStartMs: number;
+  previewFadeMs: number;
+  snapLineMs: number | null;
 }
 
 interface ContextMenuState {
@@ -57,20 +61,85 @@ interface ContextMenuState {
   track: Track;
 }
 
-const TimelinePlayheadOverlay: React.FC<{ pxPerSec: number }> = React.memo(({ pxPerSec }) => {
-  const playheadMs = useEditorStore((s) => s.playheadMs);
+interface DropTargetPreview {
+  trackId: string;
+  startMs: number;
+  durationMs: number;
+}
+
+const TimelinePlayheadOverlay: React.FC<{
+  pxPerSec: number;
+  lanesRef: React.RefObject<HTMLDivElement | null>;
+}> = React.memo(({ pxPerSec, lanesRef }) => {
+  const playing = useEditorStore((s) => s.playing);
+  const elRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncPosition = (autoFollow: boolean) => {
+      const el = elRef.current;
+      if (!el) return;
+      const px = msToPx(editorClock.getPlayheadMs(), pxPerSec);
+      el.style.transform = `translate3d(${px.toFixed(1)}px, 0, 0)`;
+      if (autoFollow && playing && lanesRef.current) {
+        const scroller = lanesRef.current;
+        const left = scroller.scrollLeft;
+        const viewW = scroller.clientWidth;
+        if (viewW > 0 && (px > left + viewW - 36 || px < left)) {
+          scroller.scrollLeft = Math.max(0, px - viewW * 0.25);
+        }
+      }
+    };
+    syncPosition(false);
+    return editorClock.subscribeTime(() => syncPosition(true));
+  }, [pxPerSec, playing, lanesRef]);
+
   return (
-    <div className="editor-playhead" style={{ left: `${msToPx(playheadMs, pxPerSec)}px` }}>
+    <div ref={elRef} className="editor-playhead">
       <div className="editor-playhead__head" />
     </div>
   );
 });
 
+const TimelineSkimOverlay: React.FC<{ pxPerSec: number }> = React.memo(({ pxPerSec }) => {
+  const playing = useEditorStore((s) => s.playing);
+  const skimEnabled = useEditorStore((s) => s.toggles.skim);
+  const elRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const update = () => {
+      const el = elRef.current;
+      if (!el) return;
+      const skim = editorClock.getSkimMs();
+      if (!playing && skimEnabled && skim != null) {
+        el.style.display = "block";
+        el.style.transform = `translate3d(${msToPx(skim, pxPerSec).toFixed(1)}px, 0, 0)`;
+      } else {
+        el.style.display = "none";
+      }
+    };
+    update();
+    return editorClock.subscribeTime(update);
+  }, [pxPerSec, playing, skimEnabled]);
+
+  return <div ref={elRef} className="editor-skimhead" aria-hidden="true" />;
+});
+
 const TimelineTimecodeReadout: React.FC<{ fps: number }> = React.memo(({ fps }) => {
-  const playheadMs = useEditorStore((s) => s.playheadMs);
+  const spanRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      if (spanRef.current) {
+        spanRef.current.textContent = formatTimecode(editorClock.getPlayheadMs(), fps);
+      }
+    };
+    sync();
+    return editorClock.subscribeTime(sync);
+  }, [fps]);
+
   return (
     <div className="editor-ruler-corner">
-      <span>{formatTimecode(playheadMs, fps)}</span>
+      <span ref={spanRef}>{formatTimecode(editorClock.getPlayheadMs(), fps)}</span>
     </div>
   );
 });
@@ -142,10 +211,12 @@ const TrackGainPill: React.FC<{
     const next = latestRef.current;
     if (next === gainDb) {
       setDraftState(null);
+      editorClock.setTrackGainOverride(trackId, null);
       return;
     }
     setDraftState({ key: trackId, base: gainDb, val: next, committed: true });
     Promise.resolve(onCommit(trackId, next, opLabel)).finally(() => {
+      editorClock.setTrackGainOverride(trackId, null);
       setDraftState((cur) => (cur && !cur.committed ? cur : null));
     });
   };
@@ -159,9 +230,10 @@ const TrackGainPill: React.FC<{
 
   return (
     <label className="editor-gain-pill" title={title}>
-      <span>{displayVal.toFixed(0)}dB</span>
+      <span>{displayVal.toFixed(0)}</span>
       <input
         type="range"
+        className="editor-range"
         min={-60}
         max={12}
         step={1}
@@ -186,6 +258,7 @@ const TrackGainPill: React.FC<{
           latestRef.current = next;
           dirtyRef.current = true;
           setDraftState({ key: trackId, base: gainDb, val: next, committed: false });
+          editorClock.setTrackGainOverride(trackId, next);
         }}
         onPointerUp={commit}
         onBlur={commit}
@@ -198,7 +271,6 @@ const TrackGainPill: React.FC<{
 export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts }) => {
   const t = useT();
   const snapshot = useEditorStore((s) => s.snapshot);
-  const playing = useEditorStore((s) => s.playing);
   const toolMode = useEditorStore((s) => s.toolMode);
   const toggles = useEditorStore((s) => s.toggles);
   const pxPerSec = useEditorStore((s) => s.pxPerSec);
@@ -213,7 +285,6 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
   const endpoint = useConnectionStore((s) => s.endpoint);
 
   const setPlayheadMs = useEditorStore((s) => s.setPlayheadMs);
-  const setSkimMs = useEditorStore((s) => s.setSkimMs);
   const setToolMode = useEditorStore((s) => s.setToolMode);
   const toggleOption = useEditorStore((s) => s.toggleOption);
   const setSnapToBeat = useEditorStore((s) => s.setSnapToBeat);
@@ -230,9 +301,13 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
   const lanesRef = useRef<HTMLDivElement>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const rulerScrubCleanupRef = useRef<(() => void) | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const [dropPreview, setDropPreview] = useState<DropTargetPreview | null>(null);
   const isDragging = drag !== null;
+
+  useEffect(() => () => rulerScrubCleanupRef.current?.(), []);
 
   const doc = snapshot?.document;
   const timelineBeats = useMemo(() => {
@@ -282,7 +357,39 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     setDrag(next);
   }, []);
 
-  // Global drag listeners for optimistic move & trim preview -> single CAS op on mouseup.
+  // Native non-passive wheel listener for smooth Ctrl/Cmd+Wheel cursor zoom and Shift+Wheel scroll.
+  useEffect(() => {
+    const el = lanesRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const st = useEditorStore.getState();
+        const rect = el.getBoundingClientRect();
+        const offsetX = e.clientX - rect.left;
+        const tAtCursor = pxToMs(offsetX + el.scrollLeft, st.pxPerSec);
+        const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        const nextPx = Math.min(400, Math.max(12, Math.round(st.pxPerSec * factor)));
+        if (nextPx !== st.pxPerSec) {
+          st.setPxPerSec(nextPx);
+          requestAnimationFrame(() => {
+            if (lanesRef.current) {
+              lanesRef.current.scrollLeft = Math.max(0, msToPx(tAtCursor, nextPx) - offsetX);
+            }
+          });
+        }
+        return;
+      }
+      if (e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // Global drag listeners for optimistic 60fps move, trim, cross-track drop, and fade handles.
   useEffect(() => {
     if (!isDragging) return;
     const initDrag = dragRef.current;
@@ -291,10 +398,26 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     const initDoc = initState.snapshot?.document ?? null;
     const snapTargets = collectSnapTargets(
       initDoc,
-      initState.playheadMs,
+      editorClock.getPlayheadMs(),
       new Set([initDrag.clip.id]),
       initState.snapToBeat ? timelineBeatsRef.current.beats : []
     );
+
+    const resolveHoveredTrackId = (clientY: number, fallbackId: string, kind: string): string => {
+      const container = lanesRef.current;
+      if (!container) return fallbackId;
+      const laneEls = container.querySelectorAll<HTMLElement>(
+        `.editor-track-lane[data-track-kind="${kind}"]`
+      );
+      for (const lane of laneEls) {
+        const r = lane.getBoundingClientRect();
+        if (clientY >= r.top && clientY <= r.bottom) {
+          const tid = lane.getAttribute("data-track-id");
+          if (tid) return tid;
+        }
+      }
+      return fallbackId;
+    };
 
     const onMove = (ev: MouseEvent) => {
       const cur = dragRef.current;
@@ -303,22 +426,40 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
       const snapThresholdMs = pxToMs(10, st.pxPerSec);
       const rawSignedDelta = Math.round(((ev.clientX - cur.origStartX) / st.pxPerSec) * 1000);
       let nextDrag: DragState;
+
       if (cur.mode === "move") {
-        const snapped = snapTimeMs(
-          cur.clip.start_ms + rawSignedDelta,
-          snapTargets,
-          snapThresholdMs,
-          st.toggles.snap
+        const rawStart = Math.max(0, cur.clip.start_ms + rawSignedDelta);
+        const snappedStart = snapTimeMs(rawStart, snapTargets, snapThresholdMs, st.toggles.snap);
+        let finalStart = snappedStart;
+        let snapLine: number | null = snappedStart !== rawStart ? snappedStart : null;
+        if (snapLine === null && st.toggles.snap) {
+          const rawEnd = rawStart + cur.clip.duration_ms;
+          const snappedEnd = snapTimeMs(rawEnd, snapTargets, snapThresholdMs, true);
+          if (snappedEnd !== rawEnd && snappedEnd >= cur.clip.duration_ms) {
+            finalStart = snappedEnd - cur.clip.duration_ms;
+            snapLine = snappedEnd;
+          }
+        }
+        const nextTrackId = resolveHoveredTrackId(
+          ev.clientY,
+          cur.targetTrackId,
+          cur.originTrackKind
         );
-        nextDrag = { ...cur, previewStartMs: Math.max(0, snapped) };
+        nextDrag = {
+          ...cur,
+          targetTrackId: nextTrackId,
+          previewStartMs: Math.max(0, finalStart),
+          snapLineMs: snapLine,
+        };
       } else if (cur.mode === "trim-end") {
         const nextDur = Math.max(100, cur.clip.duration_ms + rawSignedDelta);
         const maxDur =
           cur.clip.source_dur_ms && cur.clip.source_dur_ms > 0 && !cur.clip.freeze
             ? cur.clip.source_dur_ms - (cur.clip.source_start_ms ?? 0)
             : nextDur;
-        nextDrag = { ...cur, previewDurMs: Math.max(100, Math.min(maxDur, nextDur)) };
-      } else {
+        const clampedDur = Math.max(100, Math.min(maxDur, nextDur));
+        nextDrag = { ...cur, previewDurMs: clampedDur, snapLineMs: null };
+      } else if (cur.mode === "trim-start") {
         const clampedDelta = Math.min(cur.clip.duration_ms - 100, rawSignedDelta);
         const origSrc = cur.clip.source_start_ms ?? 0;
         const nextSrc = Math.max(0, origSrc + clampedDelta);
@@ -328,7 +469,22 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
           previewSourceStartMs: nextSrc,
           previewStartMs: Math.max(0, cur.clip.start_ms + actualDelta),
           previewDurMs: Math.max(100, cur.clip.duration_ms - actualDelta),
+          snapLineMs: null,
         };
+      } else {
+        const maxFade = Math.min(5000, cur.clip.duration_ms);
+        const origFade =
+          cur.mode === "fade-in" ? (cur.clip.fade_in_ms ?? 0) : (cur.clip.fade_out_ms ?? 0);
+        const deltaFade = cur.mode === "fade-in" ? rawSignedDelta : -rawSignedDelta;
+        const nextFade = Math.max(
+          0,
+          Math.min(maxFade, Math.round((origFade + deltaFade) / 10) * 10)
+        );
+        editorClock.setClipOverride(
+          cur.clip.id,
+          cur.mode === "fade-in" ? { fade_in_ms: nextFade } : { fade_out_ms: nextFade }
+        );
+        nextDrag = { ...cur, previewFadeMs: nextFade, snapLineMs: null };
       }
       dragRef.current = nextDrag;
       setDrag(nextDrag);
@@ -343,21 +499,50 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
       const clipStillExists = Boolean(
         st.snapshot?.document.tracks.some((tr) => tr.clips.some((c) => c.id === finished.clip.id))
       );
-      if (!clipStillExists) return;
+      if (!clipStillExists) {
+        editorClock.setClipOverride(finished.clip.id, null);
+        return;
+      }
 
       if (finished.mode === "move") {
-        if (finished.previewStartMs !== finished.clip.start_ms) {
+        const movedTime = finished.previewStartMs !== finished.clip.start_ms;
+        const movedTrack = finished.targetTrackId !== finished.originTrackId;
+        if (movedTime || movedTrack) {
           void st.applyOps(
             [
               {
                 op: "move_clip",
                 clip_id: finished.clip.id,
                 start_ms: finished.previewStartMs,
+                ...(movedTrack ? { target_track_id: finished.targetTrackId } : {}),
                 keep_linked: true,
               },
             ],
             t("editor.op.moveClip")
           );
+        }
+      } else if (finished.mode === "fade-in" || finished.mode === "fade-out") {
+        const origFade =
+          finished.mode === "fade-in"
+            ? (finished.clip.fade_in_ms ?? 0)
+            : (finished.clip.fade_out_ms ?? 0);
+        if (finished.previewFadeMs !== origFade) {
+          void st
+            .applyOps(
+              [
+                {
+                  op: "update_clip",
+                  clip_id: finished.clip.id,
+                  ...(finished.mode === "fade-in"
+                    ? { fade_in_ms: finished.previewFadeMs }
+                    : { fade_out_ms: finished.previewFadeMs }),
+                },
+              ],
+              t("editor.op.transition")
+            )
+            .finally(() => editorClock.setClipOverride(finished.clip.id, null));
+        } else {
+          editorClock.setClipOverride(finished.clip.id, null);
         }
       } else {
         if (
@@ -422,10 +607,12 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
 
   if (!snapshot || !doc) return null;
 
+  // Match Editroom zone stacking: topmost overlay video track on top down to V1 above divider; A1..An below.
+  const videoTracksTopDown = [...doc.tracks.filter((tr) => tr.kind === "video")].reverse();
   const audioTracks = doc.tracks.filter((tr) => tr.kind === "audio");
 
   const splitSelectedAtPlayhead = () => {
-    const curPlayheadMs = useEditorStore.getState().playheadMs;
+    const curPlayheadMs = editorClock.getPlayheadMs();
     const targetId =
       selectedClipIds[0] ??
       doc.tracks
@@ -461,12 +648,545 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     return pxToMs(x, pxPerSec);
   };
 
-  // Generate ruler tick marks cleanly every 1s / 5s / 10s depending on zoom.
+  const startRulerScrub = (downEvt: React.MouseEvent<HTMLDivElement>) => {
+    downEvt.preventDefault();
+    rulerScrubCleanupRef.current?.();
+    const initialMs = timeFromPointer(downEvt.clientX);
+    if (useEditorStore.getState().playing) {
+      useEditorStore.getState().setPlaying(false);
+    }
+    setPlayheadMs(initialMs);
+
+    const onMove = (mv: MouseEvent) => {
+      editorClock.setPlayheadMs(timeFromPointer(mv.clientX), { syncStore: false });
+    };
+    const cleanup = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      if (rulerScrubCleanupRef.current === cleanup) {
+        rulerScrubCleanupRef.current = null;
+      }
+    };
+    const onUp = (upEvt: MouseEvent) => {
+      cleanup();
+      setPlayheadMs(timeFromPointer(upEvt.clientX));
+    };
+    rulerScrubCleanupRef.current = cleanup;
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   const tickIntervalMs = pxPerSec >= 100 ? 1000 : pxPerSec >= 35 ? 2000 : 5000;
   const ticks: number[] = [];
   for (let ms = 0; ms <= totalDurMs; ms += tickIntervalMs) {
     ticks.push(ms);
   }
+
+  const renderTrackHeaderRow = (tr: Track) => {
+    const isSelTrack = selectedTrackId === tr.id;
+    return (
+      <div key={tr.id} className="editor-track-header" style={{ height: `${trackHeight}px` }}>
+        <div className="editor-track-header__top">
+          <button
+            type="button"
+            className={`editor-track-header__name ${isSelTrack ? "editor-track-header__name--selected" : ""}`}
+            onClick={() => selectTrack(tr.id)}
+          >
+            {tr.name}
+          </button>
+          <div className="editor-track-header__icons">
+            {tr.kind === "video" && (
+              <button
+                type="button"
+                className={`editor-icon-btn ${tr.hidden ? "editor-icon-btn--active" : ""}`}
+                onClick={() =>
+                  void applyOps(
+                    [{ op: "update_track", track_id: tr.id, track_hidden: !tr.hidden }],
+                    t("editor.op.updateTrack")
+                  )
+                }
+                title={t("editor.track.hide")}
+                aria-label={t("editor.track.hide")}
+              >
+                {tr.hidden ? <EyeOff size={12} /> : <Eye size={12} />}
+              </button>
+            )}
+            {tr.kind === "audio" && (
+              <>
+                <button
+                  type="button"
+                  className={`editor-icon-btn ${tr.muted ? "editor-icon-btn--active" : ""}`}
+                  onClick={() =>
+                    void applyOps(
+                      [{ op: "update_track", track_id: tr.id, track_muted: !tr.muted }],
+                      t("editor.op.updateTrack")
+                    )
+                  }
+                  title={t("editor.track.mute")}
+                  aria-label={t("editor.track.mute")}
+                >
+                  M
+                </button>
+                <button
+                  type="button"
+                  className={`editor-icon-btn ${tr.solo ? "editor-icon-btn--active" : ""}`}
+                  onClick={() =>
+                    void applyOps(
+                      [{ op: "update_track", track_id: tr.id, track_solo: !tr.solo }],
+                      t("editor.op.updateTrack")
+                    )
+                  }
+                  title={t("editor.track.solo")}
+                  aria-label={t("editor.track.solo")}
+                >
+                  S
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className={`editor-icon-btn ${tr.locked ? "editor-icon-btn--active" : ""}`}
+              onClick={() =>
+                void applyOps(
+                  [{ op: "update_track", track_id: tr.id, track_locked: !tr.locked }],
+                  t("editor.op.updateTrack")
+                )
+              }
+              title={t("editor.track.lock")}
+              aria-label={t("editor.track.lock")}
+            >
+              {tr.locked ? <Lock size={11} /> : <Unlock size={11} />}
+            </button>
+          </div>
+        </div>
+
+        {tr.kind === "audio" && (
+          <div className="editor-track-header__audio">
+            <TrackGainPill
+              trackId={tr.id}
+              gainDb={tr.gain_db ?? 0}
+              title={t("editor.track.gainDb")}
+              opLabel={t("editor.op.updateTrack")}
+              onCommit={commitTrackGain}
+            />
+
+            {audioTracks.length > 1 && (
+              <select
+                className="editor-duck-select"
+                value={tr.duck_under_track_id || ""}
+                onChange={(e) =>
+                  void applyOps(
+                    [
+                      {
+                        op: "update_track",
+                        track_id: tr.id,
+                        duck_under_track_id: e.target.value,
+                        duck_db: e.target.value ? -8 : 0,
+                      },
+                    ],
+                    t("editor.op.updateTrack")
+                  )
+                }
+                title={t("editor.track.duckUnder")}
+                aria-label={t("editor.track.duckUnder")}
+              >
+                <option value="">{t("editor.track.noDuck")}</option>
+                {audioTracks
+                  .filter((other) => other.id !== tr.id)
+                  .map((other) => (
+                    <option key={other.id} value={other.id}>
+                      ↳ {other.name}
+                    </option>
+                  ))}
+              </select>
+            )}
+
+            <TrackVuMeter trackId={tr.id} title={t("editor.track.vuMeter")} />
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderTrackLane = (tr: Track, laneIdx: number) => {
+    // Clips belonging visually to this lane: own clips (except moved away) + cross-track dragged clip targeting this track.
+    const visibleClips: Clip[] = [];
+    for (const cl of tr.clips) {
+      if (drag && drag.mode === "move" && drag.clip.id === cl.id && drag.targetTrackId !== tr.id) {
+        continue;
+      }
+      visibleClips.push(cl);
+    }
+    if (
+      drag &&
+      drag.mode === "move" &&
+      drag.targetTrackId === tr.id &&
+      drag.originTrackId !== tr.id
+    ) {
+      visibleClips.push(drag.clip);
+    }
+
+    const isCrossDropTarget =
+      (drag &&
+        drag.mode === "move" &&
+        drag.targetTrackId === tr.id &&
+        drag.originTrackId !== tr.id) ||
+      dropPreview?.trackId === tr.id;
+
+    return (
+      <div
+        key={tr.id}
+        data-track-id={tr.id}
+        data-track-kind={tr.kind}
+        className={`editor-track-lane ${laneIdx % 2 === 1 ? "editor-track-lane--alt" : ""} ${isCrossDropTarget ? "editor-track-lane--drop-target" : ""}`}
+        style={{ height: `${trackHeight}px` }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            selectClips([], tr.id);
+            setPlayheadMs(timeFromPointer(e.clientX));
+          }
+        }}
+        onDragOver={(e) => {
+          if (e.dataTransfer?.types?.includes("application/x-dezuxk-media-id")) {
+            e.preventDefault();
+            const rawMs = timeFromPointer(e.clientX);
+            const targets = collectSnapTargets(
+              doc,
+              editorClock.getPlayheadMs(),
+              new Set(),
+              snapToBeat ? timelineBeats.beats : []
+            );
+            const snapped = snapTimeMs(rawMs, targets, pxToMs(10, pxPerSec), toggles.snap);
+            setDropPreview({ trackId: tr.id, startMs: snapped, durationMs: 4000 });
+          }
+        }}
+        onDragLeave={() => {
+          setDropPreview((cur) => (cur?.trackId === tr.id ? null : cur));
+        }}
+        onDrop={(e) => {
+          setDropPreview(null);
+          const mediaId = e.dataTransfer?.getData("application/x-dezuxk-media-id");
+          if (!mediaId) return;
+          e.preventDefault();
+          const item = doc.media_bin.find((m) => m.id === mediaId);
+          if (!item) return;
+          const compatible = item.kind === "audio" ? tr.kind === "audio" : tr.kind === "video";
+          const targetTrackId = compatible
+            ? tr.id
+            : (doc.tracks.find((k) => k.kind === (item.kind === "audio" ? "audio" : "video"))?.id ??
+              tr.id);
+          const rawMs = timeFromPointer(e.clientX);
+          const targets = collectSnapTargets(
+            doc,
+            editorClock.getPlayheadMs(),
+            new Set(),
+            snapToBeat ? timelineBeats.beats : []
+          );
+          const snapped = snapTimeMs(rawMs, targets, pxToMs(10, pxPerSec), toggles.snap);
+          const dur = item.duration_ms && item.duration_ms > 0 ? item.duration_ms : 5000;
+          void applyOps(
+            [
+              {
+                op: "add_clip",
+                track_id: targetTrackId,
+                linked_audio: item.kind === "video" && Boolean(item.has_audio),
+                clip: {
+                  id: "",
+                  track_id: targetTrackId,
+                  kind: item.kind,
+                  media_id: item.id,
+                  asset_id: item.asset_id,
+                  media_path: item.media_path,
+                  name: item.name,
+                  start_ms: snapped,
+                  duration_ms: dur,
+                  source_start_ms: 0,
+                  source_dur_ms: item.duration_ms || dur,
+                },
+              },
+            ],
+            t("editor.op.addClip")
+          );
+        }}
+      >
+        {dropPreview && dropPreview.trackId === tr.id && (
+          <div
+            className="editor-drop-ghost"
+            style={{
+              left: `${msToPx(dropPreview.startMs, pxPerSec)}px`,
+              width: `${Math.max(24, msToPx(dropPreview.durationMs, pxPerSec))}px`,
+            }}
+          />
+        )}
+
+        {visibleClips.map((cl) => {
+          const isClipDragging = drag && drag.clip.id === cl.id;
+          const visStart = isClipDragging ? drag.previewStartMs : cl.start_ms;
+          const visDur = isClipDragging ? drag.previewDurMs : cl.duration_ms;
+          const visSourceStart = isClipDragging
+            ? drag.previewSourceStartMs
+            : (cl.source_start_ms ?? 0);
+          const visFadeIn =
+            isClipDragging && drag.mode === "fade-in" ? drag.previewFadeMs : (cl.fade_in_ms ?? 0);
+          const visFadeOut =
+            isClipDragging && drag.mode === "fade-out" ? drag.previewFadeMs : (cl.fade_out_ms ?? 0);
+          const leftPx = msToPx(visStart, pxPerSec);
+          const widthPx = Math.max(14, msToPx(visDur, pxPerSec));
+          const selected = selectedClipIds.includes(cl.id);
+          const agentHi = agentHighlightedClipIds.includes(cl.id);
+          const mediaItem = cl.media_id
+            ? doc.media_bin.find((m) => m.id === cl.media_id)
+            : undefined;
+          const cacheUrls = cl.media_id ? snapshot.cache_urls?.[cl.media_id] : undefined;
+          const isAudioClip = tr.kind === "audio" || cl.kind === "audio";
+          const waveKey = mediaItem?.waveform_path
+            ? `${snapshot.record.id}:${mediaItem.id}:${mediaItem.waveform_path}`
+            : "";
+          const peaks = isAudioClip && waveKey ? waveformPeaks[waveKey] : undefined;
+          const stripUrl =
+            !isAudioClip &&
+            tr.kind === "video" &&
+            cl.kind === "video" &&
+            toggles.strip &&
+            cacheUrls?.filmstrip_url
+              ? resolveMediaHttpUrl(cacheUrls.filmstrip_url, endpoint)
+              : "";
+          const fadeInWidth = Math.min(widthPx, msToPx(visFadeIn, pxPerSec));
+          const fadeOutWidth = Math.min(widthPx, msToPx(visFadeOut, pxPerSec));
+
+          return (
+            <div
+              key={cl.id}
+              data-clip-id={cl.id}
+              className={`editor-clip editor-clip--${cl.kind} ${selected ? "editor-clip--selected" : ""} ${agentHi ? "editor-clip--agent-highlight" : ""}`}
+              style={{
+                left: `${leftPx}px`,
+                width: `${widthPx}px`,
+              }}
+              onMouseDown={(e) => {
+                e.stopPropagation();
+                if (toolMode === "razor") {
+                  const cutMs = timeFromPointer(e.clientX);
+                  if (cutMs > cl.start_ms && cutMs < cl.start_ms + cl.duration_ms) {
+                    void applyOps(
+                      [
+                        {
+                          op: "split_clip",
+                          clip_id: cl.id,
+                          split_time_ms: cutMs,
+                          keep_linked: true,
+                        },
+                      ],
+                      t("editor.op.splitClip")
+                    );
+                  }
+                  return;
+                }
+                selectClips([cl.id], tr.id);
+                if (!tr.locked) {
+                  beginDrag({
+                    mode: "move",
+                    clip: cl,
+                    originTrackId: tr.id,
+                    originTrackKind: tr.kind,
+                    targetTrackId: tr.id,
+                    origStartX: e.clientX,
+                    previewStartMs: cl.start_ms,
+                    previewDurMs: cl.duration_ms,
+                    previewSourceStartMs: cl.source_start_ms ?? 0,
+                    previewFadeMs: 0,
+                    snapLineMs: null,
+                  });
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                selectClips([cl.id], tr.id);
+                const winW = typeof window !== "undefined" ? window.innerWidth : 1280;
+                const winH = typeof window !== "undefined" ? window.innerHeight : 720;
+                setCtxMenu({
+                  x: Math.max(8, Math.min(e.clientX, winW - 200)),
+                  y: Math.max(8, Math.min(e.clientY, winH - 220)),
+                  clip: cl,
+                  track: tr,
+                });
+              }}
+            >
+              {stripUrl && (
+                <ClipFilmstrip
+                  stripUrl={stripUrl}
+                  cols={mediaItem?.filmstrip_cols || 4}
+                  rows={mediaItem?.filmstrip_rows || 1}
+                  sourceStartMs={visSourceStart}
+                  durationMs={visDur}
+                  sourceDurMs={cl.source_dur_ms || mediaItem?.duration_ms || visDur}
+                  widthPx={widthPx}
+                  trackHeight={trackHeight}
+                />
+              )}
+
+              {peaks && peaks.length > 0 && (
+                <ClipWaveform
+                  peaks={peaks}
+                  sourceStartMs={visSourceStart}
+                  durationMs={visDur}
+                  sourceDurMs={cl.source_dur_ms || mediaItem?.duration_ms || visDur}
+                  widthPx={widthPx}
+                />
+              )}
+
+              {cl.transition_in && cl.transition_in.duration_ms > 0 && (
+                <div
+                  className="editor-clip__transition-hatch"
+                  style={{
+                    width: `${Math.min(widthPx, msToPx(cl.transition_in.duration_ms, pxPerSec))}px`,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
+
+              {fadeInWidth > 0 && (
+                <ClipFadeOverlay
+                  kind="in"
+                  fadeWidthPx={fadeInWidth}
+                  curve={cl.fade_in_curve}
+                  active={Boolean(isClipDragging && drag.mode === "fade-in")}
+                />
+              )}
+              {fadeOutWidth > 0 && (
+                <ClipFadeOverlay
+                  kind="out"
+                  fadeWidthPx={fadeOutWidth}
+                  curve={cl.fade_out_curve}
+                  active={Boolean(isClipDragging && drag.mode === "fade-out")}
+                />
+              )}
+
+              {!tr.locked && toolMode === "select" && (
+                <div
+                  className="editor-clip__trim editor-clip__trim--left"
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    beginDrag({
+                      mode: "trim-start",
+                      clip: cl,
+                      originTrackId: tr.id,
+                      originTrackKind: tr.kind,
+                      targetTrackId: tr.id,
+                      origStartX: e.clientX,
+                      previewStartMs: cl.start_ms,
+                      previewDurMs: cl.duration_ms,
+                      previewSourceStartMs: cl.source_start_ms ?? 0,
+                      previewFadeMs: 0,
+                      snapLineMs: null,
+                    });
+                  }}
+                />
+              )}
+
+              {!tr.locked && toolMode === "select" && widthPx >= 36 && (
+                <>
+                  <div
+                    role="slider"
+                    aria-label={t("editor.timeline.fadeInHandle")}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.min(5000, cl.duration_ms)}
+                    aria-valuenow={visFadeIn}
+                    title={t("editor.timeline.fadeInHandle")}
+                    className={`editor-clip__fade-handle ${isClipDragging && drag.mode === "fade-in" ? "editor-clip__fade-handle--active" : ""}`}
+                    style={{ left: `${Math.max(4, Math.min(widthPx - 12, fadeInWidth))}px` }}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      beginDrag({
+                        mode: "fade-in",
+                        clip: cl,
+                        originTrackId: tr.id,
+                        originTrackKind: tr.kind,
+                        targetTrackId: tr.id,
+                        origStartX: e.clientX,
+                        previewStartMs: cl.start_ms,
+                        previewDurMs: cl.duration_ms,
+                        previewSourceStartMs: cl.source_start_ms ?? 0,
+                        previewFadeMs: cl.fade_in_ms ?? 0,
+                        snapLineMs: null,
+                      });
+                    }}
+                  />
+                  <div
+                    role="slider"
+                    aria-label={t("editor.timeline.fadeOutHandle")}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.min(5000, cl.duration_ms)}
+                    aria-valuenow={visFadeOut}
+                    title={t("editor.timeline.fadeOutHandle")}
+                    className={`editor-clip__fade-handle ${isClipDragging && drag.mode === "fade-out" ? "editor-clip__fade-handle--active" : ""}`}
+                    style={{
+                      right: `${Math.max(4, Math.min(widthPx - 12, fadeOutWidth))}px`,
+                    }}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      beginDrag({
+                        mode: "fade-out",
+                        clip: cl,
+                        originTrackId: tr.id,
+                        originTrackKind: tr.kind,
+                        targetTrackId: tr.id,
+                        origStartX: e.clientX,
+                        previewStartMs: cl.start_ms,
+                        previewDurMs: cl.duration_ms,
+                        previewSourceStartMs: cl.source_start_ms ?? 0,
+                        previewFadeMs: cl.fade_out_ms ?? 0,
+                        snapLineMs: null,
+                      });
+                    }}
+                  />
+                </>
+              )}
+
+              <div className="editor-clip__label">
+                {cl.transition_in && (
+                  <span className="editor-clip__trans-badge">
+                    {isMessageKey(`editor.inspector.transition.${cl.transition_in.kind}`)
+                      ? t(`editor.inspector.transition.${cl.transition_in.kind}`)
+                      : cl.transition_in.kind}
+                  </span>
+                )}
+                {cl.link_id && <Link2 size={10} />}
+                {cl.freeze && <Snowflake size={10} />}
+                {cl.reversed && <RotateCcw size={10} />}
+                <span>{cl.name}</span>
+                {tr.kind === "audio" && (cl.gain_db ?? 0) !== 0 && (
+                  <span className="editor-clip__meta-badge">{(cl.gain_db ?? 0).toFixed(1)}dB</span>
+                )}
+              </div>
+
+              {!tr.locked && toolMode === "select" && (
+                <div
+                  className="editor-clip__trim editor-clip__trim--right"
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    beginDrag({
+                      mode: "trim-end",
+                      clip: cl,
+                      originTrackId: tr.id,
+                      originTrackKind: tr.kind,
+                      targetTrackId: tr.id,
+                      origStartX: e.clientX,
+                      previewStartMs: cl.start_ms,
+                      previewDurMs: cl.duration_ms,
+                      previewSourceStartMs: cl.source_start_ms ?? 0,
+                      previewFadeMs: 0,
+                      snapLineMs: null,
+                    });
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <section
@@ -476,26 +1196,28 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     >
       <div className="editor-timeline__toolbar">
         <div className="editor-tool-group">
-          <Button
-            variant={toolMode === "select" ? "primary" : "ghost"}
-            size="xs"
-            onClick={() => setToolMode("select")}
-            title={`${t("editor.timeline.toolSelect")} (${activeShortcuts.tool_select})`}
-            aria-label={t("editor.timeline.toolSelect")}
-          >
-            <MousePointer size={12} />
-            <span>{activeShortcuts.tool_select}</span>
-          </Button>
-          <Button
-            variant={toolMode === "razor" ? "primary" : "ghost"}
-            size="xs"
-            onClick={() => setToolMode("razor")}
-            title={`${t("editor.timeline.toolRazor")} (${activeShortcuts.tool_razor})`}
-            aria-label={t("editor.timeline.toolRazor")}
-          >
-            <Scissors size={12} />
-            <span>{activeShortcuts.tool_razor}</span>
-          </Button>
+          <div className="editor-segmented">
+            <Button
+              variant={toolMode === "select" ? "primary" : "ghost"}
+              size="xs"
+              onClick={() => setToolMode("select")}
+              title={`${t("editor.timeline.toolSelect")} (${activeShortcuts.tool_select})`}
+              aria-label={t("editor.timeline.toolSelect")}
+            >
+              <MousePointer size={12} />
+              <span>{activeShortcuts.tool_select}</span>
+            </Button>
+            <Button
+              variant={toolMode === "razor" ? "primary" : "ghost"}
+              size="xs"
+              onClick={() => setToolMode("razor")}
+              title={`${t("editor.timeline.toolRazor")} (${activeShortcuts.tool_razor})`}
+              aria-label={t("editor.timeline.toolRazor")}
+            >
+              <Scissors size={12} />
+              <span>{activeShortcuts.tool_razor}</span>
+            </Button>
+          </div>
           <Button
             variant="ghost"
             size="xs"
@@ -531,15 +1253,12 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
           >
             <span>{t("editor.timeline.closeGaps")}</span>
           </Button>
-        </div>
-
-        <div className="editor-tool-group">
           <Button
             variant="ghost"
             size="xs"
             onClick={() =>
               void applyOps(
-                [{ op: "set_in_out", in_point_ms: useEditorStore.getState().playheadMs }],
+                [{ op: "set_in_out", in_point_ms: editorClock.getPlayheadMs() }],
                 t("editor.op.setIn")
               )
             }
@@ -552,7 +1271,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             size="xs"
             onClick={() =>
               void applyOps(
-                [{ op: "set_in_out", out_point_ms: useEditorStore.getState().playheadMs }],
+                [{ op: "set_in_out", out_point_ms: editorClock.getPlayheadMs() }],
                 t("editor.op.setOut")
               )
             }
@@ -565,7 +1284,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             size="xs"
             iconOnly
             onClick={() => {
-              const curPlayheadMs = useEditorStore.getState().playheadMs;
+              const curPlayheadMs = editorClock.getPlayheadMs();
               void applyOps(
                 [
                   {
@@ -590,25 +1309,28 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
         </div>
 
         <div className="editor-chip-group">
-          {(["strip", "snap", "sticky", "skim", "audioScrub"] as const).map((k) => (
+          <div className="editor-segmented">
+            {(["strip", "snap", "sticky", "skim", "audioScrub"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className={`editor-chip ${toggles[k] ? "editor-chip--on" : ""}`}
+                onClick={() => toggleOption(k)}
+              >
+                {k === "snap" && <Magnet size={11} />}
+                <span>{t(`editor.timeline.toggle.${k}`)}</span>
+              </button>
+            ))}
             <button
-              key={k}
               type="button"
-              className={`editor-chip ${toggles[k] ? "editor-chip--on" : ""}`}
-              onClick={() => toggleOption(k)}
+              className={`editor-chip ${snapToBeat ? "editor-chip--on" : ""}`}
+              onClick={() => setSnapToBeat(!snapToBeat)}
             >
-              {k === "snap" && <Magnet size={11} />}
-              <span>{t(`editor.timeline.toggle.${k}`)}</span>
+              <AudioLines size={11} />
+              <span>{t("editor.timeline.toggle.beatSnap")}</span>
             </button>
-          ))}
-          <button
-            type="button"
-            className={`editor-chip ${snapToBeat ? "editor-chip--on" : ""}`}
-            onClick={() => setSnapToBeat(!snapToBeat)}
-          >
-            <AudioLines size={11} />
-            <span>{t("editor.timeline.toggle.beatSnap")}</span>
-          </button>
+          </div>
+
           <Button
             variant="ghost"
             size="xs"
@@ -623,38 +1345,12 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             <Zap size={12} />
             <span>{t("editor.timeline.cutToBeat")}</span>
           </Button>
-        </div>
 
-        <div className="editor-tool-group">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              void applyOps([{ op: "add_track", track_kind: "video" }], t("editor.op.addTrack"))
-            }
-            title={t("editor.timeline.addVideoTrackTitle")}
-            aria-label={t("editor.timeline.addVideoTrackTitle")}
-          >
-            <Plus size={12} />
-            <span>{t("editor.timeline.addVideoTrack")}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() =>
-              void applyOps([{ op: "add_track", track_kind: "audio" }], t("editor.op.addTrack"))
-            }
-            title={t("editor.timeline.addAudioTrackTitle")}
-            aria-label={t("editor.timeline.addAudioTrackTitle")}
-          >
-            <Plus size={12} />
-            <span>{t("editor.timeline.addAudioTrack")}</span>
-          </Button>
           <input
             type="range"
-            className="editor-zoom-slider"
+            className="editor-range editor-zoom-slider"
             min={12}
-            max={300}
+            max={400}
             value={pxPerSec}
             onChange={(e) => setPxPerSec(Number(e.target.value))}
             aria-label={t("editor.timeline.zoom")}
@@ -671,7 +1367,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
           </Button>
           <input
             type="range"
-            className="editor-height-slider"
+            className="editor-range editor-height-slider"
             min={44}
             max={120}
             value={trackHeight}
@@ -684,128 +1380,43 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
       <div className="editor-timeline__body">
         <div className="editor-track-headers">
           <TimelineTimecodeReadout fps={doc.fps} />
-          {doc.tracks.map((tr) => (
-            <div key={tr.id} className="editor-track-header" style={{ height: `${trackHeight}px` }}>
-              <div className="editor-track-header__top">
-                <button
-                  type="button"
-                  className="editor-track-header__name"
-                  onClick={() => selectTrack(tr.id)}
-                >
-                  {tr.name}
-                </button>
-                <div className="editor-track-header__icons">
-                  {tr.kind === "video" && (
-                    <button
-                      type="button"
-                      className={`editor-icon-btn ${tr.hidden ? "editor-icon-btn--active" : ""}`}
-                      onClick={() =>
-                        void applyOps(
-                          [{ op: "update_track", track_id: tr.id, track_hidden: !tr.hidden }],
-                          t("editor.op.updateTrack")
-                        )
-                      }
-                      title={t("editor.track.hide")}
-                      aria-label={t("editor.track.hide")}
-                    >
-                      {tr.hidden ? <EyeOff size={12} /> : <Eye size={12} />}
-                    </button>
-                  )}
-                  {tr.kind === "audio" && (
-                    <>
-                      <button
-                        type="button"
-                        className={`editor-icon-btn ${tr.muted ? "editor-icon-btn--active" : ""}`}
-                        onClick={() =>
-                          void applyOps(
-                            [{ op: "update_track", track_id: tr.id, track_muted: !tr.muted }],
-                            t("editor.op.updateTrack")
-                          )
-                        }
-                        title={t("editor.track.mute")}
-                        aria-label={t("editor.track.mute")}
-                      >
-                        {tr.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                      </button>
-                      <button
-                        type="button"
-                        className={`editor-icon-btn ${tr.solo ? "editor-icon-btn--active" : ""}`}
-                        onClick={() =>
-                          void applyOps(
-                            [{ op: "update_track", track_id: tr.id, track_solo: !tr.solo }],
-                            t("editor.op.updateTrack")
-                          )
-                        }
-                        title={t("editor.track.solo")}
-                        aria-label={t("editor.track.solo")}
-                      >
-                        <Headphones size={12} />
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className={`editor-icon-btn ${tr.locked ? "editor-icon-btn--active" : ""}`}
-                    onClick={() =>
-                      void applyOps(
-                        [{ op: "update_track", track_id: tr.id, track_locked: !tr.locked }],
-                        t("editor.op.updateTrack")
-                      )
-                    }
-                    title={t("editor.track.lock")}
-                    aria-label={t("editor.track.lock")}
-                  >
-                    {tr.locked ? <Lock size={12} /> : <Unlock size={12} />}
-                  </button>
-                </div>
-              </div>
 
-              {tr.kind === "audio" && (
-                <div className="editor-track-header__audio">
-                  <TrackGainPill
-                    trackId={tr.id}
-                    gainDb={tr.gain_db ?? 0}
-                    title={t("editor.track.gainDb")}
-                    opLabel={t("editor.op.updateTrack")}
-                    onCommit={commitTrackGain}
-                  />
+          <div className="editor-zone-action">
+            <button
+              type="button"
+              className="editor-zone-btn"
+              onClick={() =>
+                void applyOps([{ op: "add_track", track_kind: "video" }], t("editor.op.addTrack"))
+              }
+              title={t("editor.timeline.addVideoTrackTitle")}
+              aria-label={t("editor.timeline.addVideoTrackTitle")}
+            >
+              <Plus size={11} />
+              <span>{t("editor.timeline.addVideoTrack")}</span>
+            </button>
+          </div>
 
-                  {audioTracks.length > 1 && (
-                    <select
-                      className="editor-duck-select"
-                      value={tr.duck_under_track_id || ""}
-                      onChange={(e) =>
-                        void applyOps(
-                          [
-                            {
-                              op: "update_track",
-                              track_id: tr.id,
-                              duck_under_track_id: e.target.value,
-                              duck_db: e.target.value ? -8 : 0,
-                            },
-                          ],
-                          t("editor.op.updateTrack")
-                        )
-                      }
-                      title={t("editor.track.duckUnder")}
-                      aria-label={t("editor.track.duckUnder")}
-                    >
-                      <option value="">{t("editor.track.noDuck")}</option>
-                      {audioTracks
-                        .filter((other) => other.id !== tr.id)
-                        .map((other) => (
-                          <option key={other.id} value={other.id}>
-                            ↳ {other.name}
-                          </option>
-                        ))}
-                    </select>
-                  )}
+          {videoTracksTopDown.map(renderTrackHeaderRow)}
 
-                  <TrackVuMeter trackId={tr.id} title={t("editor.track.vuMeter")} />
-                </div>
-              )}
-            </div>
-          ))}
+          <div className="editor-zone-divider" aria-hidden="true" />
+
+          {audioTracks.map(renderTrackHeaderRow)}
+
+          <div className="editor-zone-action">
+            <button
+              type="button"
+              className="editor-zone-btn"
+              onClick={() =>
+                void applyOps([{ op: "add_track", track_kind: "audio" }], t("editor.op.addTrack"))
+              }
+              title={t("editor.timeline.addAudioTrackTitle")}
+              aria-label={t("editor.timeline.addAudioTrackTitle")}
+            >
+              <Plus size={11} />
+              <span>{t("editor.timeline.addAudioTrack")}</span>
+            </button>
+          </div>
+
           {(doc.captions?.blocks?.length ?? 0) > 0 && (
             <div
               className="editor-track-header"
@@ -824,11 +1435,11 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
           ref={lanesRef}
           className={`editor-lanes-scroll ${toolMode === "razor" ? "editor-lanes-scroll--razor" : ""}`}
           onMouseMove={(e) => {
-            if (toggles.skim && !playing) {
-              setSkimMs(timeFromPointer(e.clientX));
+            if (toggles.skim && !useEditorStore.getState().playing && !isDragging) {
+              editorClock.setSkimMs(timeFromPointer(e.clientX), { syncStore: false });
             }
           }}
-          onMouseLeave={() => setSkimMs(null)}
+          onMouseLeave={() => editorClock.setSkimMs(null, { syncStore: false })}
         >
           <div className="editor-lanes-canvas" style={{ width: `${canvasWidthPx}px` }}>
             {timelineBeats.beats.length > 0 && (
@@ -842,12 +1453,8 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                 ))}
               </div>
             )}
-            <div
-              className="editor-ruler"
-              onMouseDown={(e) => {
-                setPlayheadMs(timeFromPointer(e.clientX));
-              }}
-            >
+
+            <div className="editor-ruler" onMouseDown={startRulerScrub}>
               {(doc.in_point_ms != null || doc.out_point_ms != null) && (
                 <div
                   className="editor-ruler__inout"
@@ -879,6 +1486,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                   style={{ left: `${msToPx(mk.time_ms, pxPerSec)}px` }}
                   title={mk.name}
                   aria-label={mk.name}
+                  onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     setPlayheadMs(mk.time_ms);
@@ -894,177 +1502,15 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
               ))}
             </div>
 
-            {doc.tracks.map((tr) => (
-              <div
-                key={tr.id}
-                className="editor-track-lane"
-                style={{ height: `${trackHeight}px` }}
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) {
-                    selectClips([], tr.id);
-                    setPlayheadMs(timeFromPointer(e.clientX));
-                  }
-                }}
-              >
-                {tr.clips.map((cl) => {
-                  const isClipDragging = drag && drag.clip.id === cl.id;
-                  const visStart = isClipDragging ? drag.previewStartMs : cl.start_ms;
-                  const visDur = isClipDragging ? drag.previewDurMs : cl.duration_ms;
-                  const leftPx = msToPx(visStart, pxPerSec);
-                  const widthPx = Math.max(14, msToPx(visDur, pxPerSec));
-                  const selected = selectedClipIds.includes(cl.id);
-                  const agentHi = agentHighlightedClipIds.includes(cl.id);
-                  const mediaItem = cl.media_id
-                    ? doc.media_bin.find((m) => m.id === cl.media_id)
-                    : undefined;
-                  const cacheUrls = cl.media_id ? snapshot.cache_urls?.[cl.media_id] : undefined;
-                  const waveKey = mediaItem?.waveform_path
-                    ? `${snapshot.record.id}:${mediaItem.id}:${mediaItem.waveform_path}`
-                    : "";
-                  const peaks = waveKey ? waveformPeaks[waveKey] : undefined;
-                  const stripUrl =
-                    toggles.strip && cacheUrls?.filmstrip_url
-                      ? resolveMediaHttpUrl(cacheUrls.filmstrip_url, endpoint)
-                      : "";
+            <div className="editor-zone-spacer-lane" aria-hidden="true" />
 
-                  return (
-                    <div
-                      key={cl.id}
-                      data-clip-id={cl.id}
-                      className={`editor-clip editor-clip--${cl.kind} ${selected ? "editor-clip--selected" : ""} ${agentHi ? "editor-clip--agent-highlight" : ""}`}
-                      style={{
-                        left: `${leftPx}px`,
-                        width: `${widthPx}px`,
-                        ...(stripUrl ? { backgroundImage: `url("${stripUrl}")` } : {}),
-                      }}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        if (toolMode === "razor") {
-                          const cutMs = timeFromPointer(e.clientX);
-                          if (cutMs > cl.start_ms && cutMs < cl.start_ms + cl.duration_ms) {
-                            void applyOps(
-                              [
-                                {
-                                  op: "split_clip",
-                                  clip_id: cl.id,
-                                  split_time_ms: cutMs,
-                                  keep_linked: true,
-                                },
-                              ],
-                              t("editor.op.splitClip")
-                            );
-                          }
-                          return;
-                        }
-                        selectClips([cl.id], tr.id);
-                        if (!tr.locked) {
-                          beginDrag({
-                            mode: "move",
-                            clip: cl,
-                            origStartX: e.clientX,
-                            previewStartMs: cl.start_ms,
-                            previewDurMs: cl.duration_ms,
-                            previewSourceStartMs: cl.source_start_ms ?? 0,
-                          });
-                        }
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        selectClips([cl.id], tr.id);
-                        const winW = typeof window !== "undefined" ? window.innerWidth : 1280;
-                        const winH = typeof window !== "undefined" ? window.innerHeight : 720;
-                        setCtxMenu({
-                          x: Math.max(8, Math.min(e.clientX, winW - 200)),
-                          y: Math.max(8, Math.min(e.clientY, winH - 220)),
-                          clip: cl,
-                          track: tr,
-                        });
-                      }}
-                    >
-                      {!tr.locked && toolMode === "select" && (
-                        <div
-                          className="editor-clip__trim editor-clip__trim--left"
-                          onMouseDown={(e) => {
-                            e.stopPropagation();
-                            beginDrag({
-                              mode: "trim-start",
-                              clip: cl,
-                              origStartX: e.clientX,
-                              previewStartMs: cl.start_ms,
-                              previewDurMs: cl.duration_ms,
-                              previewSourceStartMs: cl.source_start_ms ?? 0,
-                            });
-                          }}
-                        />
-                      )}
+            {videoTracksTopDown.map((tr, i) => renderTrackLane(tr, i))}
 
-                      {peaks && peaks.length > 0 && (
-                        <svg
-                          className="editor-clip__waveform"
-                          viewBox={`0 0 ${peaks.length} 24`}
-                          preserveAspectRatio="none"
-                        >
-                          {peaks.map((pk, idx) => {
-                            const h = Math.max(1, pk * 22);
-                            return (
-                              <rect key={idx} x={idx} y={12 - h / 2} width={0.85} height={h} />
-                            );
-                          })}
-                        </svg>
-                      )}
+            <div className="editor-zone-divider-lane" aria-hidden="true" />
 
-                      {(cl.fade_in_ms ?? 0) > 0 && (
-                        <div
-                          className="editor-clip__fade editor-clip__fade--in"
-                          style={{
-                            width: `${Math.min(widthPx, msToPx(cl.fade_in_ms ?? 0, pxPerSec))}px`,
-                          }}
-                        />
-                      )}
-                      {(cl.fade_out_ms ?? 0) > 0 && (
-                        <div
-                          className="editor-clip__fade editor-clip__fade--out"
-                          style={{
-                            width: `${Math.min(widthPx, msToPx(cl.fade_out_ms ?? 0, pxPerSec))}px`,
-                          }}
-                        />
-                      )}
+            {audioTracks.map((tr, i) => renderTrackLane(tr, i))}
 
-                      <div className="editor-clip__label">
-                        {cl.transition_in && (
-                          <span className="editor-clip__trans-badge">
-                            {isMessageKey(`editor.inspector.transition.${cl.transition_in.kind}`)
-                              ? t(`editor.inspector.transition.${cl.transition_in.kind}`)
-                              : cl.transition_in.kind}
-                          </span>
-                        )}
-                        {cl.link_id && <Link2 size={10} />}
-                        {cl.freeze && <Snowflake size={10} />}
-                        {cl.reversed && <RotateCcw size={10} />}
-                        <span>{cl.name}</span>
-                      </div>
-
-                      {!tr.locked && toolMode === "select" && (
-                        <div
-                          className="editor-clip__trim editor-clip__trim--right"
-                          onMouseDown={(e) => {
-                            e.stopPropagation();
-                            beginDrag({
-                              mode: "trim-end",
-                              clip: cl,
-                              origStartX: e.clientX,
-                              previewStartMs: cl.start_ms,
-                              previewDurMs: cl.duration_ms,
-                              previewSourceStartMs: cl.source_start_ms ?? 0,
-                            });
-                          }}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+            <div className="editor-zone-spacer-lane" aria-hidden="true" />
 
             {(doc.captions?.blocks?.length ?? 0) > 0 && (
               <div
@@ -1103,7 +1549,16 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
               </div>
             )}
 
-            <TimelinePlayheadOverlay pxPerSec={pxPerSec} />
+            {drag && drag.snapLineMs != null && (
+              <div
+                className="editor-snap-guide"
+                style={{ left: `${msToPx(drag.snapLineMs, pxPerSec)}px` }}
+                aria-hidden="true"
+              />
+            )}
+
+            <TimelineSkimOverlay pxPerSec={pxPerSec} />
+            <TimelinePlayheadOverlay pxPerSec={pxPerSec} lanesRef={lanesRef} />
           </div>
         </div>
       </div>
