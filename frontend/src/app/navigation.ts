@@ -4,11 +4,19 @@ import {
   Film,
   Image as ImageIcon,
   LayoutDashboard,
+  Scissors,
   Sparkles,
   Volume2,
   type LucideIcon,
 } from "lucide-react";
 import type { MessageKey } from "../lib/i18n";
+
+export interface EditorNavState {
+  projectId?: string;
+  importAssetIds?: string[];
+  importPaths?: string[];
+  studioEpisodeId?: string;
+}
 
 export interface NavRoute {
   path: string;
@@ -31,6 +39,12 @@ export const navRoutes: NavRoute[] = [
     label: "nav.studio",
     icon: Clapperboard,
     load: () => import("../features/studio/StudioView"),
+  },
+  {
+    path: "/editor",
+    label: "nav.editor",
+    icon: Scissors,
+    load: () => import("../features/editor/EditorView"),
   },
   {
     path: "/watermark",

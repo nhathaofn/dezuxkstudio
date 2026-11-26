@@ -13,6 +13,7 @@
    so the content never jumps sideways when the bar appears or disappears. Not applied to the page
    itself, where it would only waste a strip at the edge of the window. */
 .scrollable-pane,
+.card-body-scroll,
 .providers-detail,
 .providers-defaults-pane,
 .ui-dialog-body {

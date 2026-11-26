@@ -1,0 +1,208 @@
+/* ==========================================================================
+   SHARED CONTROLS - Segmented Controls, Action Menus, Form Action Rows
+   ========================================================================== */
+
+.ds-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-elevated);
+  border: var(--border-width) solid var(--border-subtle);
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.ds-segmented--full {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+.ds-segmented__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  height: calc(var(--control-h-sm) - 4px);
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    color var(--transition-fast),
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.ds-segmented--xs .ds-segmented__item {
+  height: var(--control-h-xs);
+  padding: 0 var(--space-2);
+}
+
+.ds-segmented__item:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.ds-segmented__item.is-active {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ds-segmented__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Overflow Action Menu (<details>) */
+.ds-action-menu {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.ds-action-menu__trigger {
+  list-style: none;
+}
+
+.ds-action-menu__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.ds-action-menu[open] > .ds-action-menu__trigger {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+.ds-action-menu__popover {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  min-width: 184px;
+  max-width: 260px;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--border-default);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-action-menu--left > .ds-action-menu__popover {
+  right: auto;
+  left: 0;
+}
+
+.ds-action-menu__popover .ds-button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 var(--space-2-5);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.ds-action-menu__popover .ds-button.text-danger {
+  color: var(--danger);
+}
+
+.ds-action-menu__popover .ds-button.text-danger:hover:not(:disabled) {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* Balanced Input + Button Rows */
+.input-action-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  width: 100%;
+  min-width: 0;
+}
+
+.input-action-row > .input-control {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.input-action-row > .ds-button {
+  flex-shrink: 0;
+}
+
+/* Mixed label+field + inline action button row */
+.inline-control-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.inline-control-row > .form-group,
+.inline-control-row > .studio-field-col,
+.inline-control-row > .input-control {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.inline-control-row > .ds-button {
+  flex-shrink: 0;
+}
+
+.input-control--mono {
+  font-family: var(--font-mono);
+}
+
+/* Lightweight page header strip (replaces heavy boxed hero cards on tool views) */
+.workspace-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 0 var(--space-1);
+}
+
+.workspace-page-header__title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.workspace-page-header__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--text-primary);
+  line-height: var(--line-tight);
+}
+
+.workspace-page-header__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}

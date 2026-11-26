@@ -113,6 +113,10 @@ report(
   nonToken.filter(({ d }) => /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl|oklch|lab|lch)a?\(/.test(d))
 );
 report(
+  "dialog/modal width must use a --dialog-width-* token",
+  nonToken.filter(({ d }) => /^width\s*:\s*min\(\s*[0-9.]+px\b/.test(d))
+);
+report(
   "scrollbar styling belongs in styles/scrollbar.css",
   nonToken.filter(
     ({ file, d }) =>

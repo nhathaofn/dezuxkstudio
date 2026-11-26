@@ -1,0 +1,1238 @@
+import { create } from "zustand";
+import { appConfig } from "../../config/appConfig";
+import {
+  Actions,
+  type ActionProgress,
+  type ColorGrade,
+  type EditOp,
+  type EditorAnalyzeMediaPayload,
+  type EditorAnalyzeMediaResult,
+  type EditorAutoLevelResult,
+  type EditorCutToBeatPayload,
+  type EditorEncoderInfo,
+  type EditorExportOutput,
+  type EditorExportPayload,
+  type EditorImportLUTResult,
+  type EditorImportMediaPayload,
+  type EditorMediaCacheReadyEvent,
+  type EditorMediaSearchHit,
+  type EditorProjectCreatePayload,
+  type EditorProjectSnapshot,
+  type EditorProjectUpdatedEvent,
+  type MediaItem,
+  type ProjectRecord,
+} from "../../contracts/generated";
+import { ActionError, rtClient, toActionError } from "../../lib/rtClient";
+import { resolveMediaHttpUrl, signMediaURL } from "../../lib/rtClient/media";
+import { useConnectionStore } from "../connection/useConnectionStore";
+import type {
+  EditorPaneSizes,
+  EditorToggles,
+  EditorToolMode,
+  MediaAnalysisEntry,
+  ReframeGuideState,
+} from "./core/types";
+import { parseCubeLUT, type ParsedCubeLUT } from "./engine/cubeLutParser";
+
+interface PendingOpMutation {
+  kind: "ops";
+  epoch: number;
+  projectId: string;
+  ops: EditOp[];
+  label?: string;
+  resolvers: Array<(snap: EditorProjectSnapshot | null) => void>;
+}
+
+interface PendingHistoryMutation {
+  kind: "history";
+  epoch: number;
+  projectId: string;
+  redo: boolean;
+  resolve: (snap: EditorProjectSnapshot | null) => void;
+}
+
+type PendingMutation = PendingOpMutation | PendingHistoryMutation;
+
+let openSeq = 0;
+let refreshSeq = 0;
+let listSeq = 0;
+let searchSeq = 0;
+let sessionEpoch = 0;
+let opQueueEpoch = 0;
+let pumpIdCounter = 0;
+let activePumpId: number | null = null;
+let mutationRunning = false;
+const pendingMutations: PendingMutation[] = [];
+
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingWaveformFetches = new Set<string>();
+const pendingAssetSigns = new Set<string>();
+const pendingLutLoads = new Set<string>();
+
+const DEFAULT_REFRAME_GUIDE: ReframeGuideState = {
+  enabled: false,
+  aspectRatio: "source",
+  x: 0.5,
+  y: 0.5,
+};
+
+function clearHighlightTimer(): void {
+  if (highlightTimer) {
+    clearTimeout(highlightTimer);
+    highlightTimer = null;
+  }
+}
+
+function cancelPendingMutations(): void {
+  opQueueEpoch += 1;
+  activePumpId = null;
+  mutationRunning = false;
+  while (pendingMutations.length > 0) {
+    const item = pendingMutations.shift()!;
+    if (item.kind === "ops") {
+      for (const resolve of item.resolvers) resolve(null);
+    } else {
+      item.resolve(null);
+    }
+  }
+}
+
+function resolvePendingMutationsForEpoch(epoch: number): void {
+  for (let i = pendingMutations.length - 1; i >= 0; i--) {
+    const item = pendingMutations[i];
+    if (item.epoch === epoch) {
+      pendingMutations.splice(i, 1);
+      if (item.kind === "ops") {
+        for (const resolve of item.resolvers) resolve(null);
+      } else {
+        item.resolve(null);
+      }
+    }
+  }
+}
+
+function resetPerProjectUIState() {
+  return {
+    selectedClipIds: [] as string[],
+    selectedCaptionBlockId: null,
+    selectedMediaId: null,
+    playheadMs: 0,
+    skimMs: null,
+    playing: false,
+    shuttleRate: 1,
+    searchQuery: "",
+    searchHits: null as EditorMediaSearchHit[] | null,
+    lastExportResult: null as EditorExportOutput | null,
+    analysisByMedia: {} as Record<string, MediaAnalysisEntry>,
+    reframeGuide: { ...DEFAULT_REFRAME_GUIDE },
+    agentHighlightedClipIds: [] as string[],
+  };
+}
+
+export interface RefreshActiveProjectOptions {
+  preserveError?: boolean;
+  preservePlayback?: boolean;
+}
+
+interface EditorState {
+  projects: ProjectRecord[];
+  loadingProjects: boolean;
+  openingProject: boolean;
+  activeProjectId: string | null;
+  snapshot: EditorProjectSnapshot | null;
+  saving: boolean;
+  exporting: boolean;
+  exportProgress: ActionProgress | null;
+  lastExportResult: EditorExportOutput | null;
+  encoders: EditorEncoderInfo[];
+  error: ActionError | null;
+
+  agentHighlightedClipIds: string[];
+  waveformPeaks: Record<string, number[]>;
+  signedAssetUrls: Record<string, string>;
+
+  playheadMs: number;
+  skimMs: number | null;
+  playing: boolean;
+  shuttleRate: number;
+  loopInOut: boolean;
+  toolMode: EditorToolMode;
+  toggles: EditorToggles;
+  pxPerSec: number;
+  trackHeight: number;
+  selectedClipIds: string[];
+  selectedTrackId: string | null;
+  selectedMediaId: string | null;
+  paneSizes: EditorPaneSizes;
+
+  snapToBeat: boolean;
+  copiedGrade: ColorGrade | null;
+  analysisByMedia: Record<string, MediaAnalysisEntry>;
+  lutCache: Record<string, ParsedCubeLUT>;
+  lutUrls: Record<string, string>;
+  selectedCaptionBlockId: string | null;
+  reframeGuide: ReframeGuideState;
+  analyzingMediaIds: Record<string, boolean>;
+  searchQuery: string;
+  searchHits: EditorMediaSearchHit[] | null;
+
+  clearError: () => void;
+  clearTransientState: () => void;
+  setPlayheadMs: (ms: number) => void;
+  setSkimMs: (ms: number | null) => void;
+  setPlaying: (playing: boolean) => void;
+  setShuttleRate: (rate: number) => void;
+  setLoopInOut: (loop: boolean) => void;
+  setToolMode: (mode: EditorToolMode) => void;
+  toggleOption: (key: keyof EditorToggles) => void;
+  setSnapToBeat: (enabled: boolean) => void;
+  setPxPerSec: (pxPerSec: number) => void;
+  setTrackHeight: (h: number) => void;
+  selectClips: (clipIds: string[], trackId?: string | null) => void;
+  selectTrack: (trackId: string | null) => void;
+  selectMedia: (mediaId: string | null) => void;
+  selectCaptionBlock: (blockId: string | null) => void;
+  setReframeGuide: (patch: Partial<ReframeGuideState>) => void;
+  setPaneSizes: (patch: Partial<EditorPaneSizes>) => void;
+
+  fetchProjects: () => Promise<void>;
+  createProject: (payload: EditorProjectCreatePayload) => Promise<EditorProjectSnapshot | null>;
+  openProject: (projectId: string) => Promise<EditorProjectSnapshot | null>;
+  openFromStudio: (episodeId: string) => Promise<EditorProjectSnapshot | null>;
+  refreshActiveProject: (
+    opts?: RefreshActiveProjectOptions
+  ) => Promise<EditorProjectSnapshot | null>;
+  renameProject: (projectId: string, title: string) => Promise<boolean>;
+  deleteProject: (projectId: string) => Promise<boolean>;
+  closeProject: () => void;
+
+  applyOps: (ops: EditOp[], label?: string) => Promise<EditorProjectSnapshot | null>;
+  undo: () => Promise<EditorProjectSnapshot | null>;
+  redo: () => Promise<EditorProjectSnapshot | null>;
+  importMedia: (
+    payload: Omit<EditorImportMediaPayload, "project_id"> & { project_id?: string }
+  ) => Promise<MediaItem[]>;
+  exportProject: (
+    payload: Omit<EditorExportPayload, "project_id"> & { project_id?: string }
+  ) => Promise<EditorExportOutput | null>;
+  detectEncoders: () => Promise<void>;
+
+  ensureWaveformLoaded: (projectId: string, item: MediaItem, cacheUrl?: string) => void;
+  ensureAssetUrl: (assetId: string) => void;
+
+  receiveProjectUpdated: (evt: EditorProjectUpdatedEvent) => void;
+  receiveMediaCacheReady: (evt: EditorMediaCacheReadyEvent) => void;
+  copyGrade: (grade: ColorGrade | undefined | null) => void;
+  pasteGrade: (clipIds: string[], label?: string) => Promise<void>;
+  importLUT: (filePath: string) => Promise<EditorImportLUTResult | null>;
+  ensureLUTLoaded: (lutPath: string) => void;
+  autoLevelClips: (clipIds: string[], targetLufs?: number) => Promise<EditorAutoLevelResult | null>;
+  analyzeMedia: (
+    params: Omit<EditorAnalyzeMediaPayload, "project_id"> & { project_id?: string }
+  ) => Promise<EditorAnalyzeMediaResult | null>;
+  loadProjectAnalysis: (projectId: string, mediaId?: string) => Promise<void>;
+  searchMedia: (query: string) => Promise<EditorMediaSearchHit[]>;
+  cutToBeat: (
+    params: Omit<EditorCutToBeatPayload, "project_id"> & { project_id?: string }
+  ) => Promise<EditorProjectSnapshot | null>;
+  resyncAfterReconnect: () => Promise<void>;
+}
+
+function hydrateProjectMediaSidecars(
+  snap: EditorProjectSnapshot,
+  store: Pick<
+    EditorState,
+    "ensureWaveformLoaded" | "ensureAssetUrl" | "loadProjectAnalysis" | "ensureLUTLoaded"
+  >
+): void {
+  const pid = snap.record.id;
+  let needsAnalysis = false;
+  for (const item of snap.document.media_bin) {
+    if (item.asset_id) {
+      store.ensureAssetUrl(item.asset_id);
+    }
+    const urls = snap.cache_urls?.[item.id];
+    if (urls?.waveform_url) {
+      store.ensureWaveformLoaded(pid, item, urls.waveform_url);
+    }
+    if (item.beats_ready || item.transcript_ready) {
+      needsAnalysis = true;
+    }
+  }
+  if (needsAnalysis) {
+    void store.loadProjectAnalysis(pid);
+  }
+  for (const tr of snap.document.tracks) {
+    for (const cl of tr.clips) {
+      if (cl.asset_id) store.ensureAssetUrl(cl.asset_id);
+      if (cl.poster_asset_id) store.ensureAssetUrl(cl.poster_asset_id);
+      if (cl.grade?.lut_path) store.ensureLUTLoaded(cl.grade.lut_path);
+    }
+  }
+}
+
+export const useEditorStore = create<EditorState>((set, get) => {
+  const commitSnapshotIfCurrent = (
+    next: EditorProjectSnapshot,
+    clearSavingIfSeq?: number
+  ): boolean => {
+    let applied = false;
+    set((s) => {
+      const projects = s.projects.some((p) => p.id === next.record.id)
+        ? s.projects.map((p) => (p.id === next.record.id ? next.record : p))
+        : [next.record, ...s.projects];
+      const savingPatch =
+        clearSavingIfSeq !== undefined && clearSavingIfSeq === openSeq && !mutationRunning
+          ? { saving: false }
+          : {};
+      const curRev = s.snapshot?.document.revision ?? 0;
+      if (s.activeProjectId !== next.record.id || next.document.revision < curRev) {
+        return {
+          ...savingPatch,
+          projects,
+        };
+      }
+      applied = true;
+      return {
+        ...savingPatch,
+        snapshot: next,
+        projects,
+      };
+    });
+    return applied;
+  };
+
+  const fetchProjectsInternal = async (): Promise<ProjectRecord[] | null> => {
+    const seq = ++listSeq;
+    set({ loadingProjects: true, error: null });
+    try {
+      const res = await rtClient.request(Actions.EDITOR_PROJECT_LIST, {});
+      if (seq === listSeq) {
+        set({ projects: res.projects, loadingProjects: false });
+      }
+      return res.projects;
+    } catch (err) {
+      if (seq === listSeq) {
+        set({ loadingProjects: false, error: toActionError(err) });
+      }
+      return null;
+    }
+  };
+
+  const executeSingleMutation = async (item: PendingMutation): Promise<void> => {
+    const resolveItem = (val: EditorProjectSnapshot | null) => {
+      if (item.kind === "ops") {
+        for (const r of item.resolvers) r(val);
+      } else {
+        item.resolve(val);
+      }
+    };
+
+    if (item.epoch !== opQueueEpoch || get().activeProjectId !== item.projectId) {
+      resolveItem(null);
+      return;
+    }
+
+    const snap = get().snapshot;
+    if (!snap || snap.record.id !== item.projectId) {
+      resolveItem(null);
+      return;
+    }
+
+    if (item.kind === "history") {
+      if (item.redo ? !snap.can_redo : !snap.can_undo) {
+        resolveItem(null);
+        return;
+      }
+    } else if (item.ops.length === 0) {
+      resolveItem(null);
+      return;
+    }
+
+    set({ saving: true, error: null });
+    try {
+      const next =
+        item.kind === "ops"
+          ? await rtClient.request(Actions.EDITOR_APPLY_OPS, {
+              project_id: item.projectId,
+              expected_revision: snap.document.revision,
+              origin: "user",
+              label: item.label,
+              ops: item.ops,
+            })
+          : await rtClient.request(item.redo ? Actions.EDITOR_REDO : Actions.EDITOR_UNDO, {
+              project_id: item.projectId,
+              origin: "user",
+              expected_revision: snap.document.revision,
+            });
+
+      if (item.epoch !== opQueueEpoch) {
+        resolveItem(null);
+        return;
+      }
+
+      const applied = commitSnapshotIfCurrent(next);
+      if (applied) {
+        hydrateProjectMediaSidecars(next, get());
+      }
+      resolveItem(applied ? next : null);
+    } catch (err) {
+      if (item.epoch !== opQueueEpoch) {
+        resolveItem(null);
+        return;
+      }
+      const ae = toActionError(err);
+      if (get().activeProjectId === item.projectId) {
+        set({ error: ae });
+      }
+      if (ae instanceof ActionError && ae.code === "ERR_CONFLICT") {
+        // Drop queued mutations for this epoch so conflict banner isn't cleared by subsequent ops.
+        resolvePendingMutationsForEpoch(item.epoch);
+        await get().refreshActiveProject({ preserveError: true, preservePlayback: true });
+      }
+      resolveItem(null);
+    }
+  };
+
+  const pumpMutations = async (): Promise<void> => {
+    if (mutationRunning) return;
+    mutationRunning = true;
+    const myPumpId = ++pumpIdCounter;
+    activePumpId = myPumpId;
+    try {
+      while (pendingMutations.length > 0 && activePumpId === myPumpId) {
+        const nextItem = pendingMutations.shift()!;
+        await executeSingleMutation(nextItem);
+      }
+    } finally {
+      if (activePumpId === myPumpId) {
+        mutationRunning = false;
+        activePumpId = null;
+        set({ saving: false });
+      }
+    }
+  };
+
+  const resetProjectContext = () => {
+    openSeq += 1;
+    refreshSeq += 1;
+    searchSeq += 1;
+    cancelPendingMutations();
+    clearHighlightTimer();
+  };
+
+  return {
+    projects: [],
+    loadingProjects: false,
+    openingProject: false,
+    activeProjectId: null,
+    snapshot: null,
+    saving: false,
+    exporting: false,
+    exportProgress: null,
+    lastExportResult: null,
+    encoders: [],
+    error: null,
+
+    agentHighlightedClipIds: [],
+    waveformPeaks: {},
+    signedAssetUrls: {},
+
+    playheadMs: 0,
+    skimMs: null,
+    playing: false,
+    shuttleRate: 1,
+    loopInOut: false,
+    toolMode: "select",
+    toggles: {
+      strip: true,
+      snap: true,
+      sticky: false,
+      skim: true,
+      audioScrub: false,
+    },
+    pxPerSec: 80,
+    trackHeight: 64,
+    selectedClipIds: [],
+    selectedTrackId: null,
+    selectedMediaId: null,
+    paneSizes: {
+      libraryWidthPx: 270,
+      inspectorWidthPx: 290,
+      timelineHeightPx: 300,
+    },
+
+    snapToBeat: true,
+    copiedGrade: null,
+    analysisByMedia: {},
+    lutCache: {},
+    lutUrls: {},
+    selectedCaptionBlockId: null,
+    reframeGuide: { ...DEFAULT_REFRAME_GUIDE },
+    analyzingMediaIds: {},
+    searchQuery: "",
+    searchHits: null,
+
+    clearError: () => set({ error: null }),
+
+    clearTransientState: () => {
+      sessionEpoch += 1;
+      listSeq += 1;
+      openSeq += 1;
+      refreshSeq += 1;
+      searchSeq += 1;
+      cancelPendingMutations();
+      pendingWaveformFetches.clear();
+      pendingAssetSigns.clear();
+      pendingLutLoads.clear();
+      set({
+        loadingProjects: false,
+        openingProject: false,
+        saving: false,
+        exporting: false,
+        exportProgress: null,
+        analyzingMediaIds: {},
+      });
+    },
+
+    setPlayheadMs: (ms) => set({ playheadMs: Math.max(0, Math.round(ms)) }),
+    setSkimMs: (ms) => set({ skimMs: ms == null ? null : Math.max(0, Math.round(ms)) }),
+    setPlaying: (playing) => set({ playing, ...(playing ? {} : { shuttleRate: 1 }) }),
+    setShuttleRate: (rate) => set({ shuttleRate: rate }),
+    setLoopInOut: (loopInOut) => set({ loopInOut }),
+    setToolMode: (toolMode) => set({ toolMode }),
+    toggleOption: (key) => set((s) => ({ toggles: { ...s.toggles, [key]: !s.toggles[key] } })),
+    setSnapToBeat: (snapToBeat) => set({ snapToBeat }),
+    setPxPerSec: (pxPerSec) => set({ pxPerSec: Math.min(400, Math.max(12, Math.round(pxPerSec))) }),
+    setTrackHeight: (h) => set({ trackHeight: Math.min(140, Math.max(40, Math.round(h))) }),
+    selectClips: (selectedClipIds, trackId) =>
+      set((s) => ({
+        selectedClipIds,
+        selectedCaptionBlockId: selectedClipIds.length > 0 ? null : s.selectedCaptionBlockId,
+        selectedTrackId: trackId !== undefined ? trackId : s.selectedTrackId,
+      })),
+    selectTrack: (selectedTrackId) => set({ selectedTrackId }),
+    selectMedia: (selectedMediaId) => set({ selectedMediaId }),
+    selectCaptionBlock: (selectedCaptionBlockId) =>
+      set((s) => ({
+        selectedCaptionBlockId,
+        selectedClipIds: selectedCaptionBlockId ? [] : s.selectedClipIds,
+      })),
+    setReframeGuide: (patch) => set((s) => ({ reframeGuide: { ...s.reframeGuide, ...patch } })),
+    setPaneSizes: (patch) => set((s) => ({ paneSizes: { ...s.paneSizes, ...patch } })),
+
+    fetchProjects: async () => {
+      await fetchProjectsInternal();
+    },
+
+    createProject: async (payload) => {
+      resetProjectContext();
+      const seq = openSeq;
+      set({ saving: true, error: null });
+      try {
+        const snap = await rtClient.request(Actions.EDITOR_PROJECT_CREATE, payload);
+        if (seq !== openSeq) {
+          set((s) => ({
+            saving: false,
+            projects: [snap.record, ...s.projects.filter((p) => p.id !== snap.record.id)],
+          }));
+          return null;
+        }
+        set((s) => ({
+          projects: [snap.record, ...s.projects.filter((p) => p.id !== snap.record.id)],
+          activeProjectId: snap.record.id,
+          snapshot: snap,
+          saving: false,
+          ...resetPerProjectUIState(),
+          selectedTrackId: snap.document.tracks[0]?.id ?? null,
+        }));
+        hydrateProjectMediaSidecars(snap, get());
+        return snap;
+      } catch (err) {
+        if (seq === openSeq) {
+          set({ saving: false, error: toActionError(err) });
+        }
+        return null;
+      }
+    },
+
+    openProject: async (projectId) => {
+      resetProjectContext();
+      const seq = openSeq;
+      set({ openingProject: true, error: null });
+      try {
+        const snap = await rtClient.request(Actions.EDITOR_PROJECT_GET, {
+          project_id: projectId,
+        });
+        if (seq !== openSeq) return null;
+        set((s) => ({
+          activeProjectId: snap.record.id,
+          snapshot: snap,
+          openingProject: false,
+          ...resetPerProjectUIState(),
+          projects: [snap.record, ...s.projects.filter((p) => p.id !== snap.record.id)],
+          selectedTrackId: snap.document.tracks[0]?.id ?? null,
+        }));
+        hydrateProjectMediaSidecars(snap, get());
+        return snap;
+      } catch (err) {
+        if (seq === openSeq) {
+          set({ openingProject: false, error: toActionError(err) });
+        }
+        return null;
+      }
+    },
+
+    openFromStudio: async (episodeId) => {
+      resetProjectContext();
+      const seq = openSeq;
+      set({ openingProject: true, error: null });
+      try {
+        const snap = await rtClient.request(Actions.EDITOR_OPEN_FROM_STUDIO, {
+          episode_id: episodeId,
+        });
+        if (seq !== openSeq) return null;
+        set((s) => ({
+          activeProjectId: snap.record.id,
+          snapshot: snap,
+          openingProject: false,
+          ...resetPerProjectUIState(),
+          projects: [snap.record, ...s.projects.filter((p) => p.id !== snap.record.id)],
+          selectedTrackId: snap.document.tracks[0]?.id ?? null,
+        }));
+        hydrateProjectMediaSidecars(snap, get());
+        return snap;
+      } catch (err) {
+        if (seq === openSeq) {
+          set({ openingProject: false, error: toActionError(err) });
+        }
+        return null;
+      }
+    },
+
+    refreshActiveProject: async (opts) => {
+      const pid = get().activeProjectId;
+      if (!pid) return null;
+      const oSeq = openSeq;
+      const rSeq = ++refreshSeq;
+      if (!opts?.preserveError) {
+        set({ error: null });
+      }
+      try {
+        const snap = await rtClient.request(Actions.EDITOR_PROJECT_GET, {
+          project_id: pid,
+        });
+        if (oSeq !== openSeq || rSeq !== refreshSeq || get().activeProjectId !== pid) {
+          return null;
+        }
+        let applied = false;
+        set((s) => {
+          const projects = s.projects.some((p) => p.id === snap.record.id)
+            ? s.projects.map((p) => (p.id === snap.record.id ? snap.record : p))
+            : [snap.record, ...s.projects];
+          const curRev = s.snapshot?.document.revision ?? 0;
+          if (snap.document.revision < curRev) {
+            return { projects };
+          }
+          applied = true;
+          const trackStillExists =
+            s.selectedTrackId != null &&
+            snap.document.tracks.some((tr) => tr.id === s.selectedTrackId);
+          return {
+            snapshot: snap,
+            projects,
+            selectedTrackId: trackStillExists
+              ? s.selectedTrackId
+              : (snap.document.tracks[0]?.id ?? null),
+            ...(!opts?.preservePlayback ? { playing: false, shuttleRate: 1 } : {}),
+          };
+        });
+        if (applied) {
+          hydrateProjectMediaSidecars(snap, get());
+          return snap;
+        }
+        return null;
+      } catch (err) {
+        if (
+          oSeq === openSeq &&
+          rSeq === refreshSeq &&
+          get().activeProjectId === pid &&
+          !opts?.preserveError
+        ) {
+          set({ error: toActionError(err) });
+        }
+        return null;
+      }
+    },
+
+    renameProject: async (projectId, title) => {
+      set({ saving: true, error: null });
+      try {
+        const rec = await rtClient.request(Actions.EDITOR_PROJECT_RENAME, {
+          project_id: projectId,
+          title,
+        });
+        set((s) => ({
+          saving: false,
+          projects: s.projects.map((p) => (p.id === rec.id ? rec : p)),
+          snapshot:
+            s.snapshot && s.snapshot.record.id === rec.id
+              ? { ...s.snapshot, record: rec }
+              : s.snapshot,
+        }));
+        return true;
+      } catch (err) {
+        set({ saving: false, error: toActionError(err) });
+        return false;
+      }
+    },
+
+    deleteProject: async (projectId) => {
+      set({ saving: true, error: null });
+      try {
+        await rtClient.request(Actions.EDITOR_PROJECT_DELETE, { project_id: projectId });
+        const wasCurrent = get().activeProjectId === projectId;
+        if (wasCurrent) {
+          resetProjectContext();
+        }
+        set((s) => {
+          const isCurrent = s.activeProjectId === projectId;
+          return {
+            saving: false,
+            projects: s.projects.filter((p) => p.id !== projectId),
+            ...(isCurrent
+              ? {
+                  activeProjectId: null,
+                  snapshot: null,
+                  selectedTrackId: null,
+                  ...resetPerProjectUIState(),
+                }
+              : {}),
+          };
+        });
+        return true;
+      } catch (err) {
+        set({ saving: false, error: toActionError(err) });
+        return false;
+      }
+    },
+
+    closeProject: () => {
+      resetProjectContext();
+      set({
+        activeProjectId: null,
+        snapshot: null,
+        openingProject: false,
+        saving: false,
+        selectedTrackId: null,
+        ...resetPerProjectUIState(),
+      });
+    },
+
+    applyOps: (ops, label) => {
+      const snap = get().snapshot;
+      const pid = get().activeProjectId;
+      if (!snap || !pid || snap.record.id !== pid || ops.length === 0) {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        const tail = pendingMutations[pendingMutations.length - 1];
+        if (
+          mutationRunning &&
+          tail &&
+          tail.kind === "ops" &&
+          tail.epoch === opQueueEpoch &&
+          tail.projectId === pid
+        ) {
+          tail.ops.push(...ops);
+          if (label) tail.label = label;
+          tail.resolvers.push(resolve);
+          return;
+        }
+        pendingMutations.push({
+          kind: "ops",
+          epoch: opQueueEpoch,
+          projectId: pid,
+          ops: [...ops],
+          label,
+          resolvers: [resolve],
+        });
+        void pumpMutations();
+      });
+    },
+
+    undo: () => {
+      const snap = get().snapshot;
+      const pid = get().activeProjectId;
+      if (!snap || !pid || snap.record.id !== pid || (!mutationRunning && !snap.can_undo)) {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        pendingMutations.push({
+          kind: "history",
+          epoch: opQueueEpoch,
+          projectId: pid,
+          redo: false,
+          resolve,
+        });
+        void pumpMutations();
+      });
+    },
+
+    redo: () => {
+      const snap = get().snapshot;
+      const pid = get().activeProjectId;
+      if (!snap || !pid || snap.record.id !== pid || (!mutationRunning && !snap.can_redo)) {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        pendingMutations.push({
+          kind: "history",
+          epoch: opQueueEpoch,
+          projectId: pid,
+          redo: true,
+          resolve,
+        });
+        void pumpMutations();
+      });
+    },
+
+    importMedia: async (payload) => {
+      const pid = payload.project_id ?? get().activeProjectId;
+      if (!pid) return [];
+      const seq = openSeq;
+      set({ saving: true, error: null });
+      try {
+        const res = await rtClient.request(Actions.EDITOR_IMPORT_MEDIA, {
+          ...payload,
+          project_id: pid,
+        });
+        const applied = commitSnapshotIfCurrent(res.snapshot, seq);
+        if (applied) {
+          hydrateProjectMediaSidecars(res.snapshot, get());
+        }
+        return res.added;
+      } catch (err) {
+        set((s) => ({
+          saving: seq === openSeq && !mutationRunning ? false : s.saving,
+          ...(seq === openSeq && get().activeProjectId === pid
+            ? { error: toActionError(err) }
+            : {}),
+        }));
+        return [];
+      }
+    },
+
+    exportProject: async (payload) => {
+      const pid = payload.project_id ?? get().activeProjectId;
+      if (!pid) return null;
+      const seq = openSeq;
+      set({ exporting: true, exportProgress: null, error: null });
+      try {
+        const out = await rtClient.request(
+          Actions.EDITOR_EXPORT,
+          { ...payload, project_id: pid },
+          {
+            onProgress: (p) => {
+              if (!p.heartbeat && get().activeProjectId === pid && seq === openSeq) {
+                set({ exportProgress: p });
+              }
+            },
+          }
+        );
+        if (get().activeProjectId === pid && seq === openSeq) {
+          set({ exporting: false, exportProgress: null, lastExportResult: out });
+          void get().refreshActiveProject({ preserveError: true, preservePlayback: true });
+        } else {
+          set({ exporting: false, exportProgress: null });
+        }
+        return out;
+      } catch (err) {
+        set({
+          exporting: false,
+          exportProgress: null,
+          ...(get().activeProjectId === pid && seq === openSeq
+            ? { error: toActionError(err) }
+            : {}),
+        });
+        return null;
+      }
+    },
+
+    detectEncoders: async () => {
+      try {
+        const res = await rtClient.request(Actions.EDITOR_ENCODERS, {});
+        set({ encoders: res.encoders });
+      } catch {
+        // keep existing encoder list
+      }
+    },
+
+    ensureWaveformLoaded: (projectId, item, cacheUrl) => {
+      if (!cacheUrl || !item.waveform_path) return;
+      const cacheKey = `${projectId}:${item.id}:${item.waveform_path}`;
+      if (get().waveformPeaks[cacheKey] || pendingWaveformFetches.has(cacheKey)) return;
+      const epoch = sessionEpoch;
+      pendingWaveformFetches.add(cacheKey);
+      const endpoint = useConnectionStore.getState().endpoint;
+      const url = resolveMediaHttpUrl(cacheUrl, endpoint);
+      void fetch(url)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { peaks?: number[] } | null) => {
+          if (epoch !== sessionEpoch || get().activeProjectId !== projectId) return;
+          if (data && Array.isArray(data.peaks)) {
+            const peaks = data.peaks;
+            set((s) => ({
+              waveformPeaks: { ...s.waveformPeaks, [cacheKey]: peaks },
+            }));
+          }
+        })
+        .catch(() => {})
+        .finally(() => pendingWaveformFetches.delete(cacheKey));
+    },
+
+    ensureAssetUrl: (assetId) => {
+      const clean = assetId.trim();
+      if (!clean || get().signedAssetUrls[clean] || pendingAssetSigns.has(clean)) return;
+      const epoch = sessionEpoch;
+      pendingAssetSigns.add(clean);
+      const endpoint = useConnectionStore.getState().endpoint;
+      void signMediaURL({ asset_id: clean, purpose: "preview" }, endpoint)
+        .then((res) => {
+          if (epoch !== sessionEpoch) return;
+          const fullUrl = resolveMediaHttpUrl(res.url, endpoint);
+          set((s) => ({
+            signedAssetUrls: { ...s.signedAssetUrls, [clean]: fullUrl },
+          }));
+        })
+        .catch(() => {})
+        .finally(() => pendingAssetSigns.delete(clean));
+    },
+
+    receiveProjectUpdated: (evt) => {
+      let appliedSnap: EditorProjectSnapshot | null = null;
+      set((s) => {
+        const cur = s.snapshot;
+        const projects = s.projects.some((p) => p.id === evt.record.id)
+          ? s.projects.map((p) => (p.id === evt.record.id ? evt.record : p))
+          : [evt.record, ...s.projects];
+        if (s.activeProjectId !== evt.project_id || !cur || cur.record.id !== evt.project_id) {
+          return { projects };
+        }
+        if (evt.revision < cur.document.revision) {
+          return { projects };
+        }
+        const nextSnap: EditorProjectSnapshot = {
+          record: evt.record,
+          document: evt.document,
+          can_undo: evt.can_undo,
+          can_redo: evt.can_redo,
+          undo_label: evt.undo_label,
+          redo_label: evt.redo_label,
+          cache_urls: evt.cache_urls,
+        };
+        appliedSnap = nextSnap;
+        return {
+          snapshot: nextSnap,
+          projects,
+          ...(evt.origin === "agent" && evt.affected_clip_ids.length > 0
+            ? { agentHighlightedClipIds: evt.affected_clip_ids }
+            : {}),
+        };
+      });
+      if (appliedSnap) {
+        hydrateProjectMediaSidecars(appliedSnap, get());
+        if (evt.origin === "agent" && evt.affected_clip_ids.length > 0) {
+          clearHighlightTimer();
+          const targetPid = evt.project_id;
+          highlightTimer = setTimeout(() => {
+            highlightTimer = null;
+            if (get().activeProjectId === targetPid) {
+              set({ agentHighlightedClipIds: [] });
+            }
+          }, appConfig.editor.agentHighlightMs);
+        }
+      }
+    },
+
+    receiveMediaCacheReady: (evt) => {
+      const cur = get().snapshot;
+      if (!cur || cur.record.id !== evt.project_id) return;
+      if (evt.revision < cur.document.revision) return;
+
+      let missedTrackRevision = false;
+      set((s) => {
+        const snap = s.snapshot;
+        if (!snap || snap.record.id !== evt.project_id) return {};
+        if (evt.revision < snap.document.revision) return {};
+        if (evt.revision > snap.document.revision) {
+          missedTrackRevision = true;
+        }
+        const hasItem = snap.document.media_bin.some((it) => it.id === evt.media_id);
+        const nextBin = hasItem
+          ? snap.document.media_bin.map((it) => (it.id === evt.media_id ? evt.item : it))
+          : snap.document.media_bin;
+        const nextCache = { ...(snap.cache_urls ?? {}), [evt.media_id]: evt.cache_urls };
+        return {
+          snapshot: {
+            ...snap,
+            document: {
+              ...snap.document,
+              // Never advance document.revision on media-cache events so missed track revisions stay detectable.
+              media_bin: nextBin,
+            },
+            cache_urls: nextCache,
+          },
+        };
+      });
+      if (evt.cache_urls.waveform_url) {
+        get().ensureWaveformLoaded(evt.project_id, evt.item, evt.cache_urls.waveform_url);
+      }
+      if (missedTrackRevision) {
+        void get().refreshActiveProject({ preserveError: true, preservePlayback: true });
+      }
+    },
+
+    copyGrade: (grade) => {
+      set({ copiedGrade: grade ? { ...grade } : null });
+    },
+
+    pasteGrade: async (clipIds, label) => {
+      const copied = get().copiedGrade;
+      if (!copied || clipIds.length === 0) return;
+      await get().applyOps([{ op: "update_clip", clip_ids: clipIds, grade: { ...copied } }], label);
+    },
+
+    importLUT: async (filePath) => {
+      const pid = get().activeProjectId;
+      if (!pid || !filePath.trim()) return null;
+      const epoch = sessionEpoch;
+      const seq = openSeq;
+      set({ error: null });
+      try {
+        const res = await rtClient.request(Actions.EDITOR_IMPORT_LUT, {
+          project_id: pid,
+          file_path: filePath.trim(),
+        });
+        if (res.signed_url && epoch === sessionEpoch && get().activeProjectId === pid) {
+          const endpoint = useConnectionStore.getState().endpoint;
+          const fullUrl = resolveMediaHttpUrl(res.signed_url, endpoint);
+          set((s) => ({ lutUrls: { ...s.lutUrls, [res.lut_path]: fullUrl } }));
+          try {
+            const txt = await fetch(fullUrl).then((r) => (r.ok ? r.text() : ""));
+            if (txt && epoch === sessionEpoch) {
+              const parsed = parseCubeLUT(txt);
+              set((s) => ({ lutCache: { ...s.lutCache, [res.lut_path]: parsed } }));
+            }
+          } catch {
+            // Non-fatal in headless test environments.
+          }
+        }
+        return res;
+      } catch (err) {
+        if (seq === openSeq && get().activeProjectId === pid) {
+          set({ error: toActionError(err) });
+        }
+        return null;
+      }
+    },
+
+    ensureLUTLoaded: (lutPath) => {
+      const clean = lutPath.trim();
+      const pid = get().activeProjectId;
+      if (!clean || !pid || get().lutCache[clean] || pendingLutLoads.has(clean)) return;
+      const epoch = sessionEpoch;
+      pendingLutLoads.add(clean);
+      void rtClient
+        .request(Actions.EDITOR_IMPORT_LUT, { project_id: pid, file_path: clean })
+        .then(async (res) => {
+          if (!res.signed_url || epoch !== sessionEpoch) return;
+          const endpoint = useConnectionStore.getState().endpoint;
+          const fullUrl = resolveMediaHttpUrl(res.signed_url, endpoint);
+          const txt = await fetch(fullUrl).then((r) => (r.ok ? r.text() : ""));
+          if (!txt || epoch !== sessionEpoch) return;
+          const parsed = parseCubeLUT(txt);
+          set((s) => ({
+            lutUrls: { ...s.lutUrls, [clean]: fullUrl, [res.lut_path]: fullUrl },
+            lutCache: { ...s.lutCache, [clean]: parsed, [res.lut_path]: parsed },
+          }));
+        })
+        .catch(() => {})
+        .finally(() => pendingLutLoads.delete(clean));
+    },
+
+    autoLevelClips: async (clipIds, targetLufs = -14) => {
+      const pid = get().activeProjectId;
+      if (!pid || clipIds.length === 0) return null;
+      const seq = openSeq;
+      set({ saving: true, error: null });
+      try {
+        const res = await rtClient.request(Actions.EDITOR_AUTO_LEVEL, {
+          project_id: pid,
+          clip_ids: clipIds,
+          target_lufs: targetLufs,
+        });
+        commitSnapshotIfCurrent(res.snapshot, seq);
+        return res;
+      } catch (err) {
+        set((s) => ({
+          saving: seq === openSeq && !mutationRunning ? false : s.saving,
+          ...(seq === openSeq && get().activeProjectId === pid
+            ? { error: toActionError(err) }
+            : {}),
+        }));
+        return null;
+      }
+    },
+
+    analyzeMedia: async (params) => {
+      const pid = params.project_id ?? get().activeProjectId;
+      if (!pid) return null;
+      const seq = openSeq;
+      set((s) => ({
+        analyzingMediaIds: { ...s.analyzingMediaIds, [params.media_id]: true },
+        error: null,
+      }));
+      try {
+        const res = await rtClient.request(Actions.EDITOR_ANALYZE_MEDIA, {
+          ...params,
+          project_id: pid,
+        });
+        let appliedSnapshot = false;
+        set((s) => {
+          const nextAnalyzing = { ...s.analyzingMediaIds };
+          delete nextAnalyzing[params.media_id];
+          const projects = s.projects.some((p) => p.id === res.snapshot.record.id)
+            ? s.projects.map((p) => (p.id === res.snapshot.record.id ? res.snapshot.record : p))
+            : [res.snapshot.record, ...s.projects];
+          if (s.activeProjectId !== pid || seq !== openSeq) {
+            return { analyzingMediaIds: nextAnalyzing, projects };
+          }
+          const prevEntry = s.analysisByMedia[params.media_id] ?? {};
+          const nextEntry: MediaAnalysisEntry = {
+            beats: res.beats ?? prevEntry.beats,
+            transcript: res.transcript ?? prevEntry.transcript,
+          };
+          const curRev = s.snapshot?.document.revision ?? 0;
+          const canCommitSnap =
+            s.activeProjectId === res.snapshot.record.id &&
+            res.snapshot.document.revision >= curRev;
+          if (canCommitSnap) appliedSnapshot = true;
+          return {
+            analyzingMediaIds: nextAnalyzing,
+            analysisByMedia: { ...s.analysisByMedia, [params.media_id]: nextEntry },
+            ...(canCommitSnap ? { snapshot: res.snapshot } : {}),
+            projects,
+          };
+        });
+        if (appliedSnapshot) {
+          hydrateProjectMediaSidecars(res.snapshot, get());
+        }
+        return res;
+      } catch (err) {
+        set((s) => {
+          const nextAnalyzing = { ...s.analyzingMediaIds };
+          delete nextAnalyzing[params.media_id];
+          return {
+            analyzingMediaIds: nextAnalyzing,
+            ...(s.activeProjectId === pid && seq === openSeq ? { error: toActionError(err) } : {}),
+          };
+        });
+        return null;
+      }
+    },
+
+    loadProjectAnalysis: async (projectId, mediaId) => {
+      const seq = openSeq;
+      try {
+        const res = await rtClient.request(Actions.EDITOR_GET_ANALYSIS, {
+          project_id: projectId,
+          ...(mediaId ? { media_id: mediaId } : {}),
+        });
+        if (!res.entries || res.entries.length === 0) return;
+        set((s) => {
+          if (seq !== openSeq || s.activeProjectId !== projectId) return {};
+          const merged = { ...s.analysisByMedia };
+          for (const e of res.entries) {
+            merged[e.media_id] = {
+              beats: e.beats ?? merged[e.media_id]?.beats,
+              transcript: e.transcript ?? merged[e.media_id]?.transcript,
+            };
+          }
+          return { analysisByMedia: merged };
+        });
+      } catch {
+        // keep existing cached analysis map
+      }
+    },
+
+    searchMedia: async (query) => {
+      const pid = get().activeProjectId;
+      const seq = ++searchSeq;
+      const openSnap = openSeq;
+      set({ searchQuery: query });
+      if (!pid || !query.trim()) {
+        set({ searchHits: null });
+        return [];
+      }
+      try {
+        const res = await rtClient.request(Actions.EDITOR_SEARCH_MEDIA, {
+          project_id: pid,
+          query: query.trim(),
+        });
+        if (seq !== searchSeq || openSnap !== openSeq || get().activeProjectId !== pid) {
+          return [];
+        }
+        set({ searchHits: res.hits });
+        return res.hits;
+      } catch (err) {
+        if (seq === searchSeq && openSnap === openSeq && get().activeProjectId === pid) {
+          set({ error: toActionError(err) });
+        }
+        return [];
+      }
+    },
+
+    cutToBeat: async (params) => {
+      const pid = params.project_id ?? get().activeProjectId;
+      if (!pid) return null;
+      const seq = openSeq;
+      set({ saving: true, error: null });
+      try {
+        const snap = await rtClient.request(Actions.EDITOR_CUT_TO_BEAT, {
+          ...params,
+          project_id: pid,
+        });
+        const applied = commitSnapshotIfCurrent(snap, seq);
+        if (applied) {
+          hydrateProjectMediaSidecars(snap, get());
+        }
+        return snap;
+      } catch (err) {
+        set((s) => ({
+          saving: seq === openSeq && !mutationRunning ? false : s.saving,
+          ...(seq === openSeq && get().activeProjectId === pid
+            ? { error: toActionError(err) }
+            : {}),
+        }));
+        return null;
+      }
+    },
+
+    resyncAfterReconnect: async () => {
+      const activeId = get().activeProjectId;
+      sessionEpoch += 1;
+      pendingAssetSigns.clear();
+      pendingLutLoads.clear();
+      set({ signedAssetUrls: {}, lutUrls: {} });
+      const listed = await fetchProjectsInternal();
+      if (!activeId) return;
+      if (get().activeProjectId !== activeId) return;
+      if (listed && !listed.some((p) => p.id === activeId)) {
+        get().closeProject();
+        return;
+      }
+      await get().refreshActiveProject({ preservePlayback: false });
+    },
+  };
+});

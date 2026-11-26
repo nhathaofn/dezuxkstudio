@@ -94,33 +94,45 @@ export function isTextProviderConfigured(
 }
 
 /**
- * Fallback helper when no PurposeText provider is configured:
- * opens the Agent Drawer chat tab and pre-fills the composer prompt for user inspection (never auto-sends).
+ * Opens the Agent Drawer chat tab and pre-fills the composer prompt for user inspection (never auto-sends).
  */
-export function delegateStudioStageToAgent(params: DelegateStudioStageParams): void {
+export function openAgentChatWithPrompt(prompt: string): void {
   const drawer = useAgentDrawerStore.getState();
   drawer.openPanel();
   drawer.setActiveTab("chat");
   drawer.setChatView("chat");
-  useAgentStore.getState().setPrompt(params.prompt);
+  useAgentStore.getState().setPrompt(prompt);
+}
+
+/**
+ * Fallback helper when no PurposeText provider is configured:
+ * opens the Agent Drawer chat tab and pre-fills the composer prompt for user inspection (never auto-sends).
+ */
+export function delegateStudioStageToAgent(params: DelegateStudioStageParams): void {
+  openAgentChatWithPrompt(params.prompt);
 }
 
 /** Returns the active billing source display string for an external agent provider. */
-export function getActiveBillingSource(providerId: string, compatibleProviders?: string[]): string {
+export function getActiveBillingSource(
+  providerId: string,
+  compatibleProviders?: string[],
+  compact = false
+): string {
+  const oauthLabel = compact ? "OAuth" : "OAuth / Subscription";
   const linkedKey = safeStorage.get(`agent_provider_link:${providerId}`);
-  if (!linkedKey) return "OAuth / Subscription";
+  if (!linkedKey) return oauthLabel;
   const builtins = useProvidersStore.getState().data?.builtins ?? [];
   const [targetProviderId, credId] = linkedKey.split(":");
   if (compatibleProviders && !compatibleProviders.includes(targetProviderId)) {
-    return "OAuth / Subscription";
+    return oauthLabel;
   }
   for (const b of builtins) {
     if (b.id === targetProviderId) {
       const cred = b.credentials?.find((c) => c.id === credId);
       if (cred) {
-        return `Linked API Key: ${cred.name}`;
+        return compact ? `Key: ${cred.name}` : `Linked API Key: ${cred.name}`;
       }
     }
   }
-  return "OAuth / Subscription";
+  return oauthLabel;
 }

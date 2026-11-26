@@ -1,0 +1,635 @@
+import React, { useEffect, useState } from "react";
+import {
+  AudioLines,
+  Captions,
+  Clapperboard,
+  Film,
+  FolderPlus,
+  Image as ImageIcon,
+  Music,
+  Plus,
+  Search,
+  Sparkles,
+  Square,
+  Type,
+} from "lucide-react";
+import { Button } from "../../../components/ui/Button";
+import {
+  Actions,
+  NodeTypes,
+  type MediaAssetItem,
+  type MediaItem,
+  type StudioShot,
+} from "../../../contracts/generated";
+import { getBridge, isDesktop } from "../../../lib/bridge";
+import { isMessageKey, useT } from "../../../lib/i18n";
+import { rtClient } from "../../../lib/rtClient";
+import { listMediaAssets, uploadMediaFile } from "../../../lib/rtClient/media";
+import { useConnectionStore } from "../../connection/useConnectionStore";
+import { findParam, useNodeSpec } from "../../workflow/useNodeSpecs";
+import { computeDocumentDurationMs } from "../core/timelineMath";
+import { SOLID_COLOR_PRESETS } from "../core/types";
+import { useEditorStore } from "../useEditorStore";
+
+type LibTab = "bin" | "library" | "studio" | "generators";
+
+export const MediaLibraryPanel: React.FC = () => {
+  const t = useT();
+  const snapshot = useEditorStore((s) => s.snapshot);
+  const selectedTrackId = useEditorStore((s) => s.selectedTrackId);
+  const importMedia = useEditorStore((s) => s.importMedia);
+  const applyOps = useEditorStore((s) => s.applyOps);
+  const analyzeMedia = useEditorStore((s) => s.analyzeMedia);
+  const analyzingMediaIds = useEditorStore((s) => s.analyzingMediaIds);
+  const searchQuery = useEditorStore((s) => s.searchQuery);
+  const searchHits = useEditorStore((s) => s.searchHits);
+  const searchMedia = useEditorStore((s) => s.searchMedia);
+  const setPlayheadMs = useEditorStore((s) => s.setPlayheadMs);
+  const endpoint = useConnectionStore((s) => s.endpoint);
+
+  const analyzeSpec = useNodeSpec(NodeTypes.EDITOR_ANALYZE);
+  const engineParam = findParam(analyzeSpec, "engine");
+  const sttEngineOptions = engineParam?.options?.length
+    ? engineParam.options
+    : ["auto", "provider", "whisper_cpp"];
+  const defaultSttEngine = engineParam?.default || sttEngineOptions[0] || "auto";
+
+  const [tab, setTab] = useState<LibTab>("bin");
+  const [globalAssets, setGlobalAssets] = useState<MediaAssetItem[]>([]);
+  const [studioShots, setStudioShots] = useState<StudioShot[]>([]);
+  const [sttEngineOverride, setSttEngineOverride] = useState<string | null>(null);
+  const sttEngine =
+    sttEngineOverride && sttEngineOptions.includes(sttEngineOverride)
+      ? sttEngineOverride
+      : defaultSttEngine;
+
+  const doc = snapshot?.document;
+  const linkedEpisodeId = snapshot?.record.studio_episode_id || "";
+
+  useEffect(() => {
+    if (tab !== "library") return;
+    let cancelled = false;
+    void listMediaAssets({ limit: 80 })
+      .then((res) => {
+        if (!cancelled) setGlobalAssets(res.assets ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tab]);
+
+  useEffect(() => {
+    if (!linkedEpisodeId || tab !== "studio") return;
+    let cancelled = false;
+    void rtClient
+      .request(Actions.STUDIO_EPISODE_GET, { id: linkedEpisodeId })
+      .then((res) => {
+        if (!cancelled) setStudioShots(res.shots ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [linkedEpisodeId, tab]);
+
+  if (!snapshot || !doc) return null;
+
+  const targetVideoTrackId = () => {
+    const sel = doc.tracks.find((tr) => tr.id === selectedTrackId && tr.kind === "video");
+    return sel?.id ?? doc.tracks.find((tr) => tr.kind === "video")?.id ?? "v1";
+  };
+
+  const targetAudioTrackId = () => {
+    const sel = doc.tracks.find((tr) => tr.id === selectedTrackId && tr.kind === "audio");
+    return sel?.id ?? doc.tracks.find((tr) => tr.kind === "audio")?.id ?? "a1";
+  };
+
+  const handleImportFilesDesktop = async () => {
+    const bridge = getBridge();
+    if (!bridge) return;
+    const files = await bridge.BrowseMediaFiles(t("editor.library.pickMedia"));
+    if (files.length > 0) {
+      await importMedia({ paths: files });
+    }
+  };
+
+  const handleUploadInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const uploadedPaths: string[] = [];
+    for (const f of Array.from(fileList)) {
+      try {
+        const up = await uploadMediaFile(f, endpoint);
+        if (up.path) uploadedPaths.push(up.path);
+      } catch {
+        // ignore individual upload failures
+      }
+    }
+    if (uploadedPaths.length > 0) {
+      await importMedia({ paths: uploadedPaths });
+    }
+    e.target.value = "";
+  };
+
+  const addMediaItemToTimeline = async (item: MediaItem) => {
+    const dur = item.duration_ms && item.duration_ms > 0 ? item.duration_ms : 5000;
+    const trackId = item.kind === "audio" ? targetAudioTrackId() : targetVideoTrackId();
+    const startMs = Math.max(0, useEditorStore.getState().playheadMs);
+    await applyOps(
+      [
+        {
+          op: "add_clip",
+          track_id: trackId,
+          linked_audio: item.kind === "video" && Boolean(item.has_audio),
+          clip: {
+            id: "",
+            track_id: trackId,
+            kind: item.kind,
+            media_id: item.id,
+            asset_id: item.asset_id,
+            media_path: item.media_path,
+            name: item.name,
+            start_ms: startMs,
+            duration_ms: dur,
+            source_start_ms: 0,
+            source_dur_ms: item.duration_ms || dur,
+          },
+        },
+      ],
+      t("editor.op.addClip")
+    );
+  };
+
+  const addSolidClip = async (color: string) => {
+    const trackId = targetVideoTrackId();
+    const startMs = Math.max(0, useEditorStore.getState().playheadMs);
+    await applyOps(
+      [
+        {
+          op: "add_clip",
+          track_id: trackId,
+          clip: {
+            id: "",
+            track_id: trackId,
+            kind: "solid",
+            name: `${t("editor.generator.solid")} ${color}`,
+            start_ms: startMs,
+            duration_ms: 3000,
+            solid_color: color,
+          },
+        },
+      ],
+      t("editor.op.addSolid")
+    );
+  };
+
+  const addTextClip = async (
+    presetName: string,
+    defaultText: string,
+    posY: number,
+    fontSize: number
+  ) => {
+    const videoTracks = doc.tracks.filter((tr) => tr.kind === "video");
+    const overlayTrack =
+      (videoTracks.length > 0 ? videoTracks[videoTracks.length - 1].id : undefined) ??
+      targetVideoTrackId();
+    const startMs = Math.max(0, useEditorStore.getState().playheadMs);
+    await applyOps(
+      [
+        {
+          op: "add_clip",
+          track_id: overlayTrack,
+          clip: {
+            id: "",
+            track_id: overlayTrack,
+            kind: "text",
+            name: presetName,
+            start_ms: startMs,
+            duration_ms: 3000,
+            text_style: {
+              text: defaultText,
+              font_size: fontSize,
+              bold: true,
+              color: "#FFFFFF",
+              bg_color: "#000000",
+              pos_x: 0.5,
+              pos_y: posY,
+            },
+          },
+        },
+      ],
+      t("editor.op.addText")
+    );
+  };
+
+  return (
+    <aside className="editor-pane editor-library" aria-label={t("editor.library.title")}>
+      <div className="editor-pane__header">
+        <span className="editor-pane__title">{t("editor.library.title")}</span>
+        {isDesktop() ? (
+          <Button variant="secondary" size="xs" onClick={() => void handleImportFilesDesktop()}>
+            <FolderPlus size={12} />
+            <span>{t("editor.library.import")}</span>
+          </Button>
+        ) : (
+          <label className="editor-upload-btn">
+            <FolderPlus size={12} />
+            <span>{t("editor.library.import")}</span>
+            <input
+              type="file"
+              multiple
+              accept="video/*,audio/*,image/*"
+              onChange={(e) => void handleUploadInput(e)}
+              hidden
+            />
+          </label>
+        )}
+      </div>
+
+      <div className="editor-tabs">
+        <button
+          type="button"
+          className={`editor-tab ${tab === "bin" ? "editor-tab--active" : ""}`}
+          onClick={() => setTab("bin")}
+        >
+          {t("editor.library.tabBin")} ({doc.media_bin.length})
+        </button>
+        <button
+          type="button"
+          className={`editor-tab ${tab === "library" ? "editor-tab--active" : ""}`}
+          onClick={() => setTab("library")}
+        >
+          {t("editor.library.tabGlobal")}
+        </button>
+        {linkedEpisodeId && (
+          <button
+            type="button"
+            className={`editor-tab ${tab === "studio" ? "editor-tab--active" : ""}`}
+            onClick={() => setTab("studio")}
+          >
+            {t("editor.library.tabStudio")}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`editor-tab ${tab === "generators" ? "editor-tab--active" : ""}`}
+          onClick={() => setTab("generators")}
+        >
+          {t("editor.library.tabGenerators")}
+        </button>
+      </div>
+
+      <div className="editor-pane__scroll">
+        {tab === "bin" && (
+          <div className="editor-media-list">
+            <div className="editor-search-row">
+              <Search size={13} />
+              <input
+                type="search"
+                className="editor-input"
+                placeholder={t("editor.library.searchPlaceholder")}
+                aria-label={t("editor.library.searchPlaceholder")}
+                value={searchQuery}
+                onChange={(e) => void searchMedia(e.target.value)}
+              />
+            </div>
+
+            {doc.media_bin.length === 0 ? (
+              <div className="editor-pane__empty">{t("editor.library.emptyBin")}</div>
+            ) : (
+              (() => {
+                const hitMap = new Map((searchHits ?? []).map((h) => [h.media_id, h]));
+                const visibleItems =
+                  searchQuery.trim() && searchHits
+                    ? doc.media_bin.filter((it) => hitMap.has(it.id))
+                    : doc.media_bin;
+                return visibleItems.map((item) => {
+                  const hit = hitMap.get(item.id);
+                  const busy = Boolean(analyzingMediaIds[item.id]);
+                  const kindKey = `editor.clipKind.${item.kind}`;
+                  return (
+                    <div
+                      key={item.id}
+                      className="editor-media-card"
+                      onDoubleClick={() => void addMediaItemToTimeline(item)}
+                    >
+                      <div className="editor-media-card__top">
+                        <span className="editor-media-row__icon">
+                          {item.kind === "video" ? (
+                            <Film size={14} />
+                          ) : item.kind === "audio" ? (
+                            <Music size={14} />
+                          ) : (
+                            <ImageIcon size={14} />
+                          )}
+                        </span>
+                        <div className="editor-media-row__info">
+                          <div className="editor-media-row__name" title={item.name}>
+                            {item.name}
+                          </div>
+                          <div className="editor-media-row__meta">
+                            <span>{isMessageKey(kindKey) ? t(kindKey) : item.kind}</span>
+                            {item.duration_ms ? (
+                              <span>{(item.duration_ms / 1000).toFixed(1)}s</span>
+                            ) : null}
+                            {item.proxy_path ? <span>{t("editor.library.proxyBadge")}</span> : null}
+                            {item.beats_ready && item.bpm ? (
+                              <span>
+                                {t("editor.library.bpmBadge", { bpm: Math.round(item.bpm) })}
+                              </span>
+                            ) : null}
+                            {item.transcript_ready ? (
+                              <span>{t("editor.library.captionedBadge")}</span>
+                            ) : null}
+                          </div>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          onClick={() => void addMediaItemToTimeline(item)}
+                          title={t("editor.library.insertClip")}
+                          aria-label={t("editor.library.insertClip")}
+                        >
+                          <Plus size={13} />
+                        </Button>
+                      </div>
+
+                      {item.scene_tags && item.scene_tags.length > 0 && (
+                        <div className="editor-tag-list">
+                          {item.scene_tags.map((tag) => (
+                            <span key={tag} className="editor-tag">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {hit && hit.match_fields.length > 0 && (
+                        <div className="editor-tag-list">
+                          {hit.match_fields.map((mf) => (
+                            <span key={mf} className="editor-tag">
+                              {t(`editor.library.matchField.${mf}` as never)}
+                            </span>
+                          ))}
+                          {hit.transcript_matches?.map((tm) => (
+                            <button
+                              key={tm.block_id}
+                              type="button"
+                              className="editor-tag editor-tag--clickable"
+                              onClick={() => setPlayheadMs(tm.start_ms)}
+                              title={tm.text}
+                            >
+                              {(tm.start_ms / 1000).toFixed(1)}s
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <input
+                        type="text"
+                        className="editor-notes-input"
+                        placeholder={t("editor.library.notesPlaceholder")}
+                        aria-label={t("editor.library.notesPlaceholder")}
+                        key={`notes-${item.id}-${item.notes ?? ""}`}
+                        defaultValue={item.notes ?? ""}
+                        onBlur={(e) => {
+                          const next = e.target.value.trim();
+                          if (next !== (item.notes ?? "")) {
+                            void applyOps(
+                              [{ op: "update_media_meta", media_id: item.id, notes: next }],
+                              t("editor.op.updateMedia")
+                            );
+                          }
+                        }}
+                      />
+
+                      <div className="editor-media-card__actions">
+                        {(item.kind === "audio" || (item.kind === "video" && item.has_audio)) && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              disabled={busy}
+                              onClick={() =>
+                                void analyzeMedia({
+                                  media_id: item.id,
+                                  mode: "beats",
+                                  apply_markers: true,
+                                })
+                              }
+                            >
+                              <AudioLines size={11} />
+                              <span>{t("editor.library.detectBeats")}</span>
+                            </Button>
+                            <select
+                              className="editor-select"
+                              value={sttEngine}
+                              onChange={(e) => setSttEngineOverride(e.target.value)}
+                              aria-label={t("editor.library.sttEngineLabel")}
+                            >
+                              {sttEngineOptions.map((opt) => {
+                                const optKey = `editor.library.sttEngine.${opt}`;
+                                return (
+                                  <option key={opt} value={opt}>
+                                    {isMessageKey(optKey) ? t(optKey) : opt}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              disabled={busy}
+                              onClick={() =>
+                                void analyzeMedia({
+                                  media_id: item.id,
+                                  mode: "transcript",
+                                  engine: sttEngine,
+                                  apply_captions: true,
+                                })
+                              }
+                            >
+                              <Captions size={11} />
+                              <span>{t("editor.library.transcribe")}</span>
+                            </Button>
+                          </>
+                        )}
+                        {(item.kind === "video" || item.kind === "image") && (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            disabled={busy}
+                            onClick={() =>
+                              void analyzeMedia({ media_id: item.id, mode: "scene_tags" })
+                            }
+                          >
+                            <Sparkles size={11} />
+                            <span>{t("editor.library.tagScene")}</span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                });
+              })()
+            )}
+          </div>
+        )}
+
+        {tab === "library" && (
+          <div className="editor-media-list">
+            {globalAssets.map((asset) => {
+              const assetKindKey = `editor.clipKind.${asset.kind}`;
+              return (
+                <div key={asset.id} className="editor-media-row">
+                  <span className="editor-media-row__icon">
+                    {asset.kind === "audio" ? (
+                      <Music size={14} />
+                    ) : asset.kind === "image" ? (
+                      <ImageIcon size={14} />
+                    ) : (
+                      <Film size={14} />
+                    )}
+                  </span>
+                  <div className="editor-media-row__info">
+                    <div className="editor-media-row__name">
+                      {asset.file_path.split(/[\\/]/).pop()}
+                    </div>
+                    <div className="editor-media-row__meta">
+                      <span>{isMessageKey(assetKindKey) ? t(assetKindKey) : asset.kind}</span>
+                      {asset.duration_sec ? <span>{asset.duration_sec.toFixed(1)}s</span> : null}
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    onClick={() => void importMedia({ asset_ids: [asset.id] })}
+                    title={t("editor.library.addToBin")}
+                    aria-label={t("editor.library.addToBin")}
+                  >
+                    <Plus size={13} />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === "studio" && (
+          <div className="editor-media-list">
+            {studioShots.map((sh) => {
+              const path = sh.video_path || sh.keyframe_path;
+              const assetId = sh.video_asset_id || sh.keyframe_asset_id;
+              return (
+                <div key={sh.id} className="editor-media-row">
+                  <span className="editor-media-row__icon">
+                    <Clapperboard size={14} />
+                  </span>
+                  <div className="editor-media-row__info">
+                    <div className="editor-media-row__name">
+                      #{sh.seq} {sh.title}
+                    </div>
+                    <div className="editor-media-row__meta">
+                      <span>{sh.duration_sec}s</span>
+                      {sh.video_path ? (
+                        <span>{t("editor.library.videoReadyBadge")}</span>
+                      ) : sh.keyframe_path ? (
+                        <span>{t("editor.library.keyframeBadge")}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  {path && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      onClick={() =>
+                        void importMedia({
+                          ...(assetId ? { asset_ids: [assetId] } : { paths: [path] }),
+                        })
+                      }
+                      title={t("editor.library.addToBin")}
+                      aria-label={t("editor.library.addToBin")}
+                    >
+                      <Plus size={13} />
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === "generators" && (
+          <div className="editor-generators">
+            <div className="editor-generators__group">
+              <div className="editor-generators__label">
+                <Type size={13} />
+                <span>{t("editor.generator.textPresets")}</span>
+              </div>
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() =>
+                  void addTextClip(
+                    t("editor.generator.titleClip"),
+                    t("editor.generator.sampleTitle"),
+                    0.5,
+                    64
+                  )
+                }
+              >
+                <Plus size={12} />
+                <span>{t("editor.generator.titleClip")}</span>
+              </Button>
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() =>
+                  void addTextClip(
+                    t("editor.generator.subtitleClip"),
+                    t("editor.generator.sampleSubtitle"),
+                    0.86,
+                    42
+                  )
+                }
+              >
+                <Plus size={12} />
+                <span>{t("editor.generator.subtitleClip")}</span>
+              </Button>
+            </div>
+
+            <div className="editor-generators__group">
+              <div className="editor-generators__label">
+                <Square size={13} />
+                <span>{t("editor.generator.solidColors")}</span>
+              </div>
+              <div className="editor-swatches">
+                {SOLID_COLOR_PRESETS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    className="editor-swatch-btn"
+                    style={{ backgroundColor: hex }}
+                    onClick={() => void addSolidClip(hex)}
+                    title={`${t("editor.generator.solid")} ${hex}`}
+                    aria-label={`${t("editor.generator.solid")} ${hex}`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="editor-generators__hint">
+              {t("editor.generator.hint", {
+                dur: (computeDocumentDurationMs(doc) / 1000).toFixed(1),
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};

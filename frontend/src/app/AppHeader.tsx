@@ -4,6 +4,7 @@ import { Bot, FolderArchive, Settings } from "lucide-react";
 import { useAgentDrawerStore } from "../features/agent/useAgentDrawerStore";
 import { useAgentStore } from "../features/agent/useAgentStore";
 import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
+import { Button } from "../components/ui/Button";
 import { StatusIndicator } from "../features/connection/StatusIndicator";
 import { useSystemStore } from "../features/system/useSystemStore";
 import { useT } from "../lib/i18n";
@@ -29,47 +30,51 @@ export const AppHeader: React.FC = () => {
                 key={path}
                 to={path}
                 end
-                className={({ isActive }) =>
-                  `ds-button ds-button--sm ${isActive ? "ds-button--primary" : "ds-button--secondary"}`
-                }
+                title={t(label)}
+                aria-label={t(label)}
+                className={({ isActive }) => `header-nav-link${isActive ? " is-active" : ""}`}
               >
-                <Icon size={14} /> {t(label)}
+                <Icon size={15} className="header-nav-link__icon" />
+                <span className="header-nav-link__label">{t(label)}</span>
               </NavLink>
             ))}
           </nav>
         </div>
         <div className="header-right">
           <StatusIndicator />
-          <button
-            type="button"
-            className={`ds-button ds-button--sm ds-button--icon ${mediaOpen ? "ds-button--primary" : "ds-button--secondary"}`}
+          <Button
+            variant={mediaOpen ? "soft" : "ghost"}
+            size="sm"
+            iconOnly
             onClick={toggleMediaDrawer}
             title={t("media.library.title")}
             aria-label={t("media.library.title")}
             aria-expanded={mediaOpen}
           >
-            <FolderArchive size={14} />
-          </button>
-          <button
-            type="button"
-            className={`ds-button ds-button--sm ds-button--icon agent-bot-btn ${agentOpen ? "ds-button--primary" : "ds-button--secondary"}`}
+            <FolderArchive size={15} />
+          </Button>
+          <Button
+            variant={agentOpen ? "soft" : "ghost"}
+            size="sm"
+            iconOnly
+            className="agent-bot-btn"
             onClick={toggleAgentPanel}
             title={t(agentOpen ? "header.closeAgent" : "header.openAgent")}
             aria-label={t(agentOpen ? "header.closeAgent" : "header.openAgent")}
             aria-expanded={agentOpen}
           >
-            <Bot size={14} />
+            <Bot size={15} />
             {agentOnline && <span className="agent-bot-btn__dot" aria-hidden="true" />}
-          </button>
+          </Button>
           <NavLink
             to={settingsRoute.path}
             className={({ isActive }) =>
-              `ds-button ds-button--sm ds-button--icon ${isActive ? "ds-button--primary" : "ds-button--secondary"}`
+              `ds-button ds-button--sm ds-button--icon ${isActive ? "ds-button--soft" : "ds-button--ghost"}`
             }
             title={t(settingsRoute.label)}
             aria-label={t(settingsRoute.label)}
           >
-            <Settings size={14} />
+            <Settings size={15} />
           </NavLink>
         </div>
       </div>

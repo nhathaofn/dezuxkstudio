@@ -8,6 +8,7 @@ import { uiLog } from "../features/logs/useLogStore";
 import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
 import { usePreferencesStore } from "../features/preferences/usePreferencesStore";
 import { useSystemStore } from "../features/system/useSystemStore";
+import { useEditorStore } from "../features/editor/useEditorStore";
 import { useStudioStore } from "../features/studio/useStudioStore";
 import { useNodeSpecsStore } from "../features/workflow/useNodeSpecs";
 import { onNativeEvent } from "../lib/bridge";
@@ -52,8 +53,11 @@ export function bootstrap(): void {
   );
   rtClient.on(Events.STUDIO_QUEUE_UPDATED, (p) => useStudioStore.getState().receiveQueueUpdated(p));
   rtClient.on(Events.STUDIO_COST_UPDATED, (p) => useStudioStore.getState().receiveCostUpdated(p));
-  rtClient.on(Events.STUDIO_TIMELINE_CHANGED, (p) =>
-    useStudioStore.getState().receiveTimelineChanged(p)
+  rtClient.on(Events.EDITOR_PROJECT_UPDATED, (p) =>
+    useEditorStore.getState().receiveProjectUpdated(p)
+  );
+  rtClient.on(Events.EDITOR_MEDIA_CACHE_READY, (p) =>
+    useEditorStore.getState().receiveMediaCacheReady(p)
   );
   rtClient.on(Events.MEDIA_ASSETS_CHANGED, () =>
     useMediaLibraryStore.getState().receiveAssetsChanged()
@@ -83,6 +87,7 @@ export function bootstrap(): void {
     uiLog.info(`connection: ${status}`);
     if (status !== "connected") {
       useStudioStore.getState().clearTransientState();
+      useEditorStore.getState().clearTransientState();
       return;
     }
     void usePreferencesStore.getState().load();
@@ -100,6 +105,7 @@ export function bootstrap(): void {
     void useAgentCustomizationsStore.getState().fetchCustomizations();
     if (!firstConnect) {
       void useStudioStore.getState().resyncAfterReconnect();
+      void useEditorStore.getState().resyncAfterReconnect();
     } else if (useStudioStore.getState().needsInitialConnectSync) {
       void useStudioStore.getState().fetchProjects();
     }

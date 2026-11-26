@@ -1,3 +1,9 @@
+// @ts-expect-error -- Vitest executes in Node; @types/node is not installed in frontend/package.json
+import { readdirSync, readFileSync } from "node:fs";
+// @ts-expect-error -- Vitest executes in Node; @types/node is not installed in frontend/package.json
+import { dirname, join, resolve } from "node:path";
+// @ts-expect-error -- Vitest executes in Node; @types/node is not installed in frontend/package.json
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { toolKeys, toolLabel } from "../../features/agent/toolLabels";
 import { ActionError } from "../rtClient";
@@ -14,11 +20,25 @@ import { vi as viCatalog } from "./vi";
 const enT: Translate = (key, vars) => translate("en", key, vars);
 const viT: Translate = (key, vars) => translate("vi", key, vars);
 
-const goSources = import.meta.glob<string>("../../../../internal/**/*.go", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+const INTERNAL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../internal");
+
+function collectGoSources(dir: string, acc: Array<[string, string]> = []): Array<[string, string]> {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    const normalized = fullPath.replaceAll("\\", "/");
+    if (entry.isDirectory()) {
+      if (normalized.endsWith("/internal/config") || normalized.includes("/internal/config/")) {
+        continue;
+      }
+      collectGoSources(fullPath, acc);
+    } else if (entry.isFile() && entry.name.endsWith(".go") && !entry.name.endsWith("_test.go")) {
+      acc.push([normalized, readFileSync(fullPath, "utf8")]);
+    }
+  }
+  return acc;
+}
+
+const goEntries = collectGoSources(INTERNAL_ROOT);
 
 function extractPlaceholders(template: string): string[] {
   const matches = template.match(/\{(\w+)\}/g);
@@ -45,9 +65,7 @@ describe("server message keys", () => {
   });
 
   it("covers 100% of backend Go WithMsg, MsgKey, and progress.Update keys in both en.ts and vi.ts", () => {
-    const entries = Object.entries(goSources).filter(
-      ([file]) => !file.endsWith("_test.go") && !file.includes("/internal/config/")
-    );
+    const entries = goEntries;
     expect(entries.length).toBeGreaterThan(50);
 
     const discoveredKeys = new Set<string>();
@@ -55,7 +73,7 @@ describe("server message keys", () => {
     const progressParamSets = new Map<string, string[][]>();
 
     const keyPattern =
-      /"((?:errors|studio\.progress|studio\.qc\.issue|studio\.preflight|studio\.batch|mediagen\.progress|watermark\.progress|tools\.progress|workflow\.progress|agent\.err|agent\.errors|agent\.notice)\.[a-zA-Z0-9_.]+)"/g;
+      /"((?:errors|editor\.progress|studio\.progress|studio\.qc\.issue|studio\.preflight|studio\.batch|mediagen\.progress|watermark\.progress|tools\.progress|workflow\.progress|agent\.err|agent\.errors|agent\.notice)\.[a-zA-Z0-9_.]+)"/g;
 
     for (const [, src] of entries) {
       for (const m of src.matchAll(keyPattern)) {
@@ -82,7 +100,7 @@ describe("server message keys", () => {
       }
 
       for (const m of src.matchAll(
-        /\bKey\s*:\s*"((?:studio|mediagen|watermark|tools|workflow)\.progress\.[a-z0-9_.]+)"([\s\S]{0,240})/g
+        /\bKey\s*:\s*"((?:editor|studio|mediagen|watermark|tools|workflow)\.progress\.[a-z0-9_.]+)"([\s\S]{0,240})/g
       )) {
         const key = m[1];
         discoveredKeys.add(key);
@@ -149,9 +167,7 @@ describe("server message keys", () => {
   });
 
   it("maps every MCP tool registered in internal/service/agent to localized toolLabels in en and vi", () => {
-    const agentFiles = Object.entries(goSources).filter(
-      ([file]) => file.includes("/internal/service/agent/") && !file.endsWith("_test.go")
-    );
+    const agentFiles = goEntries.filter(([file]) => file.includes("/internal/service/agent/"));
     expect(agentFiles.length).toBeGreaterThan(3);
 
     const mcpToolNames = new Set<string>();

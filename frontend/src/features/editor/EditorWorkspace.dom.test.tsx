@@ -1,0 +1,596 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Actions, type EditorProjectSnapshot } from "../../contracts/generated";
+import { rtClient } from "../../lib/rtClient";
+import { useAgentDrawerStore } from "../agent/useAgentDrawerStore";
+import { useAgentStore } from "../agent/useAgentStore";
+import { useNodeSpecsStore } from "../workflow/useNodeSpecs";
+import { EditorWorkspace } from "./components/EditorWorkspace";
+import { useEditorStore } from "./useEditorStore";
+
+function buildSnapshot(): EditorProjectSnapshot {
+  return {
+    record: {
+      id: "ed-dom-1",
+      slug: "ed-dom-1",
+      title: "DOM Test Edit",
+      root_dir: "C:/workspace/editor/ed-dom-1",
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      duration_ms: 5000,
+      created_at: 1000,
+      updated_at: 1000,
+    },
+    document: {
+      schema_version: 1,
+      revision: 3,
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      media_bin: [],
+      tracks: [
+        {
+          id: "v1",
+          kind: "video",
+          name: "V1",
+          clips: [
+            {
+              id: "clip-1",
+              track_id: "v1",
+              kind: "solid",
+              name: "Intro",
+              start_ms: 0,
+              duration_ms: 2000,
+              solid_color: "#112233",
+            },
+            {
+              id: "clip-2",
+              track_id: "v1",
+              kind: "solid",
+              name: "Main",
+              start_ms: 2000,
+              duration_ms: 3000,
+              solid_color: "#223344",
+            },
+          ],
+        },
+        {
+          id: "a1",
+          kind: "audio",
+          name: "A1",
+          clips: [],
+        },
+      ],
+      markers: [],
+      updated_at: 1000,
+    },
+    can_undo: true,
+    can_redo: false,
+    undo_label: "Add clip",
+  };
+}
+
+const origSendPrompt = useAgentStore.getState().sendPrompt;
+
+describe("EditorWorkspace DOM behavior", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    useNodeSpecsStore.setState({ specs: [], loading: false, error: null });
+    useAgentDrawerStore.setState({
+      panelOpen: false,
+      activeTab: "connections",
+      chatView: "history",
+    });
+    useAgentStore.setState({
+      prompt: "",
+      sending: false,
+      sendPrompt: origSendPrompt,
+    });
+    useEditorStore.setState({
+      activeProjectId: "ed-dom-1",
+      snapshot: buildSnapshot(),
+      selectedClipIds: [],
+      selectedTrackId: null,
+      agentHighlightedClipIds: [],
+      playheadMs: 1200,
+      playing: false,
+      shuttleRate: 1,
+      toolMode: "select",
+      saving: false,
+      exporting: false,
+      lastExportResult: null,
+      reframeGuide: { enabled: false, aspectRatio: "source", x: 0.5, y: 0.5 },
+      error: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    useEditorStore.getState().clearTransientState();
+    useAgentStore.setState({
+      prompt: "",
+      sending: false,
+      sendPrompt: origSendPrompt,
+    });
+    useEditorStore.setState({
+      activeProjectId: null,
+      snapshot: null,
+      selectedClipIds: [],
+      selectedTrackId: null,
+      agentHighlightedClipIds: [],
+      playheadMs: 0,
+      playing: false,
+      shuttleRate: 1,
+      toolMode: "select",
+      saving: false,
+      exporting: false,
+      lastExportResult: null,
+      reframeGuide: { enabled: false, aspectRatio: "source", x: 0.5, y: 0.5 },
+      error: null,
+    });
+  });
+
+  it("switches ContextInspector from Sequence to Clip Inspector when a clip is selected", () => {
+    const { container, queryByDisplayValue, getByDisplayValue } = render(<EditorWorkspace />);
+
+    const inspector = container.querySelector("aside.editor-inspector");
+    expect(inspector).toBeTruthy();
+    const sequenceTitle = inspector?.querySelector(".editor-pane__title")?.textContent ?? "";
+    expect(sequenceTitle.length).toBeGreaterThan(0);
+    expect(queryByDisplayValue("Intro")).toBeNull();
+
+    act(() => {
+      useEditorStore.setState({ selectedClipIds: ["clip-1"], selectedTrackId: "v1" });
+    });
+
+    const clipInspector = container.querySelector("aside.editor-inspector");
+    const clipTitle = clipInspector?.querySelector(".editor-pane__title")?.textContent ?? "";
+    expect(clipTitle).not.toBe(sequenceTitle);
+    expect(getByDisplayValue("Intro")).toBeTruthy();
+  });
+
+  it("opens MagicPopover, suggests @playhead and @clip-1, and inserts selected mention", () => {
+    const { container } = render(<EditorWorkspace />);
+
+    const pill = container.querySelector(".editor-magic-pill") as HTMLButtonElement;
+    expect(pill).toBeTruthy();
+    fireEvent.click(pill);
+
+    const popover = container.querySelector("form.editor-magic-popover");
+    expect(popover).toBeTruthy();
+
+    const textarea = container.querySelector(
+      "textarea.editor-magic-popover__input"
+    ) as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+
+    fireEvent.change(textarea, { target: { value: "Trim @" } });
+
+    const mentionsList = container.querySelector(".editor-magic-mentions");
+    expect(mentionsList).toBeTruthy();
+    expect(mentionsList?.textContent).toContain("@playhead");
+    expect(mentionsList?.textContent).toContain("clip-1");
+
+    const mentionButtons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(".editor-magic-mention-item")
+    );
+    const clipBtn = mentionButtons.find((btn) => btn.textContent?.includes("clip-1"));
+    expect(clipBtn).toBeTruthy();
+    fireEvent.click(clipBtn!);
+
+    expect(textarea.value).toContain("@clip-1");
+  });
+
+  it("MagicPopover handleSend formats editor context, opens AgentDrawer, and invokes useAgentStore.sendPrompt", async () => {
+    const sendPromptMock = vi.fn().mockResolvedValue(undefined);
+    useAgentStore.setState({ sendPrompt: sendPromptMock });
+    useEditorStore.setState({
+      selectedClipIds: ["clip-1", "clip-2"],
+      playheadMs: 1200,
+    });
+
+    const { container } = render(<EditorWorkspace />);
+
+    const pill = container.querySelector(".editor-magic-pill") as HTMLButtonElement;
+    fireEvent.click(pill);
+
+    const form = container.querySelector("form.editor-magic-popover") as HTMLFormElement;
+    const textarea = container.querySelector(
+      "textarea.editor-magic-popover__input"
+    ) as HTMLTextAreaElement;
+
+    // Whitespace-only input does not submit.
+    fireEvent.change(textarea, { target: { value: "   " } });
+    fireEvent.submit(form);
+    expect(sendPromptMock).not.toHaveBeenCalled();
+
+    fireEvent.change(textarea, { target: { value: "Trim intro cleanly" } });
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      expect(sendPromptMock).toHaveBeenCalledTimes(1);
+    });
+
+    const drawer = useAgentDrawerStore.getState();
+    expect(drawer.panelOpen).toBe(true);
+    expect(drawer.activeTab).toBe("chat");
+    expect(drawer.chatView).toBe("chat");
+
+    expect(useAgentStore.getState().prompt).toBe(
+      'Trim intro cleanly\n\n[Video Editor Context: project_id=ed-dom-1, revision=3, playhead_ms=1200 (00:00:01:06), selected_clip_ids=clip-1,clip-2]\n(Use editor_* MCP tools directly on project_id="ed-dom-1".)'
+    );
+    expect(container.querySelector("form.editor-magic-popover")).toBeNull();
+  });
+
+  it("applies agent-highlight class only to highlighted clips and dispatches EDITOR_UNDO / EDITOR_REDO with expected_revision", async () => {
+    const snap = buildSnapshot();
+    const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_UNDO) {
+        return Promise.resolve({
+          ...snap,
+          document: { ...snap.document, revision: 4 },
+          can_undo: false,
+          can_redo: true,
+          redo_label: "Add clip",
+        }) as never;
+      }
+      if (action === Actions.EDITOR_REDO) {
+        return Promise.resolve({
+          ...snap,
+          document: { ...snap.document, revision: 5 },
+          can_undo: true,
+          can_redo: false,
+        }) as never;
+      }
+      return Promise.resolve(snap) as never;
+    });
+
+    const { container } = render(<EditorWorkspace />);
+
+    act(() => {
+      useEditorStore.setState({ agentHighlightedClipIds: ["clip-2"] });
+    });
+
+    const clip1El = container.querySelector('[data-clip-id="clip-1"]');
+    const clip2El = container.querySelector('[data-clip-id="clip-2"]');
+    expect(clip1El).toBeTruthy();
+    expect(clip2El).toBeTruthy();
+    expect(clip1El?.classList.contains("editor-clip--agent-highlight")).toBe(false);
+    expect(clip2El?.classList.contains("editor-clip--agent-highlight")).toBe(true);
+
+    const topButtons = container.querySelectorAll<HTMLButtonElement>(
+      ".editor-topbar__right button"
+    );
+    const undoBtn = topButtons[0];
+    const redoBtn = topButtons[1];
+    expect(undoBtn).toBeTruthy();
+    expect(redoBtn).toBeTruthy();
+    expect(undoBtn.disabled).toBe(false);
+    expect(redoBtn.disabled).toBe(true);
+
+    fireEvent.click(undoBtn);
+
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(Actions.EDITOR_UNDO, {
+        project_id: snap.record.id,
+        origin: "user",
+        expected_revision: 3,
+      });
+    });
+
+    await waitFor(() => {
+      expect(redoBtn.disabled).toBe(false);
+    });
+
+    fireEvent.click(redoBtn);
+
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(Actions.EDITOR_REDO, {
+        project_id: snap.record.id,
+        origin: "user",
+        expected_revision: 4,
+      });
+    });
+  });
+
+  it("blocks global window shortcuts when ShortcutsDialog or ExportDialog is open", () => {
+    const requestSpy = vi.spyOn(rtClient, "request").mockResolvedValue({ encoders: [] } as never);
+    useEditorStore.setState({ selectedClipIds: ["clip-1"] });
+
+    const { container } = render(<EditorWorkspace />);
+
+    // Baseline: shortcuts work when no modal is open.
+    fireEvent.keyDown(window, { key: " " });
+    expect(useEditorStore.getState().playing).toBe(true);
+    fireEvent.keyDown(window, { key: "c" });
+    expect(useEditorStore.getState().toolMode).toBe("razor");
+
+    // Open ShortcutsDialog -> global shortcuts must be blocked.
+    const shortcutsBtn = container.querySelector(
+      '.editor-topbar__right button[aria-label="Keyboard Shortcuts"]'
+    ) as HTMLButtonElement | null;
+    expect(shortcutsBtn).toBeTruthy();
+    fireEvent.click(shortcutsBtn!);
+    expect(container.querySelector('[role="dialog"][aria-modal="true"]')).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "v" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(useEditorStore.getState().playing).toBe(true);
+    expect(useEditorStore.getState().toolMode).toBe("razor");
+    expect(requestSpy).not.toHaveBeenCalledWith(Actions.EDITOR_APPLY_OPS, expect.anything());
+
+    // Escape closes ShortcutsDialog -> shortcuts resume.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(container.querySelector('[role="dialog"][aria-modal="true"]')).toBeNull();
+
+    // Open ExportDialog -> global shortcuts must also be blocked.
+    const exportBtn = Array.from(container.querySelectorAll(".editor-topbar__right button")).find(
+      (b) => /export|xuất/i.test(b.textContent ?? "")
+    ) as HTMLButtonElement | undefined;
+    expect(exportBtn).toBeTruthy();
+    fireEvent.click(exportBtn!);
+    expect(container.querySelector(".editor-modal")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "v" });
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(useEditorStore.getState().playing).toBe(true);
+    expect(useEditorStore.getState().toolMode).toBe("razor");
+    expect(useEditorStore.getState().shuttleRate).toBe(1);
+    expect(requestSpy).not.toHaveBeenCalledWith(Actions.EDITOR_APPLY_OPS, expect.anything());
+  });
+
+  it("renders beat grid, captions track, Grade/Transform inspector, Smart Search, and Reframe/Loudness export", async () => {
+    const snap = buildSnapshot();
+    snap.document.media_bin = [
+      {
+        id: "m-1",
+        media_path: "C:/workspace/clip.mp4",
+        name: "rooftop_neon.mp4",
+        kind: "video",
+        duration_ms: 5000,
+        has_audio: true,
+        beats_ready: true,
+        transcript_ready: true,
+        bpm: 120,
+        scene_tags: ["cyberpunk", "night"],
+      },
+    ];
+    snap.document.tracks[0].clips[0] = {
+      ...snap.document.tracks[0].clips[0],
+      kind: "video",
+      media_id: "m-1",
+      media_path: "C:/workspace/clip.mp4",
+      fade_in_ms: 400,
+      transition_in: { kind: "dissolve", duration_ms: 500 },
+    };
+    snap.document.captions = {
+      enabled: true,
+      blocks: [{ id: "cap-1", start_ms: 200, end_ms: 1800, text: "Neon rooftop cut" }],
+    };
+
+    const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_SEARCH_MEDIA) {
+        return Promise.resolve({
+          hits: [
+            {
+              media_id: "m-1",
+              name: "rooftop_neon.mp4",
+              match_fields: ["transcript"],
+              transcript_matches: [
+                { block_id: "cap-1", start_ms: 500, end_ms: 1500, text: "Neon rooftop cut" },
+              ],
+            },
+          ],
+        }) as never;
+      }
+      if (action === Actions.EDITOR_ENCODERS) {
+        return Promise.resolve({ encoders: [] }) as never;
+      }
+      if (action === Actions.EDITOR_EXPORT) {
+        return Promise.resolve({
+          output_path: "out.mp4",
+          encoder_used: "libx264",
+          width: 1080,
+          height: 1920,
+          duration_sec: 5,
+        }) as never;
+      }
+      return Promise.resolve(snap) as never;
+    });
+
+    act(() => {
+      useEditorStore.setState({
+        snapshot: snap,
+        analysisByMedia: {
+          "m-1": {
+            beats: {
+              bpm: 120,
+              confidence: 0.9,
+              duration_ms: 5000,
+              beats_ms: [500, 1000, 1500],
+              bars_ms: [500],
+            },
+          },
+        },
+      });
+    });
+
+    const { container } = render(<EditorWorkspace />);
+
+    // Beat grid lines, Fade overlay, Transition badge & Captions track row render
+    expect(container.querySelectorAll(".editor-beat-line").length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelector(".editor-clip__fade--in")).toBeTruthy();
+    expect(container.querySelector(".editor-clip__trans-badge")).toBeTruthy();
+    const capBlock = container.querySelector(".editor-clip--caption") as HTMLElement;
+    expect(capBlock).toBeTruthy();
+    fireEvent.click(capBlock);
+    expect(container.querySelector(".editor-inspector .editor-badge")?.textContent).toBe("STT");
+
+    // Select video clip -> Color & Look / Transform / Speed / Transition inspector appear
+    act(() => {
+      useEditorStore.getState().selectClips(["clip-1"], "v1");
+    });
+    expect(container.querySelector(".editor-inspector__svg")).toBeTruthy();
+
+    // Smart search in Media Library triggers EDITOR_SEARCH_MEDIA and renders clickable timestamp pill
+    const searchInput = container.querySelector(
+      '.editor-media-list input[type="search"]'
+    ) as HTMLInputElement;
+    expect(searchInput).toBeTruthy();
+    fireEvent.change(searchInput, { target: { value: "Neon" } });
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(Actions.EDITOR_SEARCH_MEDIA, {
+        project_id: snap.record.id,
+        query: "Neon",
+      });
+    });
+    await waitFor(() => {
+      expect(container.querySelector(".editor-tag--clickable")?.textContent).toBe("0.5s");
+    });
+
+    // Open Export dialog, choose 9:16 + youtube, submit & verify Reframe / Loudness / InOut / Overwrite payload
+    const exportBtn = Array.from(container.querySelectorAll(".editor-topbar__right button")).find(
+      (b) => /export|xuất/i.test(b.textContent ?? "")
+    ) as HTMLButtonElement | undefined;
+    expect(exportBtn).toBeTruthy();
+    fireEvent.click(exportBtn!);
+    const modal = container.querySelector(".editor-modal");
+    expect(modal).toBeTruthy();
+    const selects = modal!.querySelectorAll("select");
+    // Selects order in modal: encoder [0], quality [1], resolution [2], fps [3], aspectRatio [4], loudness [5]
+    fireEvent.change(selects[4], { target: { value: "9:16" } });
+    fireEvent.change(selects[5], { target: { value: "youtube" } });
+    expect(container.querySelector(".editor-reframe-overlay")).toBeTruthy();
+    fireEvent.submit(modal!.querySelector("form")!);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_EXPORT,
+        expect.objectContaining({
+          aspect_ratio: "9:16",
+          loudness_target: "youtube",
+          use_in_out_range: false,
+          reframe_x: 0,
+          reframe_y: 0,
+          overwrite: false,
+        }),
+        expect.anything()
+      );
+    });
+  });
+
+  it("toggles In/Out range, overwrite, and reframe guide controls mapping [0..100]% to [-1..1]", async () => {
+    const snap = buildSnapshot();
+    snap.document.in_point_ms = 500;
+    snap.document.out_point_ms = 3500;
+    useEditorStore.setState({ snapshot: snap });
+
+    const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_ENCODERS) {
+        return Promise.resolve({ encoders: [] }) as never;
+      }
+      if (action === Actions.EDITOR_EXPORT) {
+        return Promise.resolve({
+          output_path: "out.mp4",
+          encoder_used: "libx264",
+          width: 1080,
+          height: 1920,
+          duration_sec: 3,
+        }) as never;
+      }
+      return Promise.resolve(snap) as never;
+    });
+
+    const { container } = render(<EditorWorkspace />);
+
+    const exportBtn = Array.from(container.querySelectorAll(".editor-topbar__right button")).find(
+      (b) => /export|xuất/i.test(b.textContent ?? "")
+    ) as HTMLButtonElement;
+    fireEvent.click(exportBtn);
+
+    const modal = container.querySelector(".editor-modal")!;
+    const aspectSelect = modal.querySelectorAll("select")[4];
+    fireEvent.change(aspectSelect, { target: { value: "9:16" } });
+    expect(container.querySelector(".editor-reframe-overlay")).toBeTruthy();
+
+    // Checkboxes inside ExportDialog when 9:16 + In/Out exist:
+    // [0] Show interactive reframe guide, [1] Export In/Out range only, [2] Overwrite existing file
+    const checkboxes = modal.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(checkboxes).toHaveLength(3);
+    expect(checkboxes[0].checked).toBe(true);
+    expect(checkboxes[1].checked).toBe(true);
+    expect(checkboxes[2].checked).toBe(false);
+
+    // Toggle interactive reframe guide off and back on.
+    fireEvent.click(checkboxes[0]);
+    expect(container.querySelector(".editor-reframe-overlay")).toBeNull();
+    fireEvent.click(checkboxes[0]);
+    expect(container.querySelector(".editor-reframe-overlay")).toBeTruthy();
+
+    // Adjust Focus X / Focus Y sliders (75% -> 0.5, 25% -> -0.5) and enable overwrite.
+    const sliders = modal.querySelectorAll<HTMLInputElement>('input[type="range"]');
+    expect(sliders).toHaveLength(2);
+    fireEvent.change(sliders[0], { target: { value: "75" } });
+    fireEvent.change(sliders[1], { target: { value: "25" } });
+    fireEvent.click(checkboxes[2]);
+
+    expect(useEditorStore.getState().reframeGuide).toEqual({
+      enabled: true,
+      aspectRatio: "9:16",
+      x: 0.75,
+      y: 0.25,
+    });
+
+    fireEvent.submit(modal.querySelector("form")!);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_EXPORT,
+        expect.objectContaining({
+          aspect_ratio: "9:16",
+          reframe_x: 0.5,
+          reframe_y: -0.5,
+          use_in_out_range: true,
+          in_point_ms: 500,
+          out_point_ms: 3500,
+          overwrite: true,
+        }),
+        expect.anything()
+      );
+    });
+
+    // Uncheck In/Out range and push sliders to extremes [0, 100] -> [-1, 1].
+    fireEvent.click(checkboxes[1]);
+    fireEvent.change(sliders[0], { target: { value: "0" } });
+    fireEvent.change(sliders[1], { target: { value: "100" } });
+
+    fireEvent.submit(modal.querySelector("form")!);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_EXPORT,
+        expect.objectContaining({
+          aspect_ratio: "9:16",
+          reframe_x: -1,
+          reframe_y: 1,
+          use_in_out_range: false,
+          overwrite: true,
+        }),
+        expect.anything()
+      );
+    });
+    const lastExportCall = [...requestSpy.mock.calls]
+      .reverse()
+      .find(([action]) => action === Actions.EDITOR_EXPORT);
+    expect(lastExportCall?.[1]).not.toHaveProperty("in_point_ms");
+    expect(lastExportCall?.[1]).not.toHaveProperty("out_point_ms");
+
+    // Closing dialog disables reframe guide overlay.
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useEditorStore.getState().reframeGuide.enabled).toBe(false);
+    expect(container.querySelector(".editor-reframe-overlay")).toBeNull();
+  });
+});
