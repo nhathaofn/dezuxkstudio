@@ -25,7 +25,6 @@ const (
 	BaselineVideoWidth  = 1920
 	BaselineVideoHeight = 1080
 	BaselineVideoFPS    = 24
-	DefaultBGMVolume    = 0.22
 
 	// MaxSlugLength bounds filesystem-safe project and episode directory slugs.
 	MaxSlugLength = 64
@@ -196,34 +195,6 @@ func EpisodeStages() []EpisodeStage {
 	}
 }
 
-// OverrunPolicy defines how timeline_auto_assemble handles speech audio longer than its video shot.
-type OverrunPolicy string
-
-const (
-	OverrunWarn            OverrunPolicy = "warn"
-	OverrunFreezeLastFrame OverrunPolicy = "freeze_last_frame"
-	OverrunSpeedFit        OverrunPolicy = "speed_fit"
-)
-
-// OverrunPolicies returns all supported timeline speech overrun policies.
-func OverrunPolicies() []OverrunPolicy {
-	return []OverrunPolicy{OverrunWarn, OverrunFreezeLastFrame, OverrunSpeedFit}
-}
-
-// Valid reports whether p is a supported OverrunPolicy.
-func (p OverrunPolicy) Valid() bool {
-	return slices.Contains(OverrunPolicies(), p)
-}
-
-// ValidateOverrunPolicy checks that p is a supported OverrunPolicy.
-func ValidateOverrunPolicy(p OverrunPolicy) error {
-	if !p.Valid() {
-		return apperr.Validation(fmt.Sprintf("unsupported overrun policy %q", p)).
-			WithMsg("errors.studio.invalid_overrun_policy", map[string]any{"value": string(p)})
-	}
-	return nil
-}
-
 // Project represents a film studio project backed by SQLite + workspace JSON/media files.
 type Project struct {
 	ID                 string         `json:"id"`
@@ -245,18 +216,17 @@ type Project struct {
 
 // Episode represents one episode within a project.
 type Episode struct {
-	ID               string       `json:"id"`
-	ProjectID        string       `json:"project_id"`
-	Code             string       `json:"code"`
-	Title            string       `json:"title"`
-	Stage            EpisodeStage `json:"stage"`
-	RawScriptPath    string       `json:"raw_script_path"`
-	ScriptJSONPath   string       `json:"script_json_path"`
-	AssetsJSONPath   string       `json:"assets_json_path"`
-	ShotsJSONPath    string       `json:"shots_json_path"`
-	TimelineJSONPath string       `json:"timeline_json_path"`
-	CreatedAt        int64        `json:"created_at"`
-	UpdatedAt        int64        `json:"updated_at"`
+	ID             string       `json:"id"`
+	ProjectID      string       `json:"project_id"`
+	Code           string       `json:"code"`
+	Title          string       `json:"title"`
+	Stage          EpisodeStage `json:"stage"`
+	RawScriptPath  string       `json:"raw_script_path"`
+	ScriptJSONPath string       `json:"script_json_path"`
+	AssetsJSONPath string       `json:"assets_json_path"`
+	ShotsJSONPath  string       `json:"shots_json_path"`
+	CreatedAt      int64        `json:"created_at"`
+	UpdatedAt      int64        `json:"updated_at"`
 }
 
 // NormalizedScript is the structured screenplay representation produced by tool.script_normalize.
@@ -333,6 +303,7 @@ type Shot struct {
 	Title           string         `json:"title"`
 	ShotMode        ShotMode       `json:"shot_mode"`
 	DurationSec     int            `json:"duration_sec"`
+	Seed            *int           `json:"seed,omitempty"`
 	ImagePrompt     string         `json:"image_prompt"`
 	VideoPrompt     string         `json:"video_prompt"`
 	NarrationText   string         `json:"narration_text"`
@@ -608,6 +579,20 @@ func (s *Shot) ValidateWithLimits(maxDurationSec, defaultDurationSec int) error 
 		return err
 	}
 	return ValidateShotStatus(s.Status)
+}
+
+// ValidateShotSpeechExclusive enforces Hybrid Split discipline: a shot cannot combine non-empty narration_text and dialogues.
+func ValidateShotSpeechExclusive(narrationText string, dialogues []DialogueLine) error {
+	if strings.TrimSpace(narrationText) == "" {
+		return nil
+	}
+	for _, d := range dialogues {
+		if strings.TrimSpace(d.Line) != "" {
+			return apperr.Validation("shot cannot set both narration_text and dialogues; split narration and character dialogue onto separate shots").
+				WithMsg("errors.studio.dual_speech_conflict", nil)
+		}
+	}
+	return nil
 }
 
 // NormalizeCodeTag ensures an @Tag identifier is well-formed (e.g. "@Hero").
@@ -1022,7 +1007,7 @@ type Repository interface {
 	UpsertShot(ctx context.Context, s Shot) (Shot, error)
 	ReplaceShots(ctx context.Context, episodeID string, shots []Shot) ([]Shot, error)
 	ReorderShots(ctx context.Context, episodeID string, shotIDs []string) ([]Shot, error)
+	DeleteShot(ctx context.Context, id string) error
 
 	Phase2Repository
-	Phase3Repository
 }

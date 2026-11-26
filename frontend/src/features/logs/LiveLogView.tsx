@@ -21,7 +21,7 @@ export const LiveLogView: React.FC = () => {
         icon={Terminal}
         title={t("logs.title")}
         actions={
-          <Button onClick={clear} disabled={entries.length === 0}>
+          <Button variant="ghost" size="sm" onClick={clear} disabled={entries.length === 0}>
             <Trash2 size={13} /> {t("logs.clear")}
           </Button>
         }

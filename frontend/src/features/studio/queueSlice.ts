@@ -1,5 +1,6 @@
 import {
   Actions,
+  type StudioMaskEditPayload,
   type StudioQueueEnqueuePayload,
   type StudioRunStageAction,
 } from "../../contracts/generated";
@@ -68,6 +69,24 @@ export function createQueueSlice(
           approved: true,
         });
       }
+      if (pending.mode === "dub_mux") {
+        return get().runShotDubMux({
+          ...(pending.opts as Parameters<StudioState["runShotDubMux"]>[0]),
+          approved: true,
+        });
+      }
+      if (pending.mode === "lipsync") {
+        return get().runShotLipSync({
+          ...(pending.opts as Parameters<StudioState["runShotLipSync"]>[0]),
+          approved: true,
+        });
+      }
+      if (pending.mode === "mask_edit") {
+        return get().applyMaskEdit({
+          ...(pending.opts as unknown as StudioMaskEditPayload),
+          approved: true,
+        });
+      }
       return get().runStage(pending.stage as StudioRunStageAction, {
         ...pending.opts,
         approved: true,
@@ -91,7 +110,13 @@ export function createQueueSlice(
       const proj = get().projectDetail?.project;
       if (!epId || !proj) return false;
       if (!proj.auto_approve_batches && !payload.approved) {
-        const preflight = await get().runBatchPreflight(payload.stage, payload.model, undefined);
+        const itemCount =
+          payload.shot_ids && payload.shot_ids.length > 0
+            ? payload.shot_ids.length
+            : payload.asset_ids && payload.asset_ids.length > 0
+              ? payload.asset_ids.length
+              : undefined;
+        const preflight = await get().runBatchPreflight(payload.stage, payload.model, itemCount);
         if (!preflight) {
           return false;
         }
@@ -113,10 +138,12 @@ export function createQueueSlice(
           approved: payload.approved ?? true,
         });
         const incoming = res.jobs ?? [];
+        const summary = res.summary ?? "";
         set((s) => ({
           saving: false,
           jobs: [...incoming, ...s.jobs.filter((x) => !incoming.some((n) => n.id === x.id))],
-          lastSummary: res.summary ?? "",
+          lastSummary: summary,
+          enqueueNotice: incoming.length > 0 ? summary || payload.stage : s.enqueueNotice,
         }));
         return true;
       } catch (err) {

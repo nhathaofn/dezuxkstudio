@@ -4,7 +4,7 @@ export interface PickMediaOptions {
   title?: string;
   multiple?: boolean;
   accept?: string;
-  kind?: "image" | "video" | "audio" | "directory" | "executable";
+  kind?: "image" | "video" | "audio" | "media" | "directory" | "executable";
 }
 
 export interface PickMediaResult {
@@ -43,15 +43,33 @@ export async function pickMediaFiles(options: PickMediaOptions = {}): Promise<Pi
         };
       }
 
-      if (
-        (kind === "executable" || kind === "video" || kind === "audio") &&
-        bridge.BrowseExecutable
-      ) {
+      if (kind === "executable" && bridge.BrowseExecutable) {
         const picked = await bridge.BrowseExecutable(title);
         return {
           paths: picked ? [picked] : [],
           files: [],
         };
+      }
+
+      if (kind === "video" || kind === "audio" || kind === "media") {
+        if (multiple) {
+          if (bridge.BrowseMediaFiles) {
+            const picked = await bridge.BrowseMediaFiles(title);
+            return {
+              paths: Array.isArray(picked) ? picked.filter(Boolean) : [],
+              files: [],
+            };
+          }
+          return { paths: [], files: [] };
+        }
+        if (bridge.BrowseMedia) {
+          const picked = await bridge.BrowseMedia(title);
+          return {
+            paths: picked ? [picked] : [],
+            files: [],
+          };
+        }
+        return { paths: [], files: [] };
       }
 
       // Default kind === "image"

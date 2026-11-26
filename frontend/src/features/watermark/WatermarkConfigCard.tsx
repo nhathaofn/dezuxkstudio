@@ -1,9 +1,10 @@
 import React, { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Sparkles, Crosshair, Cpu, Film, FolderOpen } from "lucide-react";
+import { Sparkles, Crosshair, Cpu, Film, FolderOpen, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Dialog } from "../../components/ui/Dialog";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { Switch } from "../../components/ui/Switch";
 import { MediaInputNode } from "../../components/ui/MediaDropZone";
 import { getBridge } from "../../lib/bridge";
@@ -38,6 +39,9 @@ export const WatermarkConfigCard: React.FC = () => {
     videoHeight,
     videoCropEdge,
     videoCropPx,
+    loading,
+    result,
+    videoResult,
     setMediaKind,
     setInputPaths,
     setQueuedFiles,
@@ -56,6 +60,9 @@ export const WatermarkConfigCard: React.FC = () => {
     setVideoHeight,
     setVideoCropEdge,
     setVideoCropPx,
+    removeWatermark,
+    removeVideoWatermark,
+    reset,
   } = useWatermarkStore(
     useShallow((s) => ({
       mediaKind: s.mediaKind,
@@ -75,6 +82,9 @@ export const WatermarkConfigCard: React.FC = () => {
       videoHeight: s.videoHeight,
       videoCropEdge: s.videoCropEdge,
       videoCropPx: s.videoCropPx,
+      loading: s.loading,
+      result: s.result,
+      videoResult: s.videoResult,
       setMediaKind: s.setMediaKind,
       setInputPaths: s.setInputPaths,
       setQueuedFiles: s.setQueuedFiles,
@@ -93,6 +103,9 @@ export const WatermarkConfigCard: React.FC = () => {
       setVideoHeight: s.setVideoHeight,
       setVideoCropEdge: s.setVideoCropEdge,
       setVideoCropPx: s.setVideoCropPx,
+      removeWatermark: s.removeWatermark,
+      removeVideoWatermark: s.removeVideoWatermark,
+      reset: s.reset,
     }))
   );
 
@@ -140,12 +153,14 @@ export const WatermarkConfigCard: React.FC = () => {
   };
 
   const totalFiles = inputPaths.length > 0 ? inputPaths.length : inputPath ? 1 : 0;
+  const hasInputs = mediaKind === "video" ? Boolean(videoInputPath) : totalFiles > 0;
+  const hasOutputs = mediaKind === "video" ? Boolean(videoResult) : Boolean(result);
 
   const renderOutputDirField = () =>
     isRemoteMode ? null : (
       <div className="form-group">
         <label className="field-label">{t("watermark.outputDir")}</label>
-        <div className="watermark-dir-row">
+        <div className="input-action-row watermark-dir-row">
           <input
             type="text"
             placeholder={t("watermark.outputDir.placeholder")}
@@ -155,7 +170,8 @@ export const WatermarkConfigCard: React.FC = () => {
           />
           <Button
             type="button"
-            size="md"
+            variant="secondary"
+            size="sm"
             iconOnly
             onClick={handleBrowseOutputDir}
             title={t("watermark.browseFolder")}
@@ -168,26 +184,58 @@ export const WatermarkConfigCard: React.FC = () => {
     );
 
   return (
-    <Card icon={Sparkles} title={t("watermark.card.input")} className="card--flex-fill">
+    <Card
+      icon={Sparkles}
+      title={t("watermark.card.input")}
+      className="card--flex-fill"
+      scrollableBody
+      footerSplit
+      footer={
+        <>
+          {hasInputs || hasOutputs ? (
+            <Button variant="ghost" size="sm" onClick={reset} disabled={loading}>
+              <RotateCcw size={13} />
+              {t("watermark.resetBtn")}
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!hasInputs || loading}
+            onClick={() =>
+              void (mediaKind === "video" ? removeVideoWatermark() : removeWatermark())
+            }
+          >
+            {loading ? (
+              <>
+                <Loader2 size={13} className="animate-spin" />
+                {t("watermark.processing")}
+              </>
+            ) : (
+              <>
+                <Sparkles size={13} />
+                {mediaKind === "video" ? t("watermark.video.startBtn") : t("watermark.startBtn")}
+              </>
+            )}
+          </Button>
+        </>
+      }
+    >
       <div className="watermark-config-stack">
-        <div className="watermark-segmented" role="tablist" aria-label={t("watermark.title")}>
-          <Button
-            size="sm"
-            variant={mediaKind === "image" ? "primary" : "secondary"}
-            onClick={() => setMediaKind("image")}
-            className="watermark-segmented__btn"
-          >
-            {t("watermark.tab.image")}
-          </Button>
-          <Button
-            size="sm"
-            variant={mediaKind === "video" ? "primary" : "secondary"}
-            onClick={() => setMediaKind("video")}
-            className="watermark-segmented__btn"
-          >
-            {t("watermark.tab.video")}
-          </Button>
-        </div>
+        <SegmentedControl
+          role="tablist"
+          size="sm"
+          fullWidth
+          ariaLabel={t("watermark.title")}
+          value={mediaKind}
+          onChange={setMediaKind}
+          options={[
+            { value: "image", label: t("watermark.tab.image") },
+            { value: "video", label: t("watermark.tab.video") },
+          ]}
+        />
 
         {mediaKind === "video" ? (
           <>
@@ -410,26 +458,23 @@ export const WatermarkConfigCard: React.FC = () => {
               {/* Output Mode Switch */}
               <div className="form-group">
                 <label className="field-label">{t("watermark.outputMode")}</label>
-                <div className="watermark-segmented">
-                  <Button
-                    size="sm"
-                    variant={!inPlace ? "primary" : "secondary"}
-                    onClick={() => setInPlace(false)}
-                    className="watermark-segmented__btn"
-                  >
-                    {t("watermark.mode.copy")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={inPlace ? "primary" : "secondary"}
-                    onClick={() => {
-                      if (!inPlace) setConfirmInPlaceOpen(true);
-                    }}
-                    className="watermark-segmented__btn"
-                  >
-                    {t("watermark.mode.inplace")}
-                  </Button>
-                </div>
+                <SegmentedControl
+                  size="sm"
+                  fullWidth
+                  ariaLabel={t("watermark.outputMode")}
+                  value={inPlace ? "inplace" : "copy"}
+                  onChange={(val) => {
+                    if (val === "copy") {
+                      setInPlace(false);
+                    } else if (!inPlace) {
+                      setConfirmInPlaceOpen(true);
+                    }
+                  }}
+                  options={[
+                    { value: "copy", label: t("watermark.mode.copy") },
+                    { value: "inplace", label: t("watermark.mode.inplace") },
+                  ]}
+                />
               </div>
 
               {/* Output Directory Input with Folder Picker (desktop mode only) */}
@@ -440,12 +485,8 @@ export const WatermarkConfigCard: React.FC = () => {
                 <div className="watermark-config-stack">
                   <div className="watermark-toggle-row">
                     <div>
-                      <div className="field-label" style={{ marginBottom: 0 }}>
-                        {t("watermark.copyClean.label")}
-                      </div>
-                      <div className="muted-text" style={{ fontSize: "var(--text-xs)" }}>
-                        {t("watermark.copyClean.desc")}
-                      </div>
+                      <div className="watermark-toggle-title">{t("watermark.copyClean.label")}</div>
+                      <div className="watermark-toggle-desc">{t("watermark.copyClean.desc")}</div>
                     </div>
                     <Switch
                       checked={copyClean}
@@ -456,10 +497,10 @@ export const WatermarkConfigCard: React.FC = () => {
 
                   <div className="watermark-toggle-row">
                     <div>
-                      <div className="field-label" style={{ marginBottom: 0 }}>
+                      <div className="watermark-toggle-title">
                         {t("watermark.preserveTree.label")}
                       </div>
-                      <div className="muted-text" style={{ fontSize: "var(--text-xs)" }}>
+                      <div className="watermark-toggle-desc">
                         {t("watermark.preserveTree.desc")}
                       </div>
                     </div>
@@ -481,32 +522,25 @@ export const WatermarkConfigCard: React.FC = () => {
           onClose={() => setConfirmInPlaceOpen(false)}
           title={t("watermark.mode.inplaceConfirmTitle")}
           size="sm"
+          footer={(requestClose) => (
+            <>
+              <Button variant="secondary" size="sm" onClick={requestClose}>
+                {t("watermark.mode.inplaceCancelBtn")}
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setInPlace(true);
+                  requestClose();
+                }}
+              >
+                {t("watermark.mode.inplaceConfirmBtn")}
+              </Button>
+            </>
+          )}
         >
-          <p className="muted-text" style={{ marginTop: 0 }}>
-            {t("watermark.mode.inplaceConfirmBody")}
-          </p>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              gap: "var(--space-2)",
-              marginTop: "var(--space-4)",
-            }}
-          >
-            <Button variant="secondary" size="sm" onClick={() => setConfirmInPlaceOpen(false)}>
-              {t("watermark.mode.inplaceCancelBtn")}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setInPlace(true);
-                setConfirmInPlaceOpen(false);
-              }}
-            >
-              {t("watermark.mode.inplaceConfirmBtn")}
-            </Button>
-          </div>
+          <p className="watermark-dialog-desc">{t("watermark.mode.inplaceConfirmBody")}</p>
         </Dialog>
       )}
     </Card>

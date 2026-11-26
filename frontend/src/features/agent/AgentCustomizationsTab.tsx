@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import {
   Actions,
   type AgentProviderID,
@@ -257,29 +258,20 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
       {!canEdit && <p className="agent-cust-locked">{t("agent.cust.lockedHint")}</p>}
 
       <div className="agent-cust-bar">
-        <div className="agent-cust-filters" role="group">
-          <button
-            type="button"
-            className={`agent-cust-filter${filter === "all" ? " is-active" : ""}`}
-            onClick={() => setFilter("all")}
-          >
-            {t("agent.cust.filterAll")}
-          </button>
-          <button
-            type="button"
-            className={`agent-cust-filter${filter === "skills" ? " is-active" : ""}`}
-            onClick={() => setFilter("skills")}
-          >
-            {t("agent.cust.filterSkills", { count: skills.length })}
-          </button>
-          <button
-            type="button"
-            className={`agent-cust-filter${filter === "subagents" ? " is-active" : ""}`}
-            onClick={() => setFilter("subagents")}
-          >
-            {t("agent.cust.filterSubagents", { count: subagents.length })}
-          </button>
-        </div>
+        <SegmentedControl
+          size="xs"
+          ariaLabel={t("agent.cust.filterAll")}
+          value={filter}
+          onChange={(val) => setFilter(val as "all" | "skills" | "subagents")}
+          options={[
+            { value: "all", label: t("agent.cust.filterAll") },
+            { value: "skills", label: t("agent.cust.filterSkills", { count: skills.length }) },
+            {
+              value: "subagents",
+              label: t("agent.cust.filterSubagents", { count: subagents.length }),
+            },
+          ]}
+        />
 
         {canEdit && (
           <div className="agent-cust-create">

@@ -115,8 +115,23 @@ func (s *Service) EstimateUnitPriceUSD(ctx context.Context, providerID, modelID,
 	if err != nil || !ok {
 		return 0, true, err
 	}
-	wildcard := entry.ProviderID == "*" || entry.ModelID == "*"
+	wildcard := entry.ProviderID == "*"
 	return entry.UnitPriceUSD, wildcard, nil
+}
+
+func (s *Service) sumLedgerCostForJob(ctx context.Context, jobID string) float64 {
+	if s.repo == nil || strings.TrimSpace(jobID) == "" {
+		return 0
+	}
+	entries, err := s.repo.ListCosts(ctx, domainstudio.CostFilter{JobID: jobID})
+	if err != nil {
+		return 0
+	}
+	total := 0.0
+	for _, entry := range entries {
+		total += entry.ActualUSD
+	}
+	return math.Round(total*10000) / 10000
 }
 
 // GetCostSummary returns cost breakdown totals, ledger entries, and catalog rates for a project/episode.
@@ -320,7 +335,7 @@ func (s *Service) resolvePreflightParams(ctx context.Context, proj domainstudio.
 				unitsPerItem = float64(tot) / float64(len(shots))
 			}
 		}
-	case "generate_tts":
+	case "generate_tts", "tts_dub_mux", "dub_mux":
 		capName = string(domainprovider.CapabilityTTS)
 		modelRef = firstNonEmpty(p.Model, proj.DefaultTTSModel)
 		unitsPerItem = domainstudio.PreflightSpecForCapabilityWithDuration(capName, s.cfg.DefaultShotDurationSec).DefaultUnitsPerItem
@@ -331,6 +346,10 @@ func (s *Service) resolvePreflightParams(ctx context.Context, proj domainstudio.
 			}
 			itemCount = len(shots)
 		}
+	case "mask_edit":
+		capName = string(domainprovider.CapabilityImage)
+		modelRef = firstNonEmpty(p.Model, proj.DefaultImageModel)
+		unitsPerItem = domainstudio.PreflightSpecForCapabilityWithDuration(capName, s.cfg.DefaultShotDurationSec).DefaultUnitsPerItem
 	case "lipsync":
 		capName = string(domainprovider.CapabilityLipSync)
 		modelRef = p.Model

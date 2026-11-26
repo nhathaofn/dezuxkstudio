@@ -34,6 +34,15 @@ type TextReadinessChecker interface {
 	IsTextProviderReady(ctx context.Context) bool
 }
 
+// AudioConcatItem describes a dialogue or narration audio segment for pause-aware FFmpeg concatenation.
+type AudioConcatItem struct {
+	Path              string
+	TargetDurationSec float64
+}
+
+// AudioConcatFunc concatenates multiple audio files with optional pause gaps and per-item target durations.
+type AudioConcatFunc func(ctx context.Context, outDir string, items []AudioConcatItem, pauseMs int, prefix string) (string, error)
+
 // Options configures a studio.Service instance.
 type Options struct {
 	Repo          domainstudio.Repository
@@ -41,6 +50,7 @@ type Options struct {
 	Media         MediaRegistrar
 	VideoMedia    VideoQueueMedia
 	TextReadiness TextReadinessChecker
+	AudioConcat   AudioConcatFunc
 	FileGuard     engine.FileGuard
 	OpenDirectory func(dir string) error
 	StudioConfig  config.StudioConfig
@@ -56,6 +66,7 @@ type Service struct {
 	media         MediaRegistrar
 	videoMedia    VideoQueueMedia
 	textReadiness TextReadinessChecker
+	audioConcat   AudioConcatFunc
 	fileGuard     engine.FileGuard
 	openDirectory func(dir string) error
 	cfg           config.StudioConfig
@@ -99,6 +110,7 @@ func New(opts Options) *Service {
 		media:         opts.Media,
 		videoMedia:    opts.VideoMedia,
 		textReadiness: opts.TextReadiness,
+		audioConcat:   opts.AudioConcat,
 		fileGuard:     opts.FileGuard,
 		openDirectory: opts.OpenDirectory,
 		cfg:           cfg,

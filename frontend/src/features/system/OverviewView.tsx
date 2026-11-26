@@ -2,7 +2,6 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  Clock,
   Film,
   Image as ImageIcon,
   Settings,
@@ -12,21 +11,17 @@ import {
   Volume2,
   Wrench,
 } from "lucide-react";
-import { useConnectionStore } from "../connection/useConnectionStore";
+import { Badge } from "../../components/ui/Badge";
 import { SystemCard } from "./SystemCard";
 import { UpdateCard } from "./UpdateCard";
 import { useSystemStore } from "./useSystemStore";
 import { useT } from "../../lib/i18n";
-import { formatDuration } from "../../lib/format";
 
 export const OverviewView: React.FC = () => {
   const t = useT();
   const navigate = useNavigate();
 
   const info = useSystemStore((s) => s.info);
-  const status = useConnectionStore((s) => s.status);
-
-  const formatUptime = (sec: number): string => formatDuration(t, sec);
 
   const handleShortcutKeyDown = (e: React.KeyboardEvent, to: string) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -37,36 +32,17 @@ export const OverviewView: React.FC = () => {
 
   return (
     <div className="dashboard-layout">
-      {/* Modern Welcome & Live Status Hero */}
-      <header className="dashboard-hero">
-        <div className="dashboard-hero-main">
-          <h1 className="dashboard-hero-title">
-            <span>{t("overview.welcome")}</span>
-          </h1>
-          <p className="dashboard-hero-subtitle">{t("overview.subtitle")}</p>
+      {/* Lightweight Page Header (detailed telemetry stays in SystemCard + AppHeader) */}
+      <header className="workspace-page-header">
+        <div className="workspace-page-header__title-group">
+          <h1 className="workspace-page-header__title">{t("overview.welcome")}</h1>
+          <span className="workspace-page-header__meta">{t("overview.subtitle")}</span>
         </div>
-        <div className="hero-telemetry-group">
-          <div className="hero-status-pill" aria-live="polite">
-            <span className={`status-dot status-dot--${status}`} />
-            <span>{t(`status.${status}`)}</span>
+        {info?.build && (
+          <div className="workspace-page-header__meta">
+            <Badge>{`v${info.build.version} · ${info.build.os}/${info.build.arch}`}</Badge>
           </div>
-          {info?.build && (
-            <span className="hero-meta-pill" title="Version">
-              v{info.build.version}
-            </span>
-          )}
-          {info?.build && (
-            <span className="hero-meta-pill" title="Platform">
-              {info.build.os}/{info.build.arch}
-            </span>
-          )}
-          {info?.runtime && (
-            <span className="hero-meta-pill" title={t("system.uptime")}>
-              <Clock size={12} />
-              {formatUptime(info.runtime.uptime_seconds)}
-            </span>
-          )}
-        </div>
+        )}
       </header>
 
       {/* Main Balanced Bento Layout */}

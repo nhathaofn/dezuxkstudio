@@ -432,6 +432,7 @@ type MediaVersion struct {
 	TargetID     string
 	VersionNum   int
 	MediaPath    string
+	MediaAssetID string
 	SourceNode   string
 	PromptUsed   string
 	ModelRef     string
@@ -500,6 +501,7 @@ type Phase2Repository interface {
 	GetMediaVersion(ctx context.Context, id string) (MediaVersion, error)
 	SelectMediaVersion(ctx context.Context, id string) (MediaVersion, error)
 	UpdateMediaVersionQC(ctx context.Context, id string, status QCStatus) error
+	UpdateMediaVersionAssetID(ctx context.Context, id, mediaAssetID string) error
 
 	CreateQCReport(ctx context.Context, r QCReport) (QCReport, error)
 	ListQCReports(ctx context.Context, targetKind MediaTargetKind, targetID string) ([]QCReport, error)

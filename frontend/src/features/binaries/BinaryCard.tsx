@@ -23,23 +23,21 @@ function getStatusBadge(status: BinaryStatus, t: (k: MessageKey) => string) {
   switch (status) {
     case "available":
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: <CheckCircle2 size={13} style={{ color: "var(--status-connected)" }} />,
+        labelClass: "binary-status-label",
+        icon: <CheckCircle2 size={13} className="status-icon--ok" />,
         label: t("tools.status.available"),
       };
     case "missing":
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: <Search size={13} style={{ color: "var(--status-connecting)" }} />,
+        labelClass: "binary-status-label",
+        icon: <Search size={13} className="status-icon--warn" />,
         label: t("tools.status.missing"),
       };
     case "invalid":
     default:
       return {
-        color: "var(--status-disconnected)",
-        icon: <XCircle size={13} style={{ color: "var(--status-disconnected)" }} />,
+        labelClass: "binary-status-label binary-status-label--error",
+        icon: <XCircle size={13} className="status-icon--error" />,
         label: t("tools.status.invalid"),
       };
   }
@@ -243,9 +241,7 @@ export const BinaryCard: React.FC<BinaryCardProps> = ({
           <Badge>{binary.executable}</Badge>
           <span className="binary-status-inline">
             {badge.icon}
-            <span className="binary-status-label" style={{ color: badge.color }}>
-              {badge.label}
-            </span>
+            <span className={badge.labelClass}>{badge.label}</span>
           </span>
           {binary.source !== "none" && <Badge>{t(`tools.source.${binary.source}`)}</Badge>}
         </div>
@@ -291,14 +287,7 @@ export const BinaryCard: React.FC<BinaryCardProps> = ({
                 activeProgress.message ||
                 t("tools.downloading")}
               {isResume && (
-                <Badge
-                  className="binary-resumed-badge"
-                  style={{
-                    marginLeft: "var(--space-2)",
-                    fontSize: "var(--text-xs)",
-                    color: "var(--status-connecting)",
-                  }}
-                >
+                <Badge className="binary-resumed-badge">
                   {resumedFromMB
                     ? t("tools.resumedFrom", { mb: resumedFromMB })
                     : t("tools.resumed")}
@@ -306,17 +295,8 @@ export const BinaryCard: React.FC<BinaryCardProps> = ({
               )}
             </span>
             <span className="binary-progress-metrics">
-              {mbText && (
-                <span className="binary-progress-mb" style={{ marginRight: "var(--space-2)" }}>
-                  {mbText}
-                </span>
-              )}
-              <span
-                className="binary-progress-pct"
-                style={{ fontWeight: "var(--weight-semibold)" }}
-              >
-                {activeProgress.percent.toFixed(1)}%
-              </span>
+              {mbText && <span className="binary-progress-mb">{mbText}</span>}
+              <span className="binary-progress-pct">{activeProgress.percent.toFixed(1)}%</span>
             </span>
           </div>
           <div className="progress">
@@ -342,10 +322,10 @@ export const BinaryCard: React.FC<BinaryCardProps> = ({
       </div>
 
       {/* Path Override Controls */}
-      <div className="binary-input-row">
+      <div className="input-action-row binary-input-row">
         <input
           type="text"
-          className="binary-path-input"
+          className="input-control input-control--mono"
           value={customPathInput}
           onChange={(e) => setCustomPathDraft(e.target.value)}
           placeholder={t("tools.customPathPlaceholder")}
@@ -387,19 +367,8 @@ export const BinaryCard: React.FC<BinaryCardProps> = ({
         )}
       </div>
       {pathWarning && (
-        <div
-          className="binary-path-warning"
-          role="alert"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "var(--space-1)",
-            marginTop: "var(--space-1)",
-            fontSize: "var(--text-xs)",
-            color: "var(--status-disconnected)",
-          }}
-        >
-          <XCircle size={12} style={{ flexShrink: 0 }} />
+        <div className="binary-path-warning" role="alert">
+          <XCircle size={12} className="binary-path-warning__icon" />
           <span>{pathWarning}</span>
         </div>
       )}

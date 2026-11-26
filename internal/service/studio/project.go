@@ -309,7 +309,7 @@ func (s *Service) createEpisodeInternal(ctx context.Context, proj domainstudio.P
 	}
 
 	epRoot := s.resolveEpisodeRoot(proj, code)
-	var rawPath, scriptJSONPath, assetsJSONPath, shotsJSONPath, timelineJSONPath string
+	var rawPath, scriptJSONPath, assetsJSONPath, shotsJSONPath string
 	if epRoot != "" {
 		if err := s.ensureGuardedEpisodeDirs(ctx, epRoot); err != nil {
 			return contracts.StudioEpisodeDetailResult{}, err
@@ -318,19 +318,17 @@ func (s *Service) createEpisodeInternal(ctx context.Context, proj domainstudio.P
 		scriptJSONPath = filepath.Join(epRoot, "script", "normalized_script.json")
 		assetsJSONPath = filepath.Join(epRoot, "assets", "asset_bible.json")
 		shotsJSONPath = filepath.Join(epRoot, "storyboard", "shots.json")
-		timelineJSONPath = filepath.Join(epRoot, "timeline", "timeline.json")
 	}
 
 	ep, err := s.repo.CreateEpisode(ctx, domainstudio.Episode{
-		ProjectID:        proj.ID,
-		Code:             code,
-		Title:            title,
-		Stage:            domainstudio.StageScript,
-		RawScriptPath:    rawPath,
-		ScriptJSONPath:   scriptJSONPath,
-		AssetsJSONPath:   assetsJSONPath,
-		ShotsJSONPath:    shotsJSONPath,
-		TimelineJSONPath: timelineJSONPath,
+		ProjectID:      proj.ID,
+		Code:           code,
+		Title:          title,
+		Stage:          domainstudio.StageScript,
+		RawScriptPath:  rawPath,
+		ScriptJSONPath: scriptJSONPath,
+		AssetsJSONPath: assetsJSONPath,
+		ShotsJSONPath:  shotsJSONPath,
 	})
 	if err != nil {
 		return contracts.StudioEpisodeDetailResult{}, err
@@ -554,7 +552,7 @@ func (s *Service) UpsertAsset(ctx context.Context, p contracts.StudioAssetUpsert
 	return contracts.StudioAssetUpsertResult{Asset: &dtoAsset, Assets: assetsToDTO(assets)}, nil
 }
 
-// UpsertShot creates or updates an episode shot and syncs storyboard/shots.json.
+// UpsertShot creates, updates, or deletes an episode shot and syncs storyboard/shots.json.
 func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPayload) (contracts.StudioShotUpsertResult, error) {
 	if s.repo == nil {
 		return contracts.StudioShotUpsertResult{}, apperr.Unavailable("studio repository is unavailable").
@@ -563,6 +561,40 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 	if err := p.Validate(); err != nil {
 		return contracts.StudioShotUpsertResult{}, err
 	}
+
+	if p.Delete {
+		existing, err := s.repo.GetShot(ctx, strings.TrimSpace(p.ID))
+		if err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		if epID := strings.TrimSpace(p.EpisodeID); epID != "" && existing.EpisodeID != epID {
+			return contracts.StudioShotUpsertResult{}, domainstudio.ErrShotNotFound(p.ID)
+		}
+		ep, err := s.repo.GetEpisode(ctx, existing.EpisodeID)
+		if err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		proj, err := s.repo.GetProject(ctx, ep.ProjectID)
+		if err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		if err := s.repo.DeleteShot(ctx, existing.ID); err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		shots, serr := s.repo.ListShots(ctx, ep.ID)
+		if serr != nil {
+			s.log.WarnContext(ctx, "studio: failed to list shots after delete", "episode_id", ep.ID, "error", serr)
+		}
+		s.warnDiskMirror(ctx, "shots.json", s.syncEpisodeShotsToDisk(ctx, proj, ep, shots))
+		s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
+			ProjectID: proj.ID,
+			EpisodeID: ep.ID,
+			Stage:     ep.Stage,
+			Reason:    "shot_deleted",
+		})
+		return contracts.StudioShotUpsertResult{Shot: shotToDTO(existing), Shots: shotsToDTO(shots)}, nil
+	}
+
 	ep, err := s.repo.GetEpisode(ctx, strings.TrimSpace(p.EpisodeID))
 	if err != nil {
 		return contracts.StudioShotUpsertResult{}, err
@@ -610,6 +642,10 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 	if p.DurationSec != nil {
 		cur.DurationSec = *p.DurationSec
 	}
+	if p.Seed != nil {
+		v := *p.Seed
+		cur.Seed = &v
+	}
 	if p.ImagePrompt != nil {
 		cur.ImagePrompt = *p.ImagePrompt
 	}
@@ -650,6 +686,9 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 		cur.ErrorText = *p.ErrorText
 	}
 
+	if err := domainstudio.ValidateShotSpeechExclusive(cur.NarrationText, cur.Dialogues); err != nil {
+		return contracts.StudioShotUpsertResult{}, err
+	}
 	if err := cur.ValidateWithLimits(s.cfg.MaxShotDurationSec, s.cfg.DefaultShotDurationSec); err != nil {
 		return contracts.StudioShotUpsertResult{}, err
 	}

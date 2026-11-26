@@ -418,7 +418,7 @@ export const AgentMessageList: React.FC<AgentMessageListProps> = ({
           innerClassName="agent-msg-list"
           role="log"
           renderItem={(m) => (
-            <div style={{ paddingBottom: "var(--space-2)" }}>
+            <div className="agent-msg-item">
               <ChatBubble
                 msg={m}
                 agentName={

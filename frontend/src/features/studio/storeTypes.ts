@@ -1,8 +1,6 @@
 import type {
   ActionProgress,
   BatchPreflightOutput,
-  ExportNLEDraftOutput,
-  MediaPeaksThumbsOutput,
   ProbeMediaOutput,
   StudioAssetUpsertPayload,
   StudioBatchProgressEvent,
@@ -32,13 +30,6 @@ import type {
   StudioRunStageAction,
   StudioShot,
   StudioShotUpsertPayload,
-  StudioTimelineAutoAssemblePayload,
-  StudioTimelineChangedEvent,
-  StudioTimelineExportNLEPayload,
-  StudioTimelineOp,
-  StudioTimelineRenderPayload,
-  StudioTimelineRenderResult,
-  StudioTimelineResult,
 } from "../../contracts/generated";
 import type { ActionError } from "../../lib/rtClient";
 
@@ -55,9 +46,11 @@ export interface StudioState {
   activeProjectId: string | null;
   activeEpisodeId: string | null;
   activeStage: StudioEpisodeStage;
+  projectSettingsTab: boolean;
   selectedAssetIds: string[];
   loadingProjects: boolean;
   loadingEpisode: boolean;
+  refreshingEpisode: boolean;
   needsInitialConnectSync: boolean;
   saving: boolean;
   runningStage: StudioRunStageAction | null;
@@ -73,19 +66,16 @@ export interface StudioState {
   gridModalTarget: StudioGridModalTarget | null;
   maskModalTarget: StudioMaskModalTarget | null;
   pendingPreflight: StudioPendingPreflight | null;
-  timelineResult: StudioTimelineResult | null;
-  timelineLoading: boolean;
-  renderingTimeline: boolean;
-  exportingNLE: boolean;
-  lastRenderResult: StudioTimelineRenderResult | null;
-  lastNLEExport: ExportNLEDraftOutput | null;
-  peaksLoadingClipIds: Record<string, boolean>;
   error: ActionError | null;
   lastSummary: string;
+  enqueueNotice: string | null;
 
   setActiveStage: (stage: StudioEpisodeStage) => void;
+  setProjectSettingsTab: (open: boolean) => void;
+  closeProject: () => void;
   toggleSelectedAssetId: (assetId: string) => void;
   clearError: () => void;
+  clearEnqueueNotice: () => void;
   clearTransientState: () => void;
   resyncAfterReconnect: () => Promise<void>;
 
@@ -95,7 +85,10 @@ export interface StudioState {
   updateProject: (payload: StudioProjectUpdatePayload) => Promise<boolean>;
   deleteProject: (projectId: string, deleteFiles: boolean) => Promise<boolean>;
 
-  selectEpisode: (episodeId: string, opts?: { preserveStage?: boolean }) => Promise<void>;
+  selectEpisode: (
+    episodeId: string,
+    opts?: { preserveStage?: boolean; silent?: boolean }
+  ) => Promise<void>;
   createEpisode: (projectId: string, title?: string) => Promise<boolean>;
 
   saveScript: (rawScript: string) => Promise<boolean>;
@@ -121,6 +114,7 @@ export interface StudioState {
     overflowMode?: string;
     duckOriginal?: boolean;
     originalVolume?: number;
+    approved?: boolean;
   }) => Promise<boolean>;
   runShotLipSync: (payload: {
     shot: StudioShot;
@@ -129,6 +123,7 @@ export interface StudioState {
     modelRef?: string;
     faceIndex?: number;
     prompt?: string;
+    approved?: boolean;
   }) => Promise<boolean>;
 
   receiveProjectChanged: (evt: StudioProjectChangedEvent) => void;
@@ -166,30 +161,6 @@ export interface StudioState {
     model?: string,
     itemCount?: number
   ) => Promise<BatchPreflightOutput | null>;
-
-  fetchTimeline: (
-    episodeId?: string,
-    opts?: { preserveError?: boolean }
-  ) => Promise<StudioTimelineResult | null>;
-  applyTimelineOps: (ops: StudioTimelineOp[], summary?: string) => Promise<boolean>;
-  undoTimeline: () => Promise<boolean>;
-  redoTimeline: () => Promise<boolean>;
-  autoAssembleTimeline: (
-    payload?: Omit<StudioTimelineAutoAssemblePayload, "episode_id">
-  ) => Promise<boolean>;
-  computeClipPeaksThumbs: (
-    mediaPath: string,
-    clipId?: string,
-    opts?: { thumb_interval_sec?: number; peak_bins?: number }
-  ) => Promise<MediaPeaksThumbsOutput | null>;
-  renderTimeline: (
-    payload?: Omit<StudioTimelineRenderPayload, "episode_id">
-  ) => Promise<StudioTimelineRenderResult | null>;
-  exportNLEDraft: (
-    payload: Omit<StudioTimelineExportNLEPayload, "episode_id">
-  ) => Promise<ExportNLEDraftOutput | null>;
-  openExportFolder: (filePath?: string) => Promise<boolean>;
-  receiveTimelineChanged: (evt: StudioTimelineChangedEvent) => void;
 }
 
 export interface StudioVersionModalTarget {
@@ -224,7 +195,7 @@ export interface StudioMaskModalTarget {
 }
 
 export interface StudioPendingPreflight {
-  mode: "stage" | "queue";
+  mode: "stage" | "queue" | "dub_mux" | "lipsync" | "mask_edit";
   stage: string;
   opts: Record<string, unknown>;
   preflight: BatchPreflightOutput;

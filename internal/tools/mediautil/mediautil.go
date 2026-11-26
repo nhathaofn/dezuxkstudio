@@ -47,7 +47,7 @@ var imageExts = map[string]struct{}{
 }
 
 var videoExts = map[string]struct{}{
-	".mp4": {}, ".mov": {}, ".webm": {}, ".mkv": {}, ".avi": {}, ".m4v": {}, ".mpeg": {}, ".mpg": {}, ".ts": {},
+	".mp4": {}, ".mov": {}, ".webm": {}, ".mkv": {}, ".avi": {}, ".m4v": {}, ".mpeg": {}, ".mpg": {}, ".ts": {}, ".mxf": {},
 }
 
 var audioExts = map[string]struct{}{
@@ -56,11 +56,15 @@ var audioExts = map[string]struct{}{
 
 var audioContainerExts = map[string]struct{}{
 	".mp3": {}, ".wav": {}, ".aac": {}, ".m4a": {}, ".ogg": {}, ".opus": {}, ".flac": {}, ".wma": {},
-	".webm": {}, ".mp4": {}, ".mov": {}, ".mkv": {},
+	".webm": {}, ".mp4": {}, ".mov": {}, ".mkv": {}, ".mxf": {},
 }
 
 var subtitleExts = map[string]struct{}{
 	".srt": {}, ".ass": {}, ".ssa": {}, ".vtt": {},
+}
+
+var lutExts = map[string]struct{}{
+	".cube": {},
 }
 
 var precompressedExts = map[string]struct{}{
@@ -96,6 +100,12 @@ func IsSupportedAudioSourceExt(path string) bool {
 // IsSupportedSubtitleExt reports whether path has a supported subtitle file extension.
 func IsSupportedSubtitleExt(path string) bool {
 	_, ok := subtitleExts[strings.ToLower(filepath.Ext(path))]
+	return ok
+}
+
+// IsSupportedLUTExt reports whether path has a supported 3D LUT file extension.
+func IsSupportedLUTExt(path string) bool {
+	_, ok := lutExts[strings.ToLower(filepath.Ext(path))]
 	return ok
 }
 

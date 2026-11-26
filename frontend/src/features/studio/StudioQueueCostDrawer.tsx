@@ -36,6 +36,7 @@ export const StudioQueueCostDrawer: React.FC = () => {
   const studioApprovals = (approvals ?? []).filter((a) => a.tool.startsWith("studio_"));
 
   const [priceEdits, setPriceEdits] = useState<Record<string, string>>({});
+  const [enqueueStage, setEnqueueStage] = useState<string>("generate_videos");
 
   if (!open || !projDetail) return null;
   const proj = projDetail.project;
@@ -99,15 +100,37 @@ export const StudioQueueCostDrawer: React.FC = () => {
 
         <div className="studio-phase2-toolbar">
           {activeEpId && (
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={saving}
-              onClick={() => void enqueueBatch({ stage: "generate_videos" })}
-            >
-              <Play size={13} />
-              {t("studio.queue.enqueueBatch")}
-            </Button>
+            <>
+              <select
+                className="input-control"
+                value={enqueueStage}
+                onChange={(e) => setEnqueueStage(e.target.value)}
+                aria-label={t("studio.queue.stageLabel")}
+                disabled={saving}
+              >
+                {[
+                  "generate_assets",
+                  "generate_keyframes",
+                  "generate_videos",
+                  "generate_tts",
+                  "lipsync",
+                  "tts_dub_mux",
+                ].map((st) => (
+                  <option key={st} value={st}>
+                    {t(`studio.batchStage.${st}` as never)}
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={saving}
+                onClick={() => void enqueueBatch({ stage: enqueueStage })}
+              >
+                <Play size={13} />
+                {t("studio.queue.enqueueBatch")}
+              </Button>
+            </>
           )}
           <Button
             size="sm"

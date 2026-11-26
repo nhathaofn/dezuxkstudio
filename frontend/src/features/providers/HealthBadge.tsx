@@ -48,15 +48,7 @@ export function HealthBadge({
       <span className="providers-truncate">
         {label}
         {detail && ` ${status === "ok" ? "·" : "—"} ${detail}`}
-        {hasLatency && (
-          <span
-            className="providers-latency"
-            style={{ opacity: 0.85, fontWeight: "var(--weight-medium, 500)" }}
-          >
-            {" "}
-            ({latencyMs}ms)
-          </span>
-        )}
+        {hasLatency && <span className="providers-latency"> ({latencyMs}ms)</span>}
       </span>
     </span>
   );

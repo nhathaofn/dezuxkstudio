@@ -19,7 +19,7 @@ Use this reference when adapting non-standard or multi-genre scripts into Studio
 
 ## 2. Language Speech-Rate Budget Table
 
-Size each beat's `duration_sec` (`4-8s` target, bounded by `max_shot_duration_sec`) so spoken audio finishes at **`<= 85%`** of shot duration. This leaves natural breathing room and prevents `narration_overrun` at timeline assembly.
+Size each beat's `duration_sec` (`4-8s` target, bounded by `max_shot_duration_sec`) so spoken audio finishes at **`<= 85%`** of shot duration. This leaves natural breathing room and prevents `narration_overrun` during video assembly.
 
 | Language | Comfortable Rate | Max Ceiling | Safe Target per 4s Shot | Safe Target per 6s Shot | Safe Target per 8s Shot |
 |----------|------------------|-------------|-------------------------|-------------------------|-------------------------|
@@ -38,7 +38,7 @@ If a single spoken sentence exceeds the 8s ceiling:
 ## 3. Hybrid Audio Split & Stage-Tag Hygiene
 
 ### Why `narration_text` and `dialogues` MUST Never Coexist on One Shot
-In DezuxkStudio's Studio service (`shotSpeechText`), TTS and timeline assembly read `NarrationText` first and **ignore `Dialogues`** whenever `NarrationText` is non-empty. Putting both on the same shot silently loses character dialogue!
+In DezuxkStudio's Studio service (`shotSpeechText`), TTS and video assembly read `NarrationText` first and **ignore `Dialogues`** whenever `NarrationText` is non-empty. Putting both on the same shot silently loses character dialogue!
 
 **Correct Hybrid Pattern:**
 - **Beat / Shot A (Narrator establishing or bridging beat)**:

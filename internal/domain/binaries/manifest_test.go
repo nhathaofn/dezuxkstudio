@@ -136,6 +136,18 @@ func TestManifest_PrecompiledVersionRegexes(t *testing.T) {
 			sample:      "2024.10.22.1",
 			expectedVer: "2024.10.22.1",
 		},
+		{
+			name:        "whisper.cpp banner output",
+			id:          binaries.IDWhisperCpp,
+			sample:      "whisper.cpp v1.7.5\nusage: whisper-cli [options]",
+			expectedVer: "1.7.5",
+		},
+		{
+			name:        "whisper-cli usage fallback",
+			id:          binaries.IDWhisperCpp,
+			sample:      "usage: whisper-cli [options]",
+			expectedVer: "whisper-cli",
+		},
 	}
 
 	for _, tc := range tests {
@@ -166,6 +178,7 @@ func TestManifest_PrecompiledVersionRegexes(t *testing.T) {
 		{binaries.IDFFmpeg, "unrelated command stdout without version"},
 		{binaries.IDFFprobe, "an error occurred starting binary"},
 		{binaries.IDYtDlp, "version unknown string"},
+		{binaries.IDWhisperCpp, "unrelated command help output"},
 	}
 
 	for _, tc := range negativeTests {

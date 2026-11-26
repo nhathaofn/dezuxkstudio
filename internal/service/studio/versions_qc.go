@@ -10,33 +10,76 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"app/internal/apperr"
 	"app/internal/contracts"
+	domainmedia "app/internal/domain/mediagen"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/engine"
 	"app/internal/fsutil"
+	"app/internal/tools/mediautil"
 )
 
-func (s *Service) recordSelectedVersion(ctx context.Context, projectID, episodeID string, kind domainstudio.MediaTargetKind, targetID, mediaPath, sourceNode, prompt, modelRef string) *domainstudio.MediaVersion {
+func (s *Service) recordSelectedVersion(ctx context.Context, projectID, episodeID string, kind domainstudio.MediaTargetKind, targetID, mediaAssetID, mediaPath, sourceNode, prompt, modelRef string, costUSD float64) *domainstudio.MediaVersion {
 	if s.repo == nil || targetID == "" || strings.TrimSpace(mediaPath) == "" {
 		return nil
 	}
 	v, err := s.repo.CreateMediaVersion(ctx, domainstudio.MediaVersion{
-		ProjectID:  projectID,
-		EpisodeID:  episodeID,
-		TargetKind: kind,
-		TargetID:   targetID,
-		MediaPath:  mediaPath,
-		SourceNode: sourceNode,
-		PromptUsed: prompt,
-		ModelRef:   modelRef,
-		IsSelected: true,
+		ProjectID:    projectID,
+		EpisodeID:    episodeID,
+		TargetKind:   kind,
+		TargetID:     targetID,
+		MediaPath:    mediaPath,
+		MediaAssetID: strings.TrimSpace(mediaAssetID),
+		SourceNode:   sourceNode,
+		PromptUsed:   prompt,
+		ModelRef:     modelRef,
+		CostUSD:      costUSD,
+		IsSelected:   true,
 	})
 	if err != nil {
 		s.log.WarnContext(ctx, "studio: failed to persist media version", "id", targetID, "error", err)
 		return nil
 	}
 	return &v
+}
+
+func (s *Service) backfillMediaVersionAssetID(ctx context.Context, v *domainstudio.MediaVersion, projRoot string) string {
+	if v == nil || s.media == nil || strings.TrimSpace(v.MediaPath) == "" {
+		return ""
+	}
+	if existing := strings.TrimSpace(v.MediaAssetID); existing != "" {
+		return existing
+	}
+	if engine.CheckFile(ctx, v.MediaPath, false) != nil {
+		return ""
+	}
+	if _, err := os.Stat(v.MediaPath); err != nil {
+		return ""
+	}
+	mediaKind := "image"
+	switch {
+	case mediautil.IsSupportedImageExt(v.MediaPath):
+		mediaKind = "image"
+	case v.TargetKind == domainstudio.TargetDubAudio:
+		mediaKind = "audio"
+	case v.TargetKind == domainstudio.TargetVideo, v.TargetKind == domainstudio.TargetLipSyncVideo, v.TargetKind == domainstudio.TargetCleanVideo:
+		mediaKind = "video"
+	}
+	regRoot := filepath.Dir(v.MediaPath)
+	if projRoot != "" && isWithinBaseDir(projRoot, v.MediaPath) {
+		regRoot = projRoot
+	}
+	regID := s.registerMedia(ctx, mediaKind, firstNonEmpty(v.SourceNode, "studio_version_backfill"), v.MediaPath, regRoot, 0)
+	if regID == "" {
+		return ""
+	}
+	v.MediaAssetID = regID
+	if uerr := s.repo.UpdateMediaVersionAssetID(ctx, v.ID, regID); uerr != nil {
+		s.log.WarnContext(ctx, "studio: failed to backfill media_asset_id on media version", "version_id", v.ID, "error", uerr)
+	}
+	return regID
 }
 
 // ListVersions returns all saved versions and latest QC report for a shot slot or asset.
@@ -54,8 +97,15 @@ func (s *Service) ListVersions(ctx context.Context, p contracts.StudioVersionsLi
 	if err != nil {
 		return contracts.StudioVersionsListResult{}, err
 	}
+	projRoot := ""
+	if len(vers) > 0 {
+		if proj, perr := s.repo.GetProject(ctx, vers[0].ProjectID); perr == nil {
+			projRoot = s.resolveProjectRoot(proj)
+		}
+	}
 	outVers := make([]contracts.StudioMediaVersion, len(vers))
 	for i := range vers {
+		s.backfillMediaVersionAssetID(ctx, &vers[i], projRoot)
 		outVers[i] = mediaVersionToDTO(vers[i])
 	}
 	var latestQC *contracts.StudioQCReport
@@ -79,7 +129,12 @@ func (s *Service) SelectVersion(ctx context.Context, p contracts.StudioVersionSe
 	if err != nil {
 		return contracts.StudioVersionSelectResult{}, err
 	}
-	epDetail, err := s.applyMediaPathToTarget(ctx, v.ProjectID, v.EpisodeID, v.TargetKind, v.TargetID, v.MediaPath, "", "version_selected")
+	projRoot := ""
+	if proj, perr := s.repo.GetProject(ctx, v.ProjectID); perr == nil {
+		projRoot = s.resolveProjectRoot(proj)
+	}
+	assetID := firstNonEmpty(v.MediaAssetID, s.backfillMediaVersionAssetID(ctx, &v, projRoot))
+	epDetail, err := s.applyMediaPathToTarget(ctx, v.ProjectID, v.EpisodeID, v.TargetKind, v.TargetID, v.MediaPath, assetID, "version_selected")
 	if err != nil {
 		return contracts.StudioVersionSelectResult{}, err
 	}
@@ -152,14 +207,17 @@ func (s *Service) SplitGrid(ctx context.Context, p contracts.StudioGridSplitPayl
 	}
 	versions := make([]contracts.StudioMediaVersion, 0, len(out.Panels))
 	for _, panel := range out.Panels {
+		metaBytes, _ := json.Marshal(map[string]any{"index": panel.Index, "row": panel.Row, "col": panel.Col})
 		v, verr := s.repo.CreateMediaVersion(ctx, domainstudio.MediaVersion{
-			ProjectID:  proj.ID,
-			EpisodeID:  p.EpisodeID,
-			TargetKind: targetKind,
-			TargetID:   targetID,
-			MediaPath:  panel.Path,
-			SourceNode: contracts.NodeTypeGridSplit,
-			IsSelected: false,
+			ProjectID:    proj.ID,
+			EpisodeID:    p.EpisodeID,
+			TargetKind:   targetKind,
+			TargetID:     targetID,
+			MediaPath:    panel.Path,
+			MediaAssetID: panel.AssetID,
+			SourceNode:   contracts.NodeTypeGridSplit,
+			MetadataJSON: string(metaBytes),
+			IsSelected:   false,
 		})
 		if verr != nil {
 			s.log.WarnContext(ctx, "studio: failed to persist grid split version", "target_id", targetID, "panel_index", panel.Index, "error", verr)
@@ -249,7 +307,17 @@ func (s *Service) ApplyMaskEdit(ctx context.Context, p contracts.StudioMaskEditP
 	if merr != nil {
 		return contracts.StudioMaskEditResult{}, apperr.Internal(merr)
 	}
-	rawOut, err := s.wf.RunNode(ctx, contracts.NodeTypeMaskEdit, inBytes)
+	syncJobID := "sync-" + uuid.NewString()
+	usageMeta := domainmedia.UsageMeta{
+		ProjectID: proj.ID,
+		EpisodeID: p.EpisodeID,
+		JobID:     syncJobID,
+		Operation: "mask_edit",
+	}
+	if kind == domainstudio.TargetKeyframe && strings.TrimSpace(p.TargetID) != "" {
+		usageMeta.ShotID = strings.TrimSpace(p.TargetID)
+	}
+	rawOut, err := s.wf.RunNode(domainmedia.ContextWithUsageMeta(ctx, usageMeta), contracts.NodeTypeMaskEdit, inBytes)
 	if err != nil {
 		return contracts.StudioMaskEditResult{}, err
 	}
@@ -258,22 +326,24 @@ func (s *Service) ApplyMaskEdit(ctx context.Context, p contracts.StudioMaskEditP
 		return contracts.StudioMaskEditResult{}, err
 	}
 
+	assetID := firstNonEmpty(out.AssetID, s.registerMedia(ctx, "image", contracts.NodeTypeMaskEdit, out.Path, outDir, 0))
+	costUSD := s.sumLedgerCostForJob(ctx, syncJobID)
 	var verDTO *contracts.StudioMediaVersion
 	var epDetail *contracts.StudioEpisodeDetailResult
 	if kind.Valid() && strings.TrimSpace(p.TargetID) != "" {
-		if v := s.recordSelectedVersion(ctx, proj.ID, p.EpisodeID, kind, p.TargetID, out.Path, contracts.NodeTypeMaskEdit, p.Prompt, modelRef); v != nil {
+		if v := s.recordSelectedVersion(ctx, proj.ID, p.EpisodeID, kind, p.TargetID, assetID, out.Path, contracts.NodeTypeMaskEdit, p.Prompt, modelRef, costUSD); v != nil {
 			dto := mediaVersionToDTO(*v)
 			verDTO = &dto
 		}
 		var epErr error
-		epDetail, epErr = s.applyMediaPathToTarget(ctx, proj.ID, p.EpisodeID, kind, p.TargetID, out.Path, out.AssetID, "mask_edit_applied")
+		epDetail, epErr = s.applyMediaPathToTarget(ctx, proj.ID, p.EpisodeID, kind, p.TargetID, out.Path, assetID, "mask_edit_applied")
 		if epErr != nil {
 			s.log.WarnContext(ctx, "studio: failed to bind mask edit result to target", "target_id", p.TargetID, "error", epErr)
 		}
 	}
 	return contracts.StudioMaskEditResult{
 		Path:    out.Path,
-		AssetID: out.AssetID,
+		AssetID: assetID,
 		Version: verDTO,
 		Episode: epDetail,
 	}, nil
@@ -337,7 +407,8 @@ func (s *Service) ExtractLastFrame(ctx context.Context, p contracts.StudioExtrac
 	var verDTO *contracts.StudioMediaVersion
 	var epDetail *contracts.StudioEpisodeDetailResult
 	if targetID := strings.TrimSpace(p.TargetShotID); targetID != "" {
-		if v := s.recordSelectedVersion(ctx, proj.ID, ep.ID, domainstudio.TargetKeyframe, targetID, out.LastFramePath, contracts.NodeTypeExtractFrames, "extracted last frame continuity", ""); v != nil {
+		assetID = firstNonEmpty(assetID, s.registerMedia(ctx, "image", contracts.NodeTypeExtractFrames, out.LastFramePath, outDir, 0))
+		if v := s.recordSelectedVersion(ctx, proj.ID, ep.ID, domainstudio.TargetKeyframe, targetID, assetID, out.LastFramePath, contracts.NodeTypeExtractFrames, "extracted last frame continuity", "", 0); v != nil {
 			dto := mediaVersionToDTO(*v)
 			verDTO = &dto
 		}
@@ -395,7 +466,17 @@ func (s *Service) RunQCReview(ctx context.Context, p contracts.StudioQCReviewPay
 	if merr != nil {
 		return contracts.StudioQCReport{}, apperr.Internal(merr)
 	}
-	rawOut, err := s.wf.RunNode(ctx, contracts.NodeTypeQCReview, inBytes)
+	syncJobID := "sync-" + uuid.NewString()
+	usageMeta := domainmedia.UsageMeta{
+		ProjectID: proj.ID,
+		EpisodeID: p.EpisodeID,
+		JobID:     syncJobID,
+		Operation: "qc_review",
+	}
+	if kind != domainstudio.TargetAsset && strings.TrimSpace(p.TargetID) != "" {
+		usageMeta.ShotID = strings.TrimSpace(p.TargetID)
+	}
+	rawOut, err := s.wf.RunNode(domainmedia.ContextWithUsageMeta(ctx, usageMeta), contracts.NodeTypeQCReview, inBytes)
 	if err != nil {
 		return contracts.StudioQCReport{}, err
 	}
@@ -461,6 +542,23 @@ func (s *Service) applyMediaPathToTarget(ctx context.Context, projectID, episode
 		if proj, perr := s.repo.GetProject(ctx, projectID); perr == nil {
 			if allAssets, lerr := s.repo.ListAssets(ctx, proj.ID); lerr == nil {
 				s.warnDiskMirror(ctx, "asset_bible.json", s.persistProjectToDisk(ctx, proj, allAssets))
+			}
+			dtoProj := projectToDTO(proj)
+			s.emit(contracts.EventStudioProjectChanged, contracts.StudioProjectChangedEvent{
+				ProjectID: proj.ID,
+				Action:    contracts.ProjectActionUpdated,
+				Project:   &dtoProj,
+			})
+		}
+		if epID := strings.TrimSpace(episodeID); epID != "" {
+			if detail, gerr := s.GetEpisode(ctx, epID); gerr == nil {
+				s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
+					ProjectID: projectID,
+					EpisodeID: epID,
+					Stage:     detail.Episode.Stage,
+					Reason:    reason,
+				})
+				return &detail, nil
 			}
 		}
 	case domainstudio.TargetKeyframe, domainstudio.TargetVideo, domainstudio.TargetDubAudio, domainstudio.TargetLipSyncVideo:

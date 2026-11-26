@@ -2,11 +2,9 @@ import { appConfig } from "../../config/appConfig";
 import type {
   BatchPreflightOutput,
   StudioCostSummaryResult,
-  StudioEditTimeline,
   StudioEpisodeDetailResult,
   StudioProjectDetailResult,
   StudioQCReport,
-  StudioTimelineResult,
 } from "../../contracts/generated";
 
 /** Locale-aware currency formatter respecting server-provided ISO currency codes. */
@@ -28,36 +26,6 @@ export function formatUSD(
   } catch {
     return `${safeCurrency} ${value.toFixed(digits)}`;
   }
-}
-
-/** Ensures omitempty/nullable arrays on EditTimeline are normalized to non-null slices at the client boundary. */
-export function normalizeTimeline(
-  timeline: StudioEditTimeline | null | undefined
-): StudioEditTimeline {
-  return {
-    version: timeline?.version ?? 1,
-    fps: timeline?.fps ?? 0,
-    width: timeline?.width ?? 0,
-    height: timeline?.height ?? 0,
-    tracks: (timeline?.tracks ?? []).map((tr) => ({
-      ...tr,
-      clips: (tr.clips ?? []).map((cl) => ({
-        ...cl,
-        peaks: cl.peaks ?? [],
-      })),
-    })),
-    subtitles: timeline?.subtitles ?? [],
-    markers: timeline?.markers ?? [],
-  };
-}
-
-/** Ensures omitempty/nullable slices on StudioTimelineResult are normalized at the client boundary. */
-export function normalizeTimelineResult(res: StudioTimelineResult): StudioTimelineResult {
-  return {
-    ...res,
-    timeline: normalizeTimeline(res.timeline),
-    revisions: res.revisions ?? [],
-  };
 }
 
 /** Ensures omitempty/nullable maps and arrays on StudioCostSummaryResult are normalized at the client boundary. */

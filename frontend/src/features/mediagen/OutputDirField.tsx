@@ -50,8 +50,9 @@ export const OutputDirField: React.FC<OutputDirFieldProps> = ({
         />
         {canBrowse && (
           <Button
-            variant="ghost"
+            variant="secondary"
             size="sm"
+            iconOnly
             onClick={handleBrowse}
             title={t("watermark.browseFolder")}
             aria-label={t("watermark.browseFolder")}

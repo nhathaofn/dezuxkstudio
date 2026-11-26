@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"app/internal/apperr"
 	"app/internal/contracts"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/engine"
+	"app/internal/fsutil"
 )
 
 func (s *Service) enqueueShotLipSync(ctx context.Context, proj domainstudio.Project, ep domainstudio.Episode, epRoot string, p contracts.StudioQueueEnqueuePayload) ([]domainstudio.Job, int, float64, error) {
@@ -86,13 +89,7 @@ func (s *Service) enqueueShotTTSDubMux(ctx context.Context, proj domainstudio.Pr
 		return nil, 0, 0, err
 	}
 	assets, _ := s.repo.ListAssets(ctx, proj.ID)
-	voiceBySpeaker := map[string]domainstudio.AssetEntry{}
-	for _, a := range assets {
-		if a.Kind == domainstudio.AssetCharacter && (a.VoiceID != "" || a.VoiceProvider != "") {
-			voiceBySpeaker[strings.ToLower(strings.TrimSpace(a.Name))] = a
-			voiceBySpeaker[strings.ToLower(strings.TrimSpace(a.CodeTag))] = a
-		}
-	}
+	voiceBySpeaker := buildVoiceBySpeakerMap(assets)
 	wantIDs := toSet(p.ShotIDs)
 	outDir := ""
 	if epRoot != "" {
@@ -110,7 +107,15 @@ func (s *Service) enqueueShotTTSDubMux(ctx context.Context, proj domainstudio.Pr
 			skipped++
 			continue
 		}
+		var segments []dialogueTTSSegment
 		modelRef, voiceID := resolveShotVoiceConfig(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
+		if strings.TrimSpace(sh.AudioPath) == "" {
+			segments = buildShotTTSSegments(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
+			if len(segments) > 0 {
+				modelRef = segments[0].ModelRef
+				voiceID = segments[0].VoiceID
+			}
+		}
 		provID, modID := domainstudio.SplitModelRefForPricing(modelRef)
 		unitPrice, _, _ := s.EstimateUnitPriceUSD(ctx, provID, modID, "tts", "1k_chars")
 		est := math.Round((float64(len([]rune(txt)))/1000.0)*unitPrice*10000) / 10000
@@ -123,6 +128,7 @@ func (s *Service) enqueueShotTTSDubMux(ctx context.Context, proj domainstudio.Pr
 				Voice:     voiceID,
 				OutputDir: outDir,
 			},
+			Segments: segments,
 		}
 		reqBytes, merr := json.Marshal(payload)
 		if merr != nil {
@@ -206,6 +212,9 @@ func (s *Service) enqueueShotVideoWatermark(ctx context.Context, proj domainstud
 }
 
 func (s *Service) enqueueShotMaskEdit(ctx context.Context, proj domainstudio.Project, ep domainstudio.Episode, epRoot string, p contracts.StudioQueueEnqueuePayload) ([]domainstudio.Job, int, float64, error) {
+	if strings.TrimSpace(p.MaskPath) == "" && strings.TrimSpace(p.MaskDataBase64) == "" {
+		return nil, 0, 0, apperr.Validation("mask_path or mask_data_base64 is required for mask_edit queue stage")
+	}
 	shots, err := s.repo.ListShots(ctx, ep.ID)
 	if err != nil {
 		return nil, 0, 0, err
@@ -215,6 +224,35 @@ func (s *Service) enqueueShotMaskEdit(ctx context.Context, proj domainstudio.Pro
 	if epRoot != "" {
 		outDir = filepath.Join(epRoot, "media", "keyframes")
 	}
+	maskPath := strings.TrimSpace(p.MaskPath)
+	if maskPath != "" {
+		if cerr := engine.CheckFile(ctx, maskPath, false); cerr != nil {
+			return nil, 0, 0, cerr
+		}
+	}
+	if strings.TrimSpace(p.MaskDataBase64) != "" {
+		maskBytes, derr := decodeBase64PNG(p.MaskDataBase64, s.cfg.MaxMaskBytes)
+		if derr != nil {
+			return nil, 0, 0, derr
+		}
+		if outDir == "" {
+			return nil, 0, 0, apperr.Validation("project workspace directory is required for base64 mask staging").
+				WithMsg("errors.studio.workspace_required", nil)
+		}
+		maskPath = filepath.Join(outDir, fmt.Sprintf("mask_%d.png", time.Now().UnixNano()))
+		if cerr := engine.CheckFile(ctx, maskPath, true); cerr != nil {
+			return nil, 0, 0, cerr
+		}
+		if merr := os.MkdirAll(outDir, 0o750); merr != nil {
+			return nil, 0, 0, apperr.Wrap(apperr.CodeUnavailable, "Failed to prepare mask edit workspace directory", merr).
+				WithMsg("errors.studio.io_failed", nil)
+		}
+		if werr := fsutil.WriteFileAtomic(maskPath, maskBytes, 0o600); werr != nil {
+			return nil, 0, 0, apperr.Wrap(apperr.CodeUnavailable, "Failed to write mask image file", werr).
+				WithMsg("errors.studio.io_failed", nil)
+		}
+	}
+
 	modelRef := firstNonEmpty(p.Model, proj.DefaultImageModel)
 	provID, modID := domainstudio.SplitModelRefForPricing(modelRef)
 	unitPrice, _, _ := s.EstimateUnitPriceUSD(ctx, provID, modID, "image", "image")
@@ -229,14 +267,19 @@ func (s *Service) enqueueShotMaskEdit(ctx context.Context, proj domainstudio.Pro
 			skipped++
 			continue
 		}
+		prompt := firstNonEmpty(p.Prompt, sh.ImagePrompt, sh.Title)
+		if prompt == "" {
+			return nil, skipped, estTotal, apperr.Validation("prompt is required for mask_edit")
+		}
 		payload := queuedMaskEditJobRequest{
 			TargetKind: domainstudio.TargetKeyframe,
 			Input: contracts.MaskEditInput{
 				ImagePath:   engine.InputRef(sh.KeyframePath, engine.MediaImage),
-				MaskPath:    engine.InputRef(sh.KeyframePath, engine.MediaImage),
-				Prompt:      firstNonEmpty(sh.ImagePrompt, sh.Title),
+				MaskPath:    engine.InputRef(maskPath, engine.MediaImage),
+				Prompt:      prompt,
 				ModelRef:    modelRef,
 				AspectRatio: proj.AspectRatio,
+				Resolution:  strings.TrimSpace(p.Resolution),
 				OutputDir:   outDir,
 			},
 		}
@@ -289,12 +332,16 @@ func (s *Service) enqueueShotGridSplit(ctx context.Context, proj domainstudio.Pr
 			skipped++
 			continue
 		}
+		rows, cols := 2, 2
+		if sh.ShotMode == domainstudio.ShotModeGrid3x3 {
+			rows, cols = 3, 3
+		}
 		payload := queuedGridSplitJobRequest{
 			TargetKind: domainstudio.TargetKeyframe,
 			Input: contracts.GridSplitInput{
 				ImagePath: engine.InputRef(sh.KeyframePath, engine.MediaImage),
-				Rows:      2,
-				Cols:      2,
+				Rows:      rows,
+				Cols:      cols,
 				OutputDir: outDir,
 			},
 		}
@@ -328,6 +375,10 @@ func (s *Service) enqueueShotExtractFrames(ctx context.Context, proj domainstudi
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	nextShotByID := make(map[string]string, len(shots))
+	for i := 0; i+1 < len(shots); i++ {
+		nextShotByID[shots[i].ID] = shots[i+1].ID
+	}
 	wantIDs := toSet(p.ShotIDs)
 	outDir := ""
 	if epRoot != "" {
@@ -343,8 +394,18 @@ func (s *Service) enqueueShotExtractFrames(ctx context.Context, proj domainstudi
 			skipped++
 			continue
 		}
+		targetShotID := ""
+		if strings.TrimSpace(p.TargetShotID) != "" && len(wantIDs) == 1 {
+			targetShotID = strings.TrimSpace(p.TargetShotID)
+		} else {
+			targetShotID = nextShotByID[sh.ID]
+		}
+		if targetShotID == "" {
+			skipped++
+			continue
+		}
 		payload := queuedExtractFramesJobRequest{
-			TargetShotID: sh.ID,
+			TargetShotID: targetShotID,
 			Input: contracts.ExtractFramesInput{
 				VideoPath: engine.InputRef(sh.VideoPath, engine.MediaVideo),
 				Mode:      "last",

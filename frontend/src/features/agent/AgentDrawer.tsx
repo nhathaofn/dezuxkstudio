@@ -165,22 +165,38 @@ export const AgentDrawer: React.FC = () => {
 
       <div className="agent-drawer__header">
         <div className="agent-drawer__title-group">
-          <Bot size={16} className="agent-drawer__icon" />
-          <h2 className="agent-drawer__title">{t("agent.title")}</h2>
-          <Badge className={activeProvider ? "agent-badge-online" : ""}>
-            {activeProvider ? activeProvider.name : t("agent.status.disconnected")}
-          </Badge>
-          {activeProvider && (
-            <Badge title="Active Billing Source">
-              {getActiveBillingSource(activeProvider.id, activeProvider.compatible_providers)}
+          <span className="agent-drawer__brand">
+            <Bot size={16} className="agent-drawer__icon" />
+            <h2 className="agent-drawer__title">{t("agent.title")}</h2>
+          </span>
+          <div className="agent-drawer__badges">
+            <Badge className={activeProvider ? "agent-badge-online" : ""}>
+              {activeProvider ? activeProvider.name : t("agent.status.disconnected")}
             </Badge>
-          )}
-          {developerMode && <Badge className="agent-badge-dev">{t("agent.mode.developer")}</Badge>}
+            {activeProvider && (
+              <Badge
+                title={getActiveBillingSource(
+                  activeProvider.id,
+                  activeProvider.compatible_providers
+                )}
+              >
+                {getActiveBillingSource(
+                  activeProvider.id,
+                  activeProvider.compatible_providers,
+                  true
+                )}
+              </Badge>
+            )}
+            {developerMode && (
+              <Badge className="agent-badge-dev">{t("agent.mode.developer")}</Badge>
+            )}
+          </div>
         </div>
 
         <div className="agent-drawer__actions">
           {/* A new chat never deletes anything: earlier chats stay in History. */}
           <Button
+            variant="ghost"
             size="sm"
             iconOnly
             onClick={() => {
@@ -194,6 +210,7 @@ export const AgentDrawer: React.FC = () => {
             <Plus size={14} />
           </Button>
           <Button
+            variant={historyOpen ? "soft" : "ghost"}
             size="sm"
             iconOnly
             className={historyOpen ? "is-active" : ""}
@@ -210,6 +227,7 @@ export const AgentDrawer: React.FC = () => {
             <History size={14} />
           </Button>
           <Button
+            variant="ghost"
             size="sm"
             iconOnly
             onClick={closePanel}
@@ -257,15 +275,16 @@ export const AgentDrawer: React.FC = () => {
       {error && (
         <div className="agent-drawer__error">
           <ErrorText error={error} />
-          <button
-            type="button"
-            className="agent-drawer__error-dismiss"
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={clearError}
             title={t("dialog.close")}
             aria-label={t("dialog.close")}
           >
             <X size={12} />
-          </button>
+          </Button>
         </div>
       )}
 
@@ -278,6 +297,7 @@ export const AgentDrawer: React.FC = () => {
           <div className="agent-connections-tab__bar">
             <p className="agent-connections-tab__subtitle">{t("agent.connections.subtitle")}</p>
             <Button
+              variant="ghost"
               size="sm"
               onClick={() => void fetchProviders()}
               disabled={!coreConnected || loadingProviders}
@@ -344,6 +364,7 @@ export const AgentDrawer: React.FC = () => {
                     </span>
                     {canEditFolders && (
                       <Button
+                        variant="ghost"
                         size="sm"
                         iconOnly
                         onClick={() => void removeAllowedDir(dir)}

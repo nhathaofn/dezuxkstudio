@@ -29,11 +29,7 @@ func TestSlugifyAndCodeTag(t *testing.T) {
 	}
 }
 
-func TestResolutionForAspectRatioAndBGMDefault(t *testing.T) {
-	if DefaultBGMVolume != 0.22 {
-		t.Fatalf("DefaultBGMVolume = %v, want 0.22", DefaultBGMVolume)
-	}
-
+func TestResolutionForAspectRatio(t *testing.T) {
 	cases := []struct {
 		aspect   string
 		fallback string
@@ -186,16 +182,7 @@ func TestJobValidationAndPricingCatalogParity(t *testing.T) {
 	}
 }
 
-func TestOverrunPolicyAndRewriteAssetTagReferences(t *testing.T) {
-	for _, p := range OverrunPolicies() {
-		if err := ValidateOverrunPolicy(p); err != nil {
-			t.Fatalf("ValidateOverrunPolicy(%q): %v", p, err)
-		}
-	}
-	if err := ValidateOverrunPolicy("drop"); !apperr.IsCode(err, apperr.CodeValidation) {
-		t.Fatalf("expected CodeValidation for invalid overrun policy, got %v", err)
-	}
-
+func TestRewriteAssetTagReferences(t *testing.T) {
 	script := &NormalizedScript{
 		Characters: []string{"Minh", "Lan"},
 		Scenes: []Scene{{
@@ -321,5 +308,21 @@ func TestMergeNormalizedScript(t *testing.T) {
 	// Verify existing was not mutated.
 	if len(existing.Scenes) != 3 || existing.Scenes[1].Title != "Scene 2" || len(existing.Characters) != 2 {
 		t.Fatalf("existing script was mutated: %+v", existing)
+	}
+}
+
+func TestValidateShotSpeechExclusive(t *testing.T) {
+	if err := ValidateShotSpeechExclusive("Narration only", nil); err != nil {
+		t.Fatalf("narration only should pass: %v", err)
+	}
+	if err := ValidateShotSpeechExclusive("", []DialogueLine{{Speaker: "Minh", Line: "Xin chào"}}); err != nil {
+		t.Fatalf("dialogue only should pass: %v", err)
+	}
+	if err := ValidateShotSpeechExclusive("Narration only", []DialogueLine{{Speaker: "Minh", Line: "   "}}); err != nil {
+		t.Fatalf("blank dialogue line with narration should pass: %v", err)
+	}
+	err := ValidateShotSpeechExclusive("Narrator speaks", []DialogueLine{{Speaker: "Minh", Line: "Character speaks"}})
+	if !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation for dual speech conflict, got %v", err)
 	}
 }

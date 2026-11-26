@@ -105,13 +105,7 @@ export function ProviderDetail({
                 <span className={`providers-dot providers-dot--${status}`} />
                 {t(`providers.status.${status}`)}
                 {headerTestResult?.latency_ms != null && headerTestResult.latency_ms > 0 && (
-                  <span
-                    className="providers-latency"
-                    style={{ opacity: 0.85, fontWeight: "var(--weight-medium, 500)" }}
-                  >
-                    {" "}
-                    ({headerTestResult.latency_ms}ms)
-                  </span>
+                  <span className="providers-latency"> ({headerTestResult.latency_ms}ms)</span>
                 )}
               </span>
             </div>
@@ -137,6 +131,7 @@ export function ProviderDetail({
         <div className="card-actions-row">
           <Button
             type="button"
+            size="sm"
             variant={testId ? "secondary" : "primary"}
             disabled={disabled || testing}
             onClick={() => {

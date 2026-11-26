@@ -27,7 +27,7 @@ const costCols = `id, project_id, episode_id, shot_id, job_id, provider_id, mode
 	capability, operation, input_units, output_units, unit, estimated_usd, actual_usd,
 	status, metadata_json, created_at`
 
-const versionCols = `id, project_id, episode_id, target_kind, target_id, version_num, media_path,
+const versionCols = `id, project_id, episode_id, target_kind, target_id, version_num, media_path, media_asset_id,
 	source_node, prompt_used, model_ref, seed, cost_usd, qc_status, is_selected,
 	metadata_json, created_at`
 
@@ -93,7 +93,7 @@ func scanMediaVersion(s rowScanner) (studio.MediaVersion, error) {
 	var seed sql.NullInt64
 	var selected int
 	if err := s.Scan(
-		&v.ID, &v.ProjectID, &v.EpisodeID, &kind, &v.TargetID, &v.VersionNum, &v.MediaPath,
+		&v.ID, &v.ProjectID, &v.EpisodeID, &kind, &v.TargetID, &v.VersionNum, &v.MediaPath, &v.MediaAssetID,
 		&v.SourceNode, &v.PromptUsed, &v.ModelRef, &seed, &v.CostUSD, &qc, &selected,
 		&v.MetadataJSON, &v.CreatedAt,
 	); err != nil {
@@ -800,8 +800,8 @@ func (r *StudioRepository) CreateMediaVersion(ctx context.Context, v studio.Medi
 		}
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO studio_media_versions (`+versionCols+`)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			v.ID, v.ProjectID, v.EpisodeID, string(v.TargetKind), v.TargetID, v.VersionNum, v.MediaPath,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			v.ID, v.ProjectID, v.EpisodeID, string(v.TargetKind), v.TargetID, v.VersionNum, v.MediaPath, v.MediaAssetID,
 			v.SourceNode, v.PromptUsed, v.ModelRef, seedVal, v.CostUSD, string(v.QCStatus),
 			boolInt(v.IsSelected), v.MetadataJSON, v.CreatedAt,
 		)
@@ -895,6 +895,20 @@ func (r *StudioRepository) UpdateMediaVersionQC(ctx context.Context, id string, 
 	res, err := r.db.sql.ExecContext(ctx, `UPDATE studio_media_versions SET qc_status = ? WHERE id = ?`, string(status), strings.TrimSpace(id))
 	if err != nil {
 		return wrapStudioWriteErr(err, "update media version qc", nil, nil)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return apperr.New(apperr.CodeNotFound, "Studio media version not found").
+			WithDetails(map[string]any{"id": id}).
+			WithMsg("errors.studio.version_not_found", nil)
+	}
+	return nil
+}
+
+// UpdateMediaVersionAssetID sets media_asset_id on an existing media version row.
+func (r *StudioRepository) UpdateMediaVersionAssetID(ctx context.Context, id, mediaAssetID string) error {
+	res, err := r.db.sql.ExecContext(ctx, `UPDATE studio_media_versions SET media_asset_id = ? WHERE id = ?`, strings.TrimSpace(mediaAssetID), strings.TrimSpace(id))
+	if err != nil {
+		return wrapStudioWriteErr(err, "update media version asset id", nil, nil)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return apperr.New(apperr.CodeNotFound, "Studio media version not found").

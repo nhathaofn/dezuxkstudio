@@ -1,7 +1,7 @@
 import React, { useEffect } from "react";
 import { useInRouterContext, useLocation } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
-import { Sparkles, Loader2, RotateCcw, X } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { describeError, useT } from "../../lib/i18n";
@@ -55,9 +55,6 @@ export const WatermarkView: React.FC = () => {
     workers,
     corner,
     videoMode,
-    removeWatermark,
-    removeVideoWatermark,
-    reset,
     dismissError,
   } = useWatermarkStore(
     useShallow((s) => ({
@@ -74,16 +71,9 @@ export const WatermarkView: React.FC = () => {
       workers: s.workers,
       corner: s.corner,
       videoMode: s.videoMode,
-      removeWatermark: s.removeWatermark,
-      removeVideoWatermark: s.removeVideoWatermark,
-      reset: s.reset,
       dismissError: s.dismissError,
     }))
   );
-
-  const totalFiles = inputPaths.length > 0 ? inputPaths.length : inputPath ? 1 : 0;
-  const hasInputs = mediaKind === "video" ? Boolean(videoInputPath) : totalFiles > 0;
-  const hasOutputs = mediaKind === "video" ? Boolean(videoResult) : Boolean(result);
 
   // Let the agent see this screen: loaded images/video, current settings, last run.
   useAgentScreenContext({
@@ -123,75 +113,34 @@ export const WatermarkView: React.FC = () => {
     <div className="dashboard-layout watermark-layout">
       {inRouter && <WatermarkNavigationListener />}
 
-      {/* Header Bar */}
-      <div className="dashboard-hero watermark-hero">
-        <div className="watermark-hero-title-group">
-          <div className="watermark-hero-brand">
-            <span className="watermark-hero-icon" aria-hidden="true">
-              <Sparkles size={16} />
-            </span>
-            <h1 className="dashboard-hero-title watermark-hero-title">{t("watermark.title")}</h1>
-          </div>
-          <div className="dashboard-hero-meta">
-            <Badge>{t("watermark.badge.model")}</Badge>
-            <Badge>{t("watermark.badge.multiThreaded")}</Badge>
-          </div>
+      {/* Compact Workspace Header */}
+      <header className="workspace-page-header">
+        <div className="workspace-page-header__title-group">
+          <span className="watermark-hero-icon" aria-hidden="true">
+            <Sparkles size={16} />
+          </span>
+          <h1 className="workspace-page-header__title">{t("watermark.title")}</h1>
         </div>
 
-        {/* Global Action Bar */}
-        <div className="watermark-hero-actions">
-          {(hasInputs || hasOutputs) && (
-            <Button size="sm" onClick={reset} disabled={loading}>
-              <RotateCcw size={13} />
-              {t("watermark.resetBtn")}
-            </Button>
-          )}
-
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={!hasInputs || loading}
-            onClick={() =>
-              void (mediaKind === "video" ? removeVideoWatermark() : removeWatermark())
-            }
-          >
-            {loading ? (
-              <>
-                <Loader2 size={13} className="animate-spin" />
-                {t("watermark.processing")}
-              </>
-            ) : (
-              <>
-                <Sparkles size={13} />
-                {mediaKind === "video" ? t("watermark.video.startBtn") : t("watermark.startBtn")}
-              </>
-            )}
-          </Button>
+        <div className="workspace-page-header__meta">
+          <Badge>{t("watermark.badge.model")}</Badge>
+          <Badge>{t("watermark.badge.multiThreaded")}</Badge>
         </div>
-      </div>
+      </header>
 
       {error && (
-        <div
-          className="alert-box"
-          role="alert"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "var(--space-2)",
-          }}
-        >
-          <div style={{ flex: 1 }}>{describeError(t, error)}</div>
-          <button
-            type="button"
+        <div className="alert-box watermark-alert-banner" role="alert">
+          <div className="watermark-alert-banner__content">{describeError(t, error)}</div>
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={dismissError}
-            aria-label="Dismiss error"
-            title="Dismiss error"
-            className="watermark-icon-btn"
-            style={{ flexShrink: 0 }}
+            aria-label={t("mediaoutput.dismissError")}
+            title={t("mediaoutput.dismissError")}
           >
             <X size={14} />
-          </button>
+          </Button>
         </div>
       )}
 

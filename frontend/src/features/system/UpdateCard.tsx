@@ -19,7 +19,7 @@ export const UpdateCard: React.FC = () => {
       icon={DownloadCloud}
       title={t("update.title")}
       actions={
-        <Button onClick={() => void check()} disabled={checking}>
+        <Button size="sm" onClick={() => void check()} disabled={checking}>
           {checking ? t("update.checking") : t("update.check")}
         </Button>
       }
@@ -35,7 +35,7 @@ export const UpdateCard: React.FC = () => {
         <div className="row row--wrap">
           <strong>{t("update.available", { version: update.latest_version })}</strong>
           {update.release_url && (
-            <Button variant="primary" onClick={() => openExternal(update.release_url)}>
+            <Button variant="primary" size="sm" onClick={() => openExternal(update.release_url)}>
               <ExternalLink size={13} /> {t("update.open")}
             </Button>
           )}

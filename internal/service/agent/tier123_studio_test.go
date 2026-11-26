@@ -169,11 +169,11 @@ func TestTier123MCPTools_WorkflowPlanBatchRefactorInspectAndTemplates(t *testing
 	}
 	t.Cleanup(func() { _ = cs.Close() })
 
-	// 1. workflow_list_templates exposes all 3 canonical DAG templates.
+	// 1. workflow_list_templates exposes all 2 canonical DAG templates.
 	tplRes := callMCPJSON(t, cs, "workflow_list_templates", map[string]any{})
 	tplList, _ := tplRes["templates"].([]any)
-	if len(tplList) != 3 {
-		t.Fatalf("expected 3 workflow templates, got %d (%+v)", len(tplList), tplRes)
+	if len(tplList) != 2 {
+		t.Fatalf("expected 2 workflow templates, got %d (%+v)", len(tplList), tplRes)
 	}
 
 	// 2. Create gated project + assets + check studio_workflow_plan.

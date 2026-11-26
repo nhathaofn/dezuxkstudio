@@ -2,7 +2,6 @@ package studio
 
 import (
 	"context"
-	"math"
 	"strings"
 	"unicode/utf8"
 
@@ -11,7 +10,7 @@ import (
 	domainstudio "app/internal/domain/studio"
 )
 
-// GetWorkflowPlan projects deterministic episode readiness, missing items, timeline issues,
+// GetWorkflowPlan projects deterministic episode readiness, missing items,
 // and whether script/asset/shot authoring should run via LLM node or agent-direct chunking.
 func (s *Service) GetWorkflowPlan(ctx context.Context, episodeID string) (contracts.StudioWorkflowPlanResult, error) {
 	if s.repo == nil {
@@ -114,40 +113,10 @@ func (s *Service) GetWorkflowPlan(ctx context.Context, episodeID string) (contra
 		}
 	}
 
-	var timelineIssues []contracts.TimelineAssembleIssue
-	var hasTimelineClips bool
-	if tlRec, tlErr := s.loadEpisodeTimelineRecord(ctx, proj, ep); tlErr == nil {
-		for _, tr := range tlRec.Timeline.Tracks {
-			if len(tr.Clips) > 0 {
-				hasTimelineClips = true
-				break
-			}
-		}
-		tolMs := int64(math.Round(s.cfg.AudioOverflowToleranceSec * 1000))
-		domIssues := domainstudio.DetectTimelineSpeechIssues(tlRec.Timeline, nil, tolMs)
-		timelineIssues = make([]contracts.TimelineAssembleIssue, 0, len(domIssues))
-		for _, iss := range domIssues {
-			timelineIssues = append(timelineIssues, contracts.TimelineAssembleIssue{
-				Code:       iss.Code,
-				ShotID:     iss.ShotID,
-				ClipID:     iss.ClipID,
-				TrackID:    iss.TrackID,
-				OverflowMs: iss.OverflowMs,
-				OverlapMs:  iss.OverlapMs,
-				Message:    iss.Message,
-			})
-		}
-	} else {
-		timelineIssues = []contracts.TimelineAssembleIssue{}
-	}
-	if timelineIssues == nil {
-		timelineIssues = []contracts.TimelineAssembleIssue{}
-	}
-
 	next := computeWorkflowNextAction(
 		ep, proj, rawChars, normScript, authoringMode, textReady, s.cfg.LongScriptChunkChars,
 		counts, missingAssetIDs, missingKeyframeShotIDs, missingVideoShotIDs, missingTTSShotIDs,
-		failedJobIDs, timelineIssues, hasTimelineClips, finalVideoPath,
+		failedJobIDs, finalVideoPath,
 	)
 
 	return contracts.StudioWorkflowPlanResult{
@@ -164,7 +133,6 @@ func (s *Service) GetWorkflowPlan(ctx context.Context, episodeID string) (contra
 		MissingVideoShotIDs:      missingVideoShotIDs,
 		MissingTTSShotIDs:        missingTTSShotIDs,
 		FailedJobIDs:             failedJobIDs,
-		TimelineIssues:           timelineIssues,
 		NextAction:               next,
 	}, nil
 }
@@ -179,8 +147,6 @@ func computeWorkflowNextAction(
 	longChunkChars int,
 	counts contracts.StudioWorkflowPlanCounts,
 	missingAssetIDs, missingKeyframeShotIDs, missingVideoShotIDs, missingTTSShotIDs, failedJobIDs []string,
-	timelineIssues []contracts.TimelineAssembleIssue,
-	hasTimelineClips bool,
 	finalVideoPath string,
 ) contracts.StudioWorkflowNextAction {
 	if rawChars == 0 && normScript == nil && counts.Shots == 0 {
@@ -291,32 +257,16 @@ func computeWorkflowNextAction(
 			SuggestedArgs: map[string]any{"episode_id": ep.ID, "status": "failed"},
 		}
 	}
-	if !hasTimelineClips {
-		return contracts.StudioWorkflowNextAction{
-			Action:        "inspect_and_assemble",
-			Reason:        "Shot media is ready; inspect contact sheets and auto-assemble the timeline.",
-			SuggestedTool: "studio_inspect_shots",
-			SuggestedArgs: map[string]any{"episode_id": ep.ID},
-		}
-	}
-	if len(timelineIssues) > 0 {
-		return contracts.StudioWorkflowNextAction{
-			Action:        "fix_timeline_issues",
-			Reason:        "Timeline has narration overrun or speech collision issues to resolve.",
-			SuggestedTool: "studio_timeline_apply_ops",
-			SuggestedArgs: map[string]any{"episode_id": ep.ID},
-		}
-	}
 	if finalVideoPath == "" {
 		return contracts.StudioWorkflowNextAction{
-			Action:        "render_timeline",
-			Reason:        "Timeline is assembled and ready for final MP4 render.",
-			SuggestedTool: "studio_timeline_render",
-			SuggestedArgs: map[string]any{"episode_id": ep.ID},
+			Action:        "concat_video",
+			Reason:        "Shot media is ready; run quick concat_video export or open in Video Editor (editor_open_from_studio) for multi-track editing.",
+			SuggestedTool: "studio_episode_run_stage",
+			SuggestedArgs: map[string]any{"episode_id": ep.ID, "stage": "concat_video", "approved": true},
 		}
 	}
 	return contracts.StudioWorkflowNextAction{
 		Action: "complete",
-		Reason: "Episode production and final timeline render are complete.",
+		Reason: "Episode production and final video assembly are complete.",
 	}
 }

@@ -64,6 +64,7 @@ export const ModelRow = memo(function ModelRow({
       <Button
         type="button"
         variant="ghost"
+        size="xs"
         iconOnly
         disabled={disabled || !model.enabled}
         title={defaultLabel}
@@ -77,6 +78,7 @@ export const ModelRow = memo(function ModelRow({
       <Button
         type="button"
         variant="ghost"
+        size="xs"
         iconOnly
         title={t("providers.editModel")}
         aria-label={t("providers.editModel")}

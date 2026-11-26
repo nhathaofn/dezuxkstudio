@@ -143,6 +143,18 @@ func TestStudioRepositoryCRUDAndCascade(t *testing.T) {
 		t.Fatalf("unexpected shot order: %+v", reordered)
 	}
 
+	// DeleteShot removes shot and renumbers remaining shots sequentially 1..N
+	if err := repo.DeleteShot(ctx, shots[1].ID); err != nil {
+		t.Fatalf("DeleteShot: %v", err)
+	}
+	if err := repo.DeleteShot(ctx, "missing-shot"); !apperr.IsCode(err, apperr.CodeNotFound) {
+		t.Fatalf("expected DeleteShot missing CodeNotFound, got %v", err)
+	}
+	afterDel, err := repo.ListShots(ctx, ep.ID)
+	if err != nil || len(afterDel) != 1 || afterDel[0].ID != shots[0].ID || afterDel[0].Seq != 1 {
+		t.Fatalf("expected remaining shot renumbered to Seq=1, got %+v err=%v", afterDel, err)
+	}
+
 	// Corrupt JSON in studio_shots surfaces CodeIntegrity instead of silent empty slice
 	if _, err := db.sql.ExecContext(ctx, `UPDATE studio_shots SET dialogue_json = '{corrupt' WHERE id = ?`, shots[0].ID); err != nil {
 		t.Fatalf("inject corrupt shot json: %v", err)
@@ -174,8 +186,8 @@ func TestStudioPhase2JobsBillingVersionsQC(t *testing.T) {
 	repo := NewStudioRepository(db, WithStudioConfig(customCfg))
 
 	var schemaVer int
-	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM _schema_migrations`).Scan(&schemaVer); err != nil || schemaVer < 22 {
-		t.Fatalf("schema version = %d, err = %v, want >= 22", schemaVer, err)
+	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM _schema_migrations`).Scan(&schemaVer); err != nil || schemaVer < 24 {
+		t.Fatalf("schema version = %d, err = %v, want >= 24", schemaVer, err)
 	}
 
 	proj, err := repo.CreateProject(ctx, studio.Project{Title: "Phase2 Film"})
@@ -187,9 +199,15 @@ func TestStudioPhase2JobsBillingVersionsQC(t *testing.T) {
 		t.Fatalf("CreateEpisode: %v", err)
 	}
 
-	// Custom MaxShotDurationSec=120 respected by UpsertShot
-	if _, err := repo.UpsertShot(ctx, studio.Shot{EpisodeID: ep.ID, Title: "Long Take", DurationSec: 95}); err != nil {
+	// Custom MaxShotDurationSec=120 respected by UpsertShot and shot seed persists cleanly
+	seedVal := 424242
+	upShot, err := repo.UpsertShot(ctx, studio.Shot{EpisodeID: ep.ID, Title: "Long Take", DurationSec: 95, Seed: &seedVal})
+	if err != nil {
 		t.Fatalf("UpsertShot 95s with MaxShotDurationSec=120 failed: %v", err)
+	}
+	gotShot, err := repo.GetShot(ctx, upShot.ID)
+	if err != nil || gotShot.Seed == nil || *gotShot.Seed != seedVal {
+		t.Fatalf("expected persisted shot Seed=%d, got %+v err=%v", seedVal, gotShot.Seed, err)
 	}
 
 	// FK violation on CreateJob maps to CodeNotFound
@@ -324,28 +342,34 @@ func TestStudioPhase2JobsBillingVersionsQC(t *testing.T) {
 		t.Fatalf("SummarizeCosts = %+v err=%v", sum, err)
 	}
 
-	// Media versions atomic selection & QC link
+	// Media versions atomic selection, media_asset_id persistence/backfill & QC link
 	seed1, seed2 := 42, 99
 	v1, err := repo.CreateMediaVersion(ctx, studio.MediaVersion{
 		ProjectID: proj.ID, EpisodeID: ep.ID, TargetKind: studio.TargetKeyframe, TargetID: "shot-1",
-		MediaPath: "/tmp/k1.png", Seed: &seed1, IsSelected: true,
+		MediaPath: "/tmp/k1.png", MediaAssetID: "asset-k1", Seed: &seed1, IsSelected: true,
 	})
-	if err != nil || v1.VersionNum != 1 || !v1.IsSelected {
+	if err != nil || v1.VersionNum != 1 || !v1.IsSelected || v1.MediaAssetID != "asset-k1" {
 		t.Fatalf("CreateMediaVersion v1 = %+v err=%v", v1, err)
 	}
 	v2, err := repo.CreateMediaVersion(ctx, studio.MediaVersion{
 		ProjectID: proj.ID, EpisodeID: ep.ID, TargetKind: studio.TargetKeyframe, TargetID: "shot-1",
 		MediaPath: "/tmp/k2.png", Seed: &seed2, IsSelected: false,
 	})
-	if err != nil || v2.VersionNum != 2 || v2.IsSelected {
+	if err != nil || v2.VersionNum != 2 || v2.IsSelected || v2.MediaAssetID != "" {
 		t.Fatalf("CreateMediaVersion v2 = %+v err=%v", v2, err)
+	}
+	if err := repo.UpdateMediaVersionAssetID(ctx, v2.ID, "asset-k2"); err != nil {
+		t.Fatalf("UpdateMediaVersionAssetID: %v", err)
+	}
+	if err := repo.UpdateMediaVersionAssetID(ctx, "missing-ver", "asset-x"); !apperr.IsCode(err, apperr.CodeNotFound) {
+		t.Fatalf("expected UpdateMediaVersionAssetID missing CodeNotFound, got %v", err)
 	}
 	if _, err := repo.SelectMediaVersion(ctx, v2.ID); err != nil {
 		t.Fatalf("SelectMediaVersion: %v", err)
 	}
 	vers, _ := repo.ListMediaVersions(ctx, studio.TargetKeyframe, "shot-1")
-	if len(vers) != 2 || !vers[0].IsSelected || vers[0].ID != v2.ID || vers[1].IsSelected {
-		t.Fatalf("expected v2 selected exclusively, got %+v", vers)
+	if len(vers) != 2 || !vers[0].IsSelected || vers[0].ID != v2.ID || vers[0].MediaAssetID != "asset-k2" || vers[1].IsSelected {
+		t.Fatalf("expected v2 selected exclusively with media_asset_id, got %+v", vers)
 	}
 
 	// CreateQCReport with missing MediaVersionID rolls back atomically with CodeNotFound

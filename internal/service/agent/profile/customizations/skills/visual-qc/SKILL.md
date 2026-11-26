@@ -22,6 +22,6 @@ When evaluating or repairing Film Studio outputs on `/studio`:
    - Check aspect ratio, missing audio tracks, `silent_ratio` (threshold `qc_silence_warn_ratio` via `workflow_list_specs`), deformed hands/faces, and wardrobe/prop drift.
 4. **Surgical Repair & Poll-Free Waiting**:
    - Fix local frame flaws with `studio_mask_edit` (`mask_path` / `mask_data_base64`) instead of full regeneration.
-   - Split `grid_2x2` / `grid_3x3` outputs with `studio_grid_split` (`studio.grid_to_timeline` template) and pick winners via `studio_version_select`.
+   - Split `grid_2x2` / `grid_3x3` outputs with `studio_grid_split` (`tool.grid_split`) and pick winners via `studio_version_select`.
    - Remove corner overlays/logos on `.mp4` clips via `tool.video_watermark_remove` (`studio.clean_and_inspect` template) instead of regenerating video.
    - Use `studio_extract_last_frame` to chain final frames into adjacent shot keyframes, and use `studio_queue_wait` instead of polling `studio_queue_list` (never cancel active remote video jobs unnecessarily).

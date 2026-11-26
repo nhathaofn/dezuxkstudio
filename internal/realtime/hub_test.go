@@ -242,10 +242,14 @@ func TestBearerAndProtocolVersion(t *testing.T) {
 func TestSupportedProtocolVersionsNegotiate(t *testing.T) {
 	_, srv, _ := newTestHub(t, nil)
 	versions := contracts.SupportedProtocolVersions()
-	if len(versions) == 0 || versions[0] != contracts.ProtocolVersion {
-		t.Fatalf("current version must come first: %v", versions)
+	if len(versions) < 2 || versions[0] != contracts.ProtocolVersion {
+		t.Fatalf("current version %s must come first alongside legacy versions: %v", contracts.ProtocolVersion, versions)
 	}
+	hasV1 := false
 	for _, v := range versions {
+		if v == "dezuxk.v1" {
+			hasV1 = true
+		}
 		c, _, err := dial(t, srv, v, contracts.AuthSubprotocolPrefix+testToken)
 		if err != nil {
 			t.Fatalf("%s: %v", v, err)
@@ -253,6 +257,9 @@ func TestSupportedProtocolVersionsNegotiate(t *testing.T) {
 		if got := c.conn.Subprotocol(); got != v {
 			t.Fatalf("offered %q, negotiated %q", v, got)
 		}
+	}
+	if !hasV1 {
+		t.Fatalf("expected legacy dezuxk.v1 to remain in SupportedProtocolVersions: %v", versions)
 	}
 }
 

@@ -255,12 +255,6 @@ export const VideoGenView: React.FC = () => {
               ))
             )}
           </select>
-          <AspectRatioPresets
-            options={aspectOptions}
-            active={activeAspect}
-            disabled={loading}
-            onSelect={setAspectRatio}
-          />
         </div>
 
         <div className="form-group">
@@ -309,6 +303,13 @@ export const VideoGenView: React.FC = () => {
           </select>
         </div>
       </div>
+
+      <AspectRatioPresets
+        options={aspectOptions}
+        active={activeAspect}
+        disabled={loading}
+        onSelect={setAspectRatio}
+      />
 
       <div className="mediagen-switch-row">
         <div>

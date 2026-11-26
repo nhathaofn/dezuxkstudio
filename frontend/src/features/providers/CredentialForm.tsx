@@ -4,6 +4,7 @@ import type { BuiltinProvider, ProviderCredential } from "../../contracts/genera
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { ErrorText } from "../../components/ui/ErrorText";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useT } from "../../lib/i18n";
 import { ActionError, toActionError } from "../../lib/rtClient";
 import { buildCredentialPayload } from "./credentialPayload";
@@ -120,26 +121,18 @@ export function CredentialForm({
             />
           </div>
           {provider.credential_groups.length > 0 && (
-            <div
-              className="settings-btn-group"
-              role="group"
-              aria-label={t("providers.credentialType")}
-            >
-              {provider.credential_groups.map((keys, index) => (
-                <Button
-                  key={keys.join(",")}
-                  type="button"
-                  variant={group === index ? "primary" : "secondary"}
-                  aria-pressed={group === index}
-                  onClick={() => {
-                    setGroup(index);
-                    setError(null);
-                  }}
-                >
-                  {keys.map((key) => fieldLabel(t, key)).join(t("providers.groupSeparator"))}
-                </Button>
-              ))}
-            </div>
+            <SegmentedControl
+              value={String(group)}
+              ariaLabel={t("providers.credentialType")}
+              options={provider.credential_groups.map((keys, index) => ({
+                value: String(index),
+                label: keys.map((key) => fieldLabel(t, key)).join(t("providers.groupSeparator")),
+              }))}
+              onChange={(val) => {
+                setGroup(Number(val));
+                setError(null);
+              }}
+            />
           )}
           {visibleFields.map((field) => {
             const hint = credential?.secret_hints[field.key];
@@ -182,13 +175,7 @@ export function CredentialForm({
                       }
                     }}
                   />
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    }}
-                  >
+                  <div className="providers-file-json-head">
                     <label className="field-label" htmlFor={`${id}-${field.key}-json`}>
                       {t("providers.pasteJson")}
                     </label>

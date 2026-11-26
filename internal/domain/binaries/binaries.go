@@ -15,14 +15,15 @@ import (
 type BinaryID string
 
 const (
-	IDFFmpeg  BinaryID = "ffmpeg"
-	IDFFprobe BinaryID = "ffprobe"
-	IDYtDlp   BinaryID = "yt_dlp"
+	IDFFmpeg     BinaryID = "ffmpeg"
+	IDFFprobe    BinaryID = "ffprobe"
+	IDYtDlp      BinaryID = "yt_dlp"
+	IDWhisperCpp BinaryID = "whisper_cpp"
 )
 
 // AllIDs returns all registered binary identifiers.
 func AllIDs() []BinaryID {
-	return []BinaryID{IDFFmpeg, IDFFprobe, IDYtDlp}
+	return []BinaryID{IDFFmpeg, IDFFprobe, IDYtDlp, IDWhisperCpp}
 }
 
 // Status indicates whether a binary is found and functional.
@@ -129,9 +130,10 @@ func extractVersion(re *regexp.Regexp, rawRegex, output string) string {
 
 // Registry holds the official binary specifications, derived from the centralized Manifest.
 var Registry = map[BinaryID]BinarySpec{
-	IDFFmpeg:  toBinarySpec(Manifest[IDFFmpeg]),
-	IDFFprobe: toBinarySpec(Manifest[IDFFprobe]),
-	IDYtDlp:   toBinarySpec(Manifest[IDYtDlp]),
+	IDFFmpeg:     toBinarySpec(Manifest[IDFFmpeg]),
+	IDFFprobe:    toBinarySpec(Manifest[IDFFprobe]),
+	IDYtDlp:      toBinarySpec(Manifest[IDYtDlp]),
+	IDWhisperCpp: toBinarySpec(Manifest[IDWhisperCpp]),
 }
 
 func toBinarySpec(entry ManifestEntry) BinarySpec {

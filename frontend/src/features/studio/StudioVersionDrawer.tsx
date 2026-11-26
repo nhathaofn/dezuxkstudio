@@ -7,6 +7,7 @@ import { ErrorText } from "../../components/ui/ErrorText";
 import { appConfig } from "../../config/appConfig";
 import type { StudioQCStatus } from "../../contracts/generated";
 import { isMessageKey, translateServerMessage, useT } from "../../lib/i18n";
+import { SignedStudioAudio, SignedStudioImage, SignedStudioVideo } from "./SignedStudioMedia";
 import { formatUSD } from "./studioFormatters";
 import { targetVersionKey, useStudioStore } from "./useStudioStore";
 
@@ -53,7 +54,7 @@ export const StudioVersionDrawer: React.FC = () => {
           <Button
             size="sm"
             variant="secondary"
-            disabled={saving || !target.mediaPath}
+            disabled={saving || !(activeVersion?.media_path || target.mediaPath)}
             onClick={handleRunQC}
           >
             {latestQC?.verdict === ("pass" satisfies StudioQCStatus) ? (
@@ -126,6 +127,25 @@ export const StudioVersionDrawer: React.FC = () => {
                     )}
                     <Badge>{t(`studio.qc.verdict.${v.qc_status}` as never)}</Badge>
                   </div>
+                </div>
+                <div className="studio-media-frame">
+                  {v.target_kind === "video" ||
+                  v.target_kind === "lipsync_video" ||
+                  v.target_kind === "clean_video" ? (
+                    <SignedStudioVideo
+                      assetId={v.media_asset_id}
+                      placeholder={v.media_path}
+                      lazy={false}
+                    />
+                  ) : v.target_kind === "dub_audio" ? (
+                    <SignedStudioAudio assetId={v.media_asset_id} />
+                  ) : (
+                    <SignedStudioImage
+                      assetId={v.media_asset_id}
+                      alt={t("studio.versions.versionLabel", { num: v.version_num })}
+                      placeholder={v.media_path}
+                    />
+                  )}
                 </div>
                 <div className="studio-field-hint">
                   {v.model_ref || v.source_node} ·{" "}

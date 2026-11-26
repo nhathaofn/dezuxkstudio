@@ -170,97 +170,63 @@ const ComparisonViewer: React.FC<{
   };
 
   return (
-    <div
-      className="watermark-comparison-viewer"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "var(--space-2)",
-        padding: "var(--space-3)",
-        border: "var(--border-width) solid var(--border-subtle)",
-        borderRadius: "var(--radius-md)",
-        background: "var(--bg-surface-elevated)",
-      }}
-    >
+    <div className="watermark-comparison-viewer compare-viewer">
       {/* Header with Title and Close Button */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <span
-          className="watermark-file-path"
-          style={{ fontWeight: "var(--weight-semibold)", fontSize: "var(--text-sm)" }}
-          title={title}
-        >
+      <div className="compare-viewer__header">
+        <span className="watermark-file-path compare-viewer__title" title={title}>
           {title}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
           onClick={onClose}
-          className="watermark-icon-btn"
           aria-label={t("watermark.comparison.close")}
           title={t("watermark.comparison.close")}
         >
           <X size={14} />
-        </button>
+        </Button>
       </div>
 
       {/* Zoom and Pan Toolbar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "var(--space-2)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
-          <button
-            type="button"
-            className="watermark-icon-btn"
+      <div className="compare-viewer__toolbar">
+        <div className="compare-viewer__zoom-group">
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={handleZoomOut}
             disabled={comparisonZoom <= zoomMin}
             aria-label={t("watermark.comparison.zoomOut")}
             title={t("watermark.comparison.zoomOut")}
           >
             <ZoomOut size={13} />
-          </button>
-          <span
-            style={{
-              fontSize: "var(--text-xs)",
-              minWidth: "48px",
-              textAlign: "center",
-              fontFamily: "var(--font-mono)",
-            }}
-          >
-            {Math.round(comparisonZoom * 100)}%
-          </span>
-          <button
-            type="button"
-            className="watermark-icon-btn"
+          </Button>
+          <span className="compare-viewer__zoom-pct">{Math.round(comparisonZoom * 100)}%</span>
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={handleZoomIn}
             disabled={comparisonZoom >= zoomMax}
             aria-label={t("watermark.comparison.zoomIn")}
             title={t("watermark.comparison.zoomIn")}
           >
             <ZoomIn size={13} />
-          </button>
-          <button
-            type="button"
-            className="watermark-icon-btn"
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={handleZoomReset}
             aria-label={t("watermark.comparison.zoomReset")}
             title={t("watermark.comparison.zoomReset")}
           >
             <RotateCcw size={12} />
-          </button>
+          </Button>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "var(--space-2)",
-            fontSize: "var(--text-xs)",
-          }}
-        >
+        <div className="compare-viewer__slider-group">
           <span className="muted-text">{t("watermark.comparison.before")}</span>
           <input
             type="range"
@@ -269,7 +235,7 @@ const ComparisonViewer: React.FC<{
             value={comparisonSliderPos}
             onChange={(e) => setComparisonSliderPos(Number(e.target.value))}
             aria-label={t("watermark.comparison.slider")}
-            style={{ width: "120px", cursor: "pointer" }}
+            className="compare-viewer__range"
           />
           <span className="muted-text">{t("watermark.comparison.after")}</span>
         </div>
@@ -281,27 +247,12 @@ const ComparisonViewer: React.FC<{
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        style={{
-          position: "relative",
-          width: "100%",
-          height: "260px",
-          overflow: "hidden",
-          borderRadius: "var(--radius-sm)",
-          background: "var(--bg-canvas)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          cursor: isPanning ? "grabbing" : "grab",
-          userSelect: "none",
-        }}
+        className={`compare-viewer__viewport ${isPanning ? "compare-viewer__viewport--panning" : ""}`}
       >
         <div
+          className={`compare-viewer__stage ${isPanning ? "compare-viewer__stage--panning" : ""}`}
           style={{
             transform: `scale(${comparisonZoom}) translate(${comparisonPan.x}px, ${comparisonPan.y}px)`,
-            transformOrigin: "center center",
-            position: "relative",
-            display: "inline-block",
-            transition: isPanning ? "none" : "transform var(--transition-fast)",
           }}
         >
           {/* After image (base layer) */}
@@ -309,26 +260,11 @@ const ComparisonViewer: React.FC<{
             <img
               src={afterUrl}
               alt={t("watermark.comparison.after")}
-              style={{
-                maxHeight: "240px",
-                maxWidth: "100%",
-                display: "block",
-                pointerEvents: "none",
-              }}
+              className="compare-viewer__img compare-viewer__img--after"
             />
           ) : afterState.error ? (
-            <div
-              style={{
-                padding: "var(--space-4)",
-                textAlign: "center",
-                fontSize: "var(--text-xs)",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "var(--space-2)",
-              }}
-            >
-              <AlertCircle size={18} style={{ color: "var(--danger)" }} />
+            <div className="compare-viewer__state compare-viewer__state--error">
+              <AlertCircle size={18} className="compare-viewer__error-icon" />
               <span className="muted-text">{t("watermark.preview.error")}</span>
               <Button
                 size="sm"
@@ -342,9 +278,7 @@ const ComparisonViewer: React.FC<{
               </Button>
             </div>
           ) : (
-            <div
-              style={{ padding: "var(--space-4)", textAlign: "center", fontSize: "var(--text-xs)" }}
-            >
+            <div className="compare-viewer__state">
               <Loader2 size={16} className="animate-spin" />
             </div>
           )}
@@ -352,42 +286,19 @@ const ComparisonViewer: React.FC<{
           {/* Before image (clipped overlay) */}
           {beforeUrl && (
             <div
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                height: "100%",
-                overflow: "hidden",
-                clipPath: `inset(0 ${100 - comparisonSliderPos}% 0 0)`,
-                pointerEvents: "none",
-              }}
+              className="compare-viewer__before-overlay"
+              style={{ clipPath: `inset(0 ${100 - comparisonSliderPos}% 0 0)` }}
             >
               <img
                 src={beforeUrl}
                 alt={t("watermark.comparison.before")}
-                style={{
-                  maxHeight: "240px",
-                  maxWidth: "100%",
-                  display: "block",
-                }}
+                className="compare-viewer__img"
               />
             </div>
           )}
 
           {/* Split divider line */}
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              bottom: 0,
-              left: `${comparisonSliderPos}%`,
-              width: "2px",
-              backgroundColor: "var(--accent)",
-              pointerEvents: "none",
-              boxShadow: "0 0 4px var(--overlay-bg)",
-            }}
-          />
+          <div className="compare-viewer__divider" style={{ left: `${comparisonSliderPos}%` }} />
         </div>
       </div>
     </div>
@@ -558,15 +469,16 @@ export const WatermarkResultsCard: React.FC = () => {
                 </span>
                 <div className="watermark-file-actions">
                   <Badge>{t("watermark.status.ready")}</Badge>
-                  <button
-                    type="button"
-                    className="watermark-icon-btn"
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
                     title={t("watermark.removeFile")}
                     aria-label={t("watermark.removeFile")}
                     onClick={() => setVideoInputPath("")}
                   >
                     <X size={12} />
-                  </button>
+                  </Button>
                 </div>
               </div>
               {queuedVideoPreviewUrl && (
@@ -580,11 +492,7 @@ export const WatermarkResultsCard: React.FC = () => {
                       if (!el) return;
                       // Clean unmount handled via React node teardown & store revokeTrackedObjectURL
                     }}
-                    style={{
-                      maxWidth: "100%",
-                      maxHeight: "220px",
-                      borderRadius: "var(--radius-sm)",
-                    }}
+                    className="watermark-video-preview"
                   />
                 </div>
               )}
@@ -593,7 +501,7 @@ export const WatermarkResultsCard: React.FC = () => {
 
           {loading && (
             <div className="empty-state">
-              <Loader2 size={28} className="animate-spin" style={{ color: "var(--accent)" }} />
+              <Loader2 size={28} className="animate-spin watermark-spinner-icon" />
               <div className="empty-state__title">
                 {(progress && translateServerMessage(t, progress.msg_key, progress.msg_params)) ||
                   progress?.message ||
@@ -637,18 +545,15 @@ export const WatermarkResultsCard: React.FC = () => {
                 }
               />
               {queuedVideoPreviewUrl && (
-                <details>
-                  <summary
-                    className="muted-text"
-                    style={{ cursor: "pointer", fontSize: "var(--text-xs)" }}
-                  >
+                <details className="watermark-before-details">
+                  <summary className="muted-text watermark-before-summary">
                     {t("watermark.video.beforeTitle")}
                   </summary>
                   <video
                     src={queuedVideoPreviewUrl}
                     controls
                     preload="metadata"
-                    style={{ maxWidth: "100%", maxHeight: "200px", marginTop: "var(--space-2)" }}
+                    className="watermark-video-preview watermark-video-preview--before"
                   />
                 </details>
               )}
@@ -678,9 +583,10 @@ export const WatermarkResultsCard: React.FC = () => {
                     </span>
                     <div className="watermark-file-actions">
                       <Badge>{t("watermark.status.ready")}</Badge>
-                      <button
-                        type="button"
-                        className="watermark-icon-btn"
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
                         title={t("watermark.removeFile")}
                         aria-label={t("watermark.removeFile")}
                         onClick={() => {
@@ -694,7 +600,7 @@ export const WatermarkResultsCard: React.FC = () => {
                         }}
                       >
                         <X size={12} />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -705,7 +611,7 @@ export const WatermarkResultsCard: React.FC = () => {
           {/* State 3: Processing loading */}
           {loading && (
             <div className="empty-state">
-              <Loader2 size={28} className="animate-spin" style={{ color: "var(--accent)" }} />
+              <Loader2 size={28} className="animate-spin watermark-spinner-icon" />
               <div className="empty-state__title">
                 {(progress && translateServerMessage(t, progress.msg_key, progress.msg_params)) ||
                   progress?.message ||
@@ -821,8 +727,10 @@ export const WatermarkResultsCard: React.FC = () => {
                         {renderItemStatusBadge(item)}
 
                         {item.out_path && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
                             onClick={() =>
                               setComparisonItem({
                                 beforeUrl: item.path,
@@ -830,52 +738,54 @@ export const WatermarkResultsCard: React.FC = () => {
                                 title: displayName(item.path),
                               })
                             }
-                            className="watermark-icon-btn"
                             title={t("watermark.compare")}
                             aria-label={t("watermark.compare")}
                           >
                             <Eye size={12} />
-                          </button>
+                          </Button>
                         )}
 
                         {item.out_path && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
                             onClick={() => setInputPath(item.out_path)}
-                            className="watermark-icon-btn"
                             title={t("cross.sendToWatermark")}
                             aria-label={t("cross.sendToWatermark")}
                           >
                             <Sparkles size={12} />
-                          </button>
+                          </Button>
                         )}
 
                         {item.out_path && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
                             onClick={() =>
                               askAgentAboutMediaAsset({
                                 assetId: item.asset_id,
                                 filePath: item.out_path,
                               })
                             }
-                            className="watermark-icon-btn"
                             title={t("cross.askAgent")}
                             aria-label={t("cross.askAgent")}
                           >
                             <Bot size={12} />
-                          </button>
+                          </Button>
                         )}
 
                         {item.out_path &&
                           (isRemoteMode ? (
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
                               disabled={downloadingPath === item.out_path}
                               onClick={() =>
                                 void downloadOutput(item.out_path, mediaBasename(item.out_path))
                               }
-                              className="watermark-icon-btn"
                               title={t("watermark.download")}
                               aria-label={t("watermark.download")}
                             >
@@ -884,12 +794,13 @@ export const WatermarkResultsCard: React.FC = () => {
                               ) : (
                                 <Download size={12} />
                               )}
-                            </button>
+                            </Button>
                           ) : (
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
                               onClick={() => handleCopy(item.out_path)}
-                              className="watermark-icon-btn"
                               title={t("watermark.copyPath")}
                               aria-label={t("watermark.copyPath")}
                             >
@@ -898,7 +809,7 @@ export const WatermarkResultsCard: React.FC = () => {
                               ) : (
                                 <Copy size={12} />
                               )}
-                            </button>
+                            </Button>
                           ))}
                       </div>
                     </div>

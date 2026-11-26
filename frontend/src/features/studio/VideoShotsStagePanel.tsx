@@ -9,6 +9,7 @@ import {
   Speech,
   Volume2,
 } from "lucide-react";
+import { ActionMenu } from "../../components/ui/ActionMenu";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Switch } from "../../components/ui/Switch";
@@ -64,21 +65,21 @@ const ShotPostToolsPanel: React.FC<{
     <div className="studio-form-stack">
       <div className="studio-toolbar">
         <Button
-          variant={mode === "dub" ? "primary" : "ghost"}
-          size="sm"
+          variant={mode === "dub" ? "soft" : "secondary"}
+          size="xs"
           onClick={() => setMode((m) => (m === "dub" ? "none" : "dub"))}
           disabled={busy || !shot.video_path}
         >
-          <Volume2 size={13} />
+          <Volume2 size={12} />
           {t("studio.video.dubMux")}
         </Button>
         <Button
-          variant={mode === "lipsync" ? "primary" : "ghost"}
-          size="sm"
+          variant={mode === "lipsync" ? "soft" : "secondary"}
+          size="xs"
           onClick={() => setMode((m) => (m === "lipsync" ? "none" : "lipsync"))}
           disabled={busy || (!shot.video_path && !lipVideoOverride.trim())}
         >
-          <Speech size={13} />
+          <Speech size={12} />
           {t("studio.video.lipsync")}
         </Button>
       </div>
@@ -137,7 +138,7 @@ const ShotPostToolsPanel: React.FC<{
               />
             </div>
           </div>
-          <div className="studio-field-row">
+          <div className="inline-control-row">
             <label className="studio-inline-toggle">
               <Switch
                 checked={duckOriginal}
@@ -227,7 +228,7 @@ const ShotPostToolsPanel: React.FC<{
               disabled={busy}
             />
           </div>
-          <div className="studio-toolbar">
+          <div className="input-action-row">
             <input
               className="input-control"
               placeholder={t("studio.video.lipsyncPrompt")}
@@ -318,7 +319,7 @@ export const VideoShotsStagePanel: React.FC<{
   return (
     <div className="studio-form-stack">
       <div className="studio-stage-header">
-        <h2 className="card-title">{t("studio.video.title")}</h2>
+        <h2 className="studio-stage-title">{t("studio.video.title")}</h2>
         <div className="studio-toolbar">
           <select
             className="input-control"
@@ -336,7 +337,12 @@ export const VideoShotsStagePanel: React.FC<{
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => void runStage("generate_tts", ttsModel ? { model: ttsModel } : {})}
+            onClick={() =>
+              void enqueueBatch({
+                stage: "generate_tts",
+                ...(ttsModel ? { model: ttsModel } : {}),
+              })
+            }
             disabled={busy || detail.shots.length === 0}
           >
             {runningStage === "generate_tts" ? (
@@ -350,8 +356,9 @@ export const VideoShotsStagePanel: React.FC<{
             variant="primary"
             size="sm"
             onClick={() =>
-              void runStage("generate_videos", {
-                resolution: effectiveResolution,
+              void enqueueBatch({
+                stage: "generate_videos",
+                ...(effectiveResolution ? { resolution: effectiveResolution } : {}),
                 ...(videoModel ? { model: videoModel } : {}),
               })
             }
@@ -364,56 +371,59 @@ export const VideoShotsStagePanel: React.FC<{
             )}
             {t("studio.video.generateAll")}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void runStage("probe_shots")}
-            disabled={busy || !detail.shots.some((s) => Boolean(s.video_path))}
-          >
-            {t("studio.video.probeAll")}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              void enqueueBatch({
-                stage: "generate_videos",
-                ...(videoModel ? { model: videoModel } : {}),
-              })
-            }
-            disabled={busy || detail.shots.length === 0}
-          >
-            <Play size={13} />
-            {t("studio.queue.enqueueBatch")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void enqueueBatch({ stage: "lipsync" })}
-            disabled={busy || !detail.shots.some((s) => Boolean(s.video_path && s.audio_path))}
-          >
-            <Speech size={13} />
-            {t("studio.voice.lipSyncButton")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              void enqueueBatch({
-                stage: "tts_dub_mux",
-                ...(ttsModel ? { model: ttsModel } : {}),
-              })
-            }
-            disabled={
-              busy ||
-              !detail.shots.some((s) =>
-                Boolean(s.video_path && (s.audio_path || s.narration_text || s.dialogues?.length))
-              )
-            }
-          >
-            <Volume2 size={13} />
-            {t("studio.video.batchDubMux")}
-          </Button>
+          <ActionMenu label={t("studio.common.moreActions")}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void runStage("probe_shots")}
+              disabled={busy || !detail.shots.some((s) => Boolean(s.video_path))}
+            >
+              {t("studio.video.probeAll")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void enqueueBatch({
+                  stage: "generate_videos",
+                  ...(effectiveResolution ? { resolution: effectiveResolution } : {}),
+                  ...(videoModel ? { model: videoModel } : {}),
+                })
+              }
+              disabled={busy || detail.shots.length === 0}
+            >
+              <Play size={13} />
+              {t("studio.queue.enqueueBatch")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void enqueueBatch({ stage: "lipsync" })}
+              disabled={busy || !detail.shots.some((s) => Boolean(s.video_path && s.audio_path))}
+            >
+              <Speech size={13} />
+              {t("studio.voice.lipSyncButton")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void enqueueBatch({
+                  stage: "tts_dub_mux",
+                  ...(ttsModel ? { model: ttsModel } : {}),
+                })
+              }
+              disabled={
+                busy ||
+                !detail.shots.some((s) =>
+                  Boolean(s.video_path && (s.audio_path || s.narration_text || s.dialogues?.length))
+                )
+              }
+            >
+              <Volume2 size={13} />
+              {t("studio.video.batchDubMux")}
+            </Button>
+          </ActionMenu>
         </div>
       </div>
 
@@ -464,8 +474,21 @@ export const VideoShotsStagePanel: React.FC<{
                 {renderProbeBadge(probe)}
 
                 {shot.narration_text && <p>{shot.narration_text}</p>}
+                {(shot.dialogues?.length ?? 0) > 0 && (
+                  <div className="studio-dialogue-summary">
+                    <strong>
+                      {t("studio.video.dialogueCount", { count: shot.dialogues.length })}
+                    </strong>
+                    {shot.dialogues.map((dlg, idx) => (
+                      <div key={idx}>
+                        <strong>{dlg.speaker}:</strong> {dlg.line}
+                        {dlg.emotion ? ` (${dlg.emotion})` : ""}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-                <div className="studio-toolbar">
+                <div className="studio-card-footer">
                   <Button
                     variant="primary"
                     size="sm"
@@ -497,70 +520,75 @@ export const VideoShotsStagePanel: React.FC<{
                     <Volume2 size={13} />
                     {t("studio.video.genTTS")}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      openVersionDrawer({
-                        projectId: detail.project.id,
-                        episodeId: detail.episode.id,
-                        targetKind: "video",
-                        targetId: shot.id,
-                        label: shot.title,
-                        mediaPath: shot.video_path,
-                        mediaAssetId: shot.video_asset_id,
-                        promptExpected: shot.video_prompt,
-                        referencePaths: shot.keyframe_path ? [shot.keyframe_path] : undefined,
-                      })
-                    }
-                    disabled={busy}
+                  <ActionMenu
+                    label={t("studio.common.moreActions")}
+                    className="studio-card-footer__menu"
                   >
-                    <Layers size={13} />
-                    {t("studio.versions.button")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      if (nextShot) {
-                        void extractLastFrame({
-                          source_shot_id: shot.id,
-                          target_shot_id: nextShot.id,
-                        });
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        openVersionDrawer({
+                          projectId: detail.project.id,
+                          episodeId: detail.episode.id,
+                          targetKind: "video",
+                          targetId: shot.id,
+                          label: shot.title,
+                          mediaPath: shot.video_path,
+                          mediaAssetId: shot.video_asset_id,
+                          promptExpected: shot.video_prompt,
+                          referencePaths: shot.keyframe_path ? [shot.keyframe_path] : undefined,
+                        })
                       }
-                    }}
-                    disabled={busy || !shot.video_path || !nextShot}
-                    title={
-                      nextShot
-                        ? t("studio.extractFrame.button")
-                        : t("studio.extractFrame.noNextShot")
-                    }
-                  >
-                    <ImageIcon size={13} />
-                    {t("studio.extractFrame.button")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void probeShot(shot)}
-                    disabled={busy || !shot.video_path}
-                  >
-                    {t("studio.video.probe")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      askAgentAboutMediaAsset({
-                        assetId: shot.video_asset_id || undefined,
-                        filePath: shot.video_path || undefined,
-                        fileName: shot.title,
-                      })
-                    }
-                    title={t("studio.common.askAgent")}
-                  >
-                    <Bot size={13} />
-                  </Button>
+                      disabled={busy}
+                    >
+                      <Layers size={13} />
+                      {t("studio.versions.button")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        if (nextShot) {
+                          void extractLastFrame({
+                            source_shot_id: shot.id,
+                            target_shot_id: nextShot.id,
+                          });
+                        }
+                      }}
+                      disabled={busy || !shot.video_path || !nextShot}
+                      title={
+                        nextShot
+                          ? t("studio.extractFrame.button")
+                          : t("studio.extractFrame.noNextShot")
+                      }
+                    >
+                      <ImageIcon size={13} />
+                      {t("studio.extractFrame.button")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void probeShot(shot)}
+                      disabled={busy || !shot.video_path}
+                    >
+                      {t("studio.video.probe")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        askAgentAboutMediaAsset({
+                          assetId: shot.video_asset_id || undefined,
+                          filePath: shot.video_path || undefined,
+                          fileName: shot.title,
+                        })
+                      }
+                    >
+                      <Bot size={13} />
+                      {t("studio.common.askAgent")}
+                    </Button>
+                  </ActionMenu>
                 </div>
 
                 <ShotPostToolsPanel shot={shot} ttsModel={ttsModel} busy={busy} />

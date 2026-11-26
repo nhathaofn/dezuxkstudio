@@ -149,6 +149,8 @@ function fakeBridge(over: Partial<BridgeApi>): BridgeApi {
     BrowseExecutable: () => Promise.resolve(""),
     BrowseImage: () => Promise.resolve(""),
     BrowseImages: () => Promise.resolve([]),
+    BrowseMedia: () => Promise.resolve(""),
+    BrowseMediaFiles: () => Promise.resolve([]),
     BrowseDirectory: () => Promise.resolve(""),
     ...over,
   };

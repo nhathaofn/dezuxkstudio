@@ -36,7 +36,8 @@ type queuedImageJobRequest struct {
 }
 
 type queuedTTSJobRequest struct {
-	Input contracts.TTSGenerateInput `json:"input"`
+	Input    contracts.TTSGenerateInput `json:"input"`
+	Segments []dialogueTTSSegment       `json:"segments,omitempty"`
 }
 
 type queuedLipSyncJobRequest struct {
@@ -44,7 +45,8 @@ type queuedLipSyncJobRequest struct {
 }
 
 type queuedTTSDubMuxJobRequest struct {
-	Input contracts.TTSDubMuxInput `json:"input"`
+	Input    contracts.TTSDubMuxInput `json:"input"`
+	Segments []dialogueTTSSegment     `json:"segments,omitempty"`
 }
 
 type queuedVideoWatermarkJobRequest struct {

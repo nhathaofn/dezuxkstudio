@@ -1,17 +1,25 @@
 import React, { useEffect, useState } from "react";
 import {
+  ArrowLeft,
   CheckCircle2,
   Clapperboard,
+  FileText,
+  Film,
   FolderOpen,
   Layers,
+  LayoutGrid,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Plus,
   RefreshCw,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { Badge } from "../../components/ui/Badge";
+import { ActionMenu } from "../../components/ui/ActionMenu";
 import { Button } from "../../components/ui/Button";
 import { ErrorText } from "../../components/ui/ErrorText";
 import { LoadingSkeleton } from "../../components/ui/LoadingSkeleton";
@@ -19,20 +27,16 @@ import { appConfig } from "../../config/appConfig";
 import {
   NodeTypes,
   StudioEpisodeStageValues,
-  StudioGenreValues,
-  StudioProductionModeValues,
-  type ProviderPurpose,
   type StudioEpisodeStage,
-  type StudioGenre,
-  type StudioProductionMode,
+  type StudioProject,
 } from "../../contracts/generated";
 import { isDesktop } from "../../lib/bridge";
 import { translateServerMessage, useT } from "../../lib/i18n";
 import { useAgentScreenContext } from "../agent/screenContext";
 import { useAgentStore } from "../agent/useAgentStore";
-import { MediaModelSelect } from "../mediagen/MediaModelSelect";
-import { useMediaLibraryStore } from "../media/useMediaLibraryStore";
 import { useSystemStore } from "../system/useSystemStore";
+import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
+import { ProjectsLobby } from "./ProjectsLobby";
 import {
   StudioGridSplitterModal,
   StudioMaskEditorModal,
@@ -45,11 +49,11 @@ import {
   AssetsStagePanel,
   CreateProjectDialog,
   DeleteProjectDialog,
+  ExportStagePanel,
   ScriptStagePanel,
   StoryboardStagePanel,
   VideoShotsStagePanel,
 } from "./StudioStages";
-import { TimelineWorkspace } from "./timeline/TimelineWorkspace";
 import { useStudioStore } from "./useStudioStore";
 import "./StudioView.css";
 
@@ -64,21 +68,22 @@ function stageNodeType(stage: StudioEpisodeStage): string {
     case "video":
       return NodeTypes.VIDEO_GENERATE;
     case "export":
-      return NodeTypes.RENDER_TIMELINE;
+      return NodeTypes.VIDEO_CONCAT_BASIC;
   }
 }
 
-function stageModelPurpose(stage: StudioEpisodeStage): ProviderPurpose | null {
+function stageIcon(stage: StudioEpisodeStage) {
   switch (stage) {
     case "script":
-      return "text";
+      return FileText;
     case "assets":
+      return Layers;
     case "storyboard":
-      return "image";
+      return LayoutGrid;
     case "video":
-      return "video";
+      return Film;
     case "export":
-      return null;
+      return SlidersHorizontal;
   }
 }
 
@@ -90,26 +95,31 @@ export const StudioView: React.FC = () => {
   const activeProjectId = useStudioStore((s) => s.activeProjectId);
   const activeEpisodeId = useStudioStore((s) => s.activeEpisodeId);
   const activeStage = useStudioStore((s) => s.activeStage);
+  const projectSettingsTab = useStudioStore((s) => s.projectSettingsTab);
   const selectedAssetIds = useStudioStore((s) => s.selectedAssetIds);
   const loadingProjects = useStudioStore((s) => s.loadingProjects);
   const loadingEpisode = useStudioStore((s) => s.loadingEpisode);
+  const refreshingEpisode = useStudioStore((s) => s.refreshingEpisode);
   const saving = useStudioStore((s) => s.saving);
   const runningStage = useStudioStore((s) => s.runningStage);
   const actionProgress = useStudioStore((s) => s.actionProgress);
   const batchProgress = useStudioStore((s) => s.batchProgress);
   const error = useStudioStore((s) => s.error);
   const lastSummary = useStudioStore((s) => s.lastSummary);
+  const enqueueNotice = useStudioStore((s) => s.enqueueNotice);
   const setActiveStage = useStudioStore((s) => s.setActiveStage);
+  const setProjectSettingsTab = useStudioStore((s) => s.setProjectSettingsTab);
   const jobs = useStudioStore((s) => s.jobs);
   const costSummary = useStudioStore((s) => s.costSummary);
   const openQueueDrawer = useStudioStore((s) => s.openQueueDrawer);
   const fetchProjects = useStudioStore((s) => s.fetchProjects);
   const selectProject = useStudioStore((s) => s.selectProject);
-  const updateProject = useStudioStore((s) => s.updateProject);
+  const closeProject = useStudioStore((s) => s.closeProject);
   const selectEpisode = useStudioStore((s) => s.selectEpisode);
   const createEpisode = useStudioStore((s) => s.createEpisode);
   const syncWorkspace = useStudioStore((s) => s.syncWorkspace);
   const clearError = useStudioStore((s) => s.clearError);
+  const clearEnqueueNotice = useStudioStore((s) => s.clearEnqueueNotice);
 
   const approvals = useAgentStore((s) => s.approvals);
   const resolveApproval = useAgentStore((s) => s.resolveApproval);
@@ -118,13 +128,13 @@ export const StudioView: React.FC = () => {
     (j) => j.status === "queued" || j.status === "submitted" || j.status === "polling"
   ).length;
 
-  const openMediaDrawer = useMediaLibraryStore((s) => s.openDrawer);
   const openFolder = useSystemStore((s) => s.openFolder);
   const sysMode = useSystemStore((s) => s.info?.mode);
   const canOpenFolder = isDesktop() && sysMode !== "server" && sysMode !== "client";
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<StudioProject | null>(null);
 
   useEffect(() => {
     void fetchProjects();
@@ -138,21 +148,42 @@ export const StudioView: React.FC = () => {
   const ttsModel = activeProj?.default_tts_model ?? "";
 
   const selectedFiles: string[] = [];
+  const pushUniqueFile = (p?: string) => {
+    const trimmed = p?.trim();
+    if (trimmed && !selectedFiles.includes(trimmed)) {
+      selectedFiles.push(trimmed);
+    }
+  };
+  const contextAssetIds: string[] = [];
+  const pushUniqueAsset = (id?: string) => {
+    const trimmed = id?.trim();
+    if (trimmed && !contextAssetIds.includes(trimmed)) {
+      contextAssetIds.push(trimmed);
+    }
+  };
+
   if (episodeDetail) {
-    if (episodeDetail.final_video_path) selectedFiles.push(episodeDetail.final_video_path);
+    if (episodeDetail.final_video_path) {
+      pushUniqueFile(episodeDetail.final_video_path);
+      pushUniqueAsset(episodeDetail.final_video_asset_id);
+    }
     for (const a of episodeDetail.assets) {
-      if (selectedAssetIds.includes(a.id) && a.primary_path) {
-        selectedFiles.push(a.primary_path);
+      if (selectedAssetIds.includes(a.id)) {
+        pushUniqueFile(a.primary_path);
+        pushUniqueAsset(a.primary_asset_id);
       }
     }
     if (selectedFiles.length === 0 && activeEp?.script_json_path) {
-      selectedFiles.push(activeEp.script_json_path);
+      pushUniqueFile(activeEp.script_json_path);
     }
   }
 
+  const effectiveLastResult = runningStage ? `running: ${runningStage}` : lastSummary;
+
   useAgentScreenContext({
-    feature: stageNodeType(activeStage),
+    feature: projectSettingsTab ? "" : stageNodeType(activeStage),
     selected_files: selectedFiles,
+    selected_asset_ids: contextAssetIds,
     settings: {
       ...(activeProj
         ? {
@@ -161,35 +192,12 @@ export const StudioView: React.FC = () => {
             production_mode: activeProj.production_mode,
           }
         : {}),
-      ...(activeEp ? { episode_id: activeEp.id } : {}),
+      ...(activeEp ? { episode_id: activeEp.id, episode_code: activeEp.code } : {}),
       stage: activeStage,
       ...(selectedAssetIds.length > 0 ? { selected_asset_ids: selectedAssetIds.join(",") } : {}),
     },
-    last_result: runningStage ? `running: ${runningStage}` : lastSummary,
+    last_result: effectiveLastResult,
   });
-
-  const modelPurpose = stageModelPurpose(activeStage);
-  const currentModelVal =
-    modelPurpose === "text"
-      ? textModel
-      : modelPurpose === "image"
-        ? imageModel
-        : modelPurpose === "video"
-          ? videoModel
-          : ttsModel;
-
-  const setCurrentModelVal = (val: string) => {
-    if (!activeProj || !modelPurpose) return;
-    if (modelPurpose === "text") {
-      void updateProject({ id: activeProj.id, default_text_model: val });
-    } else if (modelPurpose === "image") {
-      void updateProject({ id: activeProj.id, default_image_model: val });
-    } else if (modelPurpose === "video") {
-      void updateProject({ id: activeProj.id, default_video_model: val });
-    } else {
-      void updateProject({ id: activeProj.id, default_tts_model: val });
-    }
-  };
 
   const progressPct =
     batchProgress?.percent ??
@@ -211,279 +219,367 @@ export const StudioView: React.FC = () => {
       }))
     : translatedActionMsg || t("studio.common.running");
 
+  if (!activeProjectId) {
+    return (
+      <div className="studio-lobby-shell">
+        <ProjectsLobby
+          onCreateProject={() => setShowCreateDialog(true)}
+          onRequestDeleteProject={(proj) => setDeleteTarget(proj)}
+        />
+        {showCreateDialog && <CreateProjectDialog onClose={() => setShowCreateDialog(false)} />}
+        {deleteTarget && (
+          <DeleteProjectDialog project={deleteTarget} onClose={() => setDeleteTarget(null)} />
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="studio-layout">
-      <aside className="studio-sidebar">
-        <div className="studio-sidebar-section">
-          <div className="studio-sidebar-header">
-            <span className="studio-sidebar-title">{t("studio.sidebar.projects")}</span>
-            <Button variant="primary" size="sm" onClick={() => setShowCreateDialog(true)}>
-              <Plus size={13} />
-              {t("studio.sidebar.newProject")}
+    <div className={`studio-layout${sidebarCollapsed ? " studio-layout--collapsed" : ""}`}>
+      <aside className={`studio-sidebar${sidebarCollapsed ? " studio-sidebar--collapsed" : ""}`}>
+        {sidebarCollapsed ? (
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              onClick={() => closeProject()}
+              title={t("studio.sidebar.backToProjects")}
+              aria-label={t("studio.sidebar.backToProjects")}
+            >
+              <ArrowLeft size={14} />
             </Button>
-          </div>
 
-          <select
-            className="input-control"
-            value={activeProjectId ?? ""}
-            onChange={(e) => e.target.value && void selectProject(e.target.value)}
-            disabled={loadingProjects || projects.length === 0}
-            aria-label={t("studio.sidebar.projects")}
-          >
-            {projects.length === 0 ? (
-              <option value="">{t("studio.sidebar.noProjects")}</option>
-            ) : (
-              projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title} ({p.aspect_ratio})
-                </option>
-              ))
+            <Button
+              variant="primary"
+              size="sm"
+              iconOnly
+              onClick={() => setShowCreateDialog(true)}
+              title={t("studio.sidebar.newProject")}
+              aria-label={t("studio.sidebar.newProject")}
+            >
+              <Plus size={14} />
+            </Button>
+
+            {activeProj && projectDetail && (
+              <nav className="studio-rail-stages" aria-label={t("studio.sidebar.stages")}>
+                {StudioEpisodeStageValues.map((stage) => {
+                  const Icon = stageIcon(stage);
+                  return (
+                    <button
+                      key={stage}
+                      type="button"
+                      className={`studio-rail-btn${activeStage === stage && !projectSettingsTab ? " studio-rail-btn--active" : ""}`}
+                      onClick={() => setActiveStage(stage)}
+                      title={t(`studio.stage.${stage}`)}
+                      aria-label={t(`studio.stage.${stage}`)}
+                    >
+                      <Icon size={16} />
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`studio-rail-btn${projectSettingsTab ? " studio-rail-btn--active" : ""}`}
+                  onClick={() => setProjectSettingsTab(true)}
+                  title={t("studio.sidebar.settings")}
+                  aria-label={t("studio.sidebar.settings")}
+                >
+                  <Settings2 size={16} />
+                </button>
+              </nav>
             )}
-          </select>
-        </div>
 
-        {activeProj && projectDetail && (
+            <div className="studio-sidebar-spacer" />
+
+            <div className="studio-sidebar-footer">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                onClick={() => setSidebarCollapsed(false)}
+                title={t("studio.sidebar.expand")}
+                aria-label={t("studio.sidebar.expand")}
+              >
+                <PanelLeftOpen size={15} />
+              </Button>
+            </div>
+          </>
+        ) : (
           <>
             <div className="studio-sidebar-section">
-              <div className="studio-sidebar-header">
-                <span className="studio-sidebar-title">{t("studio.sidebar.episodes")}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() =>
-                    void createEpisode(
-                      activeProj.id,
-                      t("studio.sidebar.episodeDefaultTitle", {
-                        num: projectDetail.episodes.length + 1,
-                      })
-                    )
-                  }
-                  disabled={saving}
-                >
-                  <Plus size={12} />
-                  {t("studio.sidebar.newEpisode")}
-                </Button>
-              </div>
-              <select
-                className="input-control"
-                value={activeEpisodeId ?? ""}
-                onChange={(e) => e.target.value && void selectEpisode(e.target.value)}
-                disabled={loadingEpisode}
-                aria-label={t("studio.sidebar.episodes")}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="studio-back-btn"
+                onClick={() => closeProject()}
               >
-                {(projectDetail.episodes ?? []).map((ep) => (
-                  <option key={ep.id} value={ep.id}>
-                    {ep.code} — {ep.title}
-                  </option>
-                ))}
-              </select>
+                <ArrowLeft size={14} />
+                <span>{t("studio.sidebar.backToProjects")}</span>
+              </Button>
+              <div className="studio-sidebar-header">
+                <span className="studio-sidebar-title">{t("studio.sidebar.projects")}</span>
+              </div>
+              <div className="input-action-row">
+                <select
+                  className="input-control"
+                  value={activeProjectId ?? ""}
+                  onChange={(e) => e.target.value && void selectProject(e.target.value)}
+                  disabled={loadingProjects || projects.length === 0}
+                  aria-label={t("studio.sidebar.projects")}
+                >
+                  {projects.length === 0 ? (
+                    <option value="">{t("studio.sidebar.noProjects")}</option>
+                  ) : (
+                    projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.title} ({p.aspect_ratio})
+                      </option>
+                    ))
+                  )}
+                </select>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  iconOnly
+                  onClick={() => setShowCreateDialog(true)}
+                  title={t("studio.sidebar.newProject")}
+                  aria-label={t("studio.sidebar.newProject")}
+                >
+                  <Plus size={14} />
+                </Button>
+              </div>
             </div>
 
-            <div className="studio-sidebar-section">
-              <span className="studio-sidebar-title">{t("studio.sidebar.stages")}</span>
-              <nav className="studio-stepper" aria-label={t("studio.sidebar.stages")}>
-                {StudioEpisodeStageValues.map((stage) => (
-                  <button
-                    key={stage}
-                    type="button"
-                    className={`studio-step-btn ${activeStage === stage ? "studio-step-btn--active" : ""}`}
-                    onClick={() => setActiveStage(stage)}
+            {activeProj && projectDetail && (
+              <>
+                <div className="studio-sidebar-section">
+                  <div className="studio-sidebar-header">
+                    <span className="studio-sidebar-title">{t("studio.sidebar.episodes")}</span>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      onClick={() =>
+                        void createEpisode(
+                          activeProj.id,
+                          t("studio.sidebar.episodeDefaultTitle", {
+                            num: projectDetail.episodes.length + 1,
+                          })
+                        )
+                      }
+                      disabled={saving}
+                      title={t("studio.sidebar.newEpisode")}
+                      aria-label={t("studio.sidebar.newEpisode")}
+                    >
+                      <Plus size={12} />
+                    </Button>
+                  </div>
+                  <select
+                    className="input-control"
+                    value={activeEpisodeId ?? ""}
+                    onChange={(e) => e.target.value && void selectEpisode(e.target.value)}
+                    disabled={loadingEpisode}
+                    aria-label={t("studio.sidebar.episodes")}
                   >
-                    <span>{t(`studio.stage.${stage}`)}</span>
-                    {activeEp?.stage === stage && <CheckCircle2 size={14} />}
+                    {(projectDetail.episodes ?? []).map((ep) => (
+                      <option key={ep.id} value={ep.id}>
+                        {ep.code} — {ep.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="studio-sidebar-section">
+                  <span className="studio-sidebar-title">{t("studio.sidebar.stages")}</span>
+                  <nav className="studio-stepper" aria-label={t("studio.sidebar.stages")}>
+                    {StudioEpisodeStageValues.map((stage) => {
+                      const Icon = stageIcon(stage);
+                      return (
+                        <button
+                          key={stage}
+                          type="button"
+                          className={`studio-step-btn ${
+                            activeStage === stage && !projectSettingsTab
+                              ? "studio-step-btn--active"
+                              : ""
+                          }`}
+                          onClick={() => setActiveStage(stage)}
+                        >
+                          <span className="studio-step-btn__label">
+                            <Icon size={14} />
+                            <span>{t(`studio.stage.${stage}`)}</span>
+                          </span>
+                          {activeEp?.stage === stage && <CheckCircle2 size={13} />}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
+
+                <div className="studio-sidebar-section studio-sidebar-section--separated">
+                  <button
+                    type="button"
+                    className={`studio-step-btn ${projectSettingsTab ? "studio-step-btn--active" : ""}`}
+                    onClick={() => setProjectSettingsTab(true)}
+                  >
+                    <span className="studio-step-btn__label">
+                      <Settings2 size={14} />
+                      <span>{t("studio.sidebar.settings")}</span>
+                    </span>
                   </button>
-                ))}
-              </nav>
-            </div>
+                </div>
+              </>
+            )}
 
-            <div className="studio-sidebar-section">
-              <span className="studio-sidebar-title">{t("studio.sidebar.settings")}</span>
+            <div className="studio-sidebar-spacer" />
 
-              <div className="form-group">
-                <label className="field-label" htmlFor="studio-proj-genre">
-                  {t("studio.modal.genre")}
-                </label>
-                <select
-                  id="studio-proj-genre"
-                  className="input-control"
-                  value={activeProj.genre}
-                  onChange={(e) =>
-                    void updateProject({
-                      id: activeProj.id,
-                      genre: e.target.value as StudioGenre,
-                    })
-                  }
-                  disabled={saving}
-                >
-                  {StudioGenreValues.map((g) => (
-                    <option key={g} value={g}>
-                      {t(`studio.modal.genre.${g}`)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="field-label" htmlFor="studio-proj-mode">
-                  {t("studio.modal.mode")}
-                </label>
-                <select
-                  id="studio-proj-mode"
-                  className="input-control"
-                  value={activeProj.production_mode}
-                  onChange={(e) =>
-                    void updateProject({
-                      id: activeProj.id,
-                      production_mode: e.target.value as StudioProductionMode,
-                    })
-                  }
-                  disabled={saving}
-                >
-                  {StudioProductionModeValues.map((m) => (
-                    <option key={m} value={m}>
-                      {t(`studio.modal.mode.${m}`)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <span className="field-label">{t("studio.modal.defaultTtsModel")}</span>
-                <MediaModelSelect
-                  purpose="tts"
-                  value={ttsModel}
-                  onChange={(val) =>
-                    void updateProject({
-                      id: activeProj.id,
-                      default_tts_model: val,
-                    })
-                  }
-                  disabled={saving || runningStage !== null}
-                />
-              </div>
-
-              <div className="studio-toolbar">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void syncWorkspace(activeProj.id)}
-                  disabled={saving || runningStage !== null}
-                >
-                  <RefreshCw size={13} />
-                  {t("studio.sidebar.syncWorkspace")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void openFolder("workspace_root")}
-                  disabled={!canOpenFolder}
-                  title={!canOpenFolder ? t("system.desktopOnly") : undefined}
-                >
-                  <FolderOpen size={13} />
-                  {t("studio.sidebar.openWorkspace")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowDeleteDialog(true)}
-                  disabled={saving || runningStage !== null}
-                >
-                  <Trash2 size={13} />
-                  {t("studio.sidebar.deleteProject")}
-                </Button>
-              </div>
+            <div className="studio-sidebar-footer">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                onClick={() => setSidebarCollapsed(true)}
+                title={t("studio.sidebar.collapse")}
+                aria-label={t("studio.sidebar.collapse")}
+              >
+                <PanelLeftClose size={15} />
+              </Button>
             </div>
           </>
         )}
       </aside>
 
       <section className="studio-main">
-        <div className="studio-topbar">
-          <div className="studio-topbar-info">
-            <div className="studio-topbar-title">
-              <Clapperboard size={18} />
-              <span>{activeProj ? activeProj.title : t("studio.title")}</span>
+        <header className="studio-header">
+          <div className="studio-header-row">
+            <div className="studio-header-title-group">
+              <Clapperboard size={17} className="studio-header-icon" />
+              <div className="studio-header-text">
+                <h1 className="studio-project-title">
+                  {activeProj ? activeProj.title : t("studio.title")}
+                </h1>
+                <span className="studio-header-meta">
+                  {activeProj
+                    ? [
+                        activeEp ? `${activeEp.code} — ${activeEp.title}` : null,
+                        t(`studio.modal.genre.${activeProj.genre}`),
+                        t(`studio.modal.mode.${activeProj.production_mode}`),
+                        activeProj.aspect_ratio,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : t("studio.subtitle")}
+                </span>
+              </div>
+            </div>
+
+            <div className="studio-header-actions">
               {activeProj && (
                 <>
-                  <Badge>{t(`studio.modal.genre.${activeProj.genre}`)}</Badge>
-                  <Badge>{t(`studio.modal.mode.${activeProj.production_mode}`)}</Badge>
-                  <Badge>{activeProj.aspect_ratio}</Badge>
+                  <Button
+                    variant={studioApprovals.length > 0 ? "primary" : "secondary"}
+                    size="sm"
+                    onClick={() => openQueueDrawer(true)}
+                  >
+                    {studioApprovals.length > 0 ? <ShieldAlert size={13} /> : <Play size={13} />}
+                    {t("studio.queue.button")}
+                    {activeJobsCount > 0 ? ` (${activeJobsCount})` : ""}
+                  </Button>
+                  <span
+                    className={`studio-cost-pill ${
+                      activeProj.auto_approve_batches ? "studio-badge--ok" : "studio-badge--warn"
+                    }`}
+                    title={t("studio.cost.title")}
+                  >
+                    {activeProj.auto_approve_batches ? (
+                      <ShieldCheck size={12} />
+                    ) : (
+                      <ShieldAlert size={12} />
+                    )}
+                    {formatUSD(
+                      costSummary?.actual_total_usd ?? 0,
+                      appConfig.studio.ui.summaryUsdDigits,
+                      costSummary?.currency
+                    )}
+                  </span>
+                  <ActionMenu label={t("studio.common.moreActions")}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void syncWorkspace(activeProj.id)}
+                      disabled={saving || runningStage !== null}
+                    >
+                      <RefreshCw size={13} />
+                      {t("studio.sidebar.syncWorkspace")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void openFolder("workspace_root")}
+                      disabled={!canOpenFolder}
+                      title={!canOpenFolder ? t("system.desktopOnly") : undefined}
+                    >
+                      <FolderOpen size={13} />
+                      {t("studio.sidebar.openWorkspace")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-danger"
+                      onClick={() => setDeleteTarget(activeProj)}
+                      disabled={saving || runningStage !== null}
+                    >
+                      <Trash2 size={13} />
+                      {t("studio.sidebar.deleteProject")}
+                    </Button>
+                  </ActionMenu>
                 </>
               )}
-            </div>
-            <span>{activeEp ? `${activeEp.code} — ${activeEp.title}` : t("studio.subtitle")}</span>
-          </div>
-
-          <div className="studio-topbar-actions">
-            {activeProj && modelPurpose && (
-              <MediaModelSelect
-                purpose={modelPurpose}
-                value={currentModelVal}
-                onChange={setCurrentModelVal}
-                disabled={runningStage !== null}
-              />
-            )}
-            {activeProj && activeStage === "video" && (
-              <MediaModelSelect
-                purpose="tts"
-                value={ttsModel}
-                onChange={(val) =>
-                  void updateProject({
-                    id: activeProj.id,
-                    default_tts_model: val,
-                  })
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                onClick={() =>
+                  activeEpisodeId ? void selectEpisode(activeEpisodeId) : void fetchProjects()
                 }
-                disabled={runningStage !== null}
-              />
-            )}
-            {activeProj && (
-              <>
-                <Button
-                  variant={studioApprovals.length > 0 ? "primary" : "secondary"}
-                  size="sm"
-                  onClick={() => openQueueDrawer(true)}
-                >
-                  {studioApprovals.length > 0 ? <ShieldAlert size={13} /> : <Play size={13} />}
-                  {t("studio.queue.button")}
-                  {activeJobsCount > 0 ? ` (${activeJobsCount})` : ""}
-                </Button>
-                <Badge
+                disabled={loadingEpisode || refreshingEpisode || loadingProjects}
+                title={t("studio.common.refresh")}
+                aria-label={t("studio.common.refresh")}
+              >
+                <RefreshCw
+                  size={13}
                   className={
-                    activeProj.auto_approve_batches ? "studio-badge--ok" : "studio-badge--warn"
+                    loadingEpisode || refreshingEpisode || loadingProjects ? "animate-spin" : ""
                   }
-                >
-                  {activeProj.auto_approve_batches ? (
-                    <ShieldCheck size={11} />
-                  ) : (
-                    <ShieldAlert size={11} />
-                  )}
-                  {formatUSD(
-                    costSummary?.actual_total_usd ?? 0,
-                    appConfig.studio.ui.summaryUsdDigits,
-                    costSummary?.currency
-                  )}
-                </Badge>
-              </>
-            )}
-            <Button variant="secondary" size="sm" onClick={openMediaDrawer}>
-              <Layers size={13} />
-              {t("studio.common.openLibrary")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                activeEpisodeId ? void selectEpisode(activeEpisodeId) : void fetchProjects()
-              }
-              disabled={loadingEpisode || loadingProjects}
-            >
-              <RefreshCw size={13} />
-              {t("studio.common.refresh")}
-            </Button>
+                />
+              </Button>
+            </div>
           </div>
-        </div>
+        </header>
 
         {error && <ErrorText error={error} onDismiss={clearError} />}
+
+        {enqueueNotice && (
+          <div className="studio-notice studio-item-head" role="status">
+            <span>{enqueueNotice}</span>
+            <div className="studio-toolbar">
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={() => {
+                  clearEnqueueNotice();
+                  openQueueDrawer(true);
+                }}
+              >
+                {t("studio.queue.viewQueue")}
+              </Button>
+              <Button size="xs" variant="ghost" onClick={clearEnqueueNotice}>
+                {t("dialog.close")}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {studioApprovals.length > 0 && (
           <div className="studio-approval-bar studio-approval-bar--inline">
@@ -529,7 +625,17 @@ export const StudioView: React.FC = () => {
         )}
 
         <div className="studio-stage-scroll">
-          {loadingProjects && !episodeDetail ? (
+          {loadingProjects && !projectDetail ? (
+            <LoadingSkeleton />
+          ) : projectSettingsTab && activeProj ? (
+            <ProjectSettingsPanel
+              key={activeProj.id}
+              project={activeProj}
+              busy={saving || runningStage !== null}
+              canOpenFolder={canOpenFolder}
+              onRequestDelete={() => setDeleteTarget(activeProj)}
+            />
+          ) : loadingEpisode && !episodeDetail ? (
             <LoadingSkeleton />
           ) : !episodeDetail ? (
             <div className="studio-empty-state">
@@ -541,8 +647,6 @@ export const StudioView: React.FC = () => {
                 {t("studio.sidebar.newProject")}
               </Button>
             </div>
-          ) : loadingEpisode ? (
-            <LoadingSkeleton />
           ) : activeStage === "script" ? (
             <ScriptStagePanel
               key={episodeDetail.episode.id}
@@ -568,14 +672,14 @@ export const StudioView: React.FC = () => {
               ttsModel={ttsModel}
             />
           ) : (
-            <TimelineWorkspace key={episodeDetail.episode.id} detail={episodeDetail} />
+            <ExportStagePanel key={episodeDetail.episode.id} detail={episodeDetail} />
           )}
         </div>
       </section>
 
       {showCreateDialog && <CreateProjectDialog onClose={() => setShowCreateDialog(false)} />}
-      {showDeleteDialog && activeProj && (
-        <DeleteProjectDialog project={activeProj} onClose={() => setShowDeleteDialog(false)} />
+      {deleteTarget && (
+        <DeleteProjectDialog project={deleteTarget} onClose={() => setDeleteTarget(null)} />
       )}
       <StudioQueueCostDrawer />
       <StudioVersionDrawer />

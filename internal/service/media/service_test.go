@@ -16,6 +16,7 @@ import (
 	"app/internal/engine"
 	"app/internal/security"
 	"app/internal/service/media"
+	"app/internal/tools/mediautil"
 )
 
 type memoryMediaRepo struct {
@@ -656,5 +657,111 @@ func TestMediaServiceFailClosedFileGuardAndTTLCap(t *testing.T) {
 	}
 	if _, err := os.Stat(extImg); err != nil {
 		t.Fatalf("backing file must remain when FileGuard denies Delete: %v", err)
+	}
+}
+
+func TestMediaServiceRegisterInputPopulatesProbeMetadata(t *testing.T) {
+	tmpDir := t.TempDir()
+	mediaDir := filepath.Join(tmpDir, "media")
+	if err := os.MkdirAll(mediaDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	vidPath := filepath.Join(mediaDir, "clip.mkv")
+	audioPath := filepath.Join(mediaDir, "voice.m4a")
+	imgPath := filepath.Join(mediaDir, "frame.png")
+	for _, p := range []string{vidPath, audioPath, imgPath} {
+		if err := os.WriteFile(p, []byte("dummy"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var probedPaths []string
+	var sawDeadline bool
+	svc := media.New(media.Options{
+		Repo:     newMemoryMediaRepo(),
+		MediaDir: mediaDir,
+		ProbeFunc: func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error) {
+			if _, ok := ctx.Deadline(); ok {
+				sawDeadline = true
+			}
+			probedPaths = append(probedPaths, filepath.Base(filePath))
+			switch filepath.Base(filePath) {
+			case "clip.mkv":
+				return mediautil.FFprobeResult{
+					Probed:      true,
+					Width:       1920,
+					Height:      1080,
+					DurationSec: 12.75,
+				}, nil
+			case "voice.m4a":
+				return mediautil.FFprobeResult{
+					Probed:      true,
+					Width:       0,
+					Height:      0,
+					DurationSec: 4.5,
+				}, nil
+			default:
+				return mediautil.FFprobeResult{}, errors.New("probe error")
+			}
+		},
+	})
+
+	ctx := context.Background()
+
+	// 1. Video with inferred Kind="" populates Width, Height, DurationSec.
+	vidItem, err := svc.RegisterInput(ctx, contracts.MediaRegisterInputPayload{
+		FilePath:   vidPath,
+		SourceNode: "upload",
+	})
+	if err != nil {
+		t.Fatalf("RegisterInput video failed: %v", err)
+	}
+	if vidItem.Kind != "video" || vidItem.Width != 1920 || vidItem.Height != 1080 || vidItem.DurationSec != 12.75 {
+		t.Fatalf("unexpected probed video item: %+v", vidItem)
+	}
+	if !sawDeadline {
+		t.Fatal("expected probe context to have a bounded deadline")
+	}
+
+	// 2. Audio with inferred Kind="" populates DurationSec without altering Width/Height.
+	audioItem, err := svc.RegisterInput(ctx, contracts.MediaRegisterInputPayload{
+		FilePath:   audioPath,
+		SourceNode: "upload",
+	})
+	if err != nil {
+		t.Fatalf("RegisterInput audio failed: %v", err)
+	}
+	if audioItem.Kind != "audio" || audioItem.DurationSec != 4.5 || audioItem.Width != 0 || audioItem.Height != 0 {
+		t.Fatalf("unexpected probed audio item: %+v", audioItem)
+	}
+
+	// 3. Image does not invoke video/audio probe.
+	if _, err := svc.RegisterInput(ctx, contracts.MediaRegisterInputPayload{
+		FilePath: imgPath,
+	}); err != nil {
+		t.Fatalf("RegisterInput image failed: %v", err)
+	}
+	if len(probedPaths) != 2 {
+		t.Fatalf("expected 2 probe calls (video + audio only), got %v", probedPaths)
+	}
+
+	// 4. Probe failure via SetProbeFunc must NOT fail asset registration.
+	svc.SetProbeFunc(func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error) {
+		return mediautil.FFprobeResult{}, errors.New("ffprobe missing")
+	})
+	fallbackVid := filepath.Join(mediaDir, "fallback.mp4")
+	if err := os.WriteFile(fallbackVid, []byte("dummy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fbItem, err := svc.RegisterInput(ctx, contracts.MediaRegisterInputPayload{
+		FilePath: fallbackVid,
+		Kind:     "video",
+	})
+	if err != nil {
+		t.Fatalf("RegisterInput should still succeed when probe fails: %v", err)
+	}
+	if fbItem.Width != 0 || fbItem.Height != 0 || fbItem.DurationSec != 0 {
+		t.Fatalf("expected zero metadata when probe fails, got %+v", fbItem)
 	}
 }

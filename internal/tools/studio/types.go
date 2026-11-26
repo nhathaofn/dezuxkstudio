@@ -38,10 +38,6 @@ const (
 	NodeTypeTTSDubMux         = contracts.NodeTypeTTSDubMux
 	NodeTypeLipSyncGenerate   = contracts.NodeTypeLipSyncGenerate
 	NodeTypeQCReview          = contracts.NodeTypeQCReview
-	NodeTypeTimelineAutoAssem = contracts.NodeTypeTimelineAutoAssem
-	NodeTypeMediaPeaksThumbs  = contracts.NodeTypeMediaPeaksThumbs
-	NodeTypeRenderTimeline    = contracts.NodeTypeRenderTimeline
-	NodeTypeExportNLEDraft    = contracts.NodeTypeExportNLEDraft
 	NodeTypeVideoContactSheet = contracts.NodeTypeVideoContactSheet
 )
 
@@ -141,10 +137,6 @@ func NewNodes(opts Options) []engine.Node {
 		NewTTSDubMuxNode(opts),
 		NewLipSyncGenerateNode(opts),
 		NewQCReviewNode(opts),
-		NewTimelineAutoAssembleNode(opts),
-		NewMediaPeaksThumbsNode(opts),
-		NewRenderTimelineNode(opts),
-		NewExportNLEDraftNode(opts),
 		NewVideoContactSheetNode(opts),
 	}
 }

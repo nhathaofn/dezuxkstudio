@@ -71,7 +71,7 @@ describe("Watermark UI Components Runtime Rendering & State Bindings", () => {
   it("renders WatermarkView in default initial state without crashing", () => {
     const html = renderToStaticMarkup(React.createElement(WatermarkView));
     expect(html).toContain("dashboard-layout");
-    expect(html).toContain("dashboard-hero");
+    expect(html).toContain("workspace-page-header");
     expect(html).toContain("disabled");
     expect(html).toContain("Queue is empty");
     expect(html).toContain("Drop images here or browse");

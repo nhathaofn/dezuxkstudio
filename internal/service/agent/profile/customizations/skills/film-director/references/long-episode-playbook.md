@@ -87,9 +87,10 @@ Run Blocks `1..K` **sequentially** (each Block consumes Handoff `N-1` and advanc
    - Group shot IDs into **10-12 shot windows** (`[s1..s12]`, `[s13..s24]`, ...).
    - Fan out **2-4 parallel `visual-reviewer` subagents** via `subagent_run`, one window per subagent (or sequential batches of 2-4 workers).
    - Apply returned surgical fixes: `studio_mask_edit`, `studio_version_select`, or targeted `studio_queue_enqueue(shot_ids: [...], force: true)`.
-4. **Timeline Assembly & Mastering**:
-   - `studio_timeline_auto_assemble(overrun_policy: "freeze_last_frame" | "speed_fit" | "warn")`
-   - Inspect `timeline_issues` (`narration_overrun`, `narration_source_collision`), adjust with `studio_timeline_apply_ops`, then run `studio_timeline_render` or `studio_timeline_export_nle`.
+4. **Video Editor Assembly & Mastering**:
+   - Call `editor_open_from_studio(episode_id)` to create or open the linked standalone `/editor` project (populates V1/A1 linked clips and text tracks from episode shots/audio/dialogues, or imports legacy `timeline.json` if present).
+   - Load `skill_read(name="edit-video")` and refine edits atomically (`editor_edit_clip` trims/moves/freeze/reverse, `editor_split_clip`, `editor_delete_clips`, `editor_add_clip`, `editor_manage_track` dB gain/solo/ducking) — every step is undoable via `editor_history`.
+   - Export the mastered MP4 via `editor_export` (or `studio_episode_run_stage(episode_id, stage: "concat_video")` as a simple 1-click shot concatenation fallback).
 
 ---
 
@@ -101,3 +102,4 @@ Run Blocks `1..K` **sequentially** (each Block consumes Handoff `N-1` and advanc
 4. If disk JSON files were modified externally, run `studio_sync_workspace(project_id)`.
 5. Resume Phase 1 at the next missing scene/block using `studio_save_script(..., merge_scenes: true)` and `studio_shots_batch_upsert(..., replace_all: false)` — NEVER use `replace_all: true` on resume.
 6. For Phase 2 queue recovery, call `studio_queue_list` + `studio_queue_wait` first; only retry `failed` jobs (`studio_queue_control(action: "retry")`) so active remote `provider_job_id` tasks are never duplicated.
+7. For post-production resume, call `editor_open_from_studio(episode_id)` and `editor_get_project(project_id)` to inspect the current sequence revision before applying edits or calling `editor_export`.

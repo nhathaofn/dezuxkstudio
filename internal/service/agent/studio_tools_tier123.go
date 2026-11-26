@@ -78,7 +78,7 @@ type studioQueueWaitToolInput struct {
 
 func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 	addMCPTool(server, "studio_workflow_plan",
-		"Inspect episode readiness, missing artifacts, speech/timeline issues, configured text/image/video/TTS providers, and recommended next steps.",
+		"Inspect episode readiness, missing artifacts, speech issues, configured text/image/video/TTS providers, and recommended next steps.",
 		func(ctx context.Context, in studioWorkflowPlanToolInput) (*mcp.CallToolResult, any, error) {
 			if s.studio == nil {
 				return mcpError("studio service is unavailable")

@@ -58,6 +58,9 @@ func (s *stubPhase2AgentStudio) EnqueueBatch(_ context.Context, p contracts.Stud
 func (s *stubPhase2AgentStudio) ListJobs(context.Context, contracts.StudioQueueListPayload) (contracts.StudioQueueListResult, error) {
 	return contracts.StudioQueueListResult{}, nil
 }
+func (s *stubPhase2AgentStudio) GetJob(_ context.Context, id string) (contracts.StudioJob, error) {
+	return contracts.StudioJob{ID: id, ProjectID: "proj-p2"}, nil
+}
 func (s *stubPhase2AgentStudio) ControlQueue(context.Context, contracts.StudioQueueControlPayload) (contracts.StudioQueueControlResult, error) {
 	return contracts.StudioQueueControlResult{Affected: 1}, nil
 }
@@ -181,6 +184,26 @@ func TestStudioPhase2MCPToolsAndVisualQCCustomizations(t *testing.T) {
 	}
 	if mgr.enqueueCalls != 1 || !mgr.lastApproved {
 		t.Fatalf("expected approved EnqueueBatch call with Approved=true, got calls=%d approved=%v", mgr.enqueueCalls, mgr.lastApproved)
+	}
+
+	// Enqueue accepts extended stages & fields (e.g. tts_dub_mux, mask_edit with resolution) and retry resolves project via GetJob even beyond ListJobs limit
+	mgr.autoApprove = true
+	mgr.enqueueCalls = 0
+	for _, st := range []string{"tts_dub_mux", "grid_split", "extract_frames", "video_watermark_remove", "qc_review"} {
+		res, cerr := cs.CallTool(ctx, &mcp.CallToolParams{
+			Name:      "studio_queue_enqueue",
+			Arguments: map[string]any{"episode_id": "ep1", "stage": st, "resolution": "1080p"},
+		})
+		if cerr != nil || res.IsError {
+			t.Fatalf("expected stage %q accepted via MCP studio_queue_enqueue, got res=%+v err=%v", st, res, cerr)
+		}
+	}
+	retryRes, rerr := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "studio_queue_control",
+		Arguments: map[string]any{"action": "retry", "job_id": "job-over-200"},
+	})
+	if rerr != nil || retryRes.IsError {
+		t.Fatalf("expected studio_queue_control(retry) to use GetJob and succeed with AutoApproveBatches=true, got res=%+v err=%v", retryRes, rerr)
 	}
 }
 

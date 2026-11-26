@@ -51,6 +51,7 @@ export function BuiltinModels({
             provider.discoverable ? (
               <Button
                 type="button"
+                size="sm"
                 disabled={busy || disabled}
                 onClick={async () => {
                   setBusy(true);
@@ -86,10 +87,16 @@ export function BuiltinModels({
         {draft && (
           <div className="providers-save-footer">
             <span>{t("providers.unsaved")}</span>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setDraft(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => setDraft(null)}
+            >
               {t("providers.discard")}
             </Button>
-            <Button type="submit" variant="primary" disabled={busy || disabled}>
+            <Button type="submit" variant="primary" size="sm" disabled={busy || disabled}>
               {t(busy ? "providers.saving" : "providers.save")}
             </Button>
           </div>

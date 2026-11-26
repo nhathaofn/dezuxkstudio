@@ -144,15 +144,16 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
                 active: activeProvider.name,
               })}
             </p>
-            <button
-              type="button"
-              className="agent-chat-banner__dismiss"
+            <Button
+              variant="ghost"
+              size="xs"
+              iconOnly
               onClick={onDismissWrongProvider}
               title={t("dialog.close")}
               aria-label={t("dialog.close")}
             >
               <X size={12} />
-            </button>
+            </Button>
           </div>
           <div className="agent-chat-banner__actions">
             {convOwner && (

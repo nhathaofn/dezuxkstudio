@@ -110,7 +110,7 @@ export const ConnectionCard: React.FC = () => {
       )}
 
       {canEditToken && (
-        <div style={{ marginTop: "var(--space-3)" }}>
+        <div className="connection-token-block">
           <label className="field-label">{t("connection.token")}</label>
           {!editingToken ? (
             <div className="url-display">

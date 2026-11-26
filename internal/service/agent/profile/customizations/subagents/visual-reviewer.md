@@ -42,4 +42,4 @@ Strict scope and context-hygiene rules:
   - Return a concise structured text report listing:
     1. Window summary counts (`PASS` / `WARN` / `FAIL`)
     2. Per-flagged shot (`seq` & `shot_id`): verdict, `overall_score` (if available), anomaly timestamps & signal classification (`BLACK` / `FREEZE` / `CUT` / silence / FFprobe), and usable trim range (`source_in_ms`..`source_out_ms`) when only head/tail frames are flawed
-    3. Exact surgical repair action for the coordinator: `studio_mask_edit` (region + repair prompt), `studio_version_select` (candidate `version_id`), `studio_timeline_apply_ops` trim, `tool.video_watermark_remove`, or targeted retry (`studio_queue_enqueue` for specific `shot_ids` with `force: true`).
+    3. Exact surgical repair action for the coordinator: `studio_mask_edit` (region + repair prompt), `studio_version_select` (candidate `version_id`), `editor_open_from_studio` + `editor_edit_clip` trim (`source_start_ms`/`duration_ms`), `tool.video_watermark_remove`, or targeted retry (`studio_queue_enqueue` for specific `shot_ids` with `force: true`).

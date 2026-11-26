@@ -9,6 +9,7 @@ import { useSignedMediaURL } from "../../lib/hooks/useSignedMediaURL";
 import { useT } from "../../lib/i18n";
 import { findParam, useNodeSpec } from "../workflow/useNodeSpecs";
 import { clampGridBound, computeGridDividerPercents } from "./phase2Helpers";
+import { SignedStudioImage } from "./SignedStudioMedia";
 import { targetVersionKey, useStudioStore, type StudioGridModalTarget } from "./useStudioStore";
 
 const equalGridWeights = (count: number) =>
@@ -302,6 +303,13 @@ const StudioGridSplitterBody: React.FC<StudioGridSplitterBodyProps> = ({
                   >
                     {t("studio.gridSplit.applyTarget")}
                   </Button>
+                </div>
+                <div className="studio-media-frame">
+                  <SignedStudioImage
+                    assetId={p.media_asset_id}
+                    alt={t("studio.versions.versionLabel", { num: p.version_num })}
+                    placeholder={p.media_path}
+                  />
                 </div>
                 <div className="studio-field-hint studio-path-truncate">{p.media_path}</div>
               </div>

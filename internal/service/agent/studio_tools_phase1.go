@@ -79,7 +79,7 @@ type studioAssetUpsertToolInput struct {
 }
 
 type studioShotUpsertToolInput struct {
-	ID              string                         `json:"id,omitempty" jsonschema:"Existing shot ID to update; omit to append a new shot"`
+	ID              string                         `json:"id,omitempty" jsonschema:"Existing shot ID to update or delete; omit to append a new shot"`
 	EpisodeID       string                         `json:"episode_id" jsonschema:"Studio episode ID"`
 	Seq             *int                           `json:"seq,omitempty" jsonschema:"1-based shot sequence number"`
 	SceneCode       string                         `json:"scene_code,omitempty" jsonschema:"Scene identifier e.g. S01"`
@@ -99,6 +99,7 @@ type studioShotUpsertToolInput struct {
 	AudioPath       *string                        `json:"audio_path,omitempty"`
 	Status          *string                        `json:"status,omitempty" jsonschema:"pending|keyframe_ready|video_ready|tts_ready|qc_passed|failed"`
 	ErrorText       *string                        `json:"error_text,omitempty" jsonschema:"Optional shot error detail when status=failed"`
+	Delete          bool                           `json:"delete,omitempty" jsonschema:"Set true to delete shot by id"`
 }
 
 type studioSyncWorkspaceToolInput struct {
@@ -326,10 +327,40 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 		})
 
 	addMCPTool(server, "studio_shot_upsert",
-		"Create or update a storyboard shot (prompts, @Tag refs, duration, dialogue, narration, or media paths) and sync shots.json.",
+		"Create, update, or delete a storyboard shot (prompts, @Tag refs, duration, dialogue, narration, or media paths) and sync shots.json. Deleting a shot requires user approval.",
 		func(ctx context.Context, in studioShotUpsertToolInput) (*mcp.CallToolResult, any, error) {
 			if s.studio == nil {
 				return mcpError("studio service is unavailable")
+			}
+			p := contracts.StudioShotUpsertPayload{
+				ID:            strings.TrimSpace(in.ID),
+				EpisodeID:     strings.TrimSpace(in.EpisodeID),
+				Seq:           in.Seq,
+				SceneCode:     in.SceneCode,
+				Title:         in.Title,
+				ShotMode:      domainstudio.ShotMode(strings.TrimSpace(in.ShotMode)),
+				DurationSec:   in.DurationSec,
+				ImagePrompt:   in.ImagePrompt,
+				VideoPrompt:   in.VideoPrompt,
+				NarrationText: in.NarrationText,
+				Dialogues:     in.Dialogues,
+				RefAssetTags:  in.RefAssetTags,
+				ErrorText:     in.ErrorText,
+				Delete:        in.Delete,
+			}
+			if p.Delete {
+				if err := p.Validate(); err != nil {
+					return mcpError(err.Error())
+				}
+				return s.needsApproval(ctx, "studio_shot_upsert", "", p, "Delete studio shot",
+					fmt.Sprintf("Delete storyboard shot %s from episode %s", p.ID, p.EpisodeID),
+					func(execCtx context.Context) (any, error) {
+						res, err := s.studio.UpsertShot(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+						if err != nil {
+							return nil, err
+						}
+						return s.projectShotUpsertForMCP(res), nil
+					})
 			}
 			validateOptPath := func(ptr *string) (*string, error) {
 				if ptr == nil || strings.TrimSpace(*ptr) == "" {
@@ -361,28 +392,14 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				st := domainstudio.ShotStatus(strings.TrimSpace(*in.Status))
 				statusPtr = &st
 			}
-			res, err := s.studio.UpsertShot(engine.WithFileGuard(ctx, s.CheckTrustedFile), contracts.StudioShotUpsertPayload{
-				ID:              in.ID,
-				EpisodeID:       in.EpisodeID,
-				Seq:             in.Seq,
-				SceneCode:       in.SceneCode,
-				Title:           in.Title,
-				ShotMode:        domainstudio.ShotMode(strings.TrimSpace(in.ShotMode)),
-				DurationSec:     in.DurationSec,
-				ImagePrompt:     in.ImagePrompt,
-				VideoPrompt:     in.VideoPrompt,
-				NarrationText:   in.NarrationText,
-				Dialogues:       in.Dialogues,
-				RefAssetTags:    in.RefAssetTags,
-				KeyframeAssetID: in.KeyframeAssetID,
-				KeyframePath:    keyframePath,
-				VideoAssetID:    in.VideoAssetID,
-				VideoPath:       videoPath,
-				AudioAssetID:    in.AudioAssetID,
-				AudioPath:       audioPath,
-				Status:          statusPtr,
-				ErrorText:       in.ErrorText,
-			})
+			p.KeyframeAssetID = in.KeyframeAssetID
+			p.KeyframePath = keyframePath
+			p.VideoAssetID = in.VideoAssetID
+			p.VideoPath = videoPath
+			p.AudioAssetID = in.AudioAssetID
+			p.AudioPath = audioPath
+			p.Status = statusPtr
+			res, err := s.studio.UpsertShot(engine.WithFileGuard(ctx, s.CheckTrustedFile), p)
 			if err != nil {
 				return mcpError(err.Error())
 			}

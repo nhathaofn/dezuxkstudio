@@ -408,7 +408,6 @@ func (s *stubUntrustedStudioManager) RunStage(context.Context, contracts.StudioE
 var _ = domainagent.ApprovalRequest{}
 
 type postRestartStudioWorkflowStub struct {
-	p3ParityWorkflowStub
 	qcCalls int
 }
 
@@ -420,7 +419,7 @@ func (w *postRestartStudioWorkflowStub) RunGraph(context.Context, engine.Graph) 
 	return engine.GraphResult{}, nil
 }
 
-func (w *postRestartStudioWorkflowStub) RunNode(ctx context.Context, nodeType string, raw json.RawMessage) (any, error) {
+func (w *postRestartStudioWorkflowStub) RunNode(_ context.Context, nodeType string, _ json.RawMessage) (any, error) {
 	if nodeType == contracts.NodeTypeQCReview {
 		w.qcCalls++
 		return contracts.QCReviewOutput{
@@ -431,7 +430,7 @@ func (w *postRestartStudioWorkflowStub) RunNode(ctx context.Context, nodeType st
 			SampleFrames:  []string{},
 		}, nil
 	}
-	return w.p3ParityWorkflowStub.RunNode(ctx, nodeType, raw)
+	return nil, nil
 }
 
 func TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests(t *testing.T) {
@@ -589,15 +588,6 @@ func TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests(t *testing.
 		t.Fatal(err)
 	}
 
-	// Seed a non-empty timeline (revision 1) so studio_timeline_auto_assemble triggers replacement approval
-	callMCPJSON(t, cs, "studio_timeline_apply_ops", map[string]any{
-		"episode_id":        epID,
-		"expected_revision": 0,
-		"ops": []map[string]any{
-			{"op": "add_clip", "track_id": "v1", "clip": map[string]any{"id": "c1", "file_path": validVid, "source_out_ms": 4000, "mute": true}},
-		},
-	})
-
 	// 2. studio_qc_review blocks outside paths AND .env inside workspace on both media_path & reference_paths
 	for _, badArgs := range []map[string]any{
 		{"project_id": projID, "target_id": shotID, "media_path": outsideImg, "skip_vision": true},
@@ -682,19 +672,10 @@ func TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests(t *testing.
 		"media_path":  validImg,
 		"skip_vision": false,
 	})
-	expRev := 1
-	queueGate("studio_timeline_auto_assemble", map[string]any{
-		"episode_id":        epID,
-		"expected_revision": expRev,
-	})
-	queueGate("studio_timeline_render", map[string]any{
+	queueGate("studio_shot_upsert", map[string]any{
+		"id":         shotID,
 		"episode_id": epID,
-		"filename":   "master.mp4",
-		"overwrite":  true,
-	})
-	queueGate("studio_timeline_export_nle", map[string]any{
-		"episode_id": epID,
-		"format":     "fcpxml",
+		"delete":     true,
 	})
 	queueGate("studio_project_delete", map[string]any{
 		"id":           projID,

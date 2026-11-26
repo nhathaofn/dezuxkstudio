@@ -257,11 +257,12 @@ const StudioMaskEditorBody: React.FC<{ target: StudioMaskModalTarget }> = ({ tar
         </label>
 
         <div className="studio-dialog-footer">
-          <Button variant="secondary" onClick={() => openMaskModal(null)}>
+          <Button variant="secondary" size="sm" onClick={() => openMaskModal(null)}>
             {t("dialog.close")}
           </Button>
           <Button
             variant="primary"
+            size="sm"
             disabled={saving || !prompt.trim() || strokes.length === 0}
             onClick={handleApply}
           >

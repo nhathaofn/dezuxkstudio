@@ -44,7 +44,6 @@ const baseDetail: StudioEpisodeDetailResult = {
     script_json_path: "",
     assets_json_path: "",
     shots_json_path: "",
-    timeline_json_path: "",
     created_at: 1,
     updated_at: 1,
   },
@@ -170,7 +169,7 @@ describe("Studio UI Agent fallback delegation when PurposeText is absent", () =>
 
     // 2. AssetsStagePanel: Extract Assets is enabled with raw_script and pre-fills Agent prompt.
     const assetsUI = render(<AssetsStagePanel detail={baseDetail} textModel="" imageModel="" />);
-    const extractBtn = assetsUI.getByRole("button", { name: /extract from script/i });
+    const extractBtn = assetsUI.getByRole("button", { name: /extract script/i });
     expect((extractBtn as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(extractBtn);
 

@@ -42,11 +42,11 @@ export const MediaImagePicker: React.FC<MediaImagePickerProps> = ({
         </label>
         <Button
           variant="ghost"
-          size="sm"
+          size="xs"
           onClick={() => dropZoneRef.current?.browse()}
           disabled={disabled}
         >
-          <Plus size={13} />
+          <Plus size={12} />
           {t("mediagen.action.addImage")}
         </Button>
       </div>

@@ -32,10 +32,15 @@ export const StudioPreflightDialog: React.FC = () => {
       onClose={cancel}
       footer={
         <div className="studio-dialog-footer">
-          <Button variant="secondary" onClick={cancel}>
+          <Button variant="secondary" size="sm" onClick={cancel}>
             {t("dialog.close")}
           </Button>
-          <Button variant="primary" disabled={!preflight.ready} onClick={() => void confirm()}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={!preflight.ready}
+            onClick={() => void confirm()}
+          >
             <ShieldCheck size={14} />
             {t("studio.approval.confirmRun")}
           </Button>
