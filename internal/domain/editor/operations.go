@@ -298,6 +298,70 @@ func closeTrackGaps(doc *ProjectDocument, trackIdx int, recordAffected func(...s
 	}
 }
 
+// insertWithRipple places newClip onto tr without overwriting neighboring clips:
+// it shifts downstream clips (ex.StartMs >= downstreamFromMs) by rippleShiftMs,
+// places newClip so it wins tie-breaks at its StartMs, and pushes any overlapping
+// neighbors cleanly to the right so track clips remain strictly non-overlapping.
+func insertWithRipple(
+	doc *ProjectDocument,
+	trackIdx int,
+	newClip Clip,
+	downstreamFromMs int64,
+	rippleShiftMs int64,
+	recordAffected func(...string),
+) {
+	tr := &doc.Tracks[trackIdx]
+	newClip.TrackID = tr.ID
+	if newClip.ID == "" {
+		newClip.ID = uniqueClipID(doc, "")
+	}
+
+	updated := make([]Clip, 0, len(tr.Clips)+1)
+	for _, ex := range tr.Clips {
+		if ex.ID == newClip.ID {
+			continue
+		}
+		moved := cloneClip(ex)
+		if rippleShiftMs != 0 && moved.StartMs >= downstreamFromMs {
+			oldS := moved.StartMs
+			nextS := max(0, oldS+rippleShiftMs)
+			if nextS != oldS {
+				moved.StartMs = nextS
+				shiftCaptionsForClip(doc, moved.ID, nextS-oldS)
+				recordAffected(moved.ID)
+			}
+		}
+		updated = append(updated, moved)
+	}
+	updated = append(updated, newClip)
+	recordAffected(newClip.ID)
+
+	slices.SortStableFunc(updated, func(a, b Clip) int {
+		if c := cmp.Compare(a.StartMs, b.StartMs); c != 0 {
+			return c
+		}
+		if a.ID == newClip.ID && b.ID != newClip.ID {
+			return -1
+		}
+		if b.ID == newClip.ID && a.ID != newClip.ID {
+			return 1
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+
+	for i := 1; i < len(updated); i++ {
+		prevEnd := updated[i-1].StartMs + updated[i-1].DurationMs
+		if updated[i].StartMs < prevEnd {
+			pushDelta := prevEnd - updated[i].StartMs
+			updated[i].StartMs = prevEnd
+			shiftCaptionsForClip(doc, updated[i].ID, pushDelta)
+			recordAffected(updated[i].ID)
+		}
+	}
+
+	tr.Clips = updated
+}
+
 // insertWithOverwrite places newClip onto tr, trimming or splitting any existing overlapping clips
 // across all 4 occlusion cases (full cover, left overlap, right overlap, interior split).
 // Returns the IDs of all newly added or modified clips.
@@ -592,17 +656,45 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 				cl.LinkID = ""
 			}
 
+			oldDur := cl.DurationMs
 			work.Tracks[ti].Clips = slices.Delete(work.Tracks[ti].Clips, ci, ci+1)
 			cl.StartMs = newStart
-			recordAffected(insertWithOverwrite(&work, destTrackIdx, cl)...)
+			if op.Ripple {
+				if destTrackIdx == ti {
+					insertWithRipple(&work, destTrackIdx, cl, oldStart+oldDur, delta, recordAffected)
+				} else {
+					// Pull downstream clips on the origin track left to close the hole, and ripple-push on destination track without overwriting.
+					for k := range work.Tracks[ti].Clips {
+						ex := &work.Tracks[ti].Clips[k]
+						if ex.StartMs >= oldStart+oldDur {
+							oldS := ex.StartMs
+							nextS := max(0, oldS-oldDur)
+							if nextS != oldS {
+								ex.StartMs = nextS
+								shiftCaptionsForClip(&work, ex.ID, nextS-oldS)
+								recordAffected(ex.ID)
+							}
+						}
+					}
+					insertWithRipple(&work, destTrackIdx, cl, newStart, cl.DurationMs, recordAffected)
+				}
+			} else {
+				recordAffected(insertWithOverwrite(&work, destTrackIdx, cl)...)
+			}
 			shiftCaptionsForClip(&work, cl.ID, delta)
 
 			for _, lu := range linkedUpdates {
 				_, curLci, found := findClipLocation(&work, lu.clip.ID)
+				oldPartnerStart := lu.clip.StartMs - delta
 				if found {
+					oldPartnerStart = work.Tracks[lu.trackIdx].Clips[curLci].StartMs
 					work.Tracks[lu.trackIdx].Clips = slices.Delete(work.Tracks[lu.trackIdx].Clips, curLci, curLci+1)
 				}
-				recordAffected(insertWithOverwrite(&work, lu.trackIdx, lu.clip)...)
+				if op.Ripple {
+					insertWithRipple(&work, lu.trackIdx, lu.clip, oldPartnerStart+lu.clip.DurationMs, delta, recordAffected)
+				} else {
+					recordAffected(insertWithOverwrite(&work, lu.trackIdx, lu.clip)...)
+				}
 				shiftCaptionsForClip(&work, lu.clip.ID, delta)
 			}
 
@@ -691,20 +783,60 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 				cl.LinkID = ""
 			}
 
-			work.Tracks[ti].Clips = slices.Delete(work.Tracks[ti].Clips, ci, ci+1)
-			cl.StartMs = newStart
-			cl.DurationMs = newDur
-			cl.SourceStartMs = newSrcStart
-			recordAffected(insertWithOverwrite(&work, ti, cl)...)
-			clampCaptionsForClip(&work, cl.ID, cl.StartMs, cl.StartMs+cl.DurationMs)
-
-			for _, lu := range linkedUpdates {
-				_, curLci, found := findClipLocation(&work, lu.clip.ID)
-				if found {
-					work.Tracks[lu.trackIdx].Clips = slices.Delete(work.Tracks[lu.trackIdx].Clips, curLci, curLci+1)
+			if op.Ripple {
+				trimmedStart := newStart
+				if op.StartMs != nil && newStart > oldStart && newDur < oldDur {
+					// Head shorten in sticky/ripple mode keeps clip head anchored and pulls trailing clips left.
+					trimmedStart = oldStart
 				}
-				recordAffected(insertWithOverwrite(&work, lu.trackIdx, lu.clip)...)
-				clampCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs, lu.clip.StartMs+lu.clip.DurationMs)
+				oldEnd := oldStart + oldDur
+				endDelta := (trimmedStart + newDur) - oldEnd
+				work.Tracks[ti].Clips = slices.Delete(work.Tracks[ti].Clips, ci, ci+1)
+				cl.StartMs = trimmedStart
+				cl.DurationMs = newDur
+				cl.SourceStartMs = newSrcStart
+				insertWithRipple(&work, ti, cl, oldEnd, endDelta, recordAffected)
+				if trimmedStart != oldStart {
+					shiftCaptionsForClip(&work, cl.ID, trimmedStart-oldStart)
+				}
+				clampCaptionsForClip(&work, cl.ID, cl.StartMs, cl.StartMs+cl.DurationMs)
+
+				for _, lu := range linkedUpdates {
+					_, curLci, found := findClipLocation(&work, lu.clip.ID)
+					pOldStart := lu.clip.StartMs
+					pOldDur := lu.clip.DurationMs
+					if found {
+						pOldStart = work.Tracks[lu.trackIdx].Clips[curLci].StartMs
+						pOldDur = work.Tracks[lu.trackIdx].Clips[curLci].DurationMs
+						work.Tracks[lu.trackIdx].Clips = slices.Delete(work.Tracks[lu.trackIdx].Clips, curLci, curLci+1)
+					}
+					if op.StartMs != nil && lu.clip.StartMs > pOldStart && lu.clip.DurationMs < pOldDur {
+						lu.clip.StartMs = pOldStart
+					}
+					pOldEnd := pOldStart + pOldDur
+					pEndDelta := (lu.clip.StartMs + lu.clip.DurationMs) - pOldEnd
+					insertWithRipple(&work, lu.trackIdx, lu.clip, pOldEnd, pEndDelta, recordAffected)
+					if lu.clip.StartMs != pOldStart {
+						shiftCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs-pOldStart)
+					}
+					clampCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs, lu.clip.StartMs+lu.clip.DurationMs)
+				}
+			} else {
+				work.Tracks[ti].Clips = slices.Delete(work.Tracks[ti].Clips, ci, ci+1)
+				cl.StartMs = newStart
+				cl.DurationMs = newDur
+				cl.SourceStartMs = newSrcStart
+				recordAffected(insertWithOverwrite(&work, ti, cl)...)
+				clampCaptionsForClip(&work, cl.ID, cl.StartMs, cl.StartMs+cl.DurationMs)
+
+				for _, lu := range linkedUpdates {
+					_, curLci, found := findClipLocation(&work, lu.clip.ID)
+					if found {
+						work.Tracks[lu.trackIdx].Clips = slices.Delete(work.Tracks[lu.trackIdx].Clips, curLci, curLci+1)
+					}
+					recordAffected(insertWithOverwrite(&work, lu.trackIdx, lu.clip)...)
+					clampCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs, lu.clip.StartMs+lu.clip.DurationMs)
+				}
 			}
 
 		case OpSplitClip:

@@ -311,12 +311,42 @@ func TestEditorTools_RegisteredAndAtomicAgentUndoFlow(t *testing.T) {
 		t.Fatalf("expected approved editor_export to invoke ExportProject once, got %d", stub.exportCalls)
 	}
 
-	// Verify track, marker/in-out, edit, and delete tools also work.
+	// Verify track, marker/in-out, edit (single + batch/ripple), and delete tools also work.
 	callTool("editor_manage_track", map[string]any{"project_id": "ed-1", "action": "add", "kind": "audio"})
 	callTool("editor_set_markers_range", map[string]any{"project_id": "ed-1", "action": "add_marker", "time_ms": 1000, "name": "Beat 1"})
 	callTool("editor_edit_clip", map[string]any{"project_id": "ed-1", "clip_id": cid, "action": "freeze"})
 	if !stub.projects["ed-1"].Document.Tracks[0].Clips[0].Freeze {
 		t.Fatalf("expected Freeze=true after editor_edit_clip(freeze)")
+	}
+	// Batch move & ripple trim via editor_edit_clip, plus format+upscale params via editor_export.
+	callTool("editor_add_clip", map[string]any{
+		"project_id": "ed-1", "track_id": "v1", "kind": "solid", "name": "BG2", "start_ms": 4000, "duration_ms": 2000, "solid_color": "#222222",
+	})
+	cid2 := stub.projects["ed-1"].Document.Tracks[0].Clips[1].ID
+	callTool("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "clip_ids": []string{cid, cid2}, "action": "move", "delta_ms": 500,
+	})
+	if stub.projects["ed-1"].Document.Tracks[0].Clips[0].StartMs != 500 || stub.projects["ed-1"].Document.Tracks[0].Clips[1].StartMs != 4500 {
+		t.Fatalf("expected batch move delta +500ms, got %+v", stub.projects["ed-1"].Document.Tracks[0].Clips)
+	}
+	callTool("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "clip_id": cid, "action": "trim", "duration_ms": 2000, "ripple": true,
+	})
+	if stub.projects["ed-1"].Document.Tracks[0].Clips[1].StartMs != 2500 {
+		t.Fatalf("expected ripple trim shorten to pull cid2 from 4500ms to 2500ms, got %d", stub.projects["ed-1"].Document.Tracks[0].Clips[1].StartMs)
+	}
+	callTool("editor_delete_clips", map[string]any{"project_id": "ed-1", "clip_ids": []string{cid2}})
+	callTool("editor_edit_clip", map[string]any{"project_id": "ed-1", "clip_id": cid, "action": "move", "start_ms": 0})
+
+	// Check format + upscale propagation through editor_export approval payload.
+	fmtExpRes := callTool("editor_export", map[string]any{"project_id": "ed-1", "format": "audio_mp3", "upscale": "none"})
+	var fmtParsed map[string]any
+	_ = json.Unmarshal([]byte(fmtExpRes.Content[0].(*mcp.TextContent).Text), &fmtParsed)
+	if err := svc.ResolveApproval(ctx, fmtParsed["approval_id"].(string), true); err != nil {
+		t.Fatalf("ResolveApproval(audio_mp3): %v", err)
+	}
+	if stub.lastExportPayload.Format != contracts.EditorFormatAudioMP3 {
+		t.Fatalf("expected EditorFormatAudioMP3 forwarded, got %+v", stub.lastExportPayload)
 	}
 	// Verify Phase 2 & Phase 3 tools mutate atomically with OriginAgent and undo support.
 	callTool("editor_import_media", map[string]any{"project_id": "ed-1", "paths": []string{"clip.mp4"}})
@@ -794,6 +824,8 @@ func (a *realEditorAgentAdapter) ExportProject(ctx context.Context, p contracts.
 		ProjectID:      p.ProjectID,
 		OutputDir:      p.OutputDir,
 		OutputName:     p.OutputName,
+		Format:         string(p.Format),
+		Upscale:        string(p.Upscale),
 		Encoder:        string(p.Encoder),
 		Quality:        string(p.Quality),
 		Resolution:     p.Resolution,

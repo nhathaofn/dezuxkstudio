@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Keyboard, Redo2, Undo2 } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Command, Download, Keyboard, Redo2, Undo2 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { ErrorText } from "../../../components/ui/ErrorText";
 import { getBridge, isDesktop } from "../../../lib/bridge";
@@ -11,6 +11,7 @@ import { stepFrames } from "../core/timelineMath";
 import type { ShortcutMap } from "../core/types";
 import { editorClock } from "../engine/editorClock";
 import { useEditorStore } from "../useEditorStore";
+import { CommandPalette, type CommandPaletteItem } from "./CommandPalette";
 import { ContextInspector } from "./ContextInspector";
 import { ExportDialog } from "./ExportDialog";
 import { MagicPopover } from "./MagicPopover";
@@ -34,6 +35,7 @@ export const EditorWorkspace: React.FC = () => {
 
   const [showExport, setShowExport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
   const [viewerOnly, setViewerOnly] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
@@ -51,8 +53,19 @@ export const EditorWorkspace: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "p" &&
+        !showExport &&
+        !showShortcuts
+      ) {
+        e.preventDefault();
+        setShowPalette((v) => !v);
+        return;
+      }
+      if (
         showExport ||
         showShortcuts ||
+        showPalette ||
         document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')
       ) {
         return;
@@ -199,11 +212,209 @@ export const EditorWorkspace: React.FC = () => {
         case "toggle_snap":
           st.toggleOption("snap");
           break;
+        case "open_command_palette":
+          setShowPalette((v) => !v);
+          break;
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [shortcuts, t, showExport, showShortcuts, viewerOnly, importMedia]);
+  }, [shortcuts, t, showExport, showShortcuts, showPalette, viewerOnly, importMedia]);
+
+  const commandItems = useMemo<CommandPaletteItem[]>(() => {
+    if (!snapshot) return [];
+    const st = useEditorStore.getState();
+    const doc = snapshot.document;
+    const fps = doc.fps || 30;
+    const curMs = editorClock.getPlayheadMs();
+    const selectedId = st.selectedClipIds[0];
+    const hasSel = st.selectedClipIds.length > 0;
+    const hasMedia = doc.media_bin.length > 0;
+    return [
+      {
+        id: "play-pause",
+        category: t("editor.commandPalette.catPlayback"),
+        label: st.playing ? t("editor.preview.pause") : t("editor.preview.play"),
+        shortcut: shortcuts.toggle_play,
+        keywords: "play pause transport",
+        onRun: () => useEditorStore.getState().setPlaying(!useEditorStore.getState().playing),
+      },
+      {
+        id: "step-back",
+        category: t("editor.commandPalette.catPlayback"),
+        label: t("editor.preview.prevFrame"),
+        shortcut: shortcuts.step_back,
+        onRun: () => {
+          useEditorStore.getState().setPlaying(false);
+          useEditorStore.getState().setPlayheadMs(stepFrames(curMs, fps, -1));
+        },
+      },
+      {
+        id: "step-forward",
+        category: t("editor.commandPalette.catPlayback"),
+        label: t("editor.preview.nextFrame"),
+        shortcut: shortcuts.step_forward,
+        onRun: () => {
+          useEditorStore.getState().setPlaying(false);
+          useEditorStore.getState().setPlayheadMs(stepFrames(curMs, fps, 1));
+        },
+      },
+      {
+        id: "set-in",
+        category: t("editor.commandPalette.catPlayback"),
+        label: t("editor.op.setIn"),
+        shortcut: shortcuts.set_in,
+        onRun: () =>
+          void useEditorStore
+            .getState()
+            .applyOps([{ op: "set_in_out", in_point_ms: curMs }], t("editor.op.setIn")),
+      },
+      {
+        id: "set-out",
+        category: t("editor.commandPalette.catPlayback"),
+        label: t("editor.op.setOut"),
+        shortcut: shortcuts.set_out,
+        onRun: () =>
+          void useEditorStore
+            .getState()
+            .applyOps([{ op: "set_in_out", out_point_ms: curMs }], t("editor.op.setOut")),
+      },
+      {
+        id: "add-marker",
+        category: t("editor.commandPalette.catTimeline"),
+        label: t("editor.timeline.addMarker"),
+        shortcut: shortcuts.add_marker,
+        onRun: () =>
+          void useEditorStore.getState().applyOps(
+            [
+              {
+                op: "add_marker",
+                marker: {
+                  id: "",
+                  time_ms: curMs,
+                  name: t("editor.timeline.defaultMarkerName"),
+                },
+              },
+            ],
+            t("editor.op.addMarker")
+          ),
+      },
+      {
+        id: "split-clip",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.timeline.split"),
+        shortcut: shortcuts.split,
+        disabled: !selectedId,
+        onRun: () => {
+          const cid = useEditorStore.getState().selectedClipIds[0];
+          if (cid) {
+            void useEditorStore.getState().applyOps(
+              [
+                {
+                  op: "split_clip",
+                  clip_id: cid,
+                  split_time_ms: editorClock.getPlayheadMs(),
+                  keep_linked: true,
+                },
+              ],
+              t("editor.op.splitClip")
+            );
+          }
+        },
+      },
+      {
+        id: "ripple-delete",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.timeline.rippleDelete"),
+        shortcut: shortcuts.ripple_delete,
+        disabled: !hasSel,
+        onRun: () => {
+          const ids = useEditorStore.getState().selectedClipIds;
+          if (ids.length > 0) {
+            void useEditorStore
+              .getState()
+              .applyOps(
+                [{ op: "delete_clips", clip_ids: ids, ripple: true, keep_linked: true }],
+                t("editor.op.rippleDelete")
+              );
+            useEditorStore.getState().selectClips([]);
+          }
+        },
+      },
+      {
+        id: "undo",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.workspace.undo"),
+        shortcut: shortcuts.undo,
+        disabled: !snapshot.can_undo,
+        onRun: () => void useEditorStore.getState().undo(),
+      },
+      {
+        id: "redo",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.workspace.redo"),
+        shortcut: shortcuts.redo,
+        disabled: !snapshot.can_redo,
+        onRun: () => void useEditorStore.getState().redo(),
+      },
+      {
+        id: "toggle-sticky",
+        category: t("editor.commandPalette.catTimeline"),
+        label: t("editor.timeline.toggle.sticky"),
+        shortcut: shortcuts.toggle_sticky,
+        onRun: () => useEditorStore.getState().toggleOption("sticky"),
+      },
+      {
+        id: "toggle-snap",
+        category: t("editor.commandPalette.catTimeline"),
+        label: t("editor.timeline.toggle.snap"),
+        shortcut: shortcuts.toggle_snap,
+        onRun: () => useEditorStore.getState().toggleOption("snap"),
+      },
+      {
+        id: "toggle-razor",
+        category: t("editor.commandPalette.catTimeline"),
+        label: t("editor.timeline.toolRazor"),
+        shortcut: shortcuts.tool_razor,
+        onRun: () => {
+          const curTool = useEditorStore.getState().toolMode;
+          useEditorStore.getState().setToolMode(curTool === "razor" ? "select" : "razor");
+        },
+      },
+      {
+        id: "auto-level",
+        category: t("editor.commandPalette.catMagic"),
+        label: t("editor.inspector.autoLevelBtn"),
+        disabled: !hasSel,
+        onRun: () => {
+          const ids = useEditorStore.getState().selectedClipIds;
+          if (ids.length > 0) {
+            void useEditorStore.getState().autoLevelClips(ids, -14);
+          }
+        },
+      },
+      {
+        id: "cut-to-beat",
+        category: t("editor.commandPalette.catMagic"),
+        label: t("editor.timeline.cutToBeat"),
+        disabled: !hasMedia,
+        onRun: () => void useEditorStore.getState().cutToBeat({}),
+      },
+      {
+        id: "export",
+        category: t("editor.commandPalette.catProject"),
+        label: t("editor.export.button"),
+        keywords: "render mp4 webm mov mp3 wav",
+        onRun: () => setShowExport(true),
+      },
+      {
+        id: "shortcuts",
+        category: t("editor.commandPalette.catProject"),
+        label: t("editor.shortcuts.title"),
+        onRun: () => setShowShortcuts(true),
+      },
+    ];
+  }, [snapshot, shortcuts, t]);
 
   if (!snapshot) return null;
 
@@ -352,6 +563,17 @@ export const EditorWorkspace: React.FC = () => {
             variant="ghost"
             size="xs"
             iconOnly
+            onClick={() => setShowPalette(true)}
+            title={t("editor.commandPalette.title")}
+            aria-label={t("editor.commandPalette.title")}
+          >
+            <Command size={14} />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={() => setShowShortcuts(true)}
             title={t("editor.shortcuts.title")}
             aria-label={t("editor.shortcuts.title")}
@@ -426,6 +648,11 @@ export const EditorWorkspace: React.FC = () => {
         </>
       )}
 
+      <CommandPalette
+        open={showPalette}
+        items={commandItems}
+        onClose={() => setShowPalette(false)}
+      />
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showShortcuts && (
         <ShortcutsDialog onClose={() => setShowShortcuts(false)} onUpdated={setShortcuts} />

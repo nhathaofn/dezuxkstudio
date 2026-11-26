@@ -66,6 +66,7 @@ let mutationRunning = false;
 const pendingMutations: PendingMutation[] = [];
 
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+let presenceTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingWaveformFetches = new Set<string>();
 const pendingAssetSigns = new Set<string>();
 const pendingLutLoads = new Set<string>();
@@ -81,6 +82,10 @@ function clearHighlightTimer(): void {
   if (highlightTimer) {
     clearTimeout(highlightTimer);
     highlightTimer = null;
+  }
+  if (presenceTimer) {
+    clearTimeout(presenceTimer);
+    presenceTimer = null;
   }
 }
 
@@ -112,6 +117,33 @@ function resolvePendingMutationsForEpoch(epoch: number): void {
   }
 }
 
+export interface AgentPresenceState {
+  label: string;
+  timeMs: number | null;
+  clipIds: string[];
+  revision: number;
+}
+
+function resolveAgentFocusTimeMs(
+  doc: EditorProjectSnapshot["document"],
+  affectedClipIds: string[]
+): number | null {
+  if (affectedClipIds.length > 0) {
+    const idSet = new Set(affectedClipIds);
+    for (const tr of doc.tracks) {
+      for (const cl of tr.clips) {
+        if (idSet.has(cl.id)) {
+          return cl.start_ms;
+        }
+      }
+    }
+  }
+  if (doc.markers.length > 0) {
+    return doc.markers[doc.markers.length - 1].time_ms;
+  }
+  return null;
+}
+
 function resetPerProjectUIState() {
   editorClock.reset({ fromStore: true });
   return {
@@ -128,6 +160,7 @@ function resetPerProjectUIState() {
     analysisByMedia: {} as Record<string, MediaAnalysisEntry>,
     reframeGuide: { ...DEFAULT_REFRAME_GUIDE },
     agentHighlightedClipIds: [] as string[],
+    agentPresence: null as AgentPresenceState | null,
   };
 }
 
@@ -150,6 +183,7 @@ interface EditorState {
   error: ActionError | null;
 
   agentHighlightedClipIds: string[];
+  agentPresence: AgentPresenceState | null;
   waveformPeaks: Record<string, number[]>;
   signedAssetUrls: Record<string, string>;
 
@@ -437,6 +471,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     error: null,
 
     agentHighlightedClipIds: [],
+    agentPresence: null,
     waveformPeaks: {},
     signedAssetUrls: {},
 
@@ -495,6 +530,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
         exporting: false,
         exportProgress: null,
         analyzingMediaIds: {},
+        searchQuery: "",
+        searchHits: null,
+        agentPresence: null,
       });
     },
 
@@ -920,6 +958,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
 
     receiveProjectUpdated: (evt) => {
       let appliedSnap: EditorProjectSnapshot | null = null;
+      const agentTimeMs =
+        evt.origin === "agent"
+          ? resolveAgentFocusTimeMs(evt.document, evt.affected_clip_ids)
+          : null;
       set((s) => {
         const cur = s.snapshot;
         const projects = s.projects.some((p) => p.id === evt.record.id)
@@ -944,14 +986,24 @@ export const useEditorStore = create<EditorState>((set, get) => {
         return {
           snapshot: nextSnap,
           projects,
-          ...(evt.origin === "agent" && evt.affected_clip_ids.length > 0
-            ? { agentHighlightedClipIds: evt.affected_clip_ids }
+          ...(evt.origin === "agent"
+            ? {
+                ...(evt.affected_clip_ids.length > 0
+                  ? { agentHighlightedClipIds: evt.affected_clip_ids }
+                  : {}),
+                agentPresence: {
+                  label: evt.label || "AI",
+                  timeMs: agentTimeMs,
+                  clipIds: evt.affected_clip_ids,
+                  revision: evt.revision,
+                },
+              }
             : {}),
         };
       });
       if (appliedSnap) {
         hydrateProjectMediaSidecars(appliedSnap, get());
-        if (evt.origin === "agent" && evt.affected_clip_ids.length > 0) {
+        if (evt.origin === "agent") {
           clearHighlightTimer();
           const targetPid = evt.project_id;
           highlightTimer = setTimeout(() => {
@@ -960,6 +1012,15 @@ export const useEditorStore = create<EditorState>((set, get) => {
               set({ agentHighlightedClipIds: [] });
             }
           }, appConfig.editor.agentHighlightMs);
+          presenceTimer = setTimeout(
+            () => {
+              presenceTimer = null;
+              if (get().activeProjectId === targetPid) {
+                set({ agentPresence: null });
+              }
+            },
+            Math.max(appConfig.editor.agentHighlightMs, 3600)
+          );
         }
       }
     },

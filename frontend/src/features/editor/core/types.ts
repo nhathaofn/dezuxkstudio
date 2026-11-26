@@ -32,7 +32,8 @@ export type ShortcutAction =
   | "delete"
   | "ripple_delete"
   | "toggle_sticky"
-  | "toggle_snap";
+  | "toggle_snap"
+  | "open_command_palette";
 
 export type ShortcutMap = Record<ShortcutAction, string>;
 

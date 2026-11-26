@@ -156,6 +156,8 @@ type ExportProjectParams struct {
 	ProjectID      string
 	OutputDir      string
 	OutputName     string
+	Format         string
+	Upscale        string
 	Encoder        string
 	Quality        string
 	Resolution     string
@@ -1663,14 +1665,17 @@ func (s *Service) ExportProject(ctx context.Context, p ExportProjectParams) (con
 	}
 
 	outName := strings.TrimSpace(p.OutputName)
+	ext := exportExtForFormat(p.Format)
 	if outName == "" {
-		outName = fmt.Sprintf("%s_%s.mp4", rec.Slug, time.Now().Format("20060102_150405"))
+		outName = fmt.Sprintf("%s_%s%s", rec.Slug, time.Now().Format("20060102_150405"), ext)
 	}
 
 	nodeIn := contracts.EditorExportInput{
 		ProjectJSON:    string(rawDoc),
 		OutputDir:      outDir,
 		OutputName:     outName,
+		Format:         p.Format,
+		Upscale:        p.Upscale,
 		Encoder:        p.Encoder,
 		Quality:        p.Quality,
 		Resolution:     p.Resolution,
@@ -1699,12 +1704,13 @@ func (s *Service) ExportProject(ctx context.Context, p ExportProjectParams) (con
 
 	var assetID string
 	if s.media != nil {
+		assetKind, assetMIME := exportMediaMeta(p.Format, out.OutputPath)
 		if reg, rErr := s.media.RegisterAsset(ctx, media.RegisterAssetParams{
-			Kind:           "video",
+			Kind:           assetKind,
 			SourceNode:     contracts.NodeTypeEditorExport,
 			FilePath:       out.OutputPath,
 			RegisteredRoot: filepath.Dir(out.OutputPath),
-			MIMEType:       "video/mp4",
+			MIMEType:       assetMIME,
 			Width:          out.Width,
 			Height:         out.Height,
 			DurationSec:    out.DurationSec,
@@ -2239,4 +2245,35 @@ func maxInt64Editor(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+func exportExtForFormat(format string) string {
+	switch contracts.EditorExportFormat(strings.ToLower(strings.TrimSpace(format))) {
+	case contracts.EditorFormatWebMVP9:
+		return ".webm"
+	case contracts.EditorFormatMOVProRes:
+		return ".mov"
+	case contracts.EditorFormatAudioMP3:
+		return ".mp3"
+	case contracts.EditorFormatAudioWAV:
+		return ".wav"
+	default:
+		return ".mp4"
+	}
+}
+
+func exportMediaMeta(format, outPath string) (kind, mimeType string) {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(outPath)))
+	switch {
+	case ext == ".mp3" || strings.EqualFold(strings.TrimSpace(format), string(contracts.EditorFormatAudioMP3)):
+		return "audio", "audio/mpeg"
+	case ext == ".wav" || strings.EqualFold(strings.TrimSpace(format), string(contracts.EditorFormatAudioWAV)):
+		return "audio", "audio/wav"
+	case ext == ".webm" || strings.EqualFold(strings.TrimSpace(format), string(contracts.EditorFormatWebMVP9)):
+		return "video", "video/webm"
+	case ext == ".mov" || strings.EqualFold(strings.TrimSpace(format), string(contracts.EditorFormatMOVProRes)):
+		return "video", "video/quicktime"
+	default:
+		return "video", "video/mp4"
+	}
 }

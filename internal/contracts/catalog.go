@@ -393,6 +393,8 @@ func Enums() []EnumSpec {
 		{"EditorOpKind", t[domaineditor.OpKind](), stringsOf(domaineditor.OpKinds())},
 		{"EditorExportQuality", t[EditorExportQuality](), stringsOf(EditorExportQualities())},
 		{"EditorExportEncoder", t[EditorExportEncoder](), stringsOf(EditorExportEncoders())},
+		{"EditorExportFormat", t[EditorExportFormat](), stringsOf(EditorExportFormats())},
+		{"EditorExportUpscale", t[EditorExportUpscale](), stringsOf(EditorExportUpscales())},
 		{"EditorCacheKind", t[EditorCacheKind](), stringsOf(EditorCacheKinds())},
 		{"EditorLoudnessTarget", t[domaineditor.LoudnessTarget](), stringsOf(domaineditor.LoudnessTargets())},
 	}

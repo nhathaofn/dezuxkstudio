@@ -568,6 +568,8 @@ type EditorExportInput struct {
 	ProjectJSON    string   `json:"project_json"`
 	OutputDir      string   `json:"output_dir,omitempty"`
 	OutputName     string   `json:"output_name,omitempty"`
+	Format         string   `json:"format,omitempty"`
+	Upscale        string   `json:"upscale,omitempty"`
 	Encoder        string   `json:"encoder,omitempty"`
 	Quality        string   `json:"quality,omitempty"`
 	Resolution     string   `json:"resolution,omitempty"`
@@ -947,6 +949,8 @@ func (in *EditorExportInput) UnmarshalJSON(data []byte) error {
 		ProjectJSON    json.RawMessage `json:"project_json"`
 		OutputDir      string          `json:"output_dir,omitempty"`
 		OutputName     string          `json:"output_name,omitempty"`
+		Format         string          `json:"format,omitempty"`
+		Upscale        string          `json:"upscale,omitempty"`
 		Encoder        string          `json:"encoder,omitempty"`
 		Quality        string          `json:"quality,omitempty"`
 		Resolution     string          `json:"resolution,omitempty"`
@@ -979,6 +983,8 @@ func (in *EditorExportInput) UnmarshalJSON(data []byte) error {
 	in.ProjectJSON = decodeTextOrJSON(r.ProjectJSON)
 	in.OutputDir = r.OutputDir
 	in.OutputName = r.OutputName
+	in.Format = r.Format
+	in.Upscale = r.Upscale
 	in.Encoder = r.Encoder
 	in.Quality = r.Quality
 	in.Resolution = r.Resolution

@@ -150,6 +150,8 @@ func (m Editor) Register(r *realtime.Registry) {
 				ProjectID:      p.ProjectID,
 				OutputDir:      p.OutputDir,
 				OutputName:     p.OutputName,
+				Format:         string(p.Format),
+				Upscale:        string(p.Upscale),
 				Encoder:        string(p.Encoder),
 				Quality:        string(p.Quality),
 				Resolution:     p.Resolution,

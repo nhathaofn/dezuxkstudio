@@ -94,6 +94,7 @@ type Middleware func(http.Handler) http.Handler
 func CORS(allowed []string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Add("Vary", "Origin")
 			origin := r.Header.Get("Origin")
 			if origin != "" {
 				if !security.OriginAllowed(origin, allowed) {
@@ -105,7 +106,6 @@ func CORS(allowed []string) Middleware {
 				h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 				h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 				h.Set("Access-Control-Expose-Headers", "Content-Disposition")
-				h.Add("Vary", "Origin")
 			}
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

@@ -47,6 +47,8 @@ export class WebAudioEngine {
   private trackChains = new Map<string, TrackAudioChain>();
   private trackLinearGains = new Map<string, number>();
   private elements = new Map<string, AttachedMedia>();
+  private scrubLastTrigger = new Map<string, { atMs: number; targetSec: number }>();
+  private scrubTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   private ensureContext(): AudioContext | null {
     if (this.ctx && this.ctx.state !== "closed") return this.ctx;
@@ -97,6 +99,12 @@ export class WebAudioEngine {
   }
 
   detachElement(key: string): void {
+    const t = this.scrubTimers.get(key);
+    if (t) {
+      clearTimeout(t);
+      this.scrubTimers.delete(key);
+    }
+    this.scrubLastTrigger.delete(key);
     const existing = this.elements.get(key);
     if (!existing) return;
     try {
@@ -106,6 +114,66 @@ export class WebAudioEngine {
       // ignore disconnect errors during teardown
     }
     this.elements.delete(key);
+  }
+
+  /** Plays a short 55ms throttled audible scrub grain while paused & skimming/scrubbing. */
+  triggerScrubGrain(key: string, element: HTMLMediaElement, targetSec: number): void {
+    if (!Number.isFinite(targetSec) || targetSec < 0 || element.seeking) return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const prev = this.scrubLastTrigger.get(key);
+    if (prev && now - prev.atMs < 60 && Math.abs(targetSec - prev.targetSec) < 0.03) {
+      return;
+    }
+    this.scrubLastTrigger.set(key, { atMs: now, targetSec });
+    void this.resume();
+
+    const oldTimer = this.scrubTimers.get(key);
+    if (oldTimer) {
+      clearTimeout(oldTimer);
+      this.scrubTimers.delete(key);
+    }
+
+    try {
+      if (Math.abs(element.currentTime - targetSec) > 0.02) {
+        element.currentTime = targetSec;
+      }
+      if (element.paused && typeof element.play === "function") {
+        void element.play()?.catch?.(() => {});
+      }
+    } catch {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      this.scrubTimers.delete(key);
+      try {
+        if (!element.paused && typeof element.pause === "function") {
+          element.pause();
+        }
+      } catch {
+        // ignore pause errors during teardown
+      }
+    }, 55);
+    this.scrubTimers.set(key, timer);
+  }
+
+  /** Cancels pending scrub grain timers (pass pauseElements=false when transitioning directly to playback). */
+  stopScrubGrains(pauseElements = true): void {
+    for (const [key, timer] of this.scrubTimers.entries()) {
+      clearTimeout(timer);
+      if (pauseElements) {
+        const att = this.elements.get(key);
+        if (att && !att.element.paused && typeof att.element.pause === "function") {
+          try {
+            att.element.pause();
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+    this.scrubTimers.clear();
+    this.scrubLastTrigger.clear();
   }
 
   attachElement(
@@ -213,6 +281,7 @@ export class WebAudioEngine {
 
   /** Disconnects and clears all clip sources and track buses while keeping AudioContext reusable across projects. */
   resetProjectGraph(): void {
+    this.stopScrubGrains(true);
     for (const att of this.elements.values()) {
       try {
         att.source.disconnect();

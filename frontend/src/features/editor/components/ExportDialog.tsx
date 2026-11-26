@@ -5,11 +5,15 @@ import { ErrorText } from "../../../components/ui/ErrorText";
 import {
   Actions,
   EditorExportEncoderValues,
+  EditorExportFormatValues,
   EditorExportQualityValues,
+  EditorExportUpscaleValues,
   EditorLoudnessTargetValues,
   NodeTypes,
   type EditorExportEncoder,
+  type EditorExportFormat,
   type EditorExportQuality,
+  type EditorExportUpscale,
   type EditorLoudnessTarget,
 } from "../../../contracts/generated";
 import { isDesktop } from "../../../lib/bridge";
@@ -24,6 +28,24 @@ import {
   type AspectRatioPreset,
 } from "../core/types";
 import { useEditorStore } from "../useEditorStore";
+
+const FORMAT_EXT: Record<string, string> = {
+  mp4_h264: ".mp4",
+  webm_vp9: ".webm",
+  mov_prores: ".mov",
+  audio_mp3: ".mp3",
+  audio_wav: ".wav",
+};
+
+function syncFilenameExtension(currentName: string, format: string): string {
+  const targetExt = FORMAT_EXT[format] ?? ".mp4";
+  const trimmed = currentName.trim();
+  if (!trimmed) return `export${targetExt}`;
+  if (/\.(mp4|webm|mov|mp3|wav)$/i.test(trimmed)) {
+    return trimmed.replace(/\.(mp4|webm|mov|mp3|wav)$/i, targetExt);
+  }
+  return `${trimmed}${targetExt}`;
+}
 
 export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const t = useT();
@@ -41,12 +63,20 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const setReframeGuide = useEditorStore((s) => s.setReframeGuide);
 
   const exportSpec = useNodeSpec(NodeTypes.EDITOR_EXPORT);
+  const formatParam = findParam(exportSpec, "format");
+  const upscaleParam = findParam(exportSpec, "upscale");
   const encoderParam = findParam(exportSpec, "encoder");
   const qualityParam = findParam(exportSpec, "quality");
   const loudnessParam = findParam(exportSpec, "loudness_target");
   const aspectParam = findParam(exportSpec, "aspect_ratio");
   const overwriteParam = findParam(exportSpec, "overwrite");
 
+  const formatOptions = formatParam?.options?.length
+    ? formatParam.options
+    : [...EditorExportFormatValues];
+  const upscaleOptions = upscaleParam?.options?.length
+    ? upscaleParam.options
+    : [...EditorExportUpscaleValues];
   const encoderOptions = encoderParam?.options?.length
     ? encoderParam.options
     : [...EditorExportEncoderValues];
@@ -60,6 +90,8 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     ? aspectParam.options
     : [...ASPECT_RATIO_PRESETS];
 
+  const defaultFormat = formatParam?.default || "mp4_h264";
+  const defaultUpscale = upscaleParam?.default || "none";
   const defaultEncoder = encoderParam?.default || "auto";
   const defaultQuality = qualityParam?.default || "balanced";
   const defaultLoudness = loudnessParam?.default || "raw";
@@ -67,6 +99,8 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const defaultOverwrite = overwriteParam?.default === "true";
 
   const doc = snapshot?.document;
+  const [formatOverride, setFormatOverride] = useState<string | null>(null);
+  const [upscaleOverride, setUpscaleOverride] = useState<string | null>(null);
   const [encoderOverride, setEncoderOverride] = useState<string | null>(null);
   const [qualityOverride, setQualityOverride] = useState<string | null>(null);
   const [resolution, setResolution] = useState<string>(
@@ -83,6 +117,11 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     snapshot ? `${snapshot.record.slug}.mp4` : "export.mp4"
   );
 
+  const format =
+    formatOverride && formatOptions.includes(formatOverride) ? formatOverride : defaultFormat;
+  const upscale =
+    upscaleOverride && upscaleOptions.includes(upscaleOverride) ? upscaleOverride : defaultUpscale;
+  const isAudioOnly = format === "audio_mp3" || format === "audio_wav";
   const encoder =
     encoderOverride && encoderOptions.includes(encoderOverride) ? encoderOverride : defaultEncoder;
   const quality =
@@ -140,14 +179,16 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     await exportProject({
       project_id: snapshot.record.id,
       output_name: outputName.trim() || undefined,
+      format: format as EditorExportFormat,
+      ...(isAudioOnly ? {} : { upscale: upscale as EditorExportUpscale }),
       encoder: encoder as EditorExportEncoder,
       quality: quality as EditorExportQuality,
-      ...(aspectRatio === "source" ? { resolution } : {}),
-      fps,
+      ...(!isAudioOnly && aspectRatio === "source" ? { resolution } : {}),
+      ...(!isAudioOnly ? { fps } : {}),
       loudness_target: loudnessTarget as EditorLoudnessTarget,
       use_in_out_range: useInOutRange,
       overwrite,
-      ...(aspectRatio !== "source"
+      ...(!isAudioOnly && aspectRatio !== "source"
         ? {
             aspect_ratio: aspectRatio,
             reframe_x: reframeGuide.x * 2 - 1,
@@ -245,6 +286,7 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               <select
                 className="editor-select"
                 value={encoder}
+                disabled={isAudioOnly}
                 onChange={(e) => setEncoderOverride(e.target.value)}
               >
                 {encoderOptions.map((enc) => {
@@ -287,6 +329,7 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               <select
                 className="editor-select"
                 value={resolution}
+                disabled={isAudioOnly}
                 onChange={(e) => setResolution(e.target.value)}
               >
                 {!hasPresetResolution && (
@@ -307,6 +350,7 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               <select
                 className="editor-select"
                 value={fps}
+                disabled={isAudioOnly}
                 onChange={(e) => setFps(Number(e.target.value))}
               >
                 {!hasPresetFps && <option value={doc.fps}>{doc.fps} FPS</option>}
@@ -323,6 +367,7 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
               <select
                 className="editor-select"
                 value={aspectRatio}
+                disabled={isAudioOnly}
                 onChange={(e) => {
                   const nextAr = e.target.value;
                   setAspectOverride(nextAr);
@@ -362,9 +407,53 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                 })}
               </select>
             </label>
+
+            <label className="editor-field">
+              <span>{t("editor.export.format")}</span>
+              <select
+                className="editor-select"
+                value={format}
+                onChange={(e) => {
+                  const nextFmt = e.target.value;
+                  setFormatOverride(nextFmt);
+                  setOutputName((prev) => syncFilenameExtension(prev, nextFmt));
+                  if (nextFmt === "audio_mp3" || nextFmt === "audio_wav") {
+                    setReframeGuide({ enabled: false });
+                  }
+                }}
+              >
+                {formatOptions.map((fmt) => {
+                  const fmtKey = `editor.export.format.${fmt}`;
+                  return (
+                    <option key={fmt} value={fmt}>
+                      {isMessageKey(fmtKey) ? t(fmtKey) : fmt}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+
+            <label className="editor-field">
+              <span>{t("editor.export.upscale")}</span>
+              <select
+                className="editor-select"
+                value={upscale}
+                disabled={isAudioOnly}
+                onChange={(e) => setUpscaleOverride(e.target.value)}
+              >
+                {upscaleOptions.map((up) => {
+                  const upKey = `editor.export.upscale.${up}`;
+                  return (
+                    <option key={up} value={up}>
+                      {isMessageKey(upKey) ? t(upKey) : up}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
           </div>
 
-          {aspectRatio !== "source" && (
+          {!isAudioOnly && aspectRatio !== "source" && (
             <div className="editor-inspector__section">
               <label className="editor-checkbox">
                 <input

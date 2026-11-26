@@ -70,6 +70,16 @@ export const MediaLibraryPanel: React.FC = () => {
   const [tab, setTab] = useState<LibTab>("bin");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [expandedMediaId, setExpandedMediaId] = useState<string | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<string>("all");
+  const [customFolders, setCustomFolders] = useState<string[]>([]);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [newFolderDraft, setNewFolderDraft] = useState("");
+  const [hoverScrub, setHoverScrub] = useState<{
+    mediaId: string;
+    ratio: number;
+    frameIndex: number;
+    timeSec: number;
+  } | null>(null);
   const [globalAssets, setGlobalAssets] = useState<MediaAssetItem[]>([]);
   const [studioShots, setStudioShots] = useState<StudioShot[]>([]);
   const [sttEngineOverride, setSttEngineOverride] = useState<string | null>(null);
@@ -280,6 +290,30 @@ export const MediaLibraryPanel: React.FC = () => {
           }}
         />
 
+        <input
+          type="text"
+          list="editor-media-folder-options"
+          className="editor-notes-input"
+          placeholder={t("editor.library.folderPlaceholder")}
+          aria-label={t("editor.library.folderPlaceholder")}
+          key={`folder-${item.id}-${item.folder ?? ""}`}
+          defaultValue={item.folder ?? ""}
+          onBlur={(e) => {
+            const next = e.target.value.trim();
+            if (next !== (item.folder ?? "")) {
+              void applyOps(
+                [{ op: "update_media_meta", media_id: item.id, folder: next }],
+                t("editor.op.updateMedia")
+              );
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.currentTarget.blur();
+            }
+          }}
+        />
+
         <div className="editor-media-card__actions">
           {(item.kind === "audio" || (item.kind === "video" && item.has_audio)) && (
             <>
@@ -443,244 +477,421 @@ export const MediaLibraryPanel: React.FC = () => {
               <div className="editor-pane__empty">{t("editor.library.emptyBin")}</div>
             ) : (
               (() => {
+                const folderSet = new Set<string>();
+                let hasUnfiled = false;
+                for (const m of doc.media_bin) {
+                  const f = m.folder?.trim() || "";
+                  if (f) folderSet.add(f);
+                  else hasUnfiled = true;
+                }
+                for (const cf of customFolders) {
+                  const f = cf.trim();
+                  if (f) folderSet.add(f);
+                }
+                const folders = Array.from(folderSet).sort((a, b) => a.localeCompare(b));
                 const hitMap = new Map((searchHits ?? []).map((h) => [h.media_id, h]));
-                const visibleItems =
+                const searchFiltered =
                   searchQuery.trim() && searchHits
                     ? doc.media_bin.filter((it) => hitMap.has(it.id))
                     : doc.media_bin;
+                const visibleItems = searchFiltered.filter((it) => {
+                  const f = it.folder?.trim() || "";
+                  if (selectedFolder === "all") return true;
+                  if (selectedFolder === "__unfiled__") return f === "";
+                  return f === selectedFolder;
+                });
+
+                const folderBar = (
+                  <div className="editor-media-folders" data-testid="media-folder-bar">
+                    <button
+                      type="button"
+                      className={`editor-chip ${selectedFolder === "all" ? "editor-chip--on" : ""}`}
+                      onClick={() => setSelectedFolder("all")}
+                    >
+                      {t("editor.library.folderAll")}
+                    </button>
+                    {folders.length > 0 && hasUnfiled && (
+                      <button
+                        type="button"
+                        className={`editor-chip ${selectedFolder === "__unfiled__" ? "editor-chip--on" : ""}`}
+                        onClick={() => setSelectedFolder("__unfiled__")}
+                      >
+                        {t("editor.library.folderUnfiled")}
+                      </button>
+                    )}
+                    {folders.map((folderName) => (
+                      <button
+                        key={folderName}
+                        type="button"
+                        className={`editor-chip ${selectedFolder === folderName ? "editor-chip--on" : ""}`}
+                        onClick={() => setSelectedFolder(folderName)}
+                      >
+                        {folderName}
+                      </button>
+                    ))}
+                    {creatingFolder ? (
+                      <form
+                        className="editor-media-folders__create"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const trimmed = newFolderDraft.trim();
+                          if (trimmed) {
+                            setCustomFolders((prev) =>
+                              prev.includes(trimmed) ? prev : [...prev, trimmed]
+                            );
+                            setSelectedFolder(trimmed);
+                          }
+                          setNewFolderDraft("");
+                          setCreatingFolder(false);
+                        }}
+                      >
+                        <input
+                          type="text"
+                          className="editor-input editor-media-folders__input"
+                          value={newFolderDraft}
+                          autoFocus
+                          placeholder={t("editor.library.newFolderPlaceholder")}
+                          aria-label={t("editor.library.newFolderPlaceholder")}
+                          onChange={(e) => setNewFolderDraft(e.target.value)}
+                          onBlur={() => {
+                            if (!newFolderDraft.trim()) setCreatingFolder(false);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              setNewFolderDraft("");
+                              setCreatingFolder(false);
+                            }
+                          }}
+                        />
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        className="editor-chip"
+                        onClick={() => {
+                          setCreatingFolder(true);
+                          setNewFolderDraft("");
+                        }}
+                      >
+                        + {t("editor.library.newFolder")}
+                      </button>
+                    )}
+                  </div>
+                );
 
                 if (viewMode === "grid") {
                   return (
-                    <div className="editor-media-grid">
-                      {visibleItems.map((item) => {
-                        const hit = hitMap.get(item.id);
-                        const cacheUrls = snapshot.cache_urls?.[item.id];
-                        const stripUrl = cacheUrls?.filmstrip_url
-                          ? resolveMediaHttpUrl(cacheUrls.filmstrip_url, endpoint)
-                          : "";
-                        const imgUrl =
-                          item.kind === "image" && item.asset_id && signedAssetUrls[item.asset_id]
-                            ? signedAssetUrls[item.asset_id]
-                            : "";
-                        const cols = Math.max(1, item.filmstrip_cols || 4);
-                        const rows = Math.max(1, item.filmstrip_rows || 1);
-                        const isExpanded = expandedMediaId === item.id;
-                        const durLabel = formatBadgeDuration(item.duration_ms);
+                    <>
+                      {folderBar}
+                      <datalist id="editor-media-folder-options">
+                        {folders.map((fn) => (
+                          <option key={fn} value={fn} />
+                        ))}
+                      </datalist>
+                      {visibleItems.length === 0 ? (
+                        <div className="editor-pane__empty">{t("editor.library.folderEmpty")}</div>
+                      ) : (
+                        <div className="editor-media-grid">
+                          {visibleItems.map((item) => {
+                            const hit = hitMap.get(item.id);
+                            const cacheUrls = snapshot.cache_urls?.[item.id];
+                            const stripUrl = cacheUrls?.filmstrip_url
+                              ? resolveMediaHttpUrl(cacheUrls.filmstrip_url, endpoint)
+                              : "";
+                            const imgUrl =
+                              item.kind === "image" &&
+                              item.asset_id &&
+                              signedAssetUrls[item.asset_id]
+                                ? signedAssetUrls[item.asset_id]
+                                : "";
+                            const cols = Math.max(1, item.filmstrip_cols || 4);
+                            const rows = Math.max(1, item.filmstrip_rows || 1);
+                            const totalFrames = Math.max(1, cols * rows);
+                            const isScrubbing = hoverScrub?.mediaId === item.id;
+                            const activeFrame = isScrubbing ? hoverScrub.frameIndex : 0;
+                            const colIdx = activeFrame % cols;
+                            const rowIdx = Math.floor(activeFrame / cols);
+                            const bgPosX = cols > 1 ? (colIdx / (cols - 1)) * 100 : 0;
+                            const bgPosY = rows > 1 ? (rowIdx / (rows - 1)) * 100 : 0;
+                            const isExpanded = expandedMediaId === item.id;
+                            const durLabel =
+                              isScrubbing && item.duration_ms
+                                ? formatBadgeDuration(hoverScrub.timeSec * 1000)
+                                : formatBadgeDuration(item.duration_ms);
 
-                        return (
-                          <React.Fragment key={item.id}>
-                            <div
-                              className="editor-media-tile"
-                              draggable
-                              onDragStart={(e) => {
-                                e.dataTransfer.setData("application/x-dezuxk-media-id", item.id);
-                                e.dataTransfer.effectAllowed = "copy";
-                              }}
-                              onDoubleClick={() => void addMediaItemToTimeline(item)}
-                            >
-                              <div
-                                className="editor-media-tile__thumb"
-                                style={
-                                  stripUrl
-                                    ? {
-                                        backgroundImage: `url("${stripUrl}")`,
-                                        backgroundSize: `${cols * 100}% ${rows * 100}%`,
-                                        backgroundPosition: "0% 0%",
-                                      }
-                                    : undefined
-                                }
-                              >
-                                {imgUrl ? (
-                                  <img
-                                    src={imgUrl}
-                                    alt={item.name}
-                                    className="editor-media-tile__img"
-                                    draggable={false}
-                                  />
-                                ) : !stripUrl ? (
-                                  item.kind === "video" ? (
-                                    <Film size={20} />
-                                  ) : item.kind === "audio" ? (
-                                    <Music size={20} />
-                                  ) : (
-                                    <ImageIcon size={20} />
-                                  )
-                                ) : null}
-
-                                {durLabel && (
-                                  <span className="editor-media-tile__dur">{durLabel}</span>
-                                )}
-
-                                <div className="editor-media-tile__actions">
-                                  <button
-                                    type="button"
-                                    className="editor-media-tile__action-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      void addMediaItemToTimeline(item);
+                            return (
+                              <React.Fragment key={item.id}>
+                                <div
+                                  className="editor-media-tile"
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.setData(
+                                      "application/x-dezuxk-media-id",
+                                      item.id
+                                    );
+                                    e.dataTransfer.effectAllowed = "copy";
+                                  }}
+                                  onDoubleClick={() => void addMediaItemToTimeline(item)}
+                                >
+                                  <div
+                                    className="editor-media-tile__thumb"
+                                    style={
+                                      stripUrl
+                                        ? {
+                                            backgroundImage: `url("${stripUrl}")`,
+                                            backgroundSize: `${cols * 100}% ${rows * 100}%`,
+                                            backgroundPosition: `${bgPosX.toFixed(2)}% ${bgPosY.toFixed(2)}%`,
+                                          }
+                                        : undefined
+                                    }
+                                    onMouseMove={(e) => {
+                                      if (!stripUrl || totalFrames <= 1) return;
+                                      const rect = e.currentTarget.getBoundingClientRect();
+                                      const ratio = Math.max(
+                                        0,
+                                        Math.min(
+                                          1,
+                                          (e.clientX - rect.left) / Math.max(1, rect.width)
+                                        )
+                                      );
+                                      const frameIndex = Math.min(
+                                        totalFrames - 1,
+                                        Math.floor(ratio * totalFrames)
+                                      );
+                                      const timeSec = ((item.duration_ms ?? 0) / 1000) * ratio;
+                                      setHoverScrub({
+                                        mediaId: item.id,
+                                        ratio,
+                                        frameIndex,
+                                        timeSec,
+                                      });
                                     }}
-                                    title={t("editor.library.insertClip")}
-                                    aria-label={t("editor.library.insertClip")}
-                                  >
-                                    <Plus size={12} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="editor-media-tile__action-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setExpandedMediaId((cur) =>
-                                        cur === item.id ? null : item.id
+                                    onMouseLeave={() => {
+                                      setHoverScrub((cur) =>
+                                        cur?.mediaId === item.id ? null : cur
                                       );
                                     }}
-                                    title={t("editor.library.moreActions")}
-                                    aria-label={t("editor.library.moreActions")}
                                   >
-                                    <MoreHorizontal size={12} />
-                                  </button>
-                                </div>
-                              </div>
+                                    {imgUrl ? (
+                                      <img
+                                        src={imgUrl}
+                                        alt={item.name}
+                                        className="editor-media-tile__img"
+                                        draggable={false}
+                                      />
+                                    ) : !stripUrl ? (
+                                      item.kind === "video" ? (
+                                        <Film size={20} />
+                                      ) : item.kind === "audio" ? (
+                                        <Music size={20} />
+                                      ) : (
+                                        <ImageIcon size={20} />
+                                      )
+                                    ) : null}
 
-                              <div className="editor-media-tile__footer">
-                                <span className="editor-media-tile__name" title={item.name}>
-                                  {item.name}
-                                </span>
-                                <span className="editor-media-tile__dots">
-                                  {item.beats_ready && (
-                                    <span
-                                      className="editor-dot editor-dot--beat"
-                                      title={t("editor.library.detectBeats")}
-                                    />
-                                  )}
-                                  {item.transcript_ready && (
-                                    <span
-                                      className="editor-dot editor-dot--stt"
-                                      title={t("editor.library.captionedBadge")}
-                                    />
-                                  )}
-                                  {item.scene_tags && item.scene_tags.length > 0 && (
-                                    <span
-                                      className="editor-dot"
-                                      title={item.scene_tags.join(", ")}
-                                    />
-                                  )}
-                                </span>
-                              </div>
-                            </div>
+                                    {isScrubbing && (
+                                      <div
+                                        className="editor-media-tile__scrub-bar"
+                                        style={{
+                                          transform: `scaleX(${hoverScrub.ratio.toFixed(4)})`,
+                                        }}
+                                        aria-hidden="true"
+                                      />
+                                    )}
 
-                            {(isExpanded || (hit && hit.match_fields.length > 0)) && (
-                              <div className="editor-media-tile__drawer">
-                                {hit && hit.match_fields.length > 0 && (
-                                  <div className="editor-tag-list">
-                                    {hit.match_fields.map((mf) => (
-                                      <span key={mf} className="editor-tag">
-                                        {t(`editor.library.matchField.${mf}` as never)}
-                                      </span>
-                                    ))}
-                                    {hit.transcript_matches?.map((tm) => (
+                                    {durLabel && (
+                                      <span className="editor-media-tile__dur">{durLabel}</span>
+                                    )}
+
+                                    <div className="editor-media-tile__actions">
                                       <button
-                                        key={tm.block_id}
                                         type="button"
-                                        className="editor-tag editor-tag--clickable"
-                                        onClick={() => setPlayheadMs(tm.start_ms)}
-                                        title={tm.text}
+                                        className="editor-media-tile__action-btn"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void addMediaItemToTimeline(item);
+                                        }}
+                                        title={t("editor.library.insertClip")}
+                                        aria-label={t("editor.library.insertClip")}
                                       >
-                                        {(tm.start_ms / 1000).toFixed(1)}s
+                                        <Plus size={12} />
                                       </button>
-                                    ))}
+                                      <button
+                                        type="button"
+                                        className="editor-media-tile__action-btn"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setExpandedMediaId((cur) =>
+                                            cur === item.id ? null : item.id
+                                          );
+                                        }}
+                                        title={t("editor.library.moreActions")}
+                                        aria-label={t("editor.library.moreActions")}
+                                      >
+                                        <MoreHorizontal size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div className="editor-media-tile__footer">
+                                    <span className="editor-media-tile__name" title={item.name}>
+                                      {item.name}
+                                    </span>
+                                    <span className="editor-media-tile__dots">
+                                      {item.beats_ready && (
+                                        <span
+                                          className="editor-dot editor-dot--beat"
+                                          title={t("editor.library.detectBeats")}
+                                        />
+                                      )}
+                                      {item.transcript_ready && (
+                                        <span
+                                          className="editor-dot editor-dot--stt"
+                                          title={t("editor.library.captionedBadge")}
+                                        />
+                                      )}
+                                      {item.scene_tags && item.scene_tags.length > 0 && (
+                                        <span
+                                          className="editor-dot"
+                                          title={item.scene_tags.join(", ")}
+                                        />
+                                      )}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {(isExpanded || (hit && hit.match_fields.length > 0)) && (
+                                  <div className="editor-media-tile__drawer">
+                                    {hit && hit.match_fields.length > 0 && (
+                                      <div className="editor-tag-list">
+                                        {hit.match_fields.map((mf) => (
+                                          <span key={mf} className="editor-tag">
+                                            {t(`editor.library.matchField.${mf}` as never)}
+                                          </span>
+                                        ))}
+                                        {hit.transcript_matches?.map((tm) => (
+                                          <button
+                                            key={tm.block_id}
+                                            type="button"
+                                            className="editor-tag editor-tag--clickable"
+                                            onClick={() => setPlayheadMs(tm.start_ms)}
+                                            title={tm.text}
+                                          >
+                                            {(tm.start_ms / 1000).toFixed(1)}s
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                    {isExpanded && renderItemDetails(item, true)}
                                   </div>
                                 )}
-                                {isExpanded && renderItemDetails(item, true)}
-                              </div>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
-                    </div>
+                              </React.Fragment>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
                   );
                 }
 
-                return visibleItems.map((item) => {
-                  const hit = hitMap.get(item.id);
-                  const kindKey = `editor.clipKind.${item.kind}`;
-                  return (
-                    <div
-                      key={item.id}
-                      className="editor-media-card"
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("application/x-dezuxk-media-id", item.id);
-                        e.dataTransfer.effectAllowed = "copy";
-                      }}
-                      onDoubleClick={() => void addMediaItemToTimeline(item)}
-                    >
-                      <div className="editor-media-card__top">
-                        <span className="editor-media-row__icon">
-                          {item.kind === "video" ? (
-                            <Film size={14} />
-                          ) : item.kind === "audio" ? (
-                            <Music size={14} />
-                          ) : (
-                            <ImageIcon size={14} />
-                          )}
-                        </span>
-                        <div className="editor-media-row__info">
-                          <div className="editor-media-row__name" title={item.name}>
-                            {item.name}
-                          </div>
-                          <div className="editor-media-row__meta">
-                            <span>{isMessageKey(kindKey) ? t(kindKey) : item.kind}</span>
-                            {item.duration_ms ? (
-                              <span>{(item.duration_ms / 1000).toFixed(1)}s</span>
-                            ) : null}
-                            {item.proxy_path ? <span>{t("editor.library.proxyBadge")}</span> : null}
-                            {item.beats_ready && item.bpm ? (
-                              <span>
-                                {t("editor.library.bpmBadge", { bpm: Math.round(item.bpm) })}
+                return (
+                  <>
+                    {folderBar}
+                    <datalist id="editor-media-folder-options">
+                      {folders.map((fn) => (
+                        <option key={fn} value={fn} />
+                      ))}
+                    </datalist>
+                    {visibleItems.length === 0 ? (
+                      <div className="editor-pane__empty">{t("editor.library.folderEmpty")}</div>
+                    ) : (
+                      visibleItems.map((item) => {
+                        const hit = hitMap.get(item.id);
+                        const kindKey = `editor.clipKind.${item.kind}`;
+                        return (
+                          <div
+                            key={item.id}
+                            className="editor-media-card"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("application/x-dezuxk-media-id", item.id);
+                              e.dataTransfer.effectAllowed = "copy";
+                            }}
+                            onDoubleClick={() => void addMediaItemToTimeline(item)}
+                          >
+                            <div className="editor-media-card__top">
+                              <span className="editor-media-row__icon">
+                                {item.kind === "video" ? (
+                                  <Film size={14} />
+                                ) : item.kind === "audio" ? (
+                                  <Music size={14} />
+                                ) : (
+                                  <ImageIcon size={14} />
+                                )}
                               </span>
-                            ) : null}
-                            {item.transcript_ready ? (
-                              <span>{t("editor.library.captionedBadge")}</span>
-                            ) : null}
+                              <div className="editor-media-row__info">
+                                <div className="editor-media-row__name" title={item.name}>
+                                  {item.name}
+                                </div>
+                                <div className="editor-media-row__meta">
+                                  <span>{isMessageKey(kindKey) ? t(kindKey) : item.kind}</span>
+                                  {item.duration_ms ? (
+                                    <span>{(item.duration_ms / 1000).toFixed(1)}s</span>
+                                  ) : null}
+                                  {item.proxy_path ? (
+                                    <span>{t("editor.library.proxyBadge")}</span>
+                                  ) : null}
+                                  {item.beats_ready && item.bpm ? (
+                                    <span>
+                                      {t("editor.library.bpmBadge", { bpm: Math.round(item.bpm) })}
+                                    </span>
+                                  ) : null}
+                                  {item.transcript_ready ? (
+                                    <span>{t("editor.library.captionedBadge")}</span>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                iconOnly
+                                onClick={() => void addMediaItemToTimeline(item)}
+                                title={t("editor.library.insertClip")}
+                                aria-label={t("editor.library.insertClip")}
+                              >
+                                <Plus size={13} />
+                              </Button>
+                            </div>
+
+                            {hit && hit.match_fields.length > 0 && (
+                              <div className="editor-tag-list">
+                                {hit.match_fields.map((mf) => (
+                                  <span key={mf} className="editor-tag">
+                                    {t(`editor.library.matchField.${mf}` as never)}
+                                  </span>
+                                ))}
+                                {hit.transcript_matches?.map((tm) => (
+                                  <button
+                                    key={tm.block_id}
+                                    type="button"
+                                    className="editor-tag editor-tag--clickable"
+                                    onClick={() => setPlayheadMs(tm.start_ms)}
+                                    title={tm.text}
+                                  >
+                                    {(tm.start_ms / 1000).toFixed(1)}s
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {renderItemDetails(item, false)}
                           </div>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          iconOnly
-                          onClick={() => void addMediaItemToTimeline(item)}
-                          title={t("editor.library.insertClip")}
-                          aria-label={t("editor.library.insertClip")}
-                        >
-                          <Plus size={13} />
-                        </Button>
-                      </div>
-
-                      {hit && hit.match_fields.length > 0 && (
-                        <div className="editor-tag-list">
-                          {hit.match_fields.map((mf) => (
-                            <span key={mf} className="editor-tag">
-                              {t(`editor.library.matchField.${mf}` as never)}
-                            </span>
-                          ))}
-                          {hit.transcript_matches?.map((tm) => (
-                            <button
-                              key={tm.block_id}
-                              type="button"
-                              className="editor-tag editor-tag--clickable"
-                              onClick={() => setPlayheadMs(tm.start_ms)}
-                              title={tm.text}
-                            >
-                              {(tm.start_ms / 1000).toFixed(1)}s
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {renderItemDetails(item, false)}
-                    </div>
-                  );
-                });
+                        );
+                      })
+                    )}
+                  </>
+                );
               })()
             )}
           </div>

@@ -195,9 +195,12 @@ func TestEditorContractsWave1Hardening(t *testing.T) {
 	}
 
 	var expIn EditorExportInput
-	raw := []byte(`{"project_json":{"fps":30},"aspect_ratio":"4:3","reframe_x":-0.5,"reframe_y":0.75,"use_in_out_range":false,"overwrite":true}`)
+	raw := []byte(`{"project_json":{"fps":30},"format":"audio_mp3","upscale":"1080p","aspect_ratio":"4:3","reframe_x":-0.5,"reframe_y":0.75,"use_in_out_range":false,"overwrite":true}`)
 	if err := json.Unmarshal(raw, &expIn); err != nil {
 		t.Fatalf("EditorExportInput.UnmarshalJSON failed: %v", err)
+	}
+	if expIn.Format != "audio_mp3" || expIn.Upscale != "1080p" {
+		t.Fatalf("unexpected unmarshaled format/upscale: %+v", expIn)
 	}
 	if expIn.AspectRatio != "4:3" || !expIn.Overwrite || expIn.UseInOutRange == nil || *expIn.UseInOutRange {
 		t.Fatalf("unexpected unmarshaled flags: %+v", expIn)

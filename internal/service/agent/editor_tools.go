@@ -73,12 +73,15 @@ type editorAddClipToolInput struct {
 
 type editorEditClipToolInput struct {
 	ProjectID     string                  `json:"project_id" jsonschema:"Editor project ID or slug"`
-	ClipID        string                  `json:"clip_id" jsonschema:"Target clip ID"`
+	ClipID        string                  `json:"clip_id,omitempty" jsonschema:"Target clip ID"`
+	ClipIDs       []string                `json:"clip_ids,omitempty" jsonschema:"Optional multiple clip IDs for batch move, opacity, audio, freeze, or reverse"`
 	Action        string                  `json:"action" jsonschema:"move|trim|duplicate|detach_audio|freeze|reverse|update_text|update_solid|update_opacity|update_audio"`
 	TargetTrackID string                  `json:"target_track_id,omitempty" jsonschema:"Destination track ID for move"`
 	StartMs       *int64                  `json:"start_ms,omitempty" jsonschema:"New timeline start_ms (move or duplicate)"`
+	DeltaMs       *int64                  `json:"delta_ms,omitempty" jsonschema:"Relative timeline shift in ms (move single or batch clip_ids)"`
 	DurationMs    *int64                  `json:"duration_ms,omitempty" jsonschema:"New clip duration_ms (trim)"`
 	SourceStartMs *int64                  `json:"source_start_ms,omitempty" jsonschema:"New source_start_ms (trim)"`
+	Ripple        bool                    `json:"ripple,omitempty" jsonschema:"Sticky/ripple mode for move or trim: pushes/pulls downstream clips without overwriting"`
 	KeepLinked    bool                    `json:"keep_linked,omitempty" jsonschema:"Apply move/trim to linked partner clip as well"`
 	Unlink        bool                    `json:"unlink,omitempty" jsonschema:"Clear link_id when moving only one half of a V+A pair"`
 	Name          *string                 `json:"name,omitempty" jsonschema:"Optional new clip name"`
@@ -142,7 +145,9 @@ type editorHistoryToolInput struct {
 type editorExportToolInput struct {
 	ProjectID      string   `json:"project_id" jsonschema:"Editor project ID or slug"`
 	OutputDir      string   `json:"output_dir,omitempty" jsonschema:"Optional output folder override (defaults to project exports dir)"`
-	OutputName     string   `json:"output_name,omitempty" jsonschema:"Optional MP4 filename override"`
+	OutputName     string   `json:"output_name,omitempty" jsonschema:"Optional output filename override"`
+	Format         string   `json:"format,omitempty" jsonschema:"mp4_h264|webm_vp9|mov_prores|audio_mp3|audio_wav"`
+	Upscale        string   `json:"upscale,omitempty" jsonschema:"Optional upscale target: none|1080p|4k"`
 	Encoder        string   `json:"encoder,omitempty" jsonschema:"auto|h264_nvenc|h264_qsv|h264_amf|libx264"`
 	Quality        string   `json:"quality,omitempty" jsonschema:"fast|balanced|high"`
 	Resolution     string   `json:"resolution,omitempty" jsonschema:"Optional WxH override"`
@@ -396,20 +401,59 @@ func (s *Service) registerEditorTools(server *mcpToolset) {
 		})
 
 	addMCPTool(server, "editor_edit_clip",
-		"Atomically edit a clip: move, trim, duplicate, detach_audio, freeze, reverse, update_text, update_solid, update_opacity, or update_audio.",
+		"Atomically edit one or more clips: move (supports ripple/delta_ms/batch clip_ids), trim (supports ripple), duplicate, detach_audio, freeze, reverse, update_text, update_solid, update_opacity, or update_audio.",
 		func(ctx context.Context, in editorEditClipToolInput) (*mcp.CallToolResult, any, error) {
 			if s.editor == nil {
 				return mcpError("video editor service is unavailable")
 			}
-			op, err := buildEditClipOp(in)
+			gctx := guardCtx(ctx)
+			targetIDs := dedupNonEmptyIDs(in.ClipID, in.ClipIDs)
+			if len(targetIDs) == 0 {
+				return mcpError("clip_id or clip_ids is required")
+			}
+			if len(targetIDs) > 1 && strings.EqualFold(strings.TrimSpace(in.Action), "move") {
+				if in.DeltaMs == nil && strings.TrimSpace(in.TargetTrackID) == "" {
+					return mcpSafeError(apperr.Validation("batch move requires delta_ms or target_track_id"))
+				}
+				return s.applyEditorOpsWithCAS(gctx, in.ProjectID, "Batch move clips", func(snap contracts.EditorProjectSnapshot) ([]domaineditor.EditOp, error) {
+					clipIndex := indexEditorClips(snap.Document)
+					ordered := make([]domaineditor.Clip, 0, len(targetIDs))
+					for _, cid := range targetIDs {
+						cl, ok := clipIndex[cid]
+						if !ok {
+							return nil, apperr.NotFound(fmt.Sprintf("clip %q not found", cid))
+						}
+						ordered = append(ordered, cl)
+					}
+					var delta int64
+					if in.DeltaMs != nil {
+						delta = *in.DeltaMs
+					}
+					sortClipsForGroupMove(ordered, delta)
+					ops := make([]domaineditor.EditOp, 0, len(ordered))
+					for _, cl := range ordered {
+						ops = append(ops, domaineditor.EditOp{
+							Op:            domaineditor.OpMoveClip,
+							ClipID:        cl.ID,
+							TargetTrackID: in.TargetTrackID,
+							DeltaMs:       delta,
+							Ripple:        in.Ripple,
+							KeepLinked:    in.KeepLinked,
+							Unlink:        in.Unlink,
+						})
+					}
+					return ops, nil
+				})
+			}
+			ops, err := buildEditClipOps(in, targetIDs)
 			if err != nil {
 				return mcpSafeError(err)
 			}
-			snap, err := s.editor.ApplyOperations(guardCtx(ctx), contracts.EditorApplyOpsPayload{
+			snap, err := s.editor.ApplyOperations(gctx, contracts.EditorApplyOpsPayload{
 				ProjectID: in.ProjectID,
 				Origin:    domaineditor.OriginAgent,
 				Label:     fmt.Sprintf("Edit clip (%s)", strings.TrimSpace(in.Action)),
-				Ops:       []domaineditor.EditOp{op},
+				Ops:       ops,
 			})
 			if err != nil {
 				return mcpSafeError(err)
@@ -541,7 +585,7 @@ func (s *Service) registerEditorTools(server *mcpToolset) {
 		})
 
 	addMCPTool(server, "editor_export",
-		"Export the /editor project timeline to MP4 using auto-detected GPU encoders (NVENC/QSV/AMF) with libx264 fallback.",
+		"Export the /editor project timeline to MP4/WebM/ProRes MOV or Audio-only (MP3/WAV) with optional upscale (1080p/4k) and GPU encoding.",
 		func(ctx context.Context, in editorExportToolInput) (*mcp.CallToolResult, any, error) {
 			if s.editor == nil {
 				return mcpError("video editor service is unavailable")
@@ -550,6 +594,8 @@ func (s *Service) registerEditorTools(server *mcpToolset) {
 				ProjectID:      in.ProjectID,
 				OutputDir:      in.OutputDir,
 				OutputName:     in.OutputName,
+				Format:         contracts.EditorExportFormat(strings.ToLower(strings.TrimSpace(in.Format))),
+				Upscale:        contracts.EditorExportUpscale(strings.ToLower(strings.TrimSpace(in.Upscale))),
 				Encoder:        contracts.EditorExportEncoder(strings.TrimSpace(in.Encoder)),
 				Quality:        contracts.EditorExportQuality(strings.TrimSpace(in.Quality)),
 				Resolution:     in.Resolution,
@@ -586,7 +632,11 @@ func (s *Service) registerEditorTools(server *mcpToolset) {
 			}
 
 			if outsideTrusted || !s.skipTrustedApproval() {
-				summary := fmt.Sprintf("Export video project %s to MP4", in.ProjectID)
+				fmtLabel := strings.TrimSpace(string(payload.Format))
+				if fmtLabel == "" {
+					fmtLabel = string(contracts.EditorFormatMP4H264)
+				}
+				summary := fmt.Sprintf("Export video project %s (%s)", in.ProjectID, fmtLabel)
 				if outDir != "" {
 					summary += " (" + outDir + ")"
 				}
@@ -634,42 +684,68 @@ func (s *Service) executeApprovedEditorTool(guardedCtx context.Context, toolName
 	}
 }
 
-func buildEditClipOp(in editorEditClipToolInput) (domaineditor.EditOp, error) {
+func sortClipsForGroupMove(clips []domaineditor.Clip, delta int64) {
+	// Execute rightmost clips first when shifting right, leftmost first when shifting left so overwrite avoids self-collision.
+	for i := 0; i < len(clips); i++ {
+		for j := i + 1; j < len(clips); j++ {
+			swap := false
+			if delta > 0 {
+				swap = clips[j].StartMs > clips[i].StartMs
+			} else {
+				swap = clips[j].StartMs < clips[i].StartMs
+			}
+			if swap {
+				clips[i], clips[j] = clips[j], clips[i]
+			}
+		}
+	}
+}
+
+func buildEditClipOps(in editorEditClipToolInput, targetIDs []string) ([]domaineditor.EditOp, error) {
 	act := strings.ToLower(strings.TrimSpace(in.Action))
+	primaryID := targetIDs[0]
 	switch act {
 	case "move":
-		if in.StartMs == nil && strings.TrimSpace(in.TargetTrackID) == "" {
-			return domaineditor.EditOp{}, apperr.Validation("move requires start_ms or target_track_id")
+		if in.StartMs == nil && in.DeltaMs == nil && strings.TrimSpace(in.TargetTrackID) == "" {
+			return nil, apperr.Validation("move requires start_ms, delta_ms, or target_track_id")
 		}
-		return domaineditor.EditOp{
+		var delta int64
+		if in.DeltaMs != nil {
+			delta = *in.DeltaMs
+		}
+		return []domaineditor.EditOp{{
 			Op:            domaineditor.OpMoveClip,
-			ClipID:        in.ClipID,
+			ClipID:        primaryID,
 			TargetTrackID: in.TargetTrackID,
 			StartMs:       in.StartMs,
+			DeltaMs:       delta,
+			Ripple:        in.Ripple,
 			KeepLinked:    in.KeepLinked,
 			Unlink:        in.Unlink,
-		}, nil
+		}}, nil
 	case "trim":
-		return domaineditor.EditOp{
+		return []domaineditor.EditOp{{
 			Op:            domaineditor.OpTrimClip,
-			ClipID:        in.ClipID,
+			ClipID:        primaryID,
+			StartMs:       in.StartMs,
 			DurationMs:    in.DurationMs,
 			SourceStartMs: in.SourceStartMs,
+			Ripple:        in.Ripple,
 			KeepLinked:    in.KeepLinked,
-		}, nil
+		}}, nil
 	case "duplicate":
-		return domaineditor.EditOp{
+		return []domaineditor.EditOp{{
 			Op:         domaineditor.OpDuplicateClip,
-			ClipID:     in.ClipID,
+			ClipID:     primaryID,
 			StartMs:    in.StartMs,
 			KeepLinked: in.KeepLinked,
-		}, nil
+		}}, nil
 	case "detach_audio":
-		return domaineditor.EditOp{
+		return []domaineditor.EditOp{{
 			Op:            domaineditor.OpDetachAudio,
-			ClipID:        in.ClipID,
+			ClipID:        primaryID,
 			TargetTrackID: in.TargetTrackID,
-		}, nil
+		}}, nil
 	case "freeze", "reverse", "update_text", "update_solid", "update_opacity", "update_audio":
 		freeze := in.Freeze
 		reversed := in.Reversed
@@ -681,9 +757,8 @@ func buildEditClipOp(in editorEditClipToolInput) (domaineditor.EditOp, error) {
 			v := true
 			reversed = &v
 		}
-		return domaineditor.EditOp{
+		op := domaineditor.EditOp{
 			Op:         domaineditor.OpUpdateClip,
-			ClipID:     in.ClipID,
 			Name:       in.Name,
 			GainDB:     in.GainDB,
 			Muted:      in.Muted,
@@ -692,9 +767,15 @@ func buildEditClipOp(in editorEditClipToolInput) (domaineditor.EditOp, error) {
 			Reversed:   reversed,
 			SolidColor: in.SolidColor,
 			TextStyle:  in.TextStyle,
-		}, nil
+		}
+		if len(targetIDs) == 1 {
+			op.ClipID = primaryID
+		} else {
+			op.ClipIDs = targetIDs
+		}
+		return []domaineditor.EditOp{op}, nil
 	default:
-		return domaineditor.EditOp{}, apperr.Validation(fmt.Sprintf("unsupported editor_edit_clip action %q", in.Action))
+		return nil, apperr.Validation(fmt.Sprintf("unsupported editor_edit_clip action %q", in.Action))
 	}
 }
 

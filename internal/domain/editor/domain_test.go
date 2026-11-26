@@ -1251,3 +1251,69 @@ func TestColorGrade_LUTIntensityNilVsZeroAndClone(t *testing.T) {
 		t.Fatalf("expected CloneDocument to deep-copy LUTIntensity pointer")
 	}
 }
+
+func TestApplyOps_RippleMoveAndTrim(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c1", Kind: ClipVideo, MediaPath: "a.mp4", StartMs: 0, DurationMs: 2000, SourceDurMs: 6000}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c2", Kind: ClipVideo, MediaPath: "b.mp4", StartMs: 2000, DurationMs: 2000, SourceDurMs: 6000}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "c3", Kind: ClipSolid, StartMs: 4000, DurationMs: 1000, SolidColor: "#111111"}},
+		{
+			Op: OpUpdateCaptions,
+			CaptionBlocks: []CaptionBlock{
+				{ID: "cap2", ClipID: "c2", StartMs: 2100, EndMs: 2900, Text: "Second"},
+				{ID: "cap3", ClipID: "c3", StartMs: 4100, EndMs: 4800, Text: "Third"},
+			},
+		},
+	}, 0); err != nil {
+		t.Fatalf("seed ripple timeline failed: %v", err)
+	}
+
+	// 1) Ripple move c1 right by +500ms -> c2 and c3 push right +500ms without overwrite!
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpMoveClip, ClipID: "c1", StartMs: ptrInt64(500), Ripple: true},
+	}, 0); err != nil {
+		t.Fatalf("ripple move right failed: %v", err)
+	}
+	clips := doc.Tracks[0].Clips
+	if clips[0].StartMs != 500 || clips[1].StartMs != 2500 || clips[2].StartMs != 4500 {
+		t.Fatalf("expected c1=500, c2=2500, c3=4500 after ripple move right, got %+v", clips)
+	}
+	if doc.Captions.Blocks[0].StartMs != 2600 || doc.Captions.Blocks[1].StartMs != 4600 {
+		t.Fatalf("expected captions shifted +500ms, got %+v", doc.Captions.Blocks)
+	}
+
+	// 2) Ripple move c1 back to 0ms -> trailing c2/c3 pull left -500ms!
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpMoveClip, ClipID: "c1", StartMs: ptrInt64(0), Ripple: true},
+	}, 0); err != nil {
+		t.Fatalf("ripple move left failed: %v", err)
+	}
+	clips = doc.Tracks[0].Clips
+	if clips[0].StartMs != 0 || clips[1].StartMs != 2000 || clips[2].StartMs != 4000 {
+		t.Fatalf("expected c1=0, c2=2000, c3=4000 after ripple move left, got %+v", clips)
+	}
+
+	// 3) Ripple trim-end extend c1 from 2000ms to 3000ms -> pushes c2 to 3000ms and c3 to 5000ms without overwriting c2!
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpTrimClip, ClipID: "c1", DurationMs: ptrInt64(3000), Ripple: true},
+	}, 0); err != nil {
+		t.Fatalf("ripple trim extend failed: %v", err)
+	}
+	clips = doc.Tracks[0].Clips
+	if clips[0].DurationMs != 3000 || clips[1].StartMs != 3000 || clips[2].StartMs != 5000 {
+		t.Fatalf("expected c2 pushed to 3000ms and c3 to 5000ms on ripple extend, got %+v", clips)
+	}
+
+	// 4) Ripple trim-start shorten c1 (StartMs=500, DurationMs=2500) -> keeps c1 head anchored at 0ms, advances sourceStartMs to 500ms, pulls c2/c3 left by -500ms!
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpTrimClip, ClipID: "c1", StartMs: ptrInt64(500), Ripple: true},
+	}, 0); err != nil {
+		t.Fatalf("ripple trim head shorten failed: %v", err)
+	}
+	clips = doc.Tracks[0].Clips
+	if clips[0].StartMs != 0 || clips[0].DurationMs != 2500 || clips[0].SourceStartMs != 500 ||
+		clips[1].StartMs != 2500 || clips[2].StartMs != 4500 {
+		t.Fatalf("unexpected sticky trim-start shorten state: %+v", clips)
+	}
+}

@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Maximize2,
   Minimize2,
+  Move,
   Pause,
   Play,
   Repeat,
@@ -35,6 +36,7 @@ import { EditorVideoPool } from "../engine/videoPool";
 import { createPreviewRenderer } from "../engine/webglCompositor";
 import { editorAudioEngine } from "../engine/webAudioEngine";
 import { useEditorStore } from "../useEditorStore";
+import { PreviewCanvasGizmo } from "./PreviewCanvasGizmo";
 
 export interface PreviewViewerProps {
   viewerOnly?: boolean;
@@ -88,12 +90,14 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   const endpoint = useConnectionStore((s) => s.endpoint);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<PreviewRenderer | null>(null);
   const poolRef = useRef<EditorVideoPool | null>(null);
   const renderScheduledRef = useRef<number | null>(null);
   const timecodeSpanRef = useRef<HTMLSpanElement>(null);
   const skimBadgeRef = useRef<HTMLSpanElement>(null);
   const vuFillRef = useRef<HTMLDivElement>(null);
+  const lastAudioScrubMsRef = useRef<number | null>(null);
   const reframeDragCleanupRef = useRef<(() => void) | null>(null);
 
   const [canvasKey, setCanvasKey] = useState(0);
@@ -101,6 +105,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   const [renderMode, setRenderMode] = useState<"webgl2" | "canvas2d">("canvas2d");
   const [editingTc, setEditingTc] = useState(false);
   const [tcDraft, setTcDraft] = useState("");
+  const [gizmoEnabled, setGizmoEnabled] = useState(true);
 
   const doc = snapshot?.document ?? null;
   const durationMs = useMemo(() => computeDocumentDurationMs(doc), [doc]);
@@ -364,6 +369,10 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
         return ovGain === undefined ? tr : { ...tr, gain_db: ovGain };
       });
       editorAudioEngine.syncTrackMix(mixTracks);
+      const prevScrubMs = lastAudioScrubMsRef.current;
+      const hasMovedForScrub =
+        !s.playing && prevScrubMs !== null && Math.abs(effectiveTimeMs - prevScrubMs) >= 1;
+      lastAudioScrubMsRef.current = s.playing ? null : effectiveTimeMs;
 
       for (const item of audios) {
         const mergedClip = editorClock.mergeClipWithOverride(item.clip);
@@ -393,9 +402,26 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             }
           }
           if (aud.paused) void aud.play().catch(() => {});
+        } else if (
+          !s.playing &&
+          s.toggles.audioScrub &&
+          !mergedClip.muted &&
+          !mergedClip.reversed
+        ) {
+          if (!aud.seeking) {
+            if (hasMovedForScrub) {
+              editorAudioEngine.triggerScrubGrain(mergedClip.id, aud, targetSec);
+            } else if (Math.abs(aud.currentTime - targetSec) > 0.04) {
+              try {
+                aud.currentTime = targetSec;
+              } catch {
+                // ignore
+              }
+            }
+          }
         } else {
           if (!aud.paused) aud.pause();
-          if ((s.toggles.audioScrub || s.shuttleRate < 0) && !aud.seeking) {
+          if (s.shuttleRate < 0 && !aud.seeking) {
             if (Math.abs(aud.currentTime - targetSec) > 0.04) {
               try {
                 aud.currentTime = targetSec;
@@ -485,6 +511,14 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   ]);
 
   useEffect(() => {
+    if (playing) {
+      editorAudioEngine.stopScrubGrains(false);
+    } else if (!toggles.audioScrub) {
+      editorAudioEngine.stopScrubGrains(true);
+    }
+  }, [playing, toggles.audioScrub]);
+
+  useEffect(() => {
     const unsubTime = editorClock.subscribeTime(() => {
       updateImperativeTimeUI();
       if (!stateRef.current.playing) {
@@ -498,15 +532,18 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
     return () => {
       unsubTime();
       unsubOverrides();
+      editorAudioEngine.stopScrubGrains(true);
     };
   }, [updateImperativeTimeUI, scheduleRender]);
 
   // Dedicated 60fps playback rAF loop pushing zero React re-renders.
   useEffect(() => {
     if (!playing || !doc) {
+      editorAudioEngine.stopScrubGrains(true);
       updateImperativeVuUI(0);
       return;
     }
+    editorAudioEngine.stopScrubGrains(false);
     void editorAudioEngine.resume();
     let rafId = 0;
     let lastTs = performance.now();
@@ -595,7 +632,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   return (
     <section className="editor-pane editor-preview" aria-label={t("editor.preview.title")}>
       <div className="editor-preview__stage">
-        <div className="editor-preview__frame">
+        <div ref={frameRef} className="editor-preview__frame">
           <canvas key={canvasKey} ref={canvasRef} className="editor-preview__canvas" />
 
           {doc && totalClipCount === 0 && (
@@ -605,6 +642,10 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
               </div>
               <div className="editor-preview__empty-hint">{t("editor.preview.emptyDropHint")}</div>
             </div>
+          )}
+
+          {doc && (!reframeGuide.enabled || reframeGuide.aspectRatio === "source") && (
+            <PreviewCanvasGizmo doc={doc} frameRef={frameRef} enabled={gizmoEnabled} />
           )}
 
           {doc &&
@@ -805,6 +846,17 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
           </div>
 
           <span className="editor-preview__fit-pill">{t("editor.preview.fit")}</span>
+
+          <Button
+            variant={gizmoEnabled ? "secondary" : "ghost"}
+            size="xs"
+            iconOnly
+            onClick={() => setGizmoEnabled((v) => !v)}
+            title={t("editor.preview.transformGizmo")}
+            aria-label={t("editor.preview.transformGizmo")}
+          >
+            <Move size={13} />
+          </Button>
 
           {onToggleViewerOnly && (
             <Button

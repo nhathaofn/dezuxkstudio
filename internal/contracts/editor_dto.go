@@ -76,6 +76,46 @@ func EditorExportEncoders() []EditorExportEncoder {
 	}
 }
 
+// EditorExportFormat enumerates container/codec presets exposed by /editor export.
+type EditorExportFormat string
+
+const (
+	EditorFormatMP4H264   EditorExportFormat = "mp4_h264"
+	EditorFormatWebMVP9   EditorExportFormat = "webm_vp9"
+	EditorFormatMOVProRes EditorExportFormat = "mov_prores"
+	EditorFormatAudioMP3  EditorExportFormat = "audio_mp3"
+	EditorFormatAudioWAV  EditorExportFormat = "audio_wav"
+)
+
+// EditorExportFormats returns all supported export format identifiers.
+func EditorExportFormats() []EditorExportFormat {
+	return []EditorExportFormat{
+		EditorFormatMP4H264,
+		EditorFormatWebMVP9,
+		EditorFormatMOVProRes,
+		EditorFormatAudioMP3,
+		EditorFormatAudioWAV,
+	}
+}
+
+// EditorExportUpscale enumerates optional upscale resolution targets exposed by /editor export.
+type EditorExportUpscale string
+
+const (
+	EditorUpscaleNone  EditorExportUpscale = "none"
+	EditorUpscale1080p EditorExportUpscale = "1080p"
+	EditorUpscale4K    EditorExportUpscale = "4k"
+)
+
+// EditorExportUpscales returns all supported export upscale targets.
+func EditorExportUpscales() []EditorExportUpscale {
+	return []EditorExportUpscale{
+		EditorUpscaleNone,
+		EditorUpscale1080p,
+		EditorUpscale4K,
+	}
+}
+
 // EditorCacheKind enumerates cache asset buckets under <project>/cache/.
 type EditorCacheKind string
 
@@ -280,6 +320,8 @@ type EditorExportPayload struct {
 	ProjectID      string                      `json:"project_id"`
 	OutputDir      string                      `json:"output_dir,omitempty"`
 	OutputName     string                      `json:"output_name,omitempty"`
+	Format         EditorExportFormat          `json:"format,omitempty"`
+	Upscale        EditorExportUpscale         `json:"upscale,omitempty"`
 	Encoder        EditorExportEncoder         `json:"encoder,omitempty"`
 	Quality        EditorExportQuality         `json:"quality,omitempty"`
 	Resolution     string                      `json:"resolution,omitempty"`
@@ -298,6 +340,12 @@ type EditorExportPayload struct {
 func (p EditorExportPayload) Validate() error {
 	if strings.TrimSpace(p.ProjectID) == "" {
 		return apperr.Validation("project_id is required")
+	}
+	if p.Format != "" && !slices.Contains(EditorExportFormats(), p.Format) {
+		return apperr.Validation(fmt.Sprintf("unsupported export format %q", p.Format))
+	}
+	if p.Upscale != "" && !slices.Contains(EditorExportUpscales(), p.Upscale) {
+		return apperr.Validation(fmt.Sprintf("unsupported upscale target %q", p.Upscale))
 	}
 	if p.Encoder != "" && !slices.Contains(EditorExportEncoders(), p.Encoder) {
 		return apperr.Validation(fmt.Sprintf("unsupported encoder %q", p.Encoder))

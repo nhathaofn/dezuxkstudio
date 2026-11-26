@@ -325,4 +325,49 @@ describe("WebAudioEngine", () => {
     expect(env.contexts[0].close).toHaveBeenCalledTimes(1);
     expect(engine.getMasterLevelDB()).toBe(-60);
   });
+
+  it("throttles audible scrub grains and pauses element cleanly after 55ms or stopScrubGrains", () => {
+    vi.useFakeTimers();
+    installMockAudioContext("running");
+    const engine = new WebAudioEngine();
+    const el = createFakeMediaElement() as HTMLMediaElement & {
+      currentTime: number;
+      paused: boolean;
+      seeking: boolean;
+    };
+    el.currentTime = 0;
+    el.paused = true;
+    el.seeking = false;
+    el.play = vi.fn(async () => {
+      el.paused = false;
+    });
+    el.pause = vi.fn(() => {
+      el.paused = true;
+    });
+
+    engine.attachElement("scrub-1", "a1", el);
+    engine.triggerScrubGrain("scrub-1", el, 1.25);
+    expect(el.currentTime).toBe(1.25);
+    expect(el.play).toHaveBeenCalledTimes(1);
+
+    // Rapid duplicate call within 60ms and <0.03s delta is throttled.
+    engine.triggerScrubGrain("scrub-1", el, 1.26);
+    expect(el.play).toHaveBeenCalledTimes(1);
+
+    // After 55ms, grain auto-pauses cleanly.
+    el.paused = false;
+    vi.advanceTimersByTime(60);
+    expect(el.pause).toHaveBeenCalledTimes(1);
+
+    // stopScrubGrains cancels timer without pausing active element when pauseElements=false.
+    el.paused = true;
+    engine.triggerScrubGrain("scrub-1", el, 2.5);
+    el.paused = false;
+    engine.stopScrubGrains(false);
+    vi.advanceTimersByTime(60);
+    expect(el.pause).toHaveBeenCalledTimes(1);
+
+    engine.dispose();
+    vi.useRealTimers();
+  });
 });

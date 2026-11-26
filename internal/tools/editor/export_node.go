@@ -89,6 +89,8 @@ func NewExportNode(o Options) engine.Node {
 		Params: []engine.Param{
 			{Name: "output_dir", Label: "Output Directory", Kind: engine.ParamText, Role: engine.ParamRoleOutputDir},
 			{Name: "output_name", Label: "Output Filename", Kind: engine.ParamText},
+			{Name: "format", Label: "Output Format", Kind: engine.ParamSelect, Options: []string{"mp4_h264", "webm_vp9", "mov_prores", "audio_mp3", "audio_wav"}, Default: "mp4_h264"},
+			{Name: "upscale", Label: "Upscale Target", Kind: engine.ParamSelect, Options: []string{"none", "1080p", "4k"}, Default: "none"},
 			{Name: "encoder", Label: "Video Encoder", Kind: engine.ParamSelect, Options: []string{"auto", "h264_nvenc", "h264_qsv", "h264_amf", "libx264"}, Default: "auto"},
 			{Name: "quality", Label: "Quality Preset", Kind: engine.ParamSelect, Options: []string{"fast", "balanced", "high"}, Default: "balanced"},
 			{Name: "resolution", Label: "Resolution Override (WxH)", Kind: engine.ParamText},
@@ -105,23 +107,29 @@ func NewExportNode(o Options) engine.Node {
 }
 
 type exportSettings struct {
-	Width        int
-	Height       int
-	SeqWidth     int
-	SeqHeight    int
-	FPS          float64
-	EncoderReq   string
-	Quality      string
-	OutDir       string
-	OutPath      string
-	FileName     string
-	Overwrite    bool
-	RangeStart   int64
-	RangeEnd     int64
-	LoudnessLUFS *float64
-	ReframeX     float64
-	ReframeY     float64
-	NeedsReframe bool
+	Width               int
+	Height              int
+	SeqWidth            int
+	SeqHeight           int
+	FPS                 float64
+	Format              contracts.EditorExportFormat
+	Ext                 string
+	MIMEType            string
+	IsAudioOnly         bool
+	Upscale             contracts.EditorExportUpscale
+	ApplyUpscaleSharpen bool
+	EncoderReq          string
+	Quality             string
+	OutDir              string
+	OutPath             string
+	FileName            string
+	Overwrite           bool
+	RangeStart          int64
+	RangeEnd            int64
+	LoudnessLUFS        *float64
+	ReframeX            float64
+	ReframeY            float64
+	NeedsReframe        bool
 }
 
 type timedWindow struct {
@@ -178,7 +186,7 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		return contracts.EditorExportOutput{}, err
 	}
 
-	if err := checkReferencedFiles(ctx, o, &doc, settings.RangeStart, settings.RangeEnd, editorCfg.MaxLUTFileBytes); err != nil {
+	if err := checkReferencedFiles(ctx, o, &doc, settings.RangeStart, settings.RangeEnd, editorCfg.MaxLUTFileBytes, settings.IsAudioOnly); err != nil {
 		return contracts.EditorExportOutput{}, err
 	}
 
@@ -187,9 +195,8 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		return contracts.EditorExportOutput{}, err
 	}
 
-	detected := DetectEncodersWithTimeout(ctx, ffmpegPath, editorCfg.FFprobeTimeout)
-	encoderID, isHW := ResolveEncoder(settings.EncoderReq, detected)
-	reqAuto := settings.EncoderReq == "" || strings.EqualFold(strings.TrimSpace(settings.EncoderReq), "auto")
+	encoderID, isHW := formatPrimaryEncoder(ctx, ffmpegPath, editorCfg.FFprobeTimeout, settings.Format, settings.EncoderReq)
+	reqAuto := settings.Format == contracts.EditorFormatMP4H264 && (settings.EncoderReq == "" || strings.EqualFold(strings.TrimSpace(settings.EncoderReq), "auto"))
 
 	if err := os.MkdirAll(settings.OutDir, 0o755); err != nil {
 		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "create export output directory", err)
@@ -208,7 +215,7 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 	}
 	defer func() { _ = os.RemoveAll(tmpWorkDir) }()
 
-	partPath := filepath.Join(settings.OutDir, fmt.Sprintf(".export_%s.mp4", randomHex(6)))
+	partPath := filepath.Join(settings.OutDir, fmt.Sprintf(".export_%s%s", randomHex(6), settings.Ext))
 	defer func() { _ = os.Remove(partPath) }()
 
 	windows := planExportWindows(doc.Tracks, settings.RangeStart, settings.RangeEnd, maxDirectFFmpegClips)
@@ -226,7 +233,7 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		}
 		segPaths := make([]string, 0, len(windows))
 		for idx, w := range windows {
-			segPath := filepath.Join(tmpWorkDir, fmt.Sprintf("seg_%03d.mp4", idx))
+			segPath := filepath.Join(tmpWorkDir, fmt.Sprintf("seg_%03d%s", idx, settings.Ext))
 			segDir := filepath.Join(tmpWorkDir, fmt.Sprintf("seg_%03d_work", idx))
 			if err := os.MkdirAll(segDir, 0o755); err != nil {
 				return err
@@ -241,7 +248,7 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 			Message: "Concatenating rendered segments…",
 			Key:     "editor.progress.concatenating",
 		})
-		return concatExportSegments(ctx, studioCfg, ffmpegPath, tmpWorkDir, segPaths, partPath)
+		return concatExportSegments(ctx, studioCfg, ffmpegPath, tmpWorkDir, segPaths, partPath, settings.Format)
 	}
 
 	encoderUsed := encoderID
@@ -261,9 +268,9 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 	}
 
 	if settings.LoudnessLUFS != nil {
-		normPath := filepath.Join(settings.OutDir, fmt.Sprintf(".export_norm_%s.mp4", randomHex(6)))
+		normPath := filepath.Join(settings.OutDir, fmt.Sprintf(".export_norm_%s%s", randomHex(6), settings.Ext))
 		defer func() { _ = os.Remove(normPath) }()
-		if err := applyTwoPassLoudnorm(ctx, o, ffmpegPath, partPath, normPath, *settings.LoudnessLUFS); err != nil {
+		if err := applyTwoPassLoudnorm(ctx, o, ffmpegPath, partPath, normPath, *settings.LoudnessLUFS, settings); err != nil {
 			return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "loudnorm audio mastering failed", err)
 		}
 		_ = os.Remove(partPath)
@@ -281,7 +288,7 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		}
 	}
 	if err := commitExportFile(partPath, settings.OutPath, settings.Overwrite); err != nil {
-		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "commit exported mp4 file", err)
+		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "commit exported file", err)
 	}
 
 	info, err := os.Stat(settings.OutPath)
@@ -289,16 +296,26 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "stat exported file", err)
 	}
 
+	outW, outH := settings.Width, settings.Height
+	outFPS := settings.FPS
+	mediaRefKind := engine.MediaVideo
+	assetKind := "video"
+	if settings.IsAudioOnly {
+		outW, outH, outFPS = 0, 0, 0
+		mediaRefKind = engine.MediaAudio
+		assetKind = "audio"
+	}
+
 	if o.Registrar != nil {
 		durSec := float64(settings.RangeEnd-settings.RangeStart) / 1000.0
 		if _, rErr := o.Registrar.RegisterAsset(ctx, media.RegisterAssetParams{
-			Kind:           "video",
+			Kind:           assetKind,
 			SourceNode:     contracts.NodeTypeEditorExport,
 			FilePath:       settings.OutPath,
 			RegisteredRoot: settings.OutDir,
-			MIMEType:       "video/mp4",
-			Width:          settings.Width,
-			Height:         settings.Height,
+			MIMEType:       settings.MIMEType,
+			Width:          outW,
+			Height:         outH,
 			DurationSec:    durSec,
 		}); rErr != nil && o.Logger != nil {
 			o.Logger.WarnContext(ctx, "editor: failed to register exported asset", "error", rErr)
@@ -313,17 +330,21 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 
 	durMs := settings.RangeEnd - settings.RangeStart
 	durSec := float64(durMs) / 1000.0
+	summary := fmt.Sprintf("Exported %dx%d @ %.2ffps %s (%.1fs, %s)", outW, outH, outFPS, strings.ToUpper(strings.TrimPrefix(settings.Ext, ".")), durSec, encoderUsed)
+	if settings.IsAudioOnly {
+		summary = fmt.Sprintf("Exported %s audio (%.1fs, %s)", strings.ToUpper(strings.TrimPrefix(settings.Ext, ".")), durSec, encoderUsed)
+	}
 	return contracts.EditorExportOutput{
-		Video:         engine.RefFor(settings.OutPath, engine.MediaVideo),
+		Video:         engine.RefFor(settings.OutPath, mediaRefKind),
 		OutputPath:    settings.OutPath,
 		DurationMs:    durMs,
 		DurationSec:   durSec,
-		Width:         settings.Width,
-		Height:        settings.Height,
-		FPS:           settings.FPS,
+		Width:         outW,
+		Height:        outH,
+		FPS:           outFPS,
 		EncoderUsed:   encoderUsed,
 		FileSizeBytes: info.Size(),
-		Summary:       fmt.Sprintf("Exported %dx%d @ %.2ffps MP4 (%.1fs, %s)", settings.Width, settings.Height, settings.FPS, durSec, encoderUsed),
+		Summary:       summary,
 	}, nil
 }
 
@@ -426,16 +447,108 @@ func commitExportFile(partPath, outPath string, overwrite bool) error {
 	return err
 }
 
+func normalizeExportFormat(raw string) (contracts.EditorExportFormat, error) {
+	f := contracts.EditorExportFormat(strings.ToLower(strings.TrimSpace(raw)))
+	if f == "" {
+		return contracts.EditorFormatMP4H264, nil
+	}
+	if !slices.Contains(contracts.EditorExportFormats(), f) {
+		return "", engine.Invalid(fmt.Sprintf("unsupported export format %q", raw))
+	}
+	return f, nil
+}
+
+func normalizeExportUpscale(raw string) (contracts.EditorExportUpscale, error) {
+	u := contracts.EditorExportUpscale(strings.ToLower(strings.TrimSpace(raw)))
+	if u == "" {
+		return contracts.EditorUpscaleNone, nil
+	}
+	if !slices.Contains(contracts.EditorExportUpscales(), u) {
+		return "", engine.Invalid(fmt.Sprintf("unsupported upscale target %q", raw))
+	}
+	return u, nil
+}
+
+func formatContainerInfo(format contracts.EditorExportFormat) (ext, mimeType string, audioOnly bool) {
+	switch format {
+	case contracts.EditorFormatWebMVP9:
+		return ".webm", "video/webm", false
+	case contracts.EditorFormatMOVProRes:
+		return ".mov", "video/quicktime", false
+	case contracts.EditorFormatAudioMP3:
+		return ".mp3", "audio/mpeg", true
+	case contracts.EditorFormatAudioWAV:
+		return ".wav", "audio/wav", true
+	default:
+		return ".mp4", "video/mp4", false
+	}
+}
+
+func formatPrimaryEncoder(
+	ctx context.Context,
+	ffmpegPath string,
+	timeout time.Duration,
+	format contracts.EditorExportFormat,
+	encoderReq string,
+) (string, bool) {
+	switch format {
+	case contracts.EditorFormatWebMVP9:
+		return "libvpx-vp9", false
+	case contracts.EditorFormatMOVProRes:
+		return "prores_ks", false
+	case contracts.EditorFormatAudioMP3:
+		return "libmp3lame", false
+	case contracts.EditorFormatAudioWAV:
+		return "pcm_s16le", false
+	default:
+		detected := DetectEncodersWithTimeout(ctx, ffmpegPath, timeout)
+		return ResolveEncoder(encoderReq, detected)
+	}
+}
+
+func applyUpscaleDimensions(w, h int, upscale contracts.EditorExportUpscale, maxDim int) (int, int, bool) {
+	var targetLong int
+	switch upscale {
+	case contracts.EditorUpscale1080p:
+		targetLong = 1920
+	case contracts.EditorUpscale4K:
+		targetLong = 3840
+	default:
+		return w, h, false
+	}
+	curLong := maxInt(w, h)
+	if curLong >= targetLong || curLong <= 0 {
+		return w, h, false
+	}
+	scale := float64(targetLong) / float64(curLong)
+	if maxDim >= domaineditor.MinDim && int(math.Round(float64(curLong)*scale)) > maxDim {
+		scale = float64(maxDim) / float64(curLong)
+	}
+	nw := evenDim(float64(w) * scale)
+	nh := evenDim(float64(h) * scale)
+	return nw, nh, nw != w || nh != h
+}
+
 func resolveExportSettings(ctx context.Context, o Options, in contracts.EditorExportInput, doc domaineditor.ProjectDocument, totalDur int64, maxDim int) (exportSettings, error) {
+	format, err := normalizeExportFormat(in.Format)
+	if err != nil {
+		return exportSettings{}, err
+	}
+	upscale, err := normalizeExportUpscale(in.Upscale)
+	if err != nil {
+		return exportSettings{}, err
+	}
+	ext, mimeType, isAudioOnly := formatContainerInfo(format)
+
 	seqW, seqH := doc.Width, doc.Height
 	w, h := seqW, seqH
 
 	ar := strings.TrimSpace(in.AspectRatio)
 	hasExplicitAspect := ar != "" && !strings.EqualFold(ar, "source")
-	if hasExplicitAspect {
+	if !isAudioOnly && hasExplicitAspect {
 		w, h = resolveTargetAspectDims(ar, seqW, seqH, maxDim)
 	}
-	if strings.TrimSpace(in.Resolution) != "" {
+	if !isAudioOnly && strings.TrimSpace(in.Resolution) != "" {
 		pw, ph, err := parseResolutionWxH(in.Resolution, maxDim)
 		if err != nil {
 			return exportSettings{}, err
@@ -453,6 +566,10 @@ func resolveExportSettings(ctx context.Context, o Options, in contracts.EditorEx
 				w, h = pw, ph
 			}
 		}
+	}
+	var applyUpscaleSharpen bool
+	if !isAudioOnly {
+		w, h, applyUpscaleSharpen = applyUpscaleDimensions(w, h, upscale, maxDim)
 	}
 	w -= w % 2
 	h -= h % 2
@@ -472,7 +589,7 @@ func resolveExportSettings(ctx context.Context, o Options, in contracts.EditorEx
 		}
 		ry = v
 	}
-	needsReframe := w != seqW || h != seqH || math.Abs(rx) > 1e-4 || math.Abs(ry) > 1e-4
+	needsReframe := !isAudioOnly && (w != seqW || h != seqH || math.Abs(rx) > 1e-4 || math.Abs(ry) > 1e-4 || applyUpscaleSharpen)
 
 	var lufsPtr *float64
 	if lt := domaineditor.LoudnessTarget(strings.TrimSpace(in.LoudnessTarget)); lt != "" {
@@ -544,48 +661,63 @@ func resolveExportSettings(ctx context.Context, o Options, in contracts.EditorEx
 
 	fileName := strings.TrimSpace(in.OutputName)
 	if fileName == "" {
-		fileName = fmt.Sprintf("export_%s.mp4", time.Now().Format("20060102_150405"))
+		fileName = fmt.Sprintf("export_%s%s", time.Now().Format("20060102_150405"), ext)
 	} else {
 		if hasControlChars(fileName) {
 			return exportSettings{}, apperr.Validation("output_name contains invalid characters")
 		}
 		fileName = reSafeExportName.ReplaceAllString(filepath.Base(fileName), "_")
-		if !strings.HasSuffix(strings.ToLower(fileName), ".mp4") {
-			fileName += ".mp4"
+		curExt := strings.ToLower(filepath.Ext(fileName))
+		switch curExt {
+		case ".mp4", ".webm", ".mov", ".mp3", ".wav":
+			if curExt != ext {
+				fileName = strings.TrimSuffix(fileName, filepath.Ext(fileName)) + ext
+			}
+		default:
+			fileName += ext
 		}
 	}
 
 	return exportSettings{
-		Width:        w,
-		Height:       h,
-		SeqWidth:     seqW,
-		SeqHeight:    seqH,
-		FPS:          fps,
-		EncoderReq:   in.Encoder,
-		Quality:      in.Quality,
-		OutDir:       outDir,
-		OutPath:      filepath.Join(outDir, fileName),
-		FileName:     fileName,
-		Overwrite:    in.Overwrite,
-		RangeStart:   rStart,
-		RangeEnd:     rEnd,
-		LoudnessLUFS: lufsPtr,
-		ReframeX:     rx,
-		ReframeY:     ry,
-		NeedsReframe: needsReframe,
+		Width:               w,
+		Height:              h,
+		SeqWidth:            seqW,
+		SeqHeight:           seqH,
+		FPS:                 fps,
+		Format:              format,
+		Ext:                 ext,
+		MIMEType:            mimeType,
+		IsAudioOnly:         isAudioOnly,
+		Upscale:             upscale,
+		ApplyUpscaleSharpen: applyUpscaleSharpen,
+		EncoderReq:          in.Encoder,
+		Quality:             in.Quality,
+		OutDir:              outDir,
+		OutPath:             filepath.Join(outDir, fileName),
+		FileName:            fileName,
+		Overwrite:           in.Overwrite,
+		RangeStart:          rStart,
+		RangeEnd:            rEnd,
+		LoudnessLUFS:        lufsPtr,
+		ReframeX:            rx,
+		ReframeY:            ry,
+		NeedsReframe:        needsReframe,
 	}, nil
 }
 
-func checkReferencedFiles(ctx context.Context, o Options, doc *domaineditor.ProjectDocument, rangeStart, rangeEnd, maxLUTBytes int64) error {
+func checkReferencedFiles(ctx context.Context, o Options, doc *domaineditor.ProjectDocument, rangeStart, rangeEnd, maxLUTBytes int64, audioOnly bool) error {
 	seen := map[string]bool{}
 	for ti := range doc.Tracks {
 		tr := &doc.Tracks[ti]
+		if audioOnly && tr.Kind != domaineditor.TrackAudio {
+			continue
+		}
 		for ci := range tr.Clips {
 			cl := &tr.Clips[ci]
 			if cl.StartMs+cl.DurationMs <= rangeStart || cl.StartMs >= rangeEnd {
 				continue
 			}
-			if cl.Grade != nil && strings.TrimSpace(cl.Grade.LUTPath) != "" {
+			if !audioOnly && cl.Grade != nil && strings.TrimSpace(cl.Grade.LUTPath) != "" {
 				rawLUT := strings.TrimSpace(cl.Grade.LUTPath)
 				if hasControlChars(rawLUT) {
 					return apperr.Validation("LUT path contains invalid control characters").
@@ -691,6 +823,63 @@ func stageReferencedLUTs(ctx context.Context, workDir string, w timedWindow, max
 	return lutMap, nil
 }
 
+func resolveAudioExportArgs(settings exportSettings, studioCfg config.StudioConfig) []string {
+	audioRate := studioCfg.FFmpegAudioSampleRate
+	if audioRate <= 0 {
+		audioRate = defaultAudioRateHz
+	}
+	audioBitrate := strings.TrimSpace(studioCfg.FFmpegAudioBitrate)
+	if audioBitrate == "" {
+		audioBitrate = defaultAudioBitrate
+	}
+	switch settings.Format {
+	case contracts.EditorFormatWebMVP9:
+		return []string{"-c:a", "libopus", "-ar", strconv.Itoa(audioRate), "-b:a", "160k"}
+	case contracts.EditorFormatMOVProRes, contracts.EditorFormatAudioWAV:
+		return []string{"-c:a", "pcm_s16le", "-ar", strconv.Itoa(audioRate)}
+	case contracts.EditorFormatAudioMP3:
+		br := "256k"
+		switch strings.ToLower(strings.TrimSpace(settings.Quality)) {
+		case "fast":
+			br = "192k"
+		case "high":
+			br = "320k"
+		}
+		return []string{"-c:a", "libmp3lame", "-ar", strconv.Itoa(audioRate), "-b:a", br}
+	default:
+		audioCodec := strings.TrimSpace(studioCfg.FFmpegAudioCodec)
+		if audioCodec == "" {
+			audioCodec = "aac"
+		}
+		return []string{"-c:a", audioCodec, "-ar", strconv.Itoa(audioRate), "-b:a", audioBitrate}
+	}
+}
+
+func resolveVideoExportArgs(encoderID, quality string, format contracts.EditorExportFormat, cfg config.StudioConfig) []string {
+	q := strings.ToLower(strings.TrimSpace(quality))
+	switch format {
+	case contracts.EditorFormatWebMVP9:
+		crf := "28"
+		if q == "fast" {
+			crf = "34"
+		} else if q == "high" {
+			crf = "22"
+		}
+		return []string{"-c:v", "libvpx-vp9", "-crf", crf, "-b:v", "0", "-row-mt", "1", "-pix_fmt", "yuv420p"}
+	case contracts.EditorFormatMOVProRes:
+		profile := "2"
+		if q == "fast" {
+			profile = "1"
+		} else if q == "high" {
+			profile = "3"
+		}
+		return []string{"-c:v", "prores_ks", "-profile:v", profile, "-pix_fmt", "yuv422p10le", "-movflags", "+faststart"}
+	default:
+		_, encArgs := ResolveEncoderArgs(encoderID, quality, cfg)
+		return encArgs
+	}
+}
+
 func renderSingleWindow(
 	ctx context.Context,
 	o Options,
@@ -703,15 +892,19 @@ func renderSingleWindow(
 	encoderID string,
 	outPath string,
 ) error {
-	lutMap, err := stageReferencedLUTs(ctx, workDir, w, editorCfg.MaxLUTFileBytes)
-	if err != nil {
-		return err
+	var lutMap map[string]string
+	if !settings.IsAudioOnly {
+		var err error
+		lutMap, err = stageReferencedLUTs(ctx, workDir, w, editorCfg.MaxLUTFileBytes)
+		if err != nil {
+			return err
+		}
 	}
 
 	assPath := filepath.Join(workDir, "subtitles.ass")
 	plan := buildWindowPlanWithLUTs(w, settings, assPath, studioCfg, lutMap)
 
-	if plan.ASSContent != "" {
+	if !settings.IsAudioOnly && plan.ASSContent != "" {
 		bomData := append([]byte("\xEF\xBB\xBF"), []byte(plan.ASSContent)...)
 		if err := fsutil.WriteFileAtomic(assPath, bomData, 0o600); err != nil {
 			return fmt.Errorf("write ASS subtitle file: %w", err)
@@ -723,43 +916,25 @@ func renderSingleWindow(
 		return fmt.Errorf("write ffmpeg filter script: %w", err)
 	}
 
-	_, encArgs := ResolveEncoderArgs(encoderID, settings.Quality, studioCfg)
-	audioRate := studioCfg.FFmpegAudioSampleRate
-	if audioRate <= 0 {
-		audioRate = defaultAudioRateHz
-	}
-	audioBitrate := strings.TrimSpace(studioCfg.FFmpegAudioBitrate)
-	if audioBitrate == "" {
-		audioBitrate = defaultAudioBitrate
-	}
-	audioCodec := strings.TrimSpace(studioCfg.FFmpegAudioCodec)
-	if audioCodec == "" {
-		audioCodec = "aac"
-	}
-
 	durSec := float64(w.EndMs-w.StartMs) / 1000.0
 	args := []string{"-y", "-progress", "pipe:1"}
 	args = append(args, plan.InputArgs...)
-	args = append(args,
-		"-filter_complex_script", filterPath,
-		"-map", "[vout]",
-		"-map", "[aout]",
-		"-t", fmtSec(durSec),
-	)
-	args = append(args, encArgs...)
-	args = append(args,
-		"-c:a", audioCodec,
-		"-ar", strconv.Itoa(audioRate),
-		"-b:a", audioBitrate,
-		outPath,
-	)
+	args = append(args, "-filter_complex_script", filterPath)
+	if settings.IsAudioOnly {
+		args = append(args, "-vn", "-map", "[aout]", "-t", fmtSec(durSec))
+	} else {
+		args = append(args, "-map", "[vout]", "-map", "[aout]", "-t", fmtSec(durSec))
+		args = append(args, resolveVideoExportArgs(encoderID, settings.Quality, settings.Format, studioCfg)...)
+	}
+	args = append(args, resolveAudioExportArgs(settings, studioCfg)...)
+	args = append(args, outPath)
 
 	timeout := studioCfg.FFmpegTimeout
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	totalUs := (w.EndMs - w.StartMs) * 1000
-	opts := runner.FFmpegPipeProgressOptions(runCtx, totalUs, "editor.progress.exporting", "Exporting video")
+	opts := runner.FFmpegPipeProgressOptions(runCtx, totalUs, "editor.progress.exporting", "Exporting media")
 	res, err := runner.RunWithOptions(runCtx, ffmpegPath, args, opts)
 	if err != nil {
 		stderrTail := ""
@@ -782,6 +957,7 @@ func concatExportSegments(
 	workDir string,
 	segPaths []string,
 	outPath string,
+	format contracts.EditorExportFormat,
 ) error {
 	var listBuf strings.Builder
 	for _, p := range segPaths {
@@ -798,7 +974,11 @@ func concatExportSegments(
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	args := []string{"-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", "-movflags", "+faststart", outPath}
+	args := []string{"-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy"}
+	if format == "" || format == contracts.EditorFormatMP4H264 || format == contracts.EditorFormatMOVProRes {
+		args = append(args, "-movflags", "+faststart")
+	}
+	args = append(args, outPath)
 	res, err := runner.RunWithOptions(runCtx, ffmpegPath, args, runner.RunOptions{})
 	if err != nil {
 		if res != nil && res.Stderr != "" {
@@ -836,136 +1016,141 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 		return idx
 	}
 
-	// Visual tracks bottom-to-top onto a solid black base canvas.
-	filters = append(filters, fmt.Sprintf("color=c=black:s=%dx%d:r=%s:d=%s[vbase]",
-		seqW, seqH, fpsStr, fmtSec(winDurSec)))
-	prevLabel := "vbase"
-	visIdx := 0
+	outPixFmt := "yuv420p"
+	if settings.Format == contracts.EditorFormatMOVProRes {
+		outPixFmt = "yuv422p10le"
+	}
 
-	emitRawVisualClip := func(cl domaineditor.Clip, outLbl string, canvasW, canvasH int) (float64, float64, bool) {
-		if cl.DurationMs <= 0 {
-			return 0, 0, false
-		}
-		opacity := 1.0
-		if cl.Opacity != nil {
-			opacity = math.Max(0, math.Min(1, *cl.Opacity))
-		}
-		if opacity <= 0.001 {
-			return 0, 0, false
-		}
-		if cl.Kind == domaineditor.ClipText {
-			if cl.TextStyle != nil && strings.TrimSpace(cl.TextStyle.Text) != "" {
-				textClips = append(textClips, cl)
+	var assContent string
+	if !settings.IsAudioOnly {
+		// Visual tracks bottom-to-top onto a solid black base canvas.
+		filters = append(filters, fmt.Sprintf("color=c=black:s=%dx%d:r=%s:d=%s[vbase]",
+			seqW, seqH, fpsStr, fmtSec(winDurSec)))
+		prevLabel := "vbase"
+
+		emitRawVisualClip := func(cl domaineditor.Clip, outLbl string, canvasW, canvasH int) (float64, float64, bool) {
+			if cl.DurationMs <= 0 {
+				return 0, 0, false
 			}
-			return 0, 0, false
+			opacity := 1.0
+			if cl.Opacity != nil {
+				opacity = math.Max(0, math.Min(1, *cl.Opacity))
+			}
+			if opacity <= 0.001 {
+				return 0, 0, false
+			}
+			if cl.Kind == domaineditor.ClipText {
+				if cl.TextStyle != nil && strings.TrimSpace(cl.TextStyle.Text) != "" {
+					textClips = append(textClips, cl)
+				}
+				return 0, 0, false
+			}
+
+			durSec := float64(cl.DurationMs) / 1000.0
+			cropPart := buildCropFilterPart(cl)
+			scalePad := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black@0,setsar=1,fps=%s,format=rgba",
+				canvasW, canvasH, canvasW, canvasH, fpsStr)
+			alphaSuffix := ""
+			if opacity < 0.999 {
+				alphaSuffix = fmt.Sprintf(",colorchannelmixer=aa=%.4f", opacity)
+			}
+
+			var curLbl string
+			switch cl.Kind {
+			case domaineditor.ClipSolid:
+				col := hexColorToFFmpeg(cl.SolidColor)
+				srcLbl := outLbl + "_src"
+				filters = append(filters, fmt.Sprintf("color=c=%s:s=%dx%d:r=%s:d=%s,format=rgba[%s]",
+					col, canvasW, canvasH, fpsStr, fmtSec(durSec), srcLbl))
+				curLbl = srcLbl
+			case domaineditor.ClipImage:
+				inIdx := addInput([]string{"-loop", "1", "-t", fmtSec(durSec)}, cl.MediaPath)
+				srcLbl := outLbl + "_rgba"
+				filters = append(filters, fmt.Sprintf("[%d:v]format=rgba[%s]", inIdx, srcLbl))
+				curLbl = srcLbl
+			case domaineditor.ClipVideo:
+				inIdx := addInput(nil, cl.MediaPath)
+				timedLbl := outLbl + "_tm"
+				filters = append(filters, buildClipVideoSpeedSteps(timedLbl, inIdx, cl)...)
+				rgbaLbl := outLbl + "_rgba"
+				filters = append(filters, fmt.Sprintf("[%s]format=rgba[%s]", timedLbl, rgbaLbl))
+				curLbl = rgbaLbl
+			default:
+				return 0, 0, false
+			}
+
+			// Grade source pixels BEFORE crop/scalePad/transform/opacity/fade=alpha=1 so alpha stays intact and padding is untinted.
+			gradedLbl := outLbl + "_gr"
+			if gSteps, applied := buildGradeFilterSteps(curLbl, gradedLbl, cl, lutMap); applied {
+				filters = append(filters, gSteps...)
+				curLbl = gradedLbl
+			}
+
+			// Crop BEFORE scalePad so cropped clips aspect-fit cleanly to canvasW x canvasH.
+			fittedLbl := outLbl + "_fit"
+			var fitChain []string
+			if cropPart != "" {
+				fitChain = append(fitChain, cropPart)
+			}
+			if cl.Kind == domaineditor.ClipSolid && cropPart == "" {
+				fitChain = append(fitChain, "format=rgba")
+			} else {
+				fitChain = append(fitChain, scalePad)
+			}
+			filters = append(filters, fmt.Sprintf("[%s]%s[%s]", curLbl, strings.Join(fitChain, ","), fittedLbl))
+			curLbl = fittedLbl
+
+			trfLbl := outLbl + "_tr"
+			trfSteps, trfOut, posX, posY := buildTransformFilterSteps(curLbl, trfLbl, cl, canvasW, canvasH, fpsStr)
+			if len(trfSteps) > 0 {
+				filters = append(filters, trfSteps...)
+				curLbl = trfOut
+			}
+
+			// Apply opacity and fade=alpha=1 last.
+			tailHead := fmt.Sprintf("[%s]null", curLbl)
+			if alphaSuffix != "" {
+				tailHead = fmt.Sprintf("[%s]%s", curLbl, strings.TrimPrefix(alphaSuffix, ","))
+			}
+			filters = append(filters, appendVideoFadeSteps(tailHead, cl, outLbl))
+			return posX, posY, true
 		}
 
-		visIdx++
-		durSec := float64(cl.DurationMs) / 1000.0
-		cropPart := buildCropFilterPart(cl)
-		scalePad := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black@0,setsar=1,fps=%s,format=rgba",
-			canvasW, canvasH, canvasW, canvasH, fpsStr)
-		alphaSuffix := ""
-		if opacity < 0.999 {
-			alphaSuffix = fmt.Sprintf(",colorchannelmixer=aa=%.4f", opacity)
+		for tIdx, tr := range w.Tracks {
+			if tr.Kind != domaineditor.TrackVideo || tr.Hidden {
+				continue
+			}
+			clips := slices.Clone(tr.Clips)
+			slices.SortStableFunc(clips, func(a, b domaineditor.Clip) int {
+				return cmp.Compare(a.StartMs, b.StartMs)
+			})
+			prevLabel = appendTrackVideoWithTransitions(
+				prevLabel,
+				fmt.Sprintf("vt%d", tIdx),
+				clips,
+				emitRawVisualClip,
+				&filters,
+				seqW,
+				seqH,
+				cfg,
+				nil,
+			)
 		}
 
-		var curLbl string
-		switch cl.Kind {
-		case domaineditor.ClipSolid:
-			col := hexColorToFFmpeg(cl.SolidColor)
-			srcLbl := outLbl + "_src"
-			filters = append(filters, fmt.Sprintf("color=c=%s:s=%dx%d:r=%s:d=%s,format=rgba[%s]",
-				col, canvasW, canvasH, fpsStr, fmtSec(durSec), srcLbl))
-			curLbl = srcLbl
-		case domaineditor.ClipImage:
-			inIdx := addInput([]string{"-loop", "1", "-t", fmtSec(durSec)}, cl.MediaPath)
-			srcLbl := outLbl + "_rgba"
-			filters = append(filters, fmt.Sprintf("[%d:v]format=rgba[%s]", inIdx, srcLbl))
-			curLbl = srcLbl
-		case domaineditor.ClipVideo:
-			inIdx := addInput(nil, cl.MediaPath)
-			timedLbl := outLbl + "_tm"
-			filters = append(filters, buildClipVideoSpeedSteps(timedLbl, inIdx, cl)...)
-			rgbaLbl := outLbl + "_rgba"
-			filters = append(filters, fmt.Sprintf("[%s]format=rgba[%s]", timedLbl, rgbaLbl))
-			curLbl = rgbaLbl
-		default:
-			return 0, 0, false
+		if settings.NeedsReframe {
+			reframedLbl := "vreframed"
+			filters = appendReframeFilter(filters, prevLabel, reframedLbl, seqW, seqH, settings.Width, settings.Height, settings.ReframeX, settings.ReframeY, settings.ApplyUpscaleSharpen)
+			prevLabel = reframedLbl
 		}
 
-		// Grade source pixels BEFORE crop/scalePad/transform/opacity/fade=alpha=1 so alpha stays intact and padding is untinted.
-		gradedLbl := outLbl + "_gr"
-		if gSteps, applied := buildGradeFilterSteps(curLbl, gradedLbl, cl, lutMap); applied {
-			filters = append(filters, gSteps...)
-			curLbl = gradedLbl
-		}
-
-		// Crop BEFORE scalePad so cropped clips aspect-fit cleanly to canvasW x canvasH.
-		fittedLbl := outLbl + "_fit"
-		var fitChain []string
-		if cropPart != "" {
-			fitChain = append(fitChain, cropPart)
-		}
-		if cl.Kind == domaineditor.ClipSolid && cropPart == "" {
-			fitChain = append(fitChain, "format=rgba")
+		hasASSCaptions := w.Captions != nil && w.Captions.Enabled && len(w.Captions.Blocks) > 0
+		if len(textClips) > 0 || hasASSCaptions {
+			assContent = buildASSScriptWithCaptions(textClips, w.Captions, settings.Width, settings.Height)
+			assEscaped := escapeFFmpegFilterPath(assPath)
+			filters = append(filters, fmt.Sprintf("[%s]ass='%s',format=%s[vout]", prevLabel, assEscaped, outPixFmt))
 		} else {
-			fitChain = append(fitChain, scalePad)
+			filters = append(filters, fmt.Sprintf("[%s]format=%s[vout]", prevLabel, outPixFmt))
 		}
-		filters = append(filters, fmt.Sprintf("[%s]%s[%s]", curLbl, strings.Join(fitChain, ","), fittedLbl))
-		curLbl = fittedLbl
-
-		trfLbl := outLbl + "_tr"
-		trfSteps, trfOut, posX, posY := buildTransformFilterSteps(curLbl, trfLbl, cl, canvasW, canvasH, fpsStr)
-		if len(trfSteps) > 0 {
-			filters = append(filters, trfSteps...)
-			curLbl = trfOut
-		}
-
-		// Apply opacity and fade=alpha=1 last.
-		tailHead := fmt.Sprintf("[%s]null", curLbl)
-		if alphaSuffix != "" {
-			tailHead = fmt.Sprintf("[%s]%s", curLbl, strings.TrimPrefix(alphaSuffix, ","))
-		}
-		filters = append(filters, appendVideoFadeSteps(tailHead, cl, outLbl))
-		return posX, posY, true
-	}
-
-	for tIdx, tr := range w.Tracks {
-		if tr.Kind != domaineditor.TrackVideo || tr.Hidden {
-			continue
-		}
-		clips := slices.Clone(tr.Clips)
-		slices.SortStableFunc(clips, func(a, b domaineditor.Clip) int {
-			return cmp.Compare(a.StartMs, b.StartMs)
-		})
-		prevLabel = appendTrackVideoWithTransitions(
-			prevLabel,
-			fmt.Sprintf("vt%d", tIdx),
-			clips,
-			emitRawVisualClip,
-			&filters,
-			seqW,
-			seqH,
-			cfg,
-			nil,
-		)
-	}
-
-	if settings.NeedsReframe {
-		reframedLbl := "vreframed"
-		filters = appendReframeFilter(filters, prevLabel, reframedLbl, seqW, seqH, settings.Width, settings.Height, settings.ReframeX, settings.ReframeY)
-		prevLabel = reframedLbl
-	}
-
-	hasASSCaptions := w.Captions != nil && w.Captions.Enabled && len(w.Captions.Blocks) > 0
-	assContent := ""
-	if len(textClips) > 0 || hasASSCaptions {
-		assContent = buildASSScriptWithCaptions(textClips, w.Captions, settings.Width, settings.Height)
-		assEscaped := escapeFFmpegFilterPath(assPath)
-		filters = append(filters, fmt.Sprintf("[%s]ass='%s',format=yuv420p[vout]", prevLabel, assEscaped))
-	} else {
-		filters = append(filters, fmt.Sprintf("[%s]format=yuv420p[vout]", prevLabel))
 	}
 
 	// Audio tracks mixing with solo, mute, clip+track gain dB, reverse, SpeedRamp, and sidechain ducking.

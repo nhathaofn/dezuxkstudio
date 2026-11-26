@@ -657,7 +657,7 @@ func TestExportNode_Wave4FiltergraphAndASSAssertions(t *testing.T) {
 	if settings.RangeStart != 0 || settings.RangeEnd != 3000 {
 		t.Fatalf("expected UseInOutRange=false to use full [0..3000], got [%d..%d]", settings.RangeStart, settings.RangeEnd)
 	}
-	reframed := appendReframeFilter(nil, "vin", "vout", 1920, 1080, settings.Width, settings.Height, settings.ReframeX, settings.ReframeY)
+	reframed := appendReframeFilter(nil, "vin", "vout", 1920, 1080, settings.Width, settings.Height, settings.ReframeX, settings.ReframeY, false)
 	if len(reframed) != 1 || !strings.Contains(reframed[0], "(iw-1440)*(0.5+0.5*-1.0000):(ih-1080)*(0.5+0.5*1.0000)") {
 		t.Fatalf("unexpected reframe filter: %+v", reframed)
 	}
@@ -1140,6 +1140,106 @@ func TestExportNode_LiveFFmpeg_Phase23Matrix(t *testing.T) {
 		}
 		if math.IsNaN(lufs) || math.IsInf(lufs, 0) || lufs > 0 || lufs < -60 {
 			t.Fatalf("unexpected live LUFS measurement: %v", lufs)
+		}
+	})
+
+	t.Run("MultiFormatAudioOnlyAndUpscale", func(t *testing.T) {
+		doc := domaineditor.NewEmptyDocument(320, 180, 24)
+		doc.Tracks = []domaineditor.Track{
+			{
+				ID: "v1", Kind: domaineditor.TrackVideo,
+				Clips: []domaineditor.Clip{
+					{ID: "va", TrackID: "v1", Kind: domaineditor.ClipVideo, MediaPath: clipA, StartMs: 0, DurationMs: 1000, SourceDurMs: 2500},
+				},
+			},
+			{
+				ID: "a1", Kind: domaineditor.TrackAudio,
+				Clips: []domaineditor.Clip{
+					{ID: "aa", TrackID: "a1", Kind: domaineditor.ClipAudio, MediaPath: clipA, StartMs: 0, DurationMs: 1000, SourceDurMs: 2500},
+				},
+			},
+		}
+		rawDoc, _ := json.Marshal(doc)
+
+		// 1) Audio-only MP3 + WAV
+		mp3In, _ := json.Marshal(contracts.EditorExportInput{
+			ProjectJSON: string(rawDoc),
+			OutputDir:   outDir,
+			OutputName:  "audio_mix.mp4",
+			Format:      string(contracts.EditorFormatAudioMP3),
+			Quality:     "fast",
+		})
+		mp3Any, err := node.Run(context.Background(), mp3In)
+		if err != nil {
+			t.Fatalf("audio_mp3 export failed: %v", err)
+		}
+		mp3Out := mp3Any.(contracts.EditorExportOutput)
+		if !strings.HasSuffix(mp3Out.OutputPath, ".mp3") || mp3Out.Width != 0 || mp3Out.FileSizeBytes <= 0 {
+			t.Fatalf("unexpected audio_mp3 export result: %+v", mp3Out)
+		}
+
+		wavIn, _ := json.Marshal(contracts.EditorExportInput{
+			ProjectJSON: string(rawDoc),
+			OutputDir:   outDir,
+			OutputName:  "audio_mix",
+			Format:      string(contracts.EditorFormatAudioWAV),
+		})
+		wavAny, err := node.Run(context.Background(), wavIn)
+		if err != nil {
+			t.Fatalf("audio_wav export failed: %v", err)
+		}
+		wavOut := wavAny.(contracts.EditorExportOutput)
+		if !strings.HasSuffix(wavOut.OutputPath, ".wav") || wavOut.FileSizeBytes <= 0 {
+			t.Fatalf("unexpected audio_wav export result: %+v", wavOut)
+		}
+
+		// 2) Upscale 320x180 -> 1080p (1920x1080) with Lanczos + unsharp
+		upIn, _ := json.Marshal(contracts.EditorExportInput{
+			ProjectJSON: string(rawDoc),
+			OutputDir:   outDir,
+			OutputName:  "upscaled.mp4",
+			Format:      string(contracts.EditorFormatMP4H264),
+			Upscale:     string(contracts.EditorUpscale1080p),
+			Encoder:     "libx264",
+			Quality:     "fast",
+		})
+		upAny, err := node.Run(context.Background(), upIn)
+		if err != nil {
+			t.Fatalf("upscale 1080p export failed: %v", err)
+		}
+		upOut := upAny.(contracts.EditorExportOutput)
+		if upOut.Width != 1920 || upOut.Height != 1080 {
+			t.Fatalf("expected upscaled 1920x1080 output, got %dx%d", upOut.Width, upOut.Height)
+		}
+		probeUp, pErr := mediautil.ProbeFile(context.Background(), ffprobeExe, upOut.OutputPath)
+		if pErr != nil || probeUp.Width != 1920 || probeUp.Height != 1080 {
+			t.Fatalf("ffprobe mismatch on upscaled output: err=%v probe=%+v", pErr, probeUp)
+		}
+
+		// 3) WebM VP9 & MOV ProRes format exports
+		for _, tc := range []struct {
+			format contracts.EditorExportFormat
+			ext    string
+			name   string
+		}{
+			{contracts.EditorFormatWebMVP9, ".webm", "out.webm"},
+			{contracts.EditorFormatMOVProRes, ".mov", "out.mov"},
+		} {
+			fmtIn, _ := json.Marshal(contracts.EditorExportInput{
+				ProjectJSON: string(rawDoc),
+				OutputDir:   outDir,
+				OutputName:  tc.name,
+				Format:      string(tc.format),
+				Quality:     "fast",
+			})
+			resAny, err := node.Run(context.Background(), fmtIn)
+			if err != nil {
+				t.Fatalf("format %s export failed: %v", tc.format, err)
+			}
+			fOut := resAny.(contracts.EditorExportOutput)
+			if !strings.HasSuffix(fOut.OutputPath, tc.ext) || fOut.FileSizeBytes <= 0 {
+				t.Fatalf("unexpected %s export output: %+v", tc.format, fOut)
+			}
 		}
 	})
 }

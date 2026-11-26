@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Snowflake,
   Sparkles,
+  Trash2,
   Unlink,
   Wand2,
 } from "lucide-react";
@@ -21,13 +22,14 @@ import {
 } from "../../../contracts/generated";
 import { getBridge, isDesktop } from "../../../lib/bridge";
 import { isMessageKey, useT } from "../../../lib/i18n";
-import { evaluateSpeedMultiplier, LOOK_PRESETS, SPEED_RAMP_PRESETS } from "../core/looks";
+import { LOOK_PRESETS, SPEED_RAMP_PRESETS } from "../core/looks";
 import { computeDocumentDurationMs, formatTimecode } from "../core/timelineMath";
 import { FPS_PRESETS, SOLID_COLOR_PRESETS } from "../core/types";
 import { editorClock } from "../engine/editorClock";
 import { useEditorStore } from "../useEditorStore";
 import { ColorWheel } from "./ColorWheel";
 import { FadeCurvePicker } from "./FadeCurvePicker";
+import { SpeedRampEditor } from "./SpeedRampEditor";
 
 interface DeferredRangeFieldProps {
   labelText: string;
@@ -264,6 +266,7 @@ export const ContextInspector: React.FC = () => {
   const pasteGrade = useEditorStore((s) => s.pasteGrade);
   const importLUT = useEditorStore((s) => s.importLUT);
   const autoLevelClips = useEditorStore((s) => s.autoLevelClips);
+  const selectClips = useEditorStore((s) => s.selectClips);
   const applyOps = useEditorStore((s) => s.applyOps);
   const [lutDraftState, setLutDraftState] = useState<{ clipId: string; text: string }>({
     clipId: "",
@@ -275,6 +278,256 @@ export const ContextInspector: React.FC = () => {
 
   const doc = snapshot?.document;
   if (!snapshot || !doc) return null;
+
+  if (selectedClipIds.length > 1) {
+    const selectedEntries: Array<{ clip: Clip; track: Track }> = [];
+    const selSet = new Set(selectedClipIds);
+    for (const tr of doc.tracks) {
+      for (const cl of tr.clips) {
+        if (selSet.has(cl.id)) {
+          selectedEntries.push({ clip: cl, track: tr });
+        }
+      }
+    }
+    if (selectedEntries.length > 1) {
+      const visualEntries = selectedEntries.filter((e) => e.track.kind === "video");
+      const audioGainEntries = selectedEntries.filter(
+        (e) => e.clip.kind === "audio" || e.clip.kind === "video"
+      );
+      const speedEntries = selectedEntries.filter(
+        (e) => e.clip.kind === "video" || e.clip.kind === "audio"
+      );
+      const firstGain = audioGainEntries[0]?.clip.gain_db ?? 0;
+      const firstOpacity = Math.round((visualEntries[0]?.clip.opacity ?? 1) * 100);
+      const firstSpeed = speedEntries[0]?.clip.speed ?? 1;
+      const allMuted =
+        audioGainEntries.length > 0 && audioGainEntries.every((e) => Boolean(e.clip.muted));
+      const allBatchIds = selectedEntries.map((e) => e.clip.id);
+      const batchVisualIds = visualEntries.map((e) => e.clip.id);
+
+      return (
+        <aside
+          className="editor-pane editor-inspector editor-batch-inspector"
+          aria-label={t("editor.inspector.batchTitle")}
+          data-testid="batch-inspector"
+        >
+          <div className="editor-pane__header">
+            <span className="editor-pane__title">{t("editor.inspector.batchTitle")}</span>
+            <span className="editor-badge">
+              {t("editor.inspector.batchCount", { count: selectedEntries.length })}
+            </span>
+          </div>
+
+          <div className="editor-pane__scroll editor-inspector__body">
+            <div className="editor-batch-inspector__list">
+              {selectedEntries.slice(0, 5).map(({ clip: bClip }) => (
+                <span key={bClip.id} className="editor-tag">
+                  {bClip.name}
+                </span>
+              ))}
+              {selectedEntries.length > 5 && (
+                <span className="editor-tag">+{selectedEntries.length - 5}</span>
+              )}
+            </div>
+
+            {visualEntries.length > 0 && (
+              <div className="editor-inspector__section">
+                <div className="editor-inspector__heading">
+                  {t("editor.inspector.visualPlayback")}
+                </div>
+                <DeferredRangeField
+                  resetKey={`batch-op-${allBatchIds.join(",")}`}
+                  labelText={t("editor.inspector.opacity")}
+                  formatValue={(pct) => `${pct}%`}
+                  min={0}
+                  max={100}
+                  value={firstOpacity}
+                  onLiveChange={(pct) => {
+                    for (const ve of visualEntries) {
+                      editorClock.setClipOverride(ve.clip.id, { opacity: pct / 100 });
+                    }
+                  }}
+                  onCancelLive={() => {
+                    for (const ve of visualEntries) {
+                      editorClock.setClipOverride(ve.clip.id, null);
+                    }
+                  }}
+                  onCommit={(pct) =>
+                    applyOps(
+                      visualEntries.map((ve) => ({
+                        op: "update_clip",
+                        clip_id: ve.clip.id,
+                        opacity: pct / 100,
+                      })),
+                      t("editor.op.opacity")
+                    )
+                  }
+                />
+
+                {speedEntries.length > 0 && (
+                  <DeferredRangeField
+                    resetKey={`batch-spd-${allBatchIds.join(",")}`}
+                    labelText={t("editor.inspector.speed")}
+                    formatValue={(v) => `${v.toFixed(2)}×`}
+                    min={0.25}
+                    max={4}
+                    step={0.05}
+                    value={firstSpeed}
+                    onCommit={(v) =>
+                      applyOps(
+                        speedEntries.map((se) => ({
+                          op: "update_clip",
+                          clip_id: se.clip.id,
+                          speed: v,
+                        })),
+                        t("editor.op.speed")
+                      )
+                    }
+                  />
+                )}
+
+                <div className="editor-chip-row">
+                  {LOOK_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="editor-chip"
+                      onClick={() =>
+                        void applyOps(
+                          visualEntries.map((ve) => ({
+                            op: "update_clip",
+                            clip_id: ve.clip.id,
+                            grade: { ...(ve.clip.grade ?? {}), look_id: preset.id },
+                          })),
+                          t("editor.op.grade")
+                        )
+                      }
+                    >
+                      {t(`editor.inspector.look.${preset.id}` as never)}
+                    </button>
+                  ))}
+                  {copiedGrade && (
+                    <button
+                      type="button"
+                      className="editor-chip"
+                      onClick={() => void pasteGrade(batchVisualIds, t("editor.op.grade"))}
+                    >
+                      <ClipboardPaste size={11} />
+                      <span>{t("editor.inspector.pasteGrade")}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {audioGainEntries.length > 0 && (
+              <div className="editor-inspector__section">
+                <div className="editor-inspector__heading">{t("editor.inspector.audio")}</div>
+                <DeferredRangeField
+                  resetKey={`batch-gain-${allBatchIds.join(",")}`}
+                  labelText={t("editor.inspector.gainDb")}
+                  formatValue={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} dB`}
+                  min={-60}
+                  max={12}
+                  step={0.5}
+                  value={firstGain}
+                  onCommit={(v) =>
+                    applyOps(
+                      audioGainEntries.map((ae) => ({
+                        op: "update_clip",
+                        clip_id: ae.clip.id,
+                        gain_db: v,
+                      })),
+                      t("editor.op.gain")
+                    )
+                  }
+                />
+                <div className="editor-btn-row">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() =>
+                      void applyOps(
+                        audioGainEntries.map((ae) => ({
+                          op: "update_clip",
+                          clip_id: ae.clip.id,
+                          muted: !allMuted,
+                        })),
+                        t("editor.op.mute")
+                      )
+                    }
+                  >
+                    <span>
+                      {allMuted
+                        ? t("editor.inspector.batchUnmute")
+                        : t("editor.inspector.batchMute")}
+                    </span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => void autoLevelClips(allBatchIds, -14)}
+                  >
+                    <Sparkles size={11} />
+                    <span>{t("editor.inspector.autoLevelBtn")}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="editor-inspector__section">
+              <div className="editor-btn-row">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    void applyOps(
+                      [
+                        {
+                          op: "delete_clips",
+                          clip_ids: allBatchIds,
+                          ripple: true,
+                          keep_linked: true,
+                        },
+                      ],
+                      t("editor.op.rippleDelete")
+                    );
+                    selectClips([]);
+                  }}
+                >
+                  <Trash2 size={11} />
+                  <span>{t("editor.timeline.rippleDelete")}</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    void applyOps(
+                      [
+                        {
+                          op: "delete_clips",
+                          clip_ids: allBatchIds,
+                          ripple: false,
+                          keep_linked: true,
+                        },
+                      ],
+                      t("editor.op.deleteClips")
+                    );
+                    selectClips([]);
+                  }}
+                >
+                  <span>{t("editor.inspector.batchDelete")}</span>
+                </Button>
+                <Button variant="ghost" size="xs" onClick={() => selectClips([])}>
+                  <span>{t("editor.inspector.batchClearSelection")}</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      );
+    }
+  }
 
   let selectedClip: Clip | null = null;
   let selectedTrack: Track | null = null;
@@ -1239,24 +1492,12 @@ export const ContextInspector: React.FC = () => {
                   </button>
                 ))}
               </div>
-              <svg
-                className="editor-inspector__svg"
-                viewBox="0 0 100 40"
-                preserveAspectRatio="none"
-              >
-                <polyline
-                  className="editor-inspector__svg-line"
-                  points={Array.from({ length: 17 }, (_, i) => {
-                    const ratio = i / 16;
-                    const spd = evaluateSpeedMultiplier(
-                      clip,
-                      ratio * Math.max(1, clip.duration_ms)
-                    );
-                    const y = Math.max(3, Math.min(37, 37 - ((Math.min(4, spd) - 0.2) / 3.8) * 34));
-                    return `${(ratio * 100).toFixed(1)},${y.toFixed(1)}`;
-                  }).join(" ")}
-                />
-              </svg>
+              <SpeedRampEditor
+                clip={clip}
+                onCommit={(points, ease) =>
+                  void patchClip({ speed_ramp: { ease, points } }, t("editor.op.speed"))
+                }
+              />
             </div>
           </>
         )}

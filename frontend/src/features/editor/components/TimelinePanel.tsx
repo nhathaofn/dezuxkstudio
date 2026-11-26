@@ -39,6 +39,15 @@ import { editorClock } from "../engine/editorClock";
 import { editorAudioEngine } from "../engine/webAudioEngine";
 import { useEditorStore } from "../useEditorStore";
 import { ClipFadeOverlay, ClipFilmstrip, ClipWaveform } from "./ClipMediaCanvas";
+import { TimelineZoomBar } from "./TimelineZoomBar";
+
+interface GroupClipEntry {
+  id: string;
+  trackId: string;
+  origStartMs: number;
+  origDurMs: number;
+  hasLinkedPartnerInGroup: boolean;
+}
 
 interface DragState {
   mode: "move" | "trim-start" | "trim-end" | "fade-in" | "fade-out";
@@ -52,6 +61,19 @@ interface DragState {
   previewSourceStartMs: number;
   previewFadeMs: number;
   snapLineMs: number | null;
+  rippleDeltaMs?: number;
+  origAnchorEndMs?: number;
+  groupClips?: GroupClipEntry[];
+}
+
+interface MarqueeState {
+  active: boolean;
+  startX: number;
+  startY: number;
+  curX: number;
+  curY: number;
+  additive: boolean;
+  baseIds: string[];
 }
 
 interface ContextMenuState {
@@ -278,6 +300,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
   const selectedClipIds = useEditorStore((s) => s.selectedClipIds);
   const selectedTrackId = useEditorStore((s) => s.selectedTrackId);
   const agentHighlightedClipIds = useEditorStore((s) => s.agentHighlightedClipIds);
+  const agentPresence = useEditorStore((s) => s.agentPresence);
   const waveformPeaks = useEditorStore((s) => s.waveformPeaks);
   const snapToBeat = useEditorStore((s) => s.snapToBeat);
   const analysisByMedia = useEditorStore((s) => s.analysisByMedia);
@@ -299,15 +322,27 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
   const activeShortcuts = useMemo(() => shortcuts ?? loadShortcuts(), [shortcuts]);
 
   const lanesRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const marqueeRef = useRef<MarqueeState | null>(null);
+  const marqueeCleanupRef = useRef<(() => void) | null>(null);
+  const lastAnchorClipRef = useRef<{ trackId: string; clipId: string } | null>(null);
+  const justMarqueedRef = useRef(false);
   const rulerScrubCleanupRef = useRef<(() => void) | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [marquee, setMarquee] = useState<MarqueeState | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
   const [dropPreview, setDropPreview] = useState<DropTargetPreview | null>(null);
   const isDragging = drag !== null;
 
-  useEffect(() => () => rulerScrubCleanupRef.current?.(), []);
+  useEffect(
+    () => () => {
+      rulerScrubCleanupRef.current?.();
+      marqueeCleanupRef.current?.();
+    },
+    []
+  );
 
   const doc = snapshot?.document;
   const timelineBeats = useMemo(() => {
@@ -396,10 +431,13 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     if (!initDrag) return;
     const initState = useEditorStore.getState();
     const initDoc = initState.snapshot?.document ?? null;
+    const excludedIds = new Set(
+      initDrag.groupClips ? initDrag.groupClips.map((g) => g.id) : [initDrag.clip.id]
+    );
     const snapTargets = collectSnapTargets(
       initDoc,
       editorClock.getPlayheadMs(),
-      new Set([initDrag.clip.id]),
+      excludedIds,
       initState.snapToBeat ? timelineBeatsRef.current.beats : []
     );
 
@@ -425,10 +463,19 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
       const st = useEditorStore.getState();
       const snapThresholdMs = pxToMs(10, st.pxPerSec);
       const rawSignedDelta = Math.round(((ev.clientX - cur.origStartX) / st.pxPerSec) * 1000);
+      const origAnchorEnd = cur.origAnchorEndMs ?? cur.clip.start_ms + cur.clip.duration_ms;
       let nextDrag: DragState;
 
       if (cur.mode === "move") {
-        const rawStart = Math.max(0, cur.clip.start_ms + rawSignedDelta);
+        const isGroupMove = Boolean(cur.groupClips && cur.groupClips.length > 1);
+        const minGroupStart =
+          isGroupMove && cur.groupClips
+            ? Math.min(...cur.groupClips.map((g) => g.origStartMs))
+            : cur.clip.start_ms;
+        const clampedGroupDelta = isGroupMove
+          ? Math.max(-minGroupStart, rawSignedDelta)
+          : rawSignedDelta;
+        const rawStart = Math.max(0, cur.clip.start_ms + clampedGroupDelta);
         const snappedStart = snapTimeMs(rawStart, snapTargets, snapThresholdMs, st.toggles.snap);
         let finalStart = snappedStart;
         let snapLine: number | null = snappedStart !== rawStart ? snappedStart : null;
@@ -440,16 +487,28 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             snapLine = snappedEnd;
           }
         }
-        const nextTrackId = resolveHoveredTrackId(
-          ev.clientY,
-          cur.targetTrackId,
-          cur.originTrackKind
-        );
+        if (isGroupMove && cur.groupClips) {
+          const deltaFromSnap = finalStart - cur.clip.start_ms;
+          const safeDelta = Math.max(-minGroupStart, deltaFromSnap);
+          finalStart = cur.clip.start_ms + safeDelta;
+        }
+        const nextTrackId = isGroupMove
+          ? cur.originTrackId
+          : resolveHoveredTrackId(ev.clientY, cur.targetTrackId, cur.originTrackKind);
+        const newEnd = Math.max(0, finalStart) + cur.clip.duration_ms;
+        const rippleShift =
+          !isGroupMove && st.toggles.sticky && nextTrackId === cur.originTrackId
+            ? newEnd > origAnchorEnd
+              ? newEnd - origAnchorEnd
+              : 0
+            : 0;
         nextDrag = {
           ...cur,
           targetTrackId: nextTrackId,
           previewStartMs: Math.max(0, finalStart),
           snapLineMs: snapLine,
+          origAnchorEndMs: origAnchorEnd,
+          rippleDeltaMs: rippleShift,
         };
       } else if (cur.mode === "trim-end") {
         const nextDur = Math.max(100, cur.clip.duration_ms + rawSignedDelta);
@@ -458,18 +517,30 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             ? cur.clip.source_dur_ms - (cur.clip.source_start_ms ?? 0)
             : nextDur;
         const clampedDur = Math.max(100, Math.min(maxDur, nextDur));
-        nextDrag = { ...cur, previewDurMs: clampedDur, snapLineMs: null };
+        const rippleShift = st.toggles.sticky ? cur.clip.start_ms + clampedDur - origAnchorEnd : 0;
+        nextDrag = {
+          ...cur,
+          previewDurMs: clampedDur,
+          snapLineMs: null,
+          origAnchorEndMs: origAnchorEnd,
+          rippleDeltaMs: rippleShift,
+        };
       } else if (cur.mode === "trim-start") {
         const clampedDelta = Math.min(cur.clip.duration_ms - 100, rawSignedDelta);
         const origSrc = cur.clip.source_start_ms ?? 0;
         const nextSrc = Math.max(0, origSrc + clampedDelta);
         const actualDelta = nextSrc - origSrc;
+        const nextStart = Math.max(0, cur.clip.start_ms + actualDelta);
+        const nextDur = Math.max(100, cur.clip.duration_ms - actualDelta);
+        const rippleShift = st.toggles.sticky ? nextStart + nextDur - origAnchorEnd : 0;
         nextDrag = {
           ...cur,
           previewSourceStartMs: nextSrc,
-          previewStartMs: Math.max(0, cur.clip.start_ms + actualDelta),
-          previewDurMs: Math.max(100, cur.clip.duration_ms - actualDelta),
+          previewStartMs: nextStart,
+          previewDurMs: nextDur,
           snapLineMs: null,
+          origAnchorEndMs: origAnchorEnd,
+          rippleDeltaMs: rippleShift,
         };
       } else {
         const maxFade = Math.min(5000, cur.clip.duration_ms);
@@ -505,6 +576,22 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
       }
 
       if (finished.mode === "move") {
+        const deltaMs = finished.previewStartMs - finished.clip.start_ms;
+        if (finished.groupClips && finished.groupClips.length > 1) {
+          if (deltaMs !== 0) {
+            const ordered = [...finished.groupClips].sort((a, b) =>
+              deltaMs > 0 ? b.origStartMs - a.origStartMs : a.origStartMs - b.origStartMs
+            );
+            const ops = ordered.map((g) => ({
+              op: "move_clip" as const,
+              clip_id: g.id,
+              start_ms: Math.max(0, g.origStartMs + deltaMs),
+              keep_linked: !g.hasLinkedPartnerInGroup,
+            }));
+            void st.applyOps(ops, t("editor.op.moveClip"));
+          }
+          return;
+        }
         const movedTime = finished.previewStartMs !== finished.clip.start_ms;
         const movedTrack = finished.targetTrackId !== finished.originTrackId;
         if (movedTime || movedTrack) {
@@ -516,6 +603,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                 start_ms: finished.previewStartMs,
                 ...(movedTrack ? { target_track_id: finished.targetTrackId } : {}),
                 keep_linked: true,
+                ...(st.toggles.sticky ? { ripple: true } : {}),
               },
             ],
             t("editor.op.moveClip")
@@ -559,6 +647,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                 duration_ms: finished.previewDurMs,
                 source_start_ms: finished.previewSourceStartMs,
                 keep_linked: true,
+                ...(st.toggles.sticky ? { ripple: true } : {}),
               },
             ],
             t("editor.op.trimClip")
@@ -809,15 +898,27 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
   };
 
   const renderTrackLane = (tr: Track, laneIdx: number) => {
+    const isGroupMove = Boolean(
+      drag && drag.mode === "move" && drag.groupClips && drag.groupClips.length > 1
+    );
+    const dragDeltaMs = drag ? drag.previewStartMs - drag.clip.start_ms : 0;
+
     // Clips belonging visually to this lane: own clips (except moved away) + cross-track dragged clip targeting this track.
     const visibleClips: Clip[] = [];
     for (const cl of tr.clips) {
-      if (drag && drag.mode === "move" && drag.clip.id === cl.id && drag.targetTrackId !== tr.id) {
+      if (
+        !isGroupMove &&
+        drag &&
+        drag.mode === "move" &&
+        drag.clip.id === cl.id &&
+        drag.targetTrackId !== tr.id
+      ) {
         continue;
       }
       visibleClips.push(cl);
     }
     if (
+      !isGroupMove &&
       drag &&
       drag.mode === "move" &&
       drag.targetTrackId === tr.id &&
@@ -827,7 +928,8 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     }
 
     const isCrossDropTarget =
-      (drag &&
+      (!isGroupMove &&
+        drag &&
         drag.mode === "move" &&
         drag.targetTrackId === tr.id &&
         drag.originTrackId !== tr.id) ||
@@ -840,7 +942,90 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
         data-track-kind={tr.kind}
         className={`editor-track-lane ${laneIdx % 2 === 1 ? "editor-track-lane--alt" : ""} ${isCrossDropTarget ? "editor-track-lane--drop-target" : ""}`}
         style={{ height: `${trackHeight}px` }}
+        onMouseDown={(e) => {
+          if (e.button !== 0 || e.target !== e.currentTarget || toolMode !== "select") return;
+          const canvasEl = canvasRef.current;
+          if (!canvasEl) return;
+          marqueeCleanupRef.current?.();
+          const rect = canvasEl.getBoundingClientRect();
+          const startX = e.clientX - rect.left;
+          const startY = e.clientY - rect.top;
+          const baseIds = useEditorStore.getState().selectedClipIds;
+          marqueeRef.current = {
+            active: false,
+            startX,
+            startY,
+            curX: startX,
+            curY: startY,
+            additive: e.ctrlKey || e.metaKey || e.shiftKey,
+            baseIds,
+          };
+
+          const onMove = (mv: MouseEvent) => {
+            const cur = marqueeRef.current;
+            const cEl = canvasRef.current;
+            if (!cur || !cEl) return;
+            const r = cEl.getBoundingClientRect();
+            const curX = mv.clientX - r.left;
+            const curY = mv.clientY - r.top;
+            const movedEnough = cur.active || Math.hypot(curX - cur.startX, curY - cur.startY) >= 4;
+            const nextMarquee: MarqueeState = { ...cur, active: movedEnough, curX, curY };
+            marqueeRef.current = nextMarquee;
+            if (!movedEnough) return;
+
+            setMarquee(nextMarquee);
+            const leftClient = r.left + Math.min(cur.startX, curX);
+            const rightClient = r.left + Math.max(cur.startX, curX);
+            const topClient = r.top + Math.min(cur.startY, curY);
+            const bottomClient = r.top + Math.max(cur.startY, curY);
+            const hits: string[] = [];
+            for (const el of cEl.querySelectorAll<HTMLElement>("[data-clip-id]")) {
+              const cr = el.getBoundingClientRect();
+              const overlaps = !(
+                cr.right < leftClient ||
+                cr.left > rightClient ||
+                cr.bottom < topClient ||
+                cr.top > bottomClient
+              );
+              if (overlaps) {
+                const cid = el.getAttribute("data-clip-id");
+                if (cid) hits.push(cid);
+              }
+            }
+            const nextSel = cur.additive ? Array.from(new Set([...cur.baseIds, ...hits])) : hits;
+            selectClips(nextSel, tr.id);
+          };
+
+          const cleanup = () => {
+            window.removeEventListener("mousemove", onMove);
+            window.removeEventListener("mouseup", onUp);
+            if (marqueeCleanupRef.current === cleanup) {
+              marqueeCleanupRef.current = null;
+            }
+          };
+
+          const onUp = () => {
+            const cur = marqueeRef.current;
+            marqueeRef.current = null;
+            setMarquee(null);
+            cleanup();
+            if (cur?.active) {
+              justMarqueedRef.current = true;
+              requestAnimationFrame(() => {
+                justMarqueedRef.current = false;
+              });
+            }
+          };
+
+          marqueeCleanupRef.current = cleanup;
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("mouseup", onUp);
+        }}
         onClick={(e) => {
+          if (justMarqueedRef.current) {
+            justMarqueedRef.current = false;
+            return;
+          }
           if (e.target === e.currentTarget) {
             selectClips([], tr.id);
             setPlayheadMs(timeFromPointer(e.clientX));
@@ -920,16 +1105,36 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
         )}
 
         {visibleClips.map((cl) => {
-          const isClipDragging = drag && drag.clip.id === cl.id;
-          const visStart = isClipDragging ? drag.previewStartMs : cl.start_ms;
-          const visDur = isClipDragging ? drag.previewDurMs : cl.duration_ms;
+          const isClipDragging = Boolean(drag && drag.clip.id === cl.id);
+          const isGroupMemberDragging = Boolean(
+            isGroupMove && !isClipDragging && drag?.groupClips?.some((g) => g.id === cl.id)
+          );
+          const isRipplePreviewed = Boolean(
+            !isClipDragging &&
+            !isGroupMemberDragging &&
+            drag &&
+            drag.rippleDeltaMs &&
+            toggles.sticky &&
+            tr.id === drag.targetTrackId &&
+            cl.start_ms >= (drag.origAnchorEndMs ?? drag.clip.start_ms + drag.clip.duration_ms)
+          );
+          const visStart = isClipDragging
+            ? drag!.previewStartMs
+            : isGroupMemberDragging
+              ? Math.max(0, cl.start_ms + dragDeltaMs)
+              : isRipplePreviewed
+                ? Math.max(0, cl.start_ms + (drag!.rippleDeltaMs ?? 0))
+                : cl.start_ms;
+          const visDur = isClipDragging ? drag!.previewDurMs : cl.duration_ms;
           const visSourceStart = isClipDragging
-            ? drag.previewSourceStartMs
+            ? drag!.previewSourceStartMs
             : (cl.source_start_ms ?? 0);
           const visFadeIn =
-            isClipDragging && drag.mode === "fade-in" ? drag.previewFadeMs : (cl.fade_in_ms ?? 0);
+            isClipDragging && drag!.mode === "fade-in" ? drag!.previewFadeMs : (cl.fade_in_ms ?? 0);
           const visFadeOut =
-            isClipDragging && drag.mode === "fade-out" ? drag.previewFadeMs : (cl.fade_out_ms ?? 0);
+            isClipDragging && drag!.mode === "fade-out"
+              ? drag!.previewFadeMs
+              : (cl.fade_out_ms ?? 0);
           const leftPx = msToPx(visStart, pxPerSec);
           const widthPx = Math.max(14, msToPx(visDur, pxPerSec));
           const selected = selectedClipIds.includes(cl.id);
@@ -982,8 +1187,80 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                   }
                   return;
                 }
-                selectClips([cl.id], tr.id);
+                if (e.ctrlKey || e.metaKey) {
+                  const nextIds = selectedClipIds.includes(cl.id)
+                    ? selectedClipIds.filter((id) => id !== cl.id)
+                    : [...selectedClipIds, cl.id];
+                  selectClips(nextIds, tr.id);
+                  lastAnchorClipRef.current = { trackId: tr.id, clipId: cl.id };
+                  return;
+                }
+                if (e.shiftKey) {
+                  const sorted = [...tr.clips].sort((a, b) => a.start_ms - b.start_ms);
+                  const clickIdx = sorted.findIndex((c) => c.id === cl.id);
+                  const anchorId =
+                    lastAnchorClipRef.current?.trackId === tr.id
+                      ? lastAnchorClipRef.current.clipId
+                      : (sorted.find((c) => selectedClipIds.includes(c.id))?.id ?? cl.id);
+                  const anchorIdx = sorted.findIndex((c) => c.id === anchorId);
+                  const lo = Math.min(clickIdx, anchorIdx >= 0 ? anchorIdx : clickIdx);
+                  const hi = Math.max(clickIdx, anchorIdx >= 0 ? anchorIdx : clickIdx);
+                  selectClips(
+                    sorted.slice(lo, hi + 1).map((c) => c.id),
+                    tr.id
+                  );
+                  return;
+                }
+
+                const keepGroup = selectedClipIds.includes(cl.id) && selectedClipIds.length > 1;
+                const activeIds = keepGroup ? selectedClipIds : [cl.id];
+                if (!keepGroup) {
+                  selectClips([cl.id], tr.id);
+                }
+                lastAnchorClipRef.current = { trackId: tr.id, clipId: cl.id };
+
                 if (!tr.locked) {
+                  const activeSet = new Set(activeIds);
+                  const linkIdsInGroup = new Set<string>();
+                  const allGroupEntries: GroupClipEntry[] = [];
+                  if (activeIds.length > 1) {
+                    for (const trackItem of doc.tracks) {
+                      for (const clipItem of trackItem.clips) {
+                        if (activeSet.has(clipItem.id) && clipItem.link_id) {
+                          if (linkIdsInGroup.has(clipItem.link_id)) {
+                            // second clip in link group found
+                          }
+                          linkIdsInGroup.add(clipItem.link_id);
+                        }
+                      }
+                    }
+                    const linkCounts = new Map<string, number>();
+                    for (const trackItem of doc.tracks) {
+                      for (const clipItem of trackItem.clips) {
+                        if (activeSet.has(clipItem.id) && clipItem.link_id) {
+                          linkCounts.set(
+                            clipItem.link_id,
+                            (linkCounts.get(clipItem.link_id) ?? 0) + 1
+                          );
+                        }
+                      }
+                    }
+                    for (const trackItem of doc.tracks) {
+                      for (const clipItem of trackItem.clips) {
+                        if (activeSet.has(clipItem.id)) {
+                          allGroupEntries.push({
+                            id: clipItem.id,
+                            trackId: trackItem.id,
+                            origStartMs: clipItem.start_ms,
+                            origDurMs: clipItem.duration_ms,
+                            hasLinkedPartnerInGroup: Boolean(
+                              clipItem.link_id && (linkCounts.get(clipItem.link_id) ?? 0) > 1
+                            ),
+                          });
+                        }
+                      }
+                    }
+                  }
                   beginDrag({
                     mode: "move",
                     clip: cl,
@@ -996,6 +1273,8 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                     previewSourceStartMs: cl.source_start_ms ?? 0,
                     previewFadeMs: 0,
                     snapLineMs: null,
+                    origAnchorEndMs: cl.start_ms + cl.duration_ms,
+                    groupClips: allGroupEntries.length > 1 ? allGroupEntries : undefined,
                   });
                 }
               }}
@@ -1050,7 +1329,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                   kind="in"
                   fadeWidthPx={fadeInWidth}
                   curve={cl.fade_in_curve}
-                  active={Boolean(isClipDragging && drag.mode === "fade-in")}
+                  active={Boolean(isClipDragging && drag?.mode === "fade-in")}
                 />
               )}
               {fadeOutWidth > 0 && (
@@ -1058,7 +1337,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                   kind="out"
                   fadeWidthPx={fadeOutWidth}
                   curve={cl.fade_out_curve}
-                  active={Boolean(isClipDragging && drag.mode === "fade-out")}
+                  active={Boolean(isClipDragging && drag?.mode === "fade-out")}
                 />
               )}
 
@@ -1093,7 +1372,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                     aria-valuemax={Math.min(5000, cl.duration_ms)}
                     aria-valuenow={visFadeIn}
                     title={t("editor.timeline.fadeInHandle")}
-                    className={`editor-clip__fade-handle ${isClipDragging && drag.mode === "fade-in" ? "editor-clip__fade-handle--active" : ""}`}
+                    className={`editor-clip__fade-handle ${isClipDragging && drag?.mode === "fade-in" ? "editor-clip__fade-handle--active" : ""}`}
                     style={{ left: `${Math.max(4, Math.min(widthPx - 12, fadeInWidth))}px` }}
                     onMouseDown={(e) => {
                       e.stopPropagation();
@@ -1119,7 +1398,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                     aria-valuemax={Math.min(5000, cl.duration_ms)}
                     aria-valuenow={visFadeOut}
                     title={t("editor.timeline.fadeOutHandle")}
-                    className={`editor-clip__fade-handle ${isClipDragging && drag.mode === "fade-out" ? "editor-clip__fade-handle--active" : ""}`}
+                    className={`editor-clip__fade-handle ${isClipDragging && drag?.mode === "fade-out" ? "editor-clip__fade-handle--active" : ""}`}
                     style={{
                       right: `${Math.max(4, Math.min(widthPx - 12, fadeOutWidth))}px`,
                     }}
@@ -1441,7 +1720,11 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
           }}
           onMouseLeave={() => editorClock.setSkimMs(null, { syncStore: false })}
         >
-          <div className="editor-lanes-canvas" style={{ width: `${canvasWidthPx}px` }}>
+          <div
+            ref={canvasRef}
+            className="editor-lanes-canvas"
+            style={{ width: `${canvasWidthPx}px` }}
+          >
             {timelineBeats.beats.length > 0 && (
               <div className="editor-beat-grid" aria-hidden="true">
                 {timelineBeats.beats.map((bMs) => (
@@ -1557,11 +1840,48 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
               />
             )}
 
+            {marquee && marquee.active && (
+              <div
+                className="editor-marquee-box"
+                data-testid="timeline-marquee-box"
+                style={{
+                  left: `${Math.min(marquee.startX, marquee.curX)}px`,
+                  top: `${Math.min(marquee.startY, marquee.curY)}px`,
+                  width: `${Math.abs(marquee.curX - marquee.startX)}px`,
+                  height: `${Math.abs(marquee.curY - marquee.startY)}px`,
+                }}
+                aria-hidden="true"
+              />
+            )}
+
+            {agentPresence && (
+              <div
+                className="editor-agent-cursor"
+                data-testid="agent-live-cursor"
+                style={{ left: `${msToPx(agentPresence.timeMs ?? 0, pxPerSec)}px` }}
+                aria-live="polite"
+              >
+                <div className="editor-agent-cursor__pill">
+                  <span className="editor-agent-cursor__dot" />
+                  <span>{agentPresence.label}</span>
+                </div>
+                <div className="editor-agent-cursor__line" />
+              </div>
+            )}
+
             <TimelineSkimOverlay pxPerSec={pxPerSec} />
             <TimelinePlayheadOverlay pxPerSec={pxPerSec} lanesRef={lanesRef} />
           </div>
         </div>
       </div>
+
+      <TimelineZoomBar
+        lanesRef={lanesRef}
+        canvasWidthPx={canvasWidthPx}
+        totalDurMs={totalDurMs}
+        pxPerSec={pxPerSec}
+        onChangePxPerSec={setPxPerSec}
+      />
 
       {ctxMenu && (
         <div

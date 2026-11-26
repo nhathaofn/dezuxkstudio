@@ -621,6 +621,7 @@ func applyTwoPassLoudnorm(
 	inPath string,
 	outPath string,
 	targetLUFS float64,
+	settings exportSettings,
 ) error {
 	progress.Report(ctx, progress.Update{
 		Percent: 94,
@@ -651,29 +652,20 @@ func applyTwoPassLoudnorm(
 	}
 
 	studioCfg := config.ResolveStudioConfig(o.StudioConfig)
-	audioRate := studioCfg.FFmpegAudioSampleRate
-	if audioRate <= 0 {
-		audioRate = defaultAudioRateHz
+	args := []string{"-y", "-i", inPath}
+	if settings.IsAudioOnly {
+		args = append(args, "-vn")
+	} else {
+		args = append(args, "-c:v", "copy")
 	}
-	audioBitrate := strings.TrimSpace(studioCfg.FFmpegAudioBitrate)
-	if audioBitrate == "" {
-		audioBitrate = defaultAudioBitrate
+	args = append(args, "-af", afApply)
+	args = append(args, resolveAudioExportArgs(settings, studioCfg)...)
+	if settings.Format == "" || settings.Format == contracts.EditorFormatMP4H264 || settings.Format == contracts.EditorFormatMOVProRes {
+		args = append(args, "-movflags", "+faststart")
 	}
-	audioCodec := strings.TrimSpace(studioCfg.FFmpegAudioCodec)
-	if audioCodec == "" {
-		audioCodec = "aac"
-	}
+	args = append(args, outPath)
 
-	res2, err2 := runner.RunWithOptions(runCtx, ffmpegPath, []string{
-		"-y", "-i", inPath,
-		"-c:v", "copy",
-		"-af", afApply,
-		"-c:a", audioCodec,
-		"-ar", strconv.Itoa(audioRate),
-		"-b:a", audioBitrate,
-		"-movflags", "+faststart",
-		outPath,
-	}, runner.RunOptions{})
+	res2, err2 := runner.RunWithOptions(runCtx, ffmpegPath, args, runner.RunOptions{})
 	if err2 != nil {
 		if res2 != nil && res2.Stderr != "" {
 			return fmt.Errorf("%w: %s", err2, lastLines(res2.Stderr, 10))
@@ -683,12 +675,18 @@ func applyTwoPassLoudnorm(
 	return nil
 }
 
-func appendReframeFilter(filters []string, inLabel, outLabel string, seqW, seqH, targetW, targetH int, rx, ry float64) []string {
+func appendReframeFilter(filters []string, inLabel, outLabel string, seqW, seqH, targetW, targetH int, rx, ry float64, sharpen bool) []string {
 	rx = clampF(rx, -1.0, 1.0)
 	ry = clampF(ry, -1.0, 1.0)
+	flags := "lanczos"
+	sharpenPart := ""
+	if sharpen {
+		flags = "lanczos+accurate_rnd+full_chroma_int"
+		sharpenPart = ",unsharp=5:5:0.45:5:5:0.0"
+	}
 	filters = append(filters, fmt.Sprintf(
-		"[%s]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d:(iw-%d)*(0.5+0.5*%.4f):(ih-%d)*(0.5+0.5*%.4f),setsar=1[%s]",
-		inLabel, targetW, targetH, targetW, targetH, targetW, rx, targetH, ry, outLabel,
+		"[%s]scale=%d:%d:force_original_aspect_ratio=increase:flags=%s,crop=%d:%d:(iw-%d)*(0.5+0.5*%.4f):(ih-%d)*(0.5+0.5*%.4f),setsar=1%s[%s]",
+		inLabel, targetW, targetH, flags, targetW, targetH, targetW, rx, targetH, ry, sharpenPart, outLabel,
 	))
 	_ = seqW
 	_ = seqH

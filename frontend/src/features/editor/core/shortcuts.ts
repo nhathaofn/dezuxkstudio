@@ -21,6 +21,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   ripple_delete: "Shift+Delete",
   toggle_sticky: "R",
   toggle_snap: "S",
+  open_command_palette: "Ctrl+P",
 };
 
 export const SHORTCUT_ORDER: ShortcutAction[] = [
@@ -42,6 +43,7 @@ export const SHORTCUT_ORDER: ShortcutAction[] = [
   "add_marker",
   "toggle_sticky",
   "toggle_snap",
+  "open_command_palette",
 ];
 
 export function loadShortcuts(): ShortcutMap {

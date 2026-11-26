@@ -142,6 +142,12 @@ export type EditorExportQuality = (typeof EditorExportQualityValues)[number];
 export const EditorExportEncoderValues = ["auto", "h264_nvenc", "h264_qsv", "h264_amf", "libx264"] as const;
 export type EditorExportEncoder = (typeof EditorExportEncoderValues)[number];
 
+export const EditorExportFormatValues = ["mp4_h264", "webm_vp9", "mov_prores", "audio_mp3", "audio_wav"] as const;
+export type EditorExportFormat = (typeof EditorExportFormatValues)[number];
+
+export const EditorExportUpscaleValues = ["none", "1080p", "4k"] as const;
+export type EditorExportUpscale = (typeof EditorExportUpscaleValues)[number];
+
 export const EditorCacheKindValues = ["waveforms", "filmstrips", "proxies", "analysis", "luts"] as const;
 export type EditorCacheKind = (typeof EditorCacheKindValues)[number];
 
@@ -857,6 +863,8 @@ export interface EditorExportInput {
   project_json: string;
   output_dir?: string;
   output_name?: string;
+  format?: string;
+  upscale?: string;
   encoder?: string;
   quality?: string;
   resolution?: string;
@@ -888,6 +896,8 @@ export interface EditorExportPayload {
   project_id: string;
   output_dir?: string;
   output_name?: string;
+  format?: EditorExportFormat;
+  upscale?: EditorExportUpscale;
   encoder?: EditorExportEncoder;
   quality?: EditorExportQuality;
   resolution?: string;

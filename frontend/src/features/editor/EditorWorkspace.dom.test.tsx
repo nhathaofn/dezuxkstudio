@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Actions, type EditorProjectSnapshot } from "../../contracts/generated";
+import { Actions, NodeTypes, type EditorProjectSnapshot } from "../../contracts/generated";
 import { rtClient } from "../../lib/rtClient";
 import { useAgentDrawerStore } from "../agent/useAgentDrawerStore";
 import { useAgentStore } from "../agent/useAgentStore";
@@ -95,6 +95,9 @@ describe("EditorWorkspace DOM behavior", () => {
       selectedClipIds: [],
       selectedTrackId: null,
       agentHighlightedClipIds: [],
+      agentPresence: null,
+      searchQuery: "",
+      searchHits: null,
       playheadMs: 1200,
       playing: false,
       shuttleRate: 1,
@@ -710,6 +713,321 @@ describe("EditorWorkspace DOM behavior", () => {
               op: "move_clip",
               clip_id: "clip-1",
               target_track_id: "v2",
+            }),
+          ],
+        })
+      );
+    });
+  });
+
+  it("opens Command Palette with Ctrl+P, filters commands, and launches Export dialog", () => {
+    const { container } = render(<EditorWorkspace />);
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const palette = container.querySelector('[data-testid="command-palette"]');
+    expect(palette).toBeTruthy();
+
+    const search = palette!.querySelector("input") as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "Export" } });
+    const options = palette!.querySelectorAll('[role="option"]');
+    expect(options.length).toBeGreaterThanOrEqual(1);
+    expect(options[0].textContent).toMatch(/export/i);
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(container.querySelector('[data-testid="command-palette"]')).toBeNull();
+    expect(container.querySelector(".editor-modal")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(container.querySelector(".editor-modal")).toBeNull();
+
+    // Opening via Ctrl+P again and closing with Escape
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    expect(container.querySelector('[data-testid="command-palette"]')).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(container.querySelector('[data-testid="command-palette"]')).toBeNull();
+  });
+
+  it("reads Format and Upscale dynamically in ExportDialog, auto-syncs filename extension, and disables video options for audio-only", async () => {
+    const snap = buildSnapshot();
+    useEditorStore.setState({ snapshot: snap });
+    useNodeSpecsStore.setState({
+      specs: [
+        {
+          type: NodeTypes.EDITOR_EXPORT,
+          provider: "editor",
+          label: "Export",
+          description: "Export",
+          inputs: [],
+          outputs: [],
+          params: [
+            {
+              name: "format",
+              label: "Format",
+              kind: "select",
+              options: ["mp4_h264", "webm_vp9", "mov_prores", "audio_mp3", "audio_wav"],
+              default: "mp4_h264",
+            },
+            {
+              name: "upscale",
+              label: "Upscale",
+              kind: "select",
+              options: ["none", "1080p", "4k"],
+              default: "none",
+            },
+          ],
+        },
+      ],
+    });
+
+    const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_ENCODERS) {
+        return Promise.resolve({ encoders: [] }) as never;
+      }
+      if (action === Actions.EDITOR_EXPORT) {
+        return Promise.resolve({
+          output_path: "ed-dom-1.mp3",
+          encoder_used: "libmp3lame",
+          width: 0,
+          height: 0,
+          duration_sec: 5,
+        }) as never;
+      }
+      return Promise.resolve(snap) as never;
+    });
+
+    const { container } = render(<EditorWorkspace />);
+    const exportBtn = Array.from(container.querySelectorAll(".editor-topbar__right button")).find(
+      (b) => /export|xuất/i.test(b.textContent ?? "")
+    ) as HTMLButtonElement;
+    fireEvent.click(exportBtn);
+
+    const modal = container.querySelector(".editor-modal")!;
+    const selects = modal.querySelectorAll<HTMLSelectElement>("select");
+    expect(selects.length).toBeGreaterThanOrEqual(8);
+    expect(selects[6].options).toHaveLength(5);
+    expect(selects[7].options).toHaveLength(3);
+
+    fireEvent.change(selects[6], { target: { value: "audio_mp3" } });
+    const nameInput = modal.querySelector('input[type="text"]') as HTMLInputElement;
+    expect(nameInput.value).toBe("ed-dom-1.mp3");
+    expect(selects[0].disabled).toBe(true);
+    expect(selects[2].disabled).toBe(true);
+    expect(selects[3].disabled).toBe(true);
+    expect(selects[4].disabled).toBe(true);
+    expect(selects[7].disabled).toBe(true);
+
+    fireEvent.submit(modal.querySelector("form")!);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_EXPORT,
+        expect.objectContaining({
+          format: "audio_mp3",
+          output_name: "ed-dom-1.mp3",
+        }),
+        expect.anything()
+      );
+    });
+  });
+
+  it("supports Ctrl+Click multi-clip selection and Batch Inspector actions", async () => {
+    const snap = buildSnapshot();
+    snap.document.tracks[0].clips[0] = {
+      ...snap.document.tracks[0].clips[0],
+      kind: "video",
+      media_path: "C:/workspace/a.mp4",
+    };
+    snap.document.tracks[0].clips[1] = {
+      ...snap.document.tracks[0].clips[1],
+      kind: "video",
+      media_path: "C:/workspace/b.mp4",
+    };
+    useEditorStore.setState({ snapshot: snap, selectedClipIds: ["clip-1"], selectedTrackId: "v1" });
+    const requestSpy = vi.spyOn(rtClient, "request").mockResolvedValue(snap as never);
+
+    const { container } = render(<EditorWorkspace />);
+    const clip2El = container.querySelector('[data-clip-id="clip-2"]') as HTMLElement;
+    expect(clip2El).toBeTruthy();
+
+    fireEvent.mouseDown(clip2El, { ctrlKey: true });
+    expect(useEditorStore.getState().selectedClipIds).toEqual(["clip-1", "clip-2"]);
+
+    const batchInspector = container.querySelector('[data-testid="batch-inspector"]');
+    expect(batchInspector).toBeTruthy();
+    expect(batchInspector!.textContent).toContain("2 selected");
+
+    const muteBtn = Array.from(batchInspector!.querySelectorAll("button")).find((b) =>
+      /mute all/i.test(b.textContent ?? "")
+    ) as HTMLButtonElement | undefined;
+    expect(muteBtn).toBeTruthy();
+    fireEvent.click(muteBtn!);
+
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: expect.arrayContaining([
+            expect.objectContaining({ op: "update_clip", clip_id: "clip-1", muted: true }),
+            expect.objectContaining({ op: "update_clip", clip_id: "clip-2", muted: true }),
+          ]),
+        })
+      );
+    });
+  });
+
+  it("filters Media Library by virtual folders, creates a folder inline, and scrubs filmstrip tiles on hover", () => {
+    const snap = buildSnapshot();
+    snap.document.media_bin = [
+      {
+        id: "m-1",
+        media_path: "C:/workspace/broll.mp4",
+        name: "broll_shot.mp4",
+        kind: "video",
+        folder: "B-Roll",
+        duration_ms: 4000,
+        filmstrip_cols: 4,
+        filmstrip_rows: 1,
+      },
+      {
+        id: "m-2",
+        media_path: "C:/workspace/intro.mp4",
+        name: "intro_talking.mp4",
+        kind: "video",
+        duration_ms: 3000,
+      },
+    ];
+    snap.cache_urls = {
+      "m-1": { filmstrip_url: "/api/media/strip_m1.jpg" },
+    };
+    useEditorStore.setState({ snapshot: snap });
+
+    const { container } = render(<EditorWorkspace />);
+    const folderBar = container.querySelector('[data-testid="media-folder-bar"]');
+    expect(folderBar).toBeTruthy();
+    expect(folderBar!.textContent).toContain("B-Roll");
+
+    // Initially All shows both tiles
+    expect(container.querySelectorAll(".editor-media-tile")).toHaveLength(2);
+
+    // Filter to B-Roll
+    const bRollBtn = Array.from(folderBar!.querySelectorAll("button")).find(
+      (b) => b.textContent === "B-Roll"
+    ) as HTMLButtonElement;
+    fireEvent.click(bRollBtn);
+    expect(container.querySelectorAll(".editor-media-tile")).toHaveLength(1);
+
+    // Create a new folder inline
+    const addFolderBtn = Array.from(folderBar!.querySelectorAll("button")).find((b) =>
+      /\+ folder/i.test(b.textContent ?? "")
+    ) as HTMLButtonElement;
+    fireEvent.click(addFolderBtn);
+    const folderInput = folderBar!.querySelector("input") as HTMLInputElement;
+    fireEvent.change(folderInput, { target: { value: "Interviews" } });
+    fireEvent.submit(folderInput.closest("form")!);
+    expect(folderBar!.textContent).toContain("Interviews");
+    expect(container.querySelectorAll(".editor-media-tile")).toHaveLength(0);
+
+    // Switch back to All and test filmstrip hover-scrub on m-1
+    const allBtn = Array.from(folderBar!.querySelectorAll("button")).find(
+      (b) => b.textContent === "All"
+    ) as HTMLButtonElement;
+    fireEvent.click(allBtn);
+
+    const thumbs = container.querySelectorAll<HTMLElement>(".editor-media-tile__thumb");
+    const stripThumb = thumbs[0];
+    vi.spyOn(stripThumb, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 56,
+      right: 100,
+      bottom: 56,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.mouseMove(stripThumb, { clientX: 80, clientY: 20 });
+    expect(stripThumb.querySelector(".editor-media-tile__scrub-bar")).toBeTruthy();
+    expect(stripThumb.style.backgroundPosition).not.toBe("0% 0%");
+    fireEvent.mouseLeave(stripThumb);
+    expect(stripThumb.querySelector(".editor-media-tile__scrub-bar")).toBeNull();
+  });
+
+  it("renders interactive SpeedRampEditor, TimelineZoomBar, PreviewCanvasGizmo toggle, and live agentPresence cursor", async () => {
+    const snap = buildSnapshot();
+    snap.document.tracks[0].clips[0] = {
+      ...snap.document.tracks[0].clips[0],
+      kind: "video",
+      media_id: "m-1",
+      media_path: "C:/workspace/clip.mp4",
+    };
+    snap.document.media_bin = [
+      {
+        id: "m-1",
+        media_path: "C:/workspace/clip.mp4",
+        name: "clip.mp4",
+        kind: "video",
+        duration_ms: 5000,
+      },
+    ];
+    useEditorStore.setState({
+      snapshot: snap,
+      selectedClipIds: ["clip-1"],
+      selectedTrackId: "v1",
+      playheadMs: 500,
+      agentPresence: {
+        label: "Cut Beat",
+        timeMs: 1500,
+        clipIds: ["clip-1"],
+        revision: 4,
+      },
+    });
+    const requestSpy = vi.spyOn(rtClient, "request").mockResolvedValue(snap as never);
+
+    const { container } = render(<EditorWorkspace />);
+
+    expect(container.querySelector('[data-testid="timeline-zoombar"]')).toBeTruthy();
+    const agentCursor = container.querySelector('[data-testid="agent-live-cursor"]');
+    expect(agentCursor).toBeTruthy();
+    expect(agentCursor!.textContent).toContain("Cut Beat");
+
+    expect(container.querySelector('[data-testid="preview-canvas-gizmo"]')).toBeTruthy();
+    const gizmoToggle = container.querySelector(
+      '.editor-preview__right-controls button[aria-label="Toggle Canvas Transform Gizmo"]'
+    ) as HTMLButtonElement;
+    expect(gizmoToggle).toBeTruthy();
+    fireEvent.click(gizmoToggle);
+    expect(container.querySelector('[data-testid="preview-canvas-gizmo"]')).toBeNull();
+
+    const rampRoot = container.querySelector('[data-testid="speed-ramp-editor"]');
+    expect(rampRoot).toBeTruthy();
+    const svg = rampRoot!.querySelector("svg.editor-inspector__svg") as SVGSVGElement;
+    expect(svg).toBeTruthy();
+    expect(svg.querySelector("polyline")).toBeTruthy();
+
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 40,
+      right: 100,
+      bottom: 40,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.click(svg, { clientX: 50, clientY: 10 });
+
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: [
+            expect.objectContaining({
+              op: "update_clip",
+              clip_id: "clip-1",
+              speed_ramp: expect.objectContaining({
+                points: expect.arrayContaining([expect.objectContaining({ time_ratio: 0.5 })]),
+              }),
             }),
           ],
         })
