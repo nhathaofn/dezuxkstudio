@@ -17,8 +17,10 @@ import type { Clip, Track } from "../../../contracts/generated";
 import { useT } from "../../../lib/i18n";
 import { resolveMediaHttpUrl } from "../../../lib/rtClient/media";
 import { useConnectionStore } from "../../connection/useConnectionStore";
+import { evaluateClipAnimatedState } from "../core/keyframes";
 import {
   computeClipFadeAlpha,
+  evaluateClipOpacity,
   evaluateClipTransform,
   evaluateSpeedMultiplier,
   resolveActiveCaptionAtTime,
@@ -84,6 +86,8 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   const reframeGuide = useEditorStore((s) => s.reframeGuide);
   const setReframeGuide = useEditorStore((s) => s.setReframeGuide);
   const signedAssetUrls = useEditorStore((s) => s.signedAssetUrls);
+  const gizmoEnabled = useEditorStore((s) => s.gizmoEnabled);
+  const setGizmoEnabled = useEditorStore((s) => s.setGizmoEnabled);
   const setPlayheadMs = useEditorStore((s) => s.setPlayheadMs);
   const setPlaying = useEditorStore((s) => s.setPlaying);
   const setLoopInOut = useEditorStore((s) => s.setLoopInOut);
@@ -105,7 +109,6 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   const [renderMode, setRenderMode] = useState<"webgl2" | "canvas2d">("canvas2d");
   const [editingTc, setEditingTc] = useState(false);
   const [tcDraft, setTcDraft] = useState("");
-  const [gizmoEnabled, setGizmoEnabled] = useState(true);
 
   const doc = snapshot?.document ?? null;
   const durationMs = useMemo(() => computeDocumentDurationMs(doc), [doc]);
@@ -213,7 +216,8 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
       for (const item of visuals) {
         const mergedClip = editorClock.mergeClipWithOverride(item.clip);
         const { sourceTimeMs, clipTimeMs, track } = item;
-        const opacity = (mergedClip.opacity ?? 1) * computeClipFadeAlpha(mergedClip, clipTimeMs);
+        const anim = evaluateClipAnimatedState(mergedClip, clipTimeMs);
+        const opacity = evaluateClipOpacity(mergedClip, clipTimeMs);
         const transform = evaluateClipTransform(mergedClip, clipTimeMs);
         const grade = resolveEffectiveGrade(mergedClip.grade);
         if (mergedClip.grade?.lut_path && !s.lutCache[mergedClip.grade.lut_path]) {
@@ -282,7 +286,14 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             transition,
           });
         } else if (mergedClip.kind === "text") {
-          layers.push({ kind: "text", opacity, textStyle: mergedClip.text_style ?? null });
+          const textStyle = mergedClip.text_style
+            ? {
+                ...mergedClip.text_style,
+                pos_x: anim.textPosX,
+                pos_y: anim.textPosY,
+              }
+            : null;
+          layers.push({ kind: "text", opacity, textStyle });
         } else if (mergedClip.kind === "image") {
           const url = resolveClipUrlFromState(mergedClip);
           const img = url ? pool.acquireImage(mergedClip.id, url) : undefined;
@@ -381,20 +392,25 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
         const url = resolveClipUrlFromState(mergedClip);
         if (!url) continue;
         const aud = pool.acquireAudio(mergedClip.id, url);
+        const anim = evaluateClipAnimatedState(mergedClip, clipTimeMs);
         const audioFade = computeClipFadeAlpha(mergedClip, clipTimeMs);
         const audioRate = evaluateSpeedMultiplier(mergedClip, clipTimeMs) * (s.shuttleRate || 1);
         editorAudioEngine.attachElement(
           mergedClip.id,
           track.id,
           aud,
-          mergedClip.gain_db ?? 0,
+          anim.gainDB,
           Boolean(mergedClip.muted),
           audioFade,
           audioRate
         );
+        const mediaKey = mergedClip.media_id || mergedClip.id;
+        if (s.toggles.audioScrub && !editorAudioEngine.hasPcmBuffer(mediaKey)) {
+          void editorAudioEngine.decodeAudioUrl(mediaKey, url);
+        }
         const targetSec = sourceTimeMs / 1000;
         if (s.playing && s.shuttleRate > 0 && !mergedClip.reversed) {
-          if (!aud.seeking && Math.abs(aud.currentTime - targetSec) > 0.2) {
+          if (!aud.seeking && Math.abs(aud.currentTime - targetSec) > 0.075) {
             try {
               aud.currentTime = targetSec;
             } catch {
@@ -410,7 +426,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
         ) {
           if (!aud.seeking) {
             if (hasMovedForScrub) {
-              editorAudioEngine.triggerScrubGrain(mergedClip.id, aud, targetSec);
+              editorAudioEngine.triggerScrubGrain(mergedClip.id, aud, targetSec, mediaKey);
             } else if (Math.abs(aud.currentTime - targetSec) > 0.04) {
               try {
                 aud.currentTime = targetSec;
@@ -491,6 +507,35 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
       editorAudioEngine.resetProjectGraph();
     };
   }, [snapshot?.record.id]);
+
+  // Pre-decode active audio & media-bin PCM buffers whenever audio scrub is enabled.
+  useEffect(() => {
+    if (!doc || !toggles.audioScrub) return;
+    for (const tr of doc.tracks) {
+      if (tr.kind !== "audio") continue;
+      for (const cl of tr.clips) {
+        const mediaKey = cl.media_id || cl.id;
+        if (editorAudioEngine.hasPcmBuffer(mediaKey)) continue;
+        const url = resolveClipUrlFromState(cl);
+        if (url) {
+          void editorAudioEngine.decodeAudioUrl(mediaKey, url);
+        }
+      }
+    }
+    for (const item of doc.media_bin) {
+      if (item.kind !== "audio" && !item.has_audio) continue;
+      if (editorAudioEngine.hasPcmBuffer(item.id)) continue;
+      const proxyUrl = snapshot?.cache_urls?.[item.id]?.proxy_url;
+      const url = proxyUrl
+        ? resolveMediaHttpUrl(proxyUrl, endpoint)
+        : item.asset_id && signedAssetUrls[item.asset_id]
+          ? signedAssetUrls[item.asset_id]
+          : "";
+      if (url) {
+        void editorAudioEngine.decodeAudioUrl(item.id, url);
+      }
+    }
+  }, [doc, snapshot, toggles.audioScrub, endpoint, signedAssetUrls, resolveClipUrlFromState]);
 
   useEffect(() => {
     if (!doc) return;
@@ -633,7 +678,12 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
     <section className="editor-pane editor-preview" aria-label={t("editor.preview.title")}>
       <div className="editor-preview__stage">
         <div ref={frameRef} className="editor-preview__frame">
-          <canvas key={canvasKey} ref={canvasRef} className="editor-preview__canvas" />
+          <canvas
+            key={canvasKey}
+            ref={canvasRef}
+            className="editor-preview__canvas"
+            data-render-mode={renderMode}
+          />
 
           {doc && totalClipCount === 0 && (
             <div className="editor-preview__empty">
@@ -717,9 +767,6 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             className={`editor-preview__pill ${!playing && toggles.skim && editorClock.getSkimMs() != null ? "" : "editor-preview__pill--hidden"}`}
           >
             {t("editor.preview.skimBadge")}
-          </span>
-          <span className="editor-preview__pill">
-            {renderMode === "webgl2" ? t("editor.preview.modeWebgl2") : t("editor.preview.mode2d")}
           </span>
         </div>
       </div>
@@ -851,7 +898,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             variant={gizmoEnabled ? "secondary" : "ghost"}
             size="xs"
             iconOnly
-            onClick={() => setGizmoEnabled((v) => !v)}
+            onClick={() => setGizmoEnabled(!gizmoEnabled)}
             title={t("editor.preview.transformGizmo")}
             aria-label={t("editor.preview.transformGizmo")}
           >
