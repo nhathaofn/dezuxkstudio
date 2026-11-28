@@ -1,11 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Command, Download, Keyboard, Redo2, Undo2 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { ErrorText } from "../../../components/ui/ErrorText";
+import type { EditorKeyframeProperty } from "../../../contracts/generated";
 import { getBridge, isDesktop } from "../../../lib/bridge";
 import { useT } from "../../../lib/i18n";
 import { uploadMediaFile } from "../../../lib/rtClient/media";
 import { useConnectionStore } from "../../connection/useConnectionStore";
+import {
+  evaluateClipAnimatedState,
+  findPrevNextKeyframeTime,
+  removeKeyframePoint,
+  upsertKeyframePoint,
+} from "../core/keyframes";
 import { isEditableTarget, loadShortcuts, matchShortcutAction } from "../core/shortcuts";
 import { stepFrames } from "../core/timelineMath";
 import type { ShortcutMap } from "../core/types";
@@ -24,6 +31,8 @@ export const EditorWorkspace: React.FC = () => {
   const t = useT();
   const snapshot = useEditorStore((s) => s.snapshot);
   const paneSizes = useEditorStore((s) => s.paneSizes);
+  const selectedClipIds = useEditorStore((s) => s.selectedClipIds);
+  const playing = useEditorStore((s) => s.playing);
   const error = useEditorStore((s) => s.error);
   const clearError = useEditorStore((s) => s.clearError);
   const closeProject = useEditorStore((s) => s.closeProject);
@@ -39,6 +48,8 @@ export const EditorWorkspace: React.FC = () => {
   const [viewerOnly, setViewerOnly] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
+
+  const closePalette = useCallback(() => setShowPalette(false), []);
 
   const splitCleanupRef = useRef<(() => void) | null>(null);
   const quickFileRef = useRef<HTMLInputElement>(null);
@@ -223,18 +234,25 @@ export const EditorWorkspace: React.FC = () => {
 
   const commandItems = useMemo<CommandPaletteItem[]>(() => {
     if (!snapshot) return [];
-    const st = useEditorStore.getState();
     const doc = snapshot.document;
     const fps = doc.fps || 30;
-    const curMs = editorClock.getPlayheadMs();
-    const selectedId = st.selectedClipIds[0];
-    const hasSel = st.selectedClipIds.length > 0;
+    const selectedId = selectedClipIds[0];
+    const hasSel = selectedClipIds.length > 0;
     const hasMedia = doc.media_bin.length > 0;
+    const selectedClip = selectedId
+      ? (doc.tracks.flatMap((tr) => tr.clips).find((c) => c.id === selectedId) ?? null)
+      : null;
+    const isVisualNonText = Boolean(
+      selectedClip &&
+      (selectedClip.kind === "video" ||
+        selectedClip.kind === "image" ||
+        selectedClip.kind === "solid")
+    );
     return [
       {
         id: "play-pause",
         category: t("editor.commandPalette.catPlayback"),
-        label: st.playing ? t("editor.preview.pause") : t("editor.preview.play"),
+        label: playing ? t("editor.preview.pause") : t("editor.preview.play"),
         shortcut: shortcuts.toggle_play,
         keywords: "play pause transport",
         onRun: () => useEditorStore.getState().setPlaying(!useEditorStore.getState().playing),
@@ -246,7 +264,7 @@ export const EditorWorkspace: React.FC = () => {
         shortcut: shortcuts.step_back,
         onRun: () => {
           useEditorStore.getState().setPlaying(false);
-          useEditorStore.getState().setPlayheadMs(stepFrames(curMs, fps, -1));
+          useEditorStore.getState().setPlayheadMs(stepFrames(editorClock.getPlayheadMs(), fps, -1));
         },
       },
       {
@@ -256,7 +274,7 @@ export const EditorWorkspace: React.FC = () => {
         shortcut: shortcuts.step_forward,
         onRun: () => {
           useEditorStore.getState().setPlaying(false);
-          useEditorStore.getState().setPlayheadMs(stepFrames(curMs, fps, 1));
+          useEditorStore.getState().setPlayheadMs(stepFrames(editorClock.getPlayheadMs(), fps, 1));
         },
       },
       {
@@ -267,7 +285,10 @@ export const EditorWorkspace: React.FC = () => {
         onRun: () =>
           void useEditorStore
             .getState()
-            .applyOps([{ op: "set_in_out", in_point_ms: curMs }], t("editor.op.setIn")),
+            .applyOps(
+              [{ op: "set_in_out", in_point_ms: editorClock.getPlayheadMs() }],
+              t("editor.op.setIn")
+            ),
       },
       {
         id: "set-out",
@@ -277,7 +298,10 @@ export const EditorWorkspace: React.FC = () => {
         onRun: () =>
           void useEditorStore
             .getState()
-            .applyOps([{ op: "set_in_out", out_point_ms: curMs }], t("editor.op.setOut")),
+            .applyOps(
+              [{ op: "set_in_out", out_point_ms: editorClock.getPlayheadMs() }],
+              t("editor.op.setOut")
+            ),
       },
       {
         id: "add-marker",
@@ -291,7 +315,7 @@ export const EditorWorkspace: React.FC = () => {
                 op: "add_marker",
                 marker: {
                   id: "",
-                  time_ms: curMs,
+                  time_ms: editorClock.getPlayheadMs(),
                   name: t("editor.timeline.defaultMarkerName"),
                 },
               },
@@ -299,6 +323,13 @@ export const EditorWorkspace: React.FC = () => {
             t("editor.op.addMarker")
           ),
       },
+      ...doc.markers.map((mk) => ({
+        id: `jump-marker-${mk.id}`,
+        category: t("editor.commandPalette.catTimeline"),
+        label: t("editor.commandPalette.jumpMarker", { name: mk.name }),
+        keywords: `marker jump ${mk.name}`,
+        onRun: () => useEditorStore.getState().setPlayheadMs(mk.time_ms),
+      })),
       {
         id: "split-clip",
         category: t("editor.commandPalette.catEdit"),
@@ -342,6 +373,105 @@ export const EditorWorkspace: React.FC = () => {
         },
       },
       {
+        id: "toggle-keyframe",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.commandPalette.toggleKeyframe"),
+        keywords: "keyframe animate toggle scale opacity gain",
+        disabled: !selectedClip,
+        onRun: () => {
+          const curSt = useEditorStore.getState();
+          const cid = curSt.selectedClipIds[0];
+          const target = cid
+            ? curSt.snapshot?.document.tracks.flatMap((tr) => tr.clips).find((c) => c.id === cid)
+            : null;
+          if (!target) return;
+          const prop: EditorKeyframeProperty =
+            target.kind === "audio" ? "gain_db" : target.kind === "text" ? "opacity" : "scale";
+          const clipTimeMs = Math.max(
+            0,
+            Math.min(target.duration_ms, Math.round(editorClock.getPlayheadMs() - target.start_ms))
+          );
+          const nav = findPrevNextKeyframeTime(target.keyframes, prop, clipTimeMs);
+          if (nav.atCurrent) {
+            const nextTracks = removeKeyframePoint(target.keyframes, prop, clipTimeMs);
+            void curSt.applyOps(
+              [{ op: "update_clip", clip_id: target.id, keyframes: nextTracks }],
+              t("editor.op.keyframes")
+            );
+          } else {
+            const anim = evaluateClipAnimatedState(target, clipTimeMs);
+            const val =
+              prop === "gain_db" ? anim.gainDB : prop === "opacity" ? anim.opacity : anim.scale;
+            const nextTracks = upsertKeyframePoint(
+              target.keyframes,
+              prop,
+              clipTimeMs,
+              val,
+              "linear",
+              target.duration_ms,
+              target.kind
+            );
+            void curSt.applyOps(
+              [{ op: "update_clip", clip_id: target.id, keyframes: nextTracks }],
+              t("editor.op.keyframes")
+            );
+          }
+        },
+      },
+      {
+        id: "apply-dissolve",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.commandPalette.applyDissolve"),
+        keywords: "transition dissolve fade",
+        disabled: !isVisualNonText,
+        onRun: () => {
+          const curSt = useEditorStore.getState();
+          const cid = curSt.selectedClipIds[0];
+          const target = cid
+            ? curSt.snapshot?.document.tracks.flatMap((tr) => tr.clips).find((c) => c.id === cid)
+            : null;
+          if (
+            target &&
+            (target.kind === "video" || target.kind === "image" || target.kind === "solid")
+          ) {
+            void curSt.applyOps(
+              [
+                {
+                  op: "update_clip",
+                  clip_id: target.id,
+                  transition_in: { kind: "dissolve", duration_ms: 500 },
+                },
+              ],
+              t("editor.op.transition")
+            );
+          }
+        },
+      },
+      {
+        id: "reset-transform",
+        category: t("editor.commandPalette.catEdit"),
+        label: t("editor.commandPalette.resetTransform"),
+        keywords: "reset transform scale position rotation crop",
+        disabled: !isVisualNonText,
+        onRun: () => {
+          const curSt = useEditorStore.getState();
+          const cid = curSt.selectedClipIds[0];
+          const target = cid
+            ? curSt.snapshot?.document.tracks.flatMap((tr) => tr.clips).find((c) => c.id === cid)
+            : null;
+          if (
+            target &&
+            (target.kind === "video" || target.kind === "image" || target.kind === "solid")
+          ) {
+            editorClock.setClipOverride(target.id, null);
+            void curSt.applyOps(
+              [{ op: "update_clip", clip_id: target.id, clear_transform: true }],
+              t("editor.op.transform")
+            );
+          }
+        },
+      },
+      {
         id: "undo",
         category: t("editor.commandPalette.catEdit"),
         label: t("editor.workspace.undo"),
@@ -372,6 +502,13 @@ export const EditorWorkspace: React.FC = () => {
         onRun: () => useEditorStore.getState().toggleOption("snap"),
       },
       {
+        id: "toggle-audio-scrub",
+        category: t("editor.commandPalette.catTimeline"),
+        label: t("editor.commandPalette.toggleAudioScrub"),
+        keywords: "audio scrub sound waveform",
+        onRun: () => useEditorStore.getState().toggleOption("audioScrub"),
+      },
+      {
         id: "toggle-razor",
         category: t("editor.commandPalette.catTimeline"),
         label: t("editor.timeline.toolRazor"),
@@ -380,6 +517,44 @@ export const EditorWorkspace: React.FC = () => {
           const curTool = useEditorStore.getState().toolMode;
           useEditorStore.getState().setToolMode(curTool === "razor" ? "select" : "razor");
         },
+      },
+      {
+        id: "toggle-gizmo",
+        category: t("editor.commandPalette.catPlayback"),
+        label: t("editor.commandPalette.toggleGizmo"),
+        keywords: "gizmo preview transform overlay handles",
+        onRun: () => {
+          const curSt = useEditorStore.getState();
+          curSt.setGizmoEnabled(!curSt.gizmoEnabled);
+        },
+      },
+      {
+        id: "inspector-basic",
+        category: t("editor.commandPalette.catProject"),
+        label: t("editor.commandPalette.inspectorBasic"),
+        keywords: "inspector tab basic transform",
+        onRun: () => useEditorStore.getState().setInspectorTab("basic"),
+      },
+      {
+        id: "inspector-color",
+        category: t("editor.commandPalette.catProject"),
+        label: t("editor.commandPalette.inspectorColor"),
+        keywords: "inspector tab color grade lut",
+        onRun: () => useEditorStore.getState().setInspectorTab("color"),
+      },
+      {
+        id: "inspector-speed",
+        category: t("editor.commandPalette.catProject"),
+        label: t("editor.commandPalette.inspectorSpeed"),
+        keywords: "inspector tab speed ramp",
+        onRun: () => useEditorStore.getState().setInspectorTab("speed"),
+      },
+      {
+        id: "inspector-audio",
+        category: t("editor.commandPalette.catProject"),
+        label: t("editor.commandPalette.inspectorAudio"),
+        keywords: "inspector tab audio gain fade",
+        onRun: () => useEditorStore.getState().setInspectorTab("audio"),
       },
       {
         id: "auto-level",
@@ -414,7 +589,7 @@ export const EditorWorkspace: React.FC = () => {
         onRun: () => setShowShortcuts(true),
       },
     ];
-  }, [snapshot, shortcuts, t]);
+  }, [snapshot, selectedClipIds, playing, shortcuts, t]);
 
   if (!snapshot) return null;
 
@@ -648,11 +823,7 @@ export const EditorWorkspace: React.FC = () => {
         </>
       )}
 
-      <CommandPalette
-        open={showPalette}
-        items={commandItems}
-        onClose={() => setShowPalette(false)}
-      />
+      <CommandPalette open={showPalette} items={commandItems} onClose={closePalette} />
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showShortcuts && (
         <ShortcutsDialog onClose={() => setShowShortcuts(false)} onUpdated={setShortcuts} />

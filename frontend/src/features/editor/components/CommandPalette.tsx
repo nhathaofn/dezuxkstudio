@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useT } from "../../../lib/i18n";
 
@@ -45,35 +45,51 @@ const CommandPaletteInner: React.FC<{
   const clampedIdx =
     filtered.length === 0 ? -1 : Math.max(0, Math.min(filtered.length - 1, activeIdx));
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
+  const handlePaletteKey = useCallback(
+    (e: { key: string; preventDefault: () => void; stopPropagation: () => void }): boolean => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         onClose();
-      } else if (e.key === "ArrowDown") {
+        return true;
+      }
+      if (e.key === "ArrowDown") {
         e.preventDefault();
         e.stopPropagation();
         setActiveIdx((i) => (filtered.length === 0 ? 0 : (i + 1) % filtered.length));
-      } else if (e.key === "ArrowUp") {
+        return true;
+      }
+      if (e.key === "ArrowUp") {
         e.preventDefault();
         e.stopPropagation();
         setActiveIdx((i) =>
           filtered.length === 0 ? 0 : (i - 1 + filtered.length) % filtered.length
         );
-      } else if (e.key === "Enter" && clampedIdx >= 0) {
+        return true;
+      }
+      if (e.key === "Enter" && clampedIdx >= 0) {
         e.preventDefault();
         e.stopPropagation();
         const chosen = filtered[clampedIdx];
         if (chosen && !chosen.disabled) {
-          chosen.onRun();
           onClose();
+          chosen.onRun();
         }
+        return true;
       }
+      return false;
+    },
+    [filtered, clampedIdx, onClose]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.target === inputRef.current) return;
+      handlePaletteKey(e);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [filtered, clampedIdx, onClose]);
+  }, [handlePaletteKey]);
 
   return (
     <div className="editor-cmdpalette-backdrop" role="presentation" onClick={onClose}>
@@ -95,6 +111,9 @@ const CommandPaletteInner: React.FC<{
             onChange={(e) => {
               setQuery(e.target.value);
               setActiveIdx(0);
+            }}
+            onKeyDown={(e) => {
+              handlePaletteKey(e);
             }}
             placeholder={t("editor.commandPalette.placeholder")}
             aria-label={t("editor.commandPalette.placeholder")}
