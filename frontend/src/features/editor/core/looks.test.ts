@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorFadeCurveValues } from "../../../contracts/generated";
 import {
   computeClipFadeAlpha,
+  evaluateClipOpacity,
   evaluateClipTransform,
   evaluateFadeCurve,
   evaluateSpeedMultiplier,
@@ -80,6 +81,66 @@ describe("editor looks, curves, motion, speed ramp, and captions", () => {
     expect(mid.scale).toBeCloseTo(1.2 * 1.25, 4);
     expect(mid.posX).toBeCloseTo(0.2, 4);
     expect(mid.posY).toBeCloseTo(-0.05, 4);
+  });
+
+  it("overrides transform properties with keyframes while preserving zoom_move on unkeyframed axes and evaluates keyframed opacity", () => {
+    const tr = evaluateClipTransform(
+      {
+        duration_ms: 2000,
+        transform: {
+          scale: 1.0,
+          pos_x: 0,
+          zoom_move: {
+            enabled: true,
+            start_scale: 1.0,
+            end_scale: 2.0,
+            start_x: 0,
+            end_x: 0.4,
+          },
+        },
+        keyframes: [
+          {
+            property: "scale",
+            points: [
+              { time_ms: 0, value: 3.0, easing: "linear" },
+              { time_ms: 2000, value: 1.0, easing: "linear" },
+            ],
+          },
+          {
+            property: "rotation",
+            points: [
+              { time_ms: 0, value: 0, easing: "linear" },
+              { time_ms: 2000, value: 90, easing: "linear" },
+            ],
+          },
+        ],
+      },
+      1000
+    );
+    expect(tr.scale).toBeCloseTo(2.0, 4);
+    expect(tr.rotation).toBeCloseTo(45, 4);
+    expect(tr.posX).toBeCloseTo(0.2, 4); // falls back to zoom_move
+
+    const opacity = evaluateClipOpacity(
+      {
+        duration_ms: 2000,
+        opacity: 0.5,
+        fade_in_ms: 1000,
+        fade_in_curve: "linear",
+        keyframes: [
+          {
+            property: "opacity",
+            points: [
+              { time_ms: 0, value: 0.4, easing: "linear" },
+              { time_ms: 2000, value: 0.8, easing: "linear" },
+            ],
+          },
+        ],
+      },
+      500
+    );
+    // Keyframed opacity at 500ms = 0.5, fade_in at 500/1000 = 0.5 => 0.25
+    expect(opacity).toBeCloseTo(0.25, 5);
   });
 
   it("integrates keyframed SpeedRamp into source frame offset cleanly", () => {

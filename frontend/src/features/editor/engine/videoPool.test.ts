@@ -139,4 +139,109 @@ describe("EditorVideoPool", () => {
     vi.unstubAllGlobals();
     pool.disposeAll();
   });
+
+  it("schedules and cancels requestVideoFrameCallback and enforces 24-bucket LRU ImageBitmap close lifecycle", async () => {
+    const onFrameReady = vi.fn();
+    const pool = new EditorVideoPool({ onFrameReady });
+
+    let nextHandle = 100;
+    const rVFCCallbacks = new Map<number, () => void>();
+    const cancelSpy = vi.fn((handle: number) => {
+      rVFCCallbacks.delete(handle);
+    });
+
+    const origCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+      const el = origCreateElement(tag);
+      if (tag === "video") {
+        Object.defineProperty(el, "requestVideoFrameCallback", {
+          configurable: true,
+          value: (cb: () => void) => {
+            const h = ++nextHandle;
+            rVFCCallbacks.set(h, cb);
+            return h;
+          },
+        });
+        Object.defineProperty(el, "cancelVideoFrameCallback", {
+          configurable: true,
+          value: cancelSpy,
+        });
+      }
+      if (tag === "canvas") {
+        Object.defineProperty(el, "getContext", {
+          configurable: true,
+          value: () => ({ drawImage: vi.fn() }),
+        });
+      }
+      return el;
+    });
+
+    const closedBitmaps: ReturnType<typeof vi.fn>[] = [];
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async (src: HTMLCanvasElement) => {
+        const close = vi.fn();
+        closedBitmaps.push(close);
+        return {
+          width: src.width || 320,
+          height: src.height || 180,
+          close,
+        } as unknown as ImageBitmap;
+      })
+    );
+
+    const vid = pool.acquireVideo("bmp-1", "http://localhost/bmp.mp4");
+    let seeking = false;
+    let paused = false;
+    Object.defineProperty(vid, "videoWidth", { get: () => 320, configurable: true });
+    Object.defineProperty(vid, "videoHeight", { get: () => 180, configurable: true });
+    Object.defineProperty(vid, "readyState", { get: () => 4, configurable: true });
+    Object.defineProperty(vid, "seeking", { get: () => seeking, configurable: true });
+    Object.defineProperty(vid, "paused", { get: () => paused, configurable: true });
+
+    // rVFC callback fires onFrameReady and reschedules while playing
+    expect(rVFCCallbacks.size).toBe(1);
+    const firstHandle = [...rVFCCallbacks.keys()][0];
+    rVFCCallbacks.get(firstHandle)?.();
+    rVFCCallbacks.delete(firstHandle);
+    expect(onFrameReady).toHaveBeenCalledTimes(1);
+    expect(rVFCCallbacks.size).toBe(1);
+
+    // Populate 26 distinct 250ms buckets -> LRU caps at 24 and closes evicted bitmaps
+    const clip = {
+      id: "bmp-1",
+      track_id: "v1",
+      kind: "video" as const,
+      name: "bmp.mp4",
+      start_ms: 0,
+      duration_ms: 10000,
+    };
+    for (let i = 0; i < 26; i++) {
+      pool.resolveVideoDrawSource(clip, vid, i * 250);
+    }
+    // Wait for async createImageBitmap upgrades on the remaining 24 entries
+    await new Promise((r) => setTimeout(r, 0));
+    expect(closedBitmaps.length).toBe(26);
+    // First 2 canvases were evicted synchronously before ImageBitmap resolved, so their upgraded bitmaps closed immediately
+    expect(closedBitmaps[0]).toHaveBeenCalledTimes(1);
+    expect(closedBitmaps[1]).toHaveBeenCalledTimes(1);
+
+    // While seeking, cached bucket is returned directly instead of null or filmstrip
+    seeking = true;
+    paused = true;
+    const seekHit = pool.resolveVideoDrawSource(clip, vid, 25 * 250 + 50);
+    expect(seekHit).not.toBeNull();
+    expect(seekHit?.width).toBe(320);
+
+    // disposeVideo cancels active rVFC handle and closes all remaining cached bitmaps
+    const activeHandle = [...rVFCCallbacks.keys()][0];
+    pool.disposeVideo("bmp-1");
+    expect(cancelSpy).toHaveBeenCalledWith(activeHandle);
+    for (const closeFn of closedBitmaps) {
+      expect(closeFn).toHaveBeenCalledTimes(1);
+    }
+
+    vi.unstubAllGlobals();
+    pool.disposeAll();
+  });
 });

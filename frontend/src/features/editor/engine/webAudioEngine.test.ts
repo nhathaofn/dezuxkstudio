@@ -4,10 +4,23 @@ import type { Track } from "../../../contracts/generated";
 import { computePeakMeterDB, dbToLinear, WebAudioEngine } from "./webAudioEngine";
 
 interface MockGainNode {
-  gain: { value: number };
+  gain: {
+    value: number;
+    setValueAtTime: ReturnType<typeof vi.fn>;
+    linearRampToValueAtTime: ReturnType<typeof vi.fn>;
+  };
   connect: ReturnType<typeof vi.fn>;
   disconnect: ReturnType<typeof vi.fn>;
   connectedTargets: unknown[];
+}
+
+interface MockBufferSourceNode {
+  buffer: AudioBuffer | null;
+  onended: (() => void) | null;
+  connect: ReturnType<typeof vi.fn>;
+  disconnect: ReturnType<typeof vi.fn>;
+  start: ReturnType<typeof vi.fn>;
+  stop: ReturnType<typeof vi.fn>;
 }
 
 interface MockAnalyserNode {
@@ -29,15 +42,19 @@ interface MockAudioEnv {
   gainNodes: MockGainNode[];
   analyserNodes: MockAnalyserNode[];
   sourceNodes: MockMediaSourceNode[];
+  bufferSourceNodes: MockBufferSourceNode[];
   AudioCtxCtor: new () => MockAudioContextInstance;
 }
 
 interface MockAudioContextInstance {
   state: AudioContextState;
+  currentTime: number;
   destination: object;
   createGain: ReturnType<typeof vi.fn>;
   createAnalyser: ReturnType<typeof vi.fn>;
   createMediaElementSource: ReturnType<typeof vi.fn>;
+  createBufferSource: ReturnType<typeof vi.fn>;
+  decodeAudioData: ReturnType<typeof vi.fn>;
   resume: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
 }
@@ -47,15 +64,21 @@ function installMockAudioContext(initialState: AudioContextState = "running"): M
   const gainNodes: MockGainNode[] = [];
   const analyserNodes: MockAnalyserNode[] = [];
   const sourceNodes: MockMediaSourceNode[] = [];
+  const bufferSourceNodes: MockBufferSourceNode[] = [];
 
   class MockAudioContext implements MockAudioContextInstance {
     state: AudioContextState = initialState;
+    currentTime = 1.5;
     destination = {};
 
     createGain = vi.fn(() => {
       const connectedTargets: unknown[] = [];
       const node: MockGainNode = {
-        gain: { value: 1 },
+        gain: {
+          value: 1,
+          setValueAtTime: vi.fn(),
+          linearRampToValueAtTime: vi.fn(),
+        },
         connectedTargets,
         connect: vi.fn((dest: unknown) => {
           connectedTargets.push(dest);
@@ -96,6 +119,23 @@ function installMockAudioContext(initialState: AudioContextState = "running"): M
       return node;
     });
 
+    createBufferSource = vi.fn(() => {
+      const node: MockBufferSourceNode = {
+        buffer: null,
+        onended: null,
+        connect: vi.fn((dest: unknown) => dest),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
+      bufferSourceNodes.push(node);
+      return node;
+    });
+
+    decodeAudioData = vi.fn(async (buf: ArrayBuffer) => {
+      return { duration: Math.max(1, buf.byteLength / 1000) } as unknown as AudioBuffer;
+    });
+
     resume = vi.fn(async () => {
       this.state = "running";
     });
@@ -120,6 +160,7 @@ function installMockAudioContext(initialState: AudioContextState = "running"): M
     gainNodes,
     analyserNodes,
     sourceNodes,
+    bufferSourceNodes,
     AudioCtxCtor: MockAudioContext,
   };
 }
@@ -140,6 +181,7 @@ describe("WebAudioEngine", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     Object.defineProperty(window, "AudioContext", {
       configurable: true,
       writable: true,
@@ -244,7 +286,6 @@ describe("WebAudioEngine", () => {
     engine.attachElement("c2", "a2", el2);
     engine.attachElement("c3", "a3", el3);
 
-    // Track gains in gainNodes: master=[0], a1=[1], c1=[2], a2=[3], c2=[4], a3=[5], c3=[6]
     const gainA1 = env.gainNodes[1];
     const gainA2 = env.gainNodes[3];
     const gainA3 = env.gainNodes[5];
@@ -256,13 +297,11 @@ describe("WebAudioEngine", () => {
       { id: "a3", kind: "audio", name: "A3", muted: false, solo: false, gain_db: -6, clips: [] },
     ];
 
-    // No audio track soloed (video track solo ignored): unmuted tracks audible, muted track 0.
     engine.syncTrackMix(baseTracks);
     expect(gainA1.gain.value).toBeCloseTo(1, 6);
     expect(gainA2.gain.value).toBe(0);
     expect(gainA3.gain.value).toBeCloseTo(dbToLinear(-6), 6);
 
-    // Solo a2 (which is muted) and solo a3 (unmuted): a1 muted by solo, a2 muted beats solo, a3 audible.
     engine.syncTrackMix([
       baseTracks[0],
       baseTracks[1],
@@ -273,7 +312,6 @@ describe("WebAudioEngine", () => {
     expect(gainA2.gain.value).toBe(0);
     expect(gainA3.gain.value).toBeCloseTo(dbToLinear(6), 6);
 
-    // Pre-stored gain applies when a new track chain is lazily created later.
     engine.syncTrackMix([
       { id: "a4", kind: "audio", name: "A4", muted: false, solo: false, gain_db: -12, clips: [] },
     ]);
@@ -300,14 +338,12 @@ describe("WebAudioEngine", () => {
     const el = createFakeMediaElement();
     engine.attachElement("c1", "a1", el);
 
-    // analyserNodes: [0]=masterAnalyser, [1]=a1 analyser
     env.analyserNodes[0].samplesToFill = [0, 0.5, -0.25];
     env.analyserNodes[1].samplesToFill = [0.25, -0.1];
 
     expect(engine.getMasterLevelDB()).toBeCloseTo(20 * Math.log10(0.5), 5);
     expect(engine.getTrackLevelDB("a1")).toBeCloseTo(20 * Math.log10(0.25), 5);
 
-    // resetProjectGraph disconnects sources & track chains while keeping AudioContext alive.
     engine.resetProjectGraph();
     expect(env.sourceNodes[0].disconnect).toHaveBeenCalled();
     expect(env.gainNodes[1].disconnect).toHaveBeenCalled();
@@ -315,18 +351,16 @@ describe("WebAudioEngine", () => {
     expect(env.contexts[0].close).not.toHaveBeenCalled();
     expect(engine.getTrackLevelDB("a1")).toBe(-60);
 
-    // Attaching in a new project reuses the same AudioContext.
     const elNext = createFakeMediaElement();
     engine.attachElement("c2", "a1", elNext);
     expect(env.contexts).toHaveLength(1);
 
-    // dispose closes AudioContext and clears master meter.
     engine.dispose();
     expect(env.contexts[0].close).toHaveBeenCalledTimes(1);
     expect(engine.getMasterLevelDB()).toBe(-60);
   });
 
-  it("throttles audible scrub grains and pauses element cleanly after 55ms or stopScrubGrains", () => {
+  it("throttles HTMLAudio fallback scrub grains and pauses element cleanly after 55ms or stopScrubGrains", () => {
     vi.useFakeTimers();
     installMockAudioContext("running");
     const engine = new WebAudioEngine();
@@ -350,16 +384,13 @@ describe("WebAudioEngine", () => {
     expect(el.currentTime).toBe(1.25);
     expect(el.play).toHaveBeenCalledTimes(1);
 
-    // Rapid duplicate call within 60ms and <0.03s delta is throttled.
     engine.triggerScrubGrain("scrub-1", el, 1.26);
     expect(el.play).toHaveBeenCalledTimes(1);
 
-    // After 55ms, grain auto-pauses cleanly.
     el.paused = false;
     vi.advanceTimersByTime(60);
     expect(el.pause).toHaveBeenCalledTimes(1);
 
-    // stopScrubGrains cancels timer without pausing active element when pauseElements=false.
     el.paused = true;
     engine.triggerScrubGrain("scrub-1", el, 2.5);
     el.paused = false;
@@ -369,5 +400,102 @@ describe("WebAudioEngine", () => {
 
     engine.dispose();
     vi.useRealTimers();
+  });
+
+  it("decodes PCM buffers with LRU 8-entry eviction, 60MB cap, abort on reset, and 45ms + 6ms fade scrub grains", async () => {
+    const env = installMockAudioContext("running");
+    const engine = new WebAudioEngine();
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        ({
+          ok: true,
+          headers: new Headers({ "content-length": "4000" }),
+          arrayBuffer: async () => new ArrayBuffer(4000),
+        }) as unknown as Response
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Decode 9 distinct keys -> LRU caps at 8 and evicts oldest ("m-0")
+    for (let i = 0; i < 9; i++) {
+      const buf = await engine.decodeAudioUrl(`m-${i}`, `http://localhost/m-${i}.mp3`);
+      expect(buf).not.toBeNull();
+    }
+    expect(engine.getPcmBufferCount()).toBe(8);
+    expect(engine.hasPcmBuffer("m-0")).toBe(false);
+    expect(engine.hasPcmBuffer("m-8")).toBe(true);
+
+    // Touch "m-1" via cached lookup so "m-2" becomes oldest, then decode "m-9"
+    await engine.decodeAudioUrl("m-1", "http://localhost/m-1.mp3");
+    await engine.decodeAudioUrl("m-9", "http://localhost/m-9.mp3");
+    expect(engine.hasPcmBuffer("m-1")).toBe(true);
+    expect(engine.hasPcmBuffer("m-2")).toBe(false);
+
+    // 60MB Content-Length guard rejects oversized payloads before arrayBuffer()
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers({ "content-length": String(61 * 1024 * 1024) }),
+      arrayBuffer: async () => new ArrayBuffer(10),
+    } as unknown as Response);
+    expect(await engine.decodeAudioUrl("too-big-hdr", "http://localhost/big.wav")).toBeNull();
+    expect(engine.hasPcmBuffer("too-big-hdr")).toBe(false);
+
+    // 60MB decoded ArrayBuffer byteLength guard
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers(),
+      arrayBuffer: async () => ({ byteLength: 61 * 1024 * 1024 }) as ArrayBuffer,
+    } as unknown as Response);
+    expect(await engine.decodeAudioUrl("too-big-buf", "http://localhost/big2.wav")).toBeNull();
+
+    // Trigger PCM scrub grain -> spawns AudioBufferSourceNode with 45ms duration & 6ms fade-in/out
+    const el = createFakeMediaElement() as HTMLMediaElement & {
+      currentTime: number;
+      paused: boolean;
+      seeking: boolean;
+    };
+    el.seeking = false;
+    el.play = vi.fn(async () => {});
+    engine.attachElement("clip-1", "a1", el);
+    engine.triggerScrubGrain("clip-1", el, 1.2, "m-8");
+
+    expect(el.play).not.toHaveBeenCalled();
+    expect(env.bufferSourceNodes).toHaveLength(1);
+    const grainSrc = env.bufferSourceNodes[0];
+    expect(grainSrc.start).toHaveBeenCalledWith(1.5, 1.2, 0.045);
+
+    const grainGain = env.gainNodes[env.gainNodes.length - 1];
+    expect(grainGain.gain.setValueAtTime).toHaveBeenNthCalledWith(1, 0, 1.5);
+    expect(grainGain.gain.linearRampToValueAtTime).toHaveBeenNthCalledWith(1, 1, 1.506);
+    expect(grainGain.gain.setValueAtTime).toHaveBeenNthCalledWith(2, 1, 1.5 + 0.039);
+    expect(grainGain.gain.linearRampToValueAtTime).toHaveBeenNthCalledWith(2, 0, 1.545);
+
+    // stopScrubGrains stops & disconnects active AudioBufferSourceNodes
+    engine.stopScrubGrains(true);
+    expect(grainSrc.stop).toHaveBeenCalledTimes(1);
+    expect(grainSrc.disconnect).toHaveBeenCalledTimes(1);
+
+    // In-flight decode aborted cleanly by resetProjectGraph()
+    let capturedSignal: AbortSignal | null | undefined;
+    let resolveFetch!: (v: Response) => void;
+    fetchMock.mockImplementationOnce((_input: string | URL | Request, init?: RequestInit) => {
+      capturedSignal = init?.signal;
+      return new Promise<Response>((res) => {
+        resolveFetch = res;
+      });
+    });
+    const pendingDecode = engine.decodeAudioUrl("m-abort", "http://localhost/abort.mp3");
+    expect(capturedSignal?.aborted).toBe(false);
+    engine.resetProjectGraph();
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(engine.getPcmBufferCount()).toBe(0);
+    resolveFetch({
+      ok: true,
+      headers: new Headers(),
+      arrayBuffer: async () => new ArrayBuffer(1024),
+    } as unknown as Response);
+    expect(await pendingDecode).toBeNull();
+    expect(engine.hasPcmBuffer("m-abort")).toBe(false);
+
+    engine.dispose();
   });
 });

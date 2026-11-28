@@ -109,6 +109,9 @@ function resetStore() {
     encoders: [],
     error: null,
     agentHighlightedClipIds: [],
+    lastAgentBanner: null,
+    inspectorTab: "basic",
+    gizmoEnabled: true,
     waveformPeaks: {},
     signedAssetUrls: {},
     playheadMs: 0,
@@ -635,5 +638,136 @@ describe("useEditorStore", () => {
 
     useEditorStore.getState().copyGrade(null);
     expect(useEditorStore.getState().copiedGrade).toBeNull();
+  });
+
+  it("applies optimistic UI synchronously before RPC resolves, syncs on resolve, and rolls back on error or ERR_CONFLICT", async () => {
+    const initialSnap = makeSnapshot("p1", 3);
+    useEditorStore.setState({
+      activeProjectId: "p1",
+      snapshot: initialSnap,
+    });
+
+    const op1Def = deferred<EditorProjectSnapshot>();
+    const op2Def = deferred<EditorProjectSnapshot>();
+    let callIdx = 0;
+    vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_APPLY_OPS) {
+        callIdx += 1;
+        return (callIdx === 1 ? op1Def.promise : op2Def.promise) as never;
+      }
+      if (action === Actions.EDITOR_PROJECT_GET) {
+        return Promise.resolve(makeSnapshot("p1", 9)) as never;
+      }
+      return Promise.resolve({}) as never;
+    });
+
+    // Synchronous optimistic update happens immediately before RPC resolves, keeping revision at 3.
+    const p1 = useEditorStore
+      .getState()
+      .applyOps([{ op: "move_clip", clip_id: "clip-1", start_ms: 1500 }], "Move clip");
+    const optState = useEditorStore.getState();
+    expect(optState.snapshot?.document.tracks[0].clips[0].start_ms).toBe(1500);
+    expect(optState.snapshot?.document.revision).toBe(3);
+
+    // Server resolves with authoritative snapshot at revision 4.
+    const serverRev4 = makeSnapshot("p1", 4);
+    serverRev4.document.tracks[0].clips[0].start_ms = 1600;
+    op1Def.resolve(serverRev4);
+    expect(await p1).toEqual(serverRev4);
+    expect(useEditorStore.getState().snapshot?.document.revision).toBe(4);
+    expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].start_ms).toBe(1600);
+
+    // Generic error rolls back optimistic mutation cleanly to committedSnapshot (rev 4, start_ms 1600).
+    const p2 = useEditorStore
+      .getState()
+      .applyOps([{ op: "update_clip", clip_id: "clip-1", name: "Bad Name" }]);
+    expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].name).toBe("Bad Name");
+
+    op2Def.reject(new ActionError("ERR_VALIDATION", "invalid name"));
+    expect(await p2).toBeNull();
+    expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].name).toBe("Intro");
+    expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].start_ms).toBe(1600);
+    expect(useEditorStore.getState().error?.code).toBe("ERR_VALIDATION");
+
+    // ERR_CONFLICT rolls back to committedSnapshot immediately before refreshActiveProject settles.
+    const conflictDef = deferred<EditorProjectSnapshot>();
+    const refreshDef = deferred<EditorProjectSnapshot>();
+    vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_APPLY_OPS) return conflictDef.promise as never;
+      if (action === Actions.EDITOR_PROJECT_GET) return refreshDef.promise as never;
+      return Promise.resolve({}) as never;
+    });
+
+    const p3 = useEditorStore
+      .getState()
+      .applyOps([{ op: "update_clip", clip_id: "clip-1", name: "Stale Optimistic" }]);
+    expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].name).toBe(
+      "Stale Optimistic"
+    );
+
+    conflictDef.reject(new ActionError("ERR_CONFLICT", "conflict"));
+    // Wait for rollback before refresh resolves.
+    await vi.waitFor(() => {
+      expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].name).toBe("Intro");
+    });
+
+    refreshDef.resolve(makeSnapshot("p1", 9));
+    expect(await p3).toBeNull();
+    expect(useEditorStore.getState().snapshot?.document.revision).toBe(9);
+  });
+
+  it("populates and dismisses lastAgentBanner on agent updates, undo, and UI tab/gizmo toggles", async () => {
+    const snap = makeSnapshot("p1", 5);
+    useEditorStore.setState({
+      activeProjectId: "p1",
+      snapshot: snap,
+      projects: [snap.record],
+    });
+
+    expect(useEditorStore.getState().inspectorTab).toBe("basic");
+    expect(useEditorStore.getState().gizmoEnabled).toBe(true);
+    useEditorStore.getState().setInspectorTab("color");
+    useEditorStore.getState().setGizmoEnabled(false);
+    expect(useEditorStore.getState().inspectorTab).toBe("color");
+    expect(useEditorStore.getState().gizmoEnabled).toBe(false);
+
+    const agentEvt: EditorProjectUpdatedEvent = {
+      project_id: "p1",
+      revision: 6,
+      origin: "agent",
+      label: "",
+      affected_clip_ids: ["clip-1"],
+      can_undo: true,
+      can_redo: false,
+      document: makeSnapshot("p1", 6).document,
+      record: snap.record,
+    };
+    useEditorStore.getState().receiveProjectUpdated(agentEvt);
+    expect(useEditorStore.getState().lastAgentBanner).toEqual({
+      label: "AI Edit",
+      canUndo: true,
+      revision: 6,
+    });
+
+    useEditorStore.getState().dismissAgentBanner();
+    expect(useEditorStore.getState().lastAgentBanner).toBeNull();
+
+    // Repopulate with explicit label, then clear via user undo
+    useEditorStore.getState().receiveProjectUpdated({
+      ...agentEvt,
+      revision: 7,
+      label: "Auto-cut beats",
+      document: makeSnapshot("p1", 7).document,
+    });
+    expect(useEditorStore.getState().lastAgentBanner).toEqual({
+      label: "Auto-cut beats",
+      canUndo: true,
+      revision: 7,
+    });
+
+    const undoneSnap = makeSnapshot("p1", 8, { can_undo: false, can_redo: true });
+    vi.spyOn(rtClient, "request").mockResolvedValue(undoneSnap as never);
+    await useEditorStore.getState().undo();
+    expect(useEditorStore.getState().lastAgentBanner).toBeNull();
   });
 });
