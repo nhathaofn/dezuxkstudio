@@ -190,8 +190,8 @@ func Default(mode Mode) *Config {
 			WaveformMaxBuckets:     1200,
 			FilmstripTileWidth:     160,
 			FilmstripTileHeight:    90,
-			FilmstripMaxCols:       10,
-			FilmstripMaxRows:       6,
+			FilmstripMaxCols:       12,
+			FilmstripMaxRows:       8,
 			MaxLUTFileBytes:        16 << 20, // 16 MiB
 			MaxBeatMarkersPerApply: 256,
 		},

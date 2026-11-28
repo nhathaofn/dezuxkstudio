@@ -409,6 +409,12 @@ func TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit(t *testing.
 	if ready.Item.FilmstripCols <= 0 || ready.Item.FilmstripRows <= 0 || ready.Item.FilmstripFrameW <= 0 {
 		t.Fatalf("expected filmstrip dimensions populated, got %+v", ready.Item)
 	}
+	if ready.Item.FilmstripCols*ready.Item.FilmstripRows < 12 {
+		t.Fatalf("expected high-density filmstrip >= 12 frames for 4s video, got %dx%d", ready.Item.FilmstripCols, ready.Item.FilmstripRows)
+	}
+	if !strings.HasSuffix(ready.Item.FilmstripPath, "_v2_strip.jpg") {
+		t.Fatalf("expected versioned _v2_strip.jpg filmstrip filename, got %q", ready.Item.FilmstripPath)
+	}
 	if ready.CacheURLs.WaveformURL == "" || ready.CacheURLs.FilmstripURL == "" || ready.CacheURLs.ProxyURL == "" {
 		t.Fatalf("expected signed URLs populated in notice, got %+v", ready.CacheURLs)
 	}
@@ -434,5 +440,76 @@ func TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit(t *testing.
 	}
 	if latest.Document.Revision != revAfterImport {
 		t.Fatalf("cache worker must not bump project revision: got %d want %d", latest.Document.Revision, revAfterImport)
+	}
+}
+
+func TestEnsureFilmstripCache_HighDensityAndVersionedFilename(t *testing.T) {
+	tmp := t.TempDir()
+	ffmpegExe, _, logPath := writeFakeCacheAndFrameTools(t, filepath.Join(tmp, "tools"), nil)
+	svc := newTestEditorService(t, tmp, nil, nil, nil)
+	defer svc.Close()
+
+	pool := &mediaCachePool{svc: svc}
+	projDir := filepath.Join(tmp, "proj")
+	srcPath := filepath.Join(tmp, "sample.mp4")
+	if err := os.WriteFile(srcPath, []byte("mp4"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Legacy v1 strip file on disk must not prevent generating the new _v2_strip.jpg artifact.
+	legacyPath := filepath.Join(projDir, "cache", string(CacheFilmstrips), "h4s_4x1_strip.jpg")
+	if err := os.MkdirAll(filepath.Dir(legacyPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacyPath, []byte("old-v1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name      string
+		hash      string
+		durSec    float64
+		wantCols  int
+		wantRows  int
+		minFrames int
+	}{
+		{name: "short_under_1s", hash: "h05s", durSec: 0.5, wantCols: 4, wantRows: 1, minFrames: 4},
+		{name: "one_second_floor", hash: "h1s", durSec: 1.0, wantCols: 12, wantRows: 1, minFrames: 12},
+		{name: "four_seconds", hash: "h4s", durSec: 4.0, wantCols: 12, wantRows: 1, minFrames: 12},
+		{name: "ten_seconds_3fps", hash: "h10s", durSec: 10.0, wantCols: 12, wantRows: 3, minFrames: 30},
+		{name: "long_video_clamped_96", hash: "h60s", durSec: 60.0, wantCols: 12, wantRows: 8, minFrames: 96},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			name, cols, rows, err := pool.ensureFilmstripCache(context.Background(), ffmpegExe, projDir, srcPath, tc.hash, mediautil.FFprobeResult{
+				Probed:      true,
+				DurationSec: tc.durSec,
+			})
+			if err != nil {
+				t.Fatalf("ensureFilmstripCache failed: %v", err)
+			}
+			if cols != tc.wantCols || rows != tc.wantRows {
+				t.Fatalf("got %dx%d, want %dx%d", cols, rows, tc.wantCols, tc.wantRows)
+			}
+			if cols*rows < tc.minFrames {
+				t.Fatalf("expected >= %d frames, got %d", tc.minFrames, cols*rows)
+			}
+			if !strings.HasSuffix(name, "_v2_strip.jpg") {
+				t.Fatalf("expected _v2_strip.jpg filename, got %q", name)
+			}
+			outPath := filepath.Join(projDir, "cache", string(CacheFilmstrips), name)
+			if _, statErr := os.Stat(outPath); statErr != nil {
+				t.Fatalf("expected strip file on disk %q: %v", outPath, statErr)
+			}
+		})
+	}
+
+	logBytes, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("read fake ffmpeg log: %v", err)
+	}
+	if !strings.Contains(string(logBytes), "tile=12x8") {
+		t.Fatalf("expected tile=12x8 invocation in ffmpeg log:\n%s", string(logBytes))
 	}
 }

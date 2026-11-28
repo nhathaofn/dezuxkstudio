@@ -1032,11 +1032,12 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 			if cl.DurationMs <= 0 {
 				return 0, 0, false
 			}
+			opTrack, hasOpKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframeOpacity)
 			opacity := 1.0
 			if cl.Opacity != nil {
 				opacity = math.Max(0, math.Min(1, *cl.Opacity))
 			}
-			if opacity <= 0.001 {
+			if !hasOpKF && opacity <= 0.001 {
 				return 0, 0, false
 			}
 			if cl.Kind == domaineditor.ClipText {
@@ -1051,7 +1052,10 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 			scalePad := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black@0,setsar=1,fps=%s,format=rgba",
 				canvasW, canvasH, canvasW, canvasH, fpsStr)
 			alphaSuffix := ""
-			if opacity < 0.999 {
+			if hasOpKF {
+				opExpr := buildKeyframeExprWithTimeVar(opTrack, opacity, "T")
+				alphaSuffix = fmt.Sprintf(",format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(%s,0,1)'", opExpr)
+			} else if opacity < 0.999 {
 				alphaSuffix = fmt.Sprintf(",colorchannelmixer=aa=%.4f", opacity)
 			}
 
@@ -1187,8 +1191,9 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 			if cl.Kind != domaineditor.ClipAudio && cl.Kind != domaineditor.ClipVideo {
 				continue
 			}
+			gainTrack, hasGainKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframeGainDB)
 			totalGainDB := tr.GainDB + cl.GainDB
-			if totalGainDB <= domaineditor.MinGainDB {
+			if !hasGainKF && totalGainDB <= domaineditor.MinGainDB {
 				continue
 			}
 			inIdx := addInput(nil, cl.MediaPath)
@@ -1197,6 +1202,11 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 
 			durSec := float64(cl.DurationMs) / 1000.0
 			linVol := math.Pow(10.0, totalGainDB/20.0)
+			volFilter := fmt.Sprintf("volume=%.6f", linVol)
+			if hasGainKF {
+				gainExpr := buildKeyframeExpr(gainTrack, cl.GainDB)
+				volFilter = fmt.Sprintf("volume='pow(10,clip((%.4f)+(%s),-120.0,24.0)/20)':eval=frame", tr.GainDB, gainExpr)
+			}
 
 			var chain strings.Builder
 			if cl.SpeedRamp != nil && len(cl.SpeedRamp.Points) > 0 {
@@ -1265,8 +1275,8 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 						filters = append(filters, segChain.String())
 					}
 				}
-				fmt.Fprintf(&chain, "%sconcat=n=%d:v=0:a=1,aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,volume=%.6f",
-					strings.Join(segLabels, ""), len(segLabels), audioRate, linVol)
+				fmt.Fprintf(&chain, "%sconcat=n=%d:v=0:a=1,aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,%s",
+					strings.Join(segLabels, ""), len(segLabels), audioRate, volFilter)
 			} else {
 				spd := 1.0
 				if cl.Speed != nil && *cl.Speed > 0 {
@@ -1283,8 +1293,8 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 				if math.Abs(spd-1.0) > 1e-3 {
 					chain.WriteString("," + formatATempoChain(spd))
 				}
-				fmt.Fprintf(&chain, ",aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,volume=%.6f",
-					audioRate, linVol)
+				fmt.Fprintf(&chain, ",aformat=sample_fmts=fltp:sample_rates=%d:channel_layouts=stereo,%s",
+					audioRate, volFilter)
 			}
 
 			if cl.FadeInMs > 0 {
@@ -1448,8 +1458,12 @@ func buildASSScriptWithCaptions(clips []domaineditor.Clip, captions *domainedito
 		if cl.Opacity != nil {
 			opacity = math.Max(0, math.Min(1, *cl.Opacity))
 		}
-		primCol := hexColorToASS(st.Color, opacity, "&H00FFFFFF")
-		backCol := hexColorToASS(st.BgColor, opacity*0.75, "&H80000000")
+		styleOpacity := opacity
+		if _, hasOpKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframeOpacity); hasOpKF {
+			styleOpacity = 1.0
+		}
+		primCol := hexColorToASS(st.Color, styleOpacity, "&H00FFFFFF")
+		backCol := hexColorToASS(st.BgColor, styleOpacity*0.75, "&H80000000")
 		borderStyle := 1
 		outlineW := 2
 		if strings.TrimSpace(st.BgColor) != "" {
@@ -1458,6 +1472,18 @@ func buildASSScriptWithCaptions(clips []domaineditor.Clip, captions *domainedito
 		}
 		fmt.Fprintf(&b, "Style: %s,%s,%d,%s,&H000000FF,&H00000000,%s,%d,0,0,0,100,100,0,0,%d,%d,0,2,40,40,48,1\n",
 			styleName, font, fontSize, primCol, backCol, boldFlag, borderStyle, outlineW)
+
+		if hasTextKeyframes(cl) {
+			for _, dl := range buildTextKeyframeDialogues(cl, styleName, playResX, playResY) {
+				lines = append(lines, dialogueLine{
+					Style: styleName,
+					Start: dl.Start,
+					End:   dl.End,
+					Text:  dl.Text,
+				})
+			}
+			continue
+		}
 
 		txt := escapeASSText(st.Text)
 		var tags strings.Builder
@@ -1672,6 +1698,9 @@ func cloneClipDeep(cl domaineditor.Clip) domaineditor.Clip {
 		tr := *cl.TransitionIn
 		ncl.TransitionIn = &tr
 	}
+	if len(cl.Keyframes) > 0 {
+		ncl.Keyframes = domaineditor.CloneKeyframeTracks(cl.Keyframes)
+	}
 	return ncl
 }
 
@@ -1773,6 +1802,9 @@ func sliceTracksWindow(tracks []domaineditor.Track, wStart, wEnd int64) []domain
 				zm.EndX = lerp(origSX, origEX, u1)
 				zm.StartY = lerp(origSY, origEY, u0)
 				zm.EndY = lerp(origSY, origEY, u1)
+			}
+			if len(cl.Keyframes) > 0 && (cutFront > 0 || cutBack > 0) {
+				ncl.Keyframes = domaineditor.ShiftKeyframesForTrim(cl.Keyframes, cutFront, ncl.DurationMs)
 			}
 
 			ntr.Clips = append(ntr.Clips, ncl)
