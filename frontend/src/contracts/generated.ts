@@ -133,7 +133,13 @@ export type EditorFadeCurve = (typeof EditorFadeCurveValues)[number];
 export const EditorTransitionKindValues = ["dissolve", "dip_black", "dip_white", "wipe_left", "wipe_right"] as const;
 export type EditorTransitionKind = (typeof EditorTransitionKindValues)[number];
 
-export const EditorOpKindValues = ["add_clip", "move_clip", "trim_clip", "split_clip", "delete_clips", "duplicate_clip", "update_clip", "detach_audio", "close_gaps", "add_track", "update_track", "delete_track", "reorder_tracks", "add_marker", "delete_marker", "set_in_out", "update_sequence", "update_captions", "remove_media", "update_media_meta"] as const;
+export const EditorKeyframePropertyValues = ["pos_x", "pos_y", "scale", "rotation", "opacity", "gain_db"] as const;
+export type EditorKeyframeProperty = (typeof EditorKeyframePropertyValues)[number];
+
+export const EditorKeyframeEasingValues = ["linear", "ease_in", "ease_out", "ease_in_out", "hold"] as const;
+export type EditorKeyframeEasing = (typeof EditorKeyframeEasingValues)[number];
+
+export const EditorOpKindValues = ["add_clip", "move_clip", "trim_clip", "split_clip", "delete_clips", "duplicate_clip", "update_clip", "detach_audio", "close_gaps", "add_track", "update_track", "delete_track", "reorder_tracks", "add_marker", "delete_marker", "set_in_out", "update_sequence", "update_captions", "remove_media", "update_media_meta", "manage_media_folders", "roll_edit"] as const;
 export type EditorOpKind = (typeof EditorOpKindValues)[number];
 
 export const EditorExportQualityValues = ["fast", "balanced", "high"] as const;
@@ -567,6 +573,7 @@ export interface Clip {
   grade?: ColorGrade;
   transform?: ClipTransform;
   transition_in?: ClipTransition;
+  keyframes?: KeyframeTrack[];
   captioned?: boolean;
 }
 
@@ -739,6 +746,8 @@ export interface EditOp {
   clear_transform?: boolean;
   transition_in?: ClipTransition;
   clear_transition_in?: boolean;
+  keyframes?: KeyframeTrack[];
+  clear_keyframes?: boolean;
   captioned?: boolean;
   marker?: Marker;
   marker_id?: string;
@@ -754,6 +763,11 @@ export interface EditOp {
   caption_blocks?: CaptionBlock[];
   media_id?: string;
   folder?: string;
+  folder_action?: string;
+  folder_name?: string;
+  new_folder_name?: string;
+  left_clip_id?: string;
+  right_clip_id?: string;
   notes?: string;
   scene_tags?: string[];
   beats_ready?: boolean;
@@ -1192,6 +1206,17 @@ export interface ImageInputRef {
   mimeType?: string;
 }
 
+export interface KeyframePoint {
+  time_ms: number;
+  value: number;
+  easing?: EditorKeyframeEasing;
+}
+
+export interface KeyframeTrack {
+  property: EditorKeyframeProperty;
+  points: KeyframePoint[];
+}
+
 export interface LipSyncGenerateInput {
   video_path: ImageInputRef;
   audio_path: ImageInputRef;
@@ -1459,6 +1484,7 @@ export interface ProjectDocument {
   fps: number;
   in_point_ms?: number;
   out_point_ms?: number;
+  media_folders?: string[];
   media_bin: MediaItem[];
   tracks: Track[];
   markers: Marker[];

@@ -412,6 +412,8 @@ func insertWithOverwrite(doc *ProjectDocument, trackIdx int, newClip Clip) []str
 			// Splitting an existing clip breaks link on the newly minted right tail so V/A remain consistent.
 			right.LinkID = ""
 			right.TransitionIn = nil
+			left.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, 0, left.DurationMs)
+			right.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, newEnd-exStart, right.DurationMs)
 			updated = append(updated, left, right)
 			affected = append(affected, left.ID, right.ID)
 			splitCaptionsForClip(doc, ex.ID, right.ID, newStart)
@@ -426,6 +428,7 @@ func insertWithOverwrite(doc *ProjectDocument, trackIdx int, newClip Clip) []str
 			if !ex.Freeze && (ex.Kind == ClipVideo || ex.Kind == ClipAudio) && ex.Reversed {
 				left.SourceStartMs = SpeedRampSourceOffsetMs(ex, newStart-exStart)
 			}
+			left.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, 0, left.DurationMs)
 			updated = append(updated, left)
 			affected = append(affected, left.ID)
 			clampCaptionsForClip(doc, left.ID, left.StartMs, left.StartMs+left.DurationMs)
@@ -440,6 +443,7 @@ func insertWithOverwrite(doc *ProjectDocument, trackIdx int, newClip Clip) []str
 			if !ex.Freeze && (ex.Kind == ClipVideo || ex.Kind == ClipAudio) && !ex.Reversed {
 				right.SourceStartMs = SpeedRampSourceOffsetMs(ex, trimLeft)
 			}
+			right.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, trimLeft, right.DurationMs)
 			updated = append(updated, right)
 			affected = append(affected, right.ID)
 			clampCaptionsForClip(doc, right.ID, right.StartMs, right.StartMs+right.DurationMs)
@@ -773,6 +777,7 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 					partner.StartMs = pStart
 					partner.DurationMs = pDur
 					partner.SourceStartMs = pSrc
+					partner.Keyframes = ShiftKeyframesForTrim(partner.Keyframes, startDelta, pDur)
 					linkedUpdates = append(linkedUpdates, struct {
 						trackIdx int
 						clip     Clip
@@ -782,6 +787,7 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 			if op.Unlink {
 				cl.LinkID = ""
 			}
+			cl.Keyframes = ShiftKeyframesForTrim(cl.Keyframes, newStart-oldStart, newDur)
 
 			if op.Ripple {
 				trimmedStart := newStart
@@ -900,6 +906,7 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 						right.SourceStartMs = splitSrc
 					}
 				}
+				left.Keyframes, right.Keyframes = SliceKeyframesForSplit(c.Keyframes, leftDur)
 
 				work.Tracks[trackIdx].Clips[idx] = left
 				work.Tracks[trackIdx].Clips = append(work.Tracks[trackIdx].Clips, right)
@@ -1177,11 +1184,21 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 				if op.Speed != nil || op.SpeedRamp != nil || op.ClearSpeedRamp || op.Freeze != nil || op.Reversed != nil {
 					if maxDur := clampClipDurationToSource(*cl); maxDur > 0 && maxDur < cl.DurationMs {
 						cl.DurationMs = maxDur
+						cl.Keyframes = ShiftKeyframesForTrim(cl.Keyframes, 0, maxDur)
 						clampCaptionsForClip(&work, cl.ID, cl.StartMs, cl.StartMs+cl.DurationMs)
 					}
 					if err := validateSourceBounds(*cl, cl.SourceStartMs, cl.DurationMs); err != nil {
 						return nil, err
 					}
+				}
+				if op.ClearKeyframes {
+					cl.Keyframes = nil
+				} else if op.Keyframes != nil {
+					kfs, err := NormalizeAndValidateKeyframes(op.Keyframes, cl.Kind, cl.DurationMs)
+					if err != nil {
+						return nil, err
+					}
+					cl.Keyframes = kfs
 				}
 				recordAffected(cl.ID)
 			}
@@ -1560,6 +1577,16 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 			if op.BeatCount != nil {
 				work.MediaBin[idx].BeatCount = *op.BeatCount
 			}
+
+		case OpManageMediaFolders:
+			if err := applyManageMediaFolders(&work, op); err != nil {
+				return nil, err
+			}
+
+		case OpRollEdit:
+			if err := applyRollEdit(&work, op, recordAffected); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -1568,6 +1595,269 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 	}
 	*doc = work
 	return affected, nil
+}
+
+const minRollDurationMs = int64(100)
+
+type rollEditPair struct {
+	trackIdx int
+	leftIdx  int
+	rightIdx int
+}
+
+func applyManageMediaFolders(doc *ProjectDocument, op EditOp) error {
+	action := strings.TrimSpace(op.FolderAction)
+	name := strings.TrimSpace(op.FolderName)
+	switch action {
+	case "add":
+		if name == "" {
+			return apperr.Validation("folder_name is required").
+				WithMsg("errors.editor.invalid_operation", nil)
+		}
+		if !slices.Contains(doc.MediaFolders, name) {
+			doc.MediaFolders = append(doc.MediaFolders, name)
+		}
+		doc.MediaFolders = normalizeMediaFolders(doc.MediaFolders, doc.MediaBin)
+	case "rename":
+		newName := strings.TrimSpace(op.NewFolderName)
+		if name == "" || newName == "" {
+			return apperr.Validation("folder_name and new_folder_name are required").
+				WithMsg("errors.editor.invalid_operation", nil)
+		}
+		for i := range doc.MediaFolders {
+			if strings.TrimSpace(doc.MediaFolders[i]) == name {
+				doc.MediaFolders[i] = newName
+			}
+		}
+		for i := range doc.MediaBin {
+			if strings.TrimSpace(doc.MediaBin[i].Folder) == name {
+				doc.MediaBin[i].Folder = newName
+			}
+		}
+		doc.MediaFolders = normalizeMediaFolders(doc.MediaFolders, doc.MediaBin)
+	case "delete":
+		if name == "" {
+			return apperr.Validation("folder_name is required").
+				WithMsg("errors.editor.invalid_operation", nil)
+		}
+		kept := make([]string, 0, len(doc.MediaFolders))
+		for _, f := range doc.MediaFolders {
+			if strings.TrimSpace(f) != name {
+				kept = append(kept, f)
+			}
+		}
+		doc.MediaFolders = kept
+		for i := range doc.MediaBin {
+			if strings.TrimSpace(doc.MediaBin[i].Folder) == name {
+				doc.MediaBin[i].Folder = ""
+			}
+		}
+		doc.MediaFolders = normalizeMediaFolders(doc.MediaFolders, doc.MediaBin)
+	default:
+		return apperr.Validation(fmt.Sprintf("unsupported folder_action %q", op.FolderAction)).
+			WithMsg("errors.editor.invalid_operation", nil)
+	}
+	return nil
+}
+
+func clipsTouch(left, right Clip) bool {
+	gap := right.StartMs - (left.StartMs + left.DurationMs)
+	return gap >= -1 && gap <= 1
+}
+
+func rollPairValid(doc *ProjectDocument, p rollEditPair, delta int64) bool {
+	left := doc.Tracks[p.trackIdx].Clips[p.leftIdx]
+	right := doc.Tracks[p.trackIdx].Clips[p.rightIdx]
+	newLeftDur := left.DurationMs + delta
+	newRightStart := right.StartMs + delta
+	newRightDur := right.DurationMs - delta
+	if newLeftDur < minRollDurationMs || newRightDur < minRollDurationMs || newRightStart < 0 {
+		return false
+	}
+	newLeftSrc := trimClipSourceStart(left, left.StartMs, newLeftDur)
+	if validateSourceBounds(left, newLeftSrc, newLeftDur) != nil {
+		return false
+	}
+	newRightSrc := trimClipSourceStart(right, newRightStart, newRightDur)
+	if validateSourceBounds(right, newRightSrc, newRightDur) != nil {
+		return false
+	}
+	return true
+}
+
+func clampRollEditDelta(doc *ProjectDocument, pairs []rollEditPair, reqDelta int64) int64 {
+	if reqDelta == 0 {
+		return 0
+	}
+	allValid := func(d int64) bool {
+		for _, p := range pairs {
+			if !rollPairValid(doc, p, d) {
+				return false
+			}
+		}
+		return true
+	}
+
+	if reqDelta > 0 {
+		lo := int64(0)
+		hi := reqDelta
+		for _, p := range pairs {
+			l := doc.Tracks[p.trackIdx].Clips[p.leftIdx]
+			r := doc.Tracks[p.trackIdx].Clips[p.rightIdx]
+			lo = max(lo, minRollDurationMs-l.DurationMs)
+			hi = min(hi, r.DurationMs-minRollDurationMs)
+		}
+		if lo > hi || hi <= 0 {
+			return 0
+		}
+		if allValid(hi) {
+			return hi
+		}
+		if !allValid(lo) {
+			return 0
+		}
+		best := lo
+		for lo <= hi {
+			mid := lo + (hi-lo)/2
+			if allValid(mid) {
+				best = mid
+				lo = mid + 1
+			} else {
+				hi = mid - 1
+			}
+		}
+		return best
+	}
+
+	lo := reqDelta
+	hi := int64(0)
+	for _, p := range pairs {
+		l := doc.Tracks[p.trackIdx].Clips[p.leftIdx]
+		r := doc.Tracks[p.trackIdx].Clips[p.rightIdx]
+		lo = max(lo, minRollDurationMs-l.DurationMs, -r.StartMs)
+		hi = min(hi, r.DurationMs-minRollDurationMs)
+	}
+	if lo > hi || lo >= 0 {
+		return 0
+	}
+	if allValid(lo) {
+		return lo
+	}
+	if !allValid(hi) {
+		return 0
+	}
+	best := hi
+	for lo <= hi {
+		mid := lo + (hi-lo)/2
+		if allValid(mid) {
+			best = mid
+			hi = mid - 1
+		} else {
+			lo = mid + 1
+		}
+	}
+	return best
+}
+
+func applyRollEdit(doc *ProjectDocument, op EditOp, recordAffected func(...string)) error {
+	leftID := strings.TrimSpace(op.LeftClipID)
+	rightID := strings.TrimSpace(op.RightClipID)
+	if leftID == "" || rightID == "" {
+		return apperr.Validation("roll_edit requires left_clip_id and right_clip_id").
+			WithMsg("errors.editor.invalid_operation", nil)
+	}
+	if leftID == rightID {
+		return apperr.Validation("left_clip_id and right_clip_id must be distinct").
+			WithMsg("errors.editor.invalid_operation", nil)
+	}
+
+	lti, lci, lok := findClipLocation(doc, leftID)
+	if !lok {
+		return apperr.NotFound(fmt.Sprintf("clip %q not found", leftID)).
+			WithMsg("errors.editor.clip_not_found", nil)
+	}
+	rti, rci, rok := findClipLocation(doc, rightID)
+	if !rok {
+		return apperr.NotFound(fmt.Sprintf("clip %q not found", rightID)).
+			WithMsg("errors.editor.clip_not_found", nil)
+	}
+	if lti != rti {
+		return apperr.Validation("roll_edit clips must be on the same track").
+			WithMsg("errors.editor.invalid_operation", nil)
+	}
+	if doc.Tracks[lti].Locked {
+		return apperr.Validation(fmt.Sprintf("track %q is locked", doc.Tracks[lti].ID)).
+			WithMsg("errors.editor.track_locked", nil)
+	}
+
+	left := doc.Tracks[lti].Clips[lci]
+	right := doc.Tracks[lti].Clips[rci]
+	if !clipsTouch(left, right) {
+		return apperr.Validation(fmt.Sprintf("roll_edit clips %q and %q must be adjacent", left.ID, right.ID)).
+			WithMsg("errors.editor.invalid_trim", nil)
+	}
+
+	pairs := []rollEditPair{{trackIdx: lti, leftIdx: lci, rightIdx: rci}}
+	if shouldAffectLinked(op) && left.LinkID != "" && right.LinkID != "" {
+		leftPartners := findLinkedLocations(doc, left.LinkID, left.ID)
+		rightPartners := findLinkedLocations(doc, right.LinkID, right.ID)
+		for _, pl := range leftPartners {
+			for _, pr := range rightPartners {
+				if pl[0] != pr[0] || pl[0] == lti || pl[1] == pr[1] {
+					continue
+				}
+				pti := pl[0]
+				pLeft := doc.Tracks[pti].Clips[pl[1]]
+				pRight := doc.Tracks[pti].Clips[pr[1]]
+				if !clipsTouch(pLeft, pRight) {
+					continue
+				}
+				if doc.Tracks[pti].Locked {
+					return apperr.Validation(fmt.Sprintf("linked clip track %q is locked", doc.Tracks[pti].ID)).
+						WithMsg("errors.editor.track_locked", nil)
+				}
+				pairs = append(pairs, rollEditPair{trackIdx: pti, leftIdx: pl[1], rightIdx: pr[1]})
+			}
+		}
+	}
+
+	if op.Unlink {
+		doc.Tracks[lti].Clips[lci].LinkID = ""
+		doc.Tracks[lti].Clips[rci].LinkID = ""
+		recordAffected(left.ID, right.ID)
+	}
+
+	delta := clampRollEditDelta(doc, pairs, op.DeltaMs)
+	if delta == 0 {
+		return nil
+	}
+
+	for _, p := range pairs {
+		leftPtr := &doc.Tracks[p.trackIdx].Clips[p.leftIdx]
+		rightPtr := &doc.Tracks[p.trackIdx].Clips[p.rightIdx]
+		leftOrig := *leftPtr
+		rightOrig := *rightPtr
+
+		newLeftDur := leftOrig.DurationMs + delta
+		newLeftSrc := trimClipSourceStart(leftOrig, leftOrig.StartMs, newLeftDur)
+		newRightStart := rightOrig.StartMs + delta
+		newRightDur := rightOrig.DurationMs - delta
+		newRightSrc := trimClipSourceStart(rightOrig, newRightStart, newRightDur)
+
+		leftPtr.DurationMs = newLeftDur
+		leftPtr.SourceStartMs = newLeftSrc
+		leftPtr.Keyframes = ShiftKeyframesForTrim(leftOrig.Keyframes, 0, newLeftDur)
+
+		rightPtr.StartMs = newRightStart
+		rightPtr.DurationMs = newRightDur
+		rightPtr.SourceStartMs = newRightSrc
+		rightPtr.Keyframes = ShiftKeyframesForTrim(rightOrig.Keyframes, delta, newRightDur)
+
+		clampCaptionsForClip(doc, leftPtr.ID, leftPtr.StartMs, leftPtr.StartMs+leftPtr.DurationMs)
+		clampCaptionsForClip(doc, rightPtr.ID, rightPtr.StartMs, rightPtr.StartMs+rightPtr.DurationMs)
+		recordAffected(leftPtr.ID, rightPtr.ID)
+	}
+	return nil
 }
 
 func shiftCaptionsForClip(doc *ProjectDocument, clipID string, deltaMs int64) {

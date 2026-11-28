@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"math"
+	"slices"
 	"testing"
 
 	"app/internal/apperr"
@@ -1315,5 +1317,494 @@ func TestApplyOps_RippleMoveAndTrim(t *testing.T) {
 	if clips[0].StartMs != 0 || clips[0].DurationMs != 2500 || clips[0].SourceStartMs != 500 ||
 		clips[1].StartMs != 2500 || clips[2].StartMs != 4500 {
 		t.Fatalf("unexpected sticky trim-start shorten state: %+v", clips)
+	}
+}
+
+func assertFloatNear(t *testing.T, label string, got, want float64) {
+	t.Helper()
+	if math.Abs(got-want) > 1e-6 {
+		t.Fatalf("%s: got %v, want %v", label, got, want)
+	}
+}
+
+func TestKeyframes_EvalSplitTrimAndValidation(t *testing.T) {
+	// 1. Enums and Valid().
+	if len(KeyframeProperties()) != 6 || len(KeyframeEasings()) != 5 {
+		t.Fatalf("unexpected keyframe enum counts: props=%d easings=%d", len(KeyframeProperties()), len(KeyframeEasings()))
+	}
+	for _, p := range KeyframeProperties() {
+		if !p.Valid() {
+			t.Fatalf("expected property %q valid", p)
+		}
+	}
+	if KeyframeProperty("skew").Valid() {
+		t.Fatal("expected bogus property invalid")
+	}
+	for _, e := range KeyframeEasings() {
+		if !e.Valid() {
+			t.Fatalf("expected easing %q valid", e)
+		}
+	}
+	if KeyframeEasing("elastic").Valid() {
+		t.Fatal("expected bogus easing invalid")
+	}
+
+	// 2. EvaluateKeyframeTrack & EvaluateKeyframeProperty across all easings.
+	if got := EvaluateKeyframeTrack(KeyframeTrack{Property: KeyframeOpacity}, 500, 0.75); got != 0.75 {
+		t.Fatalf("empty track fallback mismatch: got %v", got)
+	}
+	if got, ok := EvaluateKeyframeProperty(nil, KeyframeOpacity, 100, 0.8); ok || got != 0.8 {
+		t.Fatalf("missing property mismatch: got=%v ok=%v", got, ok)
+	}
+	single := KeyframeTrack{Property: KeyframeScale, Points: []KeyframePoint{{TimeMs: 500, Value: 1.5}}}
+	assertFloatNear(t, "single before", EvaluateKeyframeTrack(single, 0, 1.0), 1.5)
+	assertFloatNear(t, "single after", EvaluateKeyframeTrack(single, 1200, 1.0), 1.5)
+
+	holdTrack := KeyframeTrack{
+		Property: KeyframePosX,
+		Points: []KeyframePoint{
+			{TimeMs: 0, Value: 0.0, Easing: EaseHold},
+			{TimeMs: 1000, Value: 10.0, Easing: EaseLinear},
+			{TimeMs: 2000, Value: 20.0},
+		},
+	}
+	assertFloatNear(t, "hold mid", EvaluateKeyframeTrack(holdTrack, 999, -1), 0.0)
+	assertFloatNear(t, "hold exact step", EvaluateKeyframeTrack(holdTrack, 1000, -1), 10.0)
+	assertFloatNear(t, "empty easing linear mid", EvaluateKeyframeTrack(holdTrack, 1500, -1), 15.0)
+
+	easeCases := []struct {
+		easing KeyframeEasing
+		tMs    int64
+		want   float64
+	}{
+		{EaseLinear, 250, 2.5},
+		{"", 500, 5.0},
+		{EaseIn, 500, 2.5},
+		{EaseOut, 500, 7.5},
+		{EaseInOut, 250, 1.5625},
+		{EaseInOut, 500, 5.0},
+	}
+	for _, tc := range easeCases {
+		tr := KeyframeTrack{
+			Property: KeyframeRotation,
+			Points: []KeyframePoint{
+				{TimeMs: 0, Value: 0, Easing: tc.easing},
+				{TimeMs: 1000, Value: 10},
+			},
+		}
+		assertFloatNear(t, "easing_"+string(tc.easing), EvaluateKeyframeTrack(tr, tc.tMs, 0), tc.want)
+	}
+
+	// 3. NormalizeAndValidateKeyframes: bounds by ClipKind, NaN/Inf, count cap, merge/dedup/sort.
+	invalidCases := []struct {
+		name   string
+		kind   ClipKind
+		tracks []KeyframeTrack
+	}{
+		{"invalid_prop", ClipVideo, []KeyframeTrack{{Property: "blur", Points: []KeyframePoint{{TimeMs: 0, Value: 1}}}}},
+		{"invalid_easing", ClipVideo, []KeyframeTrack{{Property: KeyframeOpacity, Points: []KeyframePoint{{TimeMs: 0, Value: 1, Easing: "bounce"}}}}},
+		{"nan_val", ClipVideo, []KeyframeTrack{{Property: KeyframeOpacity, Points: []KeyframePoint{{TimeMs: 0, Value: math.NaN()}}}}},
+		{"inf_val", ClipVideo, []KeyframeTrack{{Property: KeyframeOpacity, Points: []KeyframePoint{{TimeMs: 0, Value: math.Inf(1)}}}}},
+		{"audio_disallow_pos_x", ClipAudio, []KeyframeTrack{{Property: KeyframePosX, Points: []KeyframePoint{{TimeMs: 0, Value: 0.1}}}}},
+		{"audio_gain_oob", ClipAudio, []KeyframeTrack{{Property: KeyframeGainDB, Points: []KeyframePoint{{TimeMs: 0, Value: 13.0}}}}},
+		{"text_disallow_scale", ClipText, []KeyframeTrack{{Property: KeyframeScale, Points: []KeyframePoint{{TimeMs: 0, Value: 1.5}}}}},
+		{"text_pos_oob", ClipText, []KeyframeTrack{{Property: KeyframePosX, Points: []KeyframePoint{{TimeMs: 0, Value: 1.2}}}}},
+		{"image_disallow_gain", ClipImage, []KeyframeTrack{{Property: KeyframeGainDB, Points: []KeyframePoint{{TimeMs: 0, Value: 0}}}}},
+		{"solid_scale_oob", ClipSolid, []KeyframeTrack{{Property: KeyframeScale, Points: []KeyframePoint{{TimeMs: 0, Value: 0.05}}}}},
+	}
+	for _, tc := range invalidCases {
+		if _, err := NormalizeAndValidateKeyframes(tc.tracks, tc.kind, 2000); !apperr.IsCode(err, apperr.CodeValidation) {
+			t.Fatalf("%s: expected validation error, got %v", tc.name, err)
+		}
+	}
+
+	tooMany := make([]KeyframePoint, MaxKeyframesPerProperty+1)
+	for i := range tooMany {
+		tooMany[i] = KeyframePoint{TimeMs: int64(i * 10), Value: 0.5}
+	}
+	if _, err := NormalizeAndValidateKeyframes([]KeyframeTrack{{Property: KeyframeOpacity, Points: tooMany}}, ClipVideo, 2000); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected validation error for > %d points, got %v", MaxKeyframesPerProperty, err)
+	}
+	// Duplicate timestamp collapses to 64 points -> valid.
+	tooMany[MaxKeyframesPerProperty].TimeMs = 0
+	if norm, err := NormalizeAndValidateKeyframes([]KeyframeTrack{{Property: KeyframeOpacity, Points: tooMany}}, ClipVideo, 2000); err != nil || len(norm[0].Points) != MaxKeyframesPerProperty {
+		t.Fatalf("expected 65 points with duplicate collapsed to %d, got err=%v len=%d", MaxKeyframesPerProperty, err, len(norm[0].Points))
+	}
+
+	// Merge duplicate properties, clamp timestamps, last-write-wins dedup, drop empty, sort by Property.
+	merged, err := NormalizeAndValidateKeyframes([]KeyframeTrack{
+		{Property: KeyframePosX, Points: []KeyframePoint{{TimeMs: 3000, Value: 1.5}, {TimeMs: -100, Value: -1.0}}},
+		{Property: KeyframeScale, Points: nil},
+		{Property: KeyframeGainDB, Points: []KeyframePoint{{TimeMs: 500, Value: -6.0}}},
+		{Property: KeyframePosX, Points: []KeyframePoint{{TimeMs: 2500, Value: 0.25}}},
+	}, ClipVideo, 2000)
+	if err != nil {
+		t.Fatalf("expected valid merge/normalize, got %v", err)
+	}
+	if len(merged) != 2 || merged[0].Property != KeyframeGainDB || merged[1].Property != KeyframePosX {
+		t.Fatalf("expected empty dropped and sorted [gain_db, pos_x], got %+v", merged)
+	}
+	if len(merged[1].Points) != 2 || merged[1].Points[0].TimeMs != 0 || merged[1].Points[1].TimeMs != 2000 || merged[1].Points[1].Value != 0.25 {
+		t.Fatalf("expected clamped/deduped last-write-wins pos_x points, got %+v", merged[1].Points)
+	}
+
+	// 4. SliceKeyframesForSplit continuity across straddling EaseInOut, EaseHold, exact point, and one-sided tracks.
+	splitTracks := []KeyframeTrack{
+		{
+			Property: KeyframeOpacity,
+			Points: []KeyframePoint{
+				{TimeMs: 0, Value: 0.0, Easing: EaseInOut},
+				{TimeMs: 2000, Value: 1.0},
+			},
+		},
+		{
+			Property: KeyframeScale,
+			Points: []KeyframePoint{
+				{TimeMs: 0, Value: 1.0, Easing: EaseHold},
+				{TimeMs: 2000, Value: 2.0},
+			},
+		},
+		{
+			Property: KeyframePosX,
+			Points: []KeyframePoint{
+				{TimeMs: 0, Value: 0.0},
+				{TimeMs: 500, Value: 0.5},
+				{TimeMs: 2000, Value: 1.0},
+			},
+		},
+		{
+			Property: KeyframeRotation,
+			Points: []KeyframePoint{
+				{TimeMs: 1200, Value: 45},
+				{TimeMs: 1800, Value: 90},
+			},
+		},
+	}
+	leftSplit, rightSplit := SliceKeyframesForSplit(splitTracks, 500)
+	wantOpAt500 := EvaluateKeyframeTrack(splitTracks[0], 500, 0)
+	gotLeftOp, okL := EvaluateKeyframeProperty(leftSplit, KeyframeOpacity, 500, -1)
+	gotRightOp, okR := EvaluateKeyframeProperty(rightSplit, KeyframeOpacity, 0, -1)
+	if !okL || !okR {
+		t.Fatalf("expected opacity track in both halves, okL=%v okR=%v", okL, okR)
+	}
+	assertFloatNear(t, "split left boundary opacity", gotLeftOp, wantOpAt500)
+	assertFloatNear(t, "split right boundary opacity", gotRightOp, wantOpAt500)
+	if rightSplit[0].Points[0].Easing != EaseInOut {
+		t.Fatalf("expected right boundary to inherit EaseInOut, got %q", rightSplit[0].Points[0].Easing)
+	}
+	if v, ok := EvaluateKeyframeProperty(rightSplit, KeyframeScale, 1000, -1); !ok || v != 1.0 {
+		t.Fatalf("expected hold boundary on right scale to hold 1.0 until 1500ms, got %v ok=%v", v, ok)
+	}
+	if _, ok := EvaluateKeyframeProperty(leftSplit, KeyframeRotation, 0, 0); ok {
+		t.Fatalf("expected one-sided right-only rotation omitted from left half")
+	}
+
+	// 5. ShiftKeyframesForTrim: straddling head+tail trim and negative head extension.
+	trimmed := ShiftKeyframesForTrim([]KeyframeTrack{{
+		Property: KeyframeOpacity,
+		Points:   []KeyframePoint{{TimeMs: 0, Value: 0.0, Easing: EaseLinear}, {TimeMs: 2000, Value: 1.0}},
+	}}, 500, 1000)
+	if len(trimmed) != 1 || len(trimmed[0].Points) != 2 {
+		t.Fatalf("expected 2 boundary points after straddling trim, got %+v", trimmed)
+	}
+	assertFloatNear(t, "trim start val", trimmed[0].Points[0].Value, 0.25)
+	assertFloatNear(t, "trim end val", trimmed[0].Points[1].Value, 0.75)
+	if trimmed[0].Points[0].TimeMs != 0 || trimmed[0].Points[1].TimeMs != 1000 {
+		t.Fatalf("expected shifted timestamps [0, 1000], got %+v", trimmed[0].Points)
+	}
+	extended := ShiftKeyframesForTrim(trimmed, -300, 1500)
+	if len(extended) != 1 || extended[0].Points[0].TimeMs != 300 || extended[0].Points[1].TimeMs != 1300 {
+		t.Fatalf("expected negative headDeltaMs to shift points right by 300ms, got %+v", extended)
+	}
+
+	// 6. ApplyOps integration: OpUpdateClip, OpSplitClip, OpTrimClip (ripple + linked), insertWithOverwrite, ClearKeyframes, CloneDocument.
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.MediaBin = []MediaItem{{ID: "m1", MediaPath: "a.mp4", Name: "A", Kind: ClipVideo, DurationMs: 10000, HasAudio: true}}
+	if _, err := ApplyOps(&doc, []EditOp{
+		{
+			Op: OpAddClip, TrackID: "v1", LinkedAudio: true,
+			Clip: &Clip{
+				ID: "c1", Kind: ClipVideo, MediaID: "m1", MediaPath: "a.mp4",
+				Name: "C1", StartMs: 0, DurationMs: 4000, SourceDurMs: 10000,
+			},
+		},
+		{
+			Op: OpUpdateClip, ClipID: "c1",
+			Keyframes: []KeyframeTrack{
+				{Property: KeyframeOpacity, Points: []KeyframePoint{{TimeMs: 0, Value: 0}, {TimeMs: 4000, Value: 1}}},
+			},
+		},
+		{
+			Op: OpUpdateClip, ClipID: "c1-aud",
+			Keyframes: []KeyframeTrack{
+				{Property: KeyframeGainDB, Points: []KeyframePoint{{TimeMs: 0, Value: -12}, {TimeMs: 4000, Value: 0}}},
+			},
+		},
+	}, 0); err != nil {
+		t.Fatalf("seed keyframed linked clip: %v", err)
+	}
+
+	cloneCheck := CloneDocument(doc)
+	cloneCheck.Tracks[0].Clips[0].Keyframes[0].Points[0].Value = 0.99
+	if doc.Tracks[0].Clips[0].Keyframes[0].Points[0].Value != 0 {
+		t.Fatalf("CloneDocument did not deep-copy clip Keyframes")
+	}
+
+	// Split at 2000ms -> c1 [0..2000] and c1-part [2000..4000] (plus linked audio).
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpSplitClip, ClipID: "c1", SplitTimeMs: ptrInt64(2000)}}, 0); err != nil {
+		t.Fatalf("split keyframed clip: %v", err)
+	}
+	assertFloatNear(t, "split video left end", EvaluateKeyframeTrack(doc.Tracks[0].Clips[0].Keyframes[0], 2000, -1), 0.5)
+	assertFloatNear(t, "split video right start", EvaluateKeyframeTrack(doc.Tracks[0].Clips[1].Keyframes[0], 0, -1), 0.5)
+	assertFloatNear(t, "split audio right start", EvaluateKeyframeTrack(doc.Tracks[1].Clips[1].Keyframes[0], 0, -99), -6.0)
+
+	// Ripple head-shorten c1-part (StartMs 2000 -> 2500, dur 2000 -> 1500): trimmedStart stays 2000, keyframes shift by +500!
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpTrimClip, ClipID: "c1-part", StartMs: ptrInt64(2500), Ripple: true}}, 0); err != nil {
+		t.Fatalf("ripple trim keyframed clip: %v", err)
+	}
+	assertFloatNear(t, "ripple trimmed video start", EvaluateKeyframeTrack(doc.Tracks[0].Clips[1].Keyframes[0], 0, -1), 0.625)
+	assertFloatNear(t, "ripple trimmed linked audio start", EvaluateKeyframeTrack(doc.Tracks[1].Clips[1].Keyframes[0], 0, -99), -4.5)
+
+	// insertWithOverwrite Case 2 (interior split on c1 [0..2000] via [500..1500]).
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "cut", Kind: ClipSolid, StartMs: 500, DurationMs: 1000}},
+	}, 0); err != nil {
+		t.Fatalf("overwrite middle split keyframes: %v", err)
+	}
+	assertFloatNear(t, "overwrite left end", EvaluateKeyframeTrack(doc.Tracks[0].Clips[0].Keyframes[0], 500, -1), 0.125)
+	assertFloatNear(t, "overwrite right start", EvaluateKeyframeTrack(doc.Tracks[0].Clips[2].Keyframes[0], 0, -1), 0.375)
+
+	// ClearKeyframes removes keyframes.
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpUpdateClip, ClipID: "c1", ClearKeyframes: true}}, 0); err != nil {
+		t.Fatalf("clear keyframes: %v", err)
+	}
+	if len(doc.Tracks[0].Clips[0].Keyframes) != 0 {
+		t.Fatalf("expected keyframes cleared, got %+v", doc.Tracks[0].Clips[0].Keyframes)
+	}
+}
+
+func TestApplyOps_ManageMediaFoldersAndUndo(t *testing.T) {
+	doc := NewEmptyDocument(1920, 1080, 30)
+	doc.MediaBin = []MediaItem{
+		{ID: "m1", MediaPath: "a.mp4", Name: "A", Kind: ClipVideo, Folder: "  B-Roll  "},
+		{ID: "m2", MediaPath: "b.wav", Name: "B", Kind: ClipAudio, Folder: "SFX"},
+	}
+	if err := ValidateAndNormalize(&doc, 0); err != nil {
+		t.Fatalf("initial validate failed: %v", err)
+	}
+	if !slices.Equal(doc.MediaFolders, []string{"B-Roll", "SFX"}) {
+		t.Fatalf("expected MediaFolders unioned & sorted [B-Roll SFX], got %+v", doc.MediaFolders)
+	}
+
+	// Reject empty/invalid folder ops without mutating doc.
+	for _, badOp := range []EditOp{
+		{Op: OpManageMediaFolders, FolderAction: "add", FolderName: "   "},
+		{Op: OpManageMediaFolders, FolderAction: "rename", FolderName: "B-Roll", NewFolderName: ""},
+		{Op: OpManageMediaFolders, FolderAction: "rename", FolderName: "", NewFolderName: "X"},
+		{Op: OpManageMediaFolders, FolderAction: "delete", FolderName: ""},
+		{Op: OpManageMediaFolders, FolderAction: "move", FolderName: "B-Roll"},
+	} {
+		if _, err := ApplyOps(&doc, []EditOp{badOp}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+			t.Fatalf("expected validation error for %+v, got %v", badOp, err)
+		}
+	}
+
+	// Add folder + undo snapshot check.
+	snapBeforeAdd := CloneDocument(doc)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpManageMediaFolders, FolderAction: "add", FolderName: "  Audio  "},
+		{Op: OpManageMediaFolders, FolderAction: "add", FolderName: "B-Roll"},
+	}, 0); err != nil {
+		t.Fatalf("add folder failed: %v", err)
+	}
+	if !slices.Equal(doc.MediaFolders, []string{"Audio", "B-Roll", "SFX"}) {
+		t.Fatalf("unexpected MediaFolders after add: %+v", doc.MediaFolders)
+	}
+	if !slices.Equal(snapBeforeAdd.MediaFolders, []string{"B-Roll", "SFX"}) {
+		t.Fatalf("undo snapshot MediaFolders mutated unexpectedly: %+v", snapBeforeAdd.MediaFolders)
+	}
+
+	// Rename B-Roll -> Selects, then merge SFX -> Audio.
+	snapBeforeRename := CloneDocument(doc)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpManageMediaFolders, FolderAction: "rename", FolderName: " B-Roll ", NewFolderName: " Selects "},
+		{Op: OpManageMediaFolders, FolderAction: "rename", FolderName: "SFX", NewFolderName: "Audio"},
+	}, 0); err != nil {
+		t.Fatalf("rename folder failed: %v", err)
+	}
+	if !slices.Equal(doc.MediaFolders, []string{"Audio", "Selects"}) {
+		t.Fatalf("unexpected MediaFolders after rename: %+v", doc.MediaFolders)
+	}
+	if doc.MediaBin[0].Folder != "Selects" || doc.MediaBin[1].Folder != "Audio" {
+		t.Fatalf("expected MediaBin folders updated, got %+v", doc.MediaBin)
+	}
+
+	// Delete Selects -> removes folder & clears MediaBin[0].Folder.
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpManageMediaFolders, FolderAction: "delete", FolderName: "Selects"},
+	}, 0); err != nil {
+		t.Fatalf("delete folder failed: %v", err)
+	}
+	if !slices.Equal(doc.MediaFolders, []string{"Audio"}) || doc.MediaBin[0].Folder != "" {
+		t.Fatalf("expected Selects removed and m1.Folder cleared, folders=%+v bin=%+v", doc.MediaFolders, doc.MediaBin)
+	}
+
+	// Simulated Undo restores snapBeforeRename completely.
+	doc = CloneDocument(snapBeforeRename)
+	if !slices.Equal(doc.MediaFolders, []string{"Audio", "B-Roll", "SFX"}) || doc.MediaBin[0].Folder != "B-Roll" {
+		t.Fatalf("expected undo snapshot restore, got folders=%+v bin=%+v", doc.MediaFolders, doc.MediaBin)
+	}
+}
+
+func TestApplyOps_RollEditAndLinkedSync(t *testing.T) {
+	// 1. Validation failures (missing, same, different tracks, non-adjacent, locked).
+	base := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&base, []EditOp{
+		{Op: OpAddTrack, TrackID: "v2", TrackKind: TrackVideo},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "l", Kind: ClipVideo, MediaPath: "a.mp4", StartMs: 0, DurationMs: 2000, SourceDurMs: 4000}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "gap-r", Kind: ClipVideo, MediaPath: "b.mp4", StartMs: 2200, DurationMs: 2000, SourceDurMs: 4000}},
+		{Op: OpAddClip, TrackID: "v2", Clip: &Clip{ID: "other-tr", Kind: ClipSolid, StartMs: 2000, DurationMs: 1000}},
+	}, 0); err != nil {
+		t.Fatalf("seed validation doc: %v", err)
+	}
+	if _, err := ApplyOps(&base, []EditOp{{Op: OpRollEdit, LeftClipID: "l", RightClipID: "missing", DeltaMs: 100}}, 0); !apperr.IsCode(err, apperr.CodeNotFound) {
+		t.Fatalf("expected CodeNotFound for missing right clip, got %v", err)
+	}
+	if _, err := ApplyOps(&base, []EditOp{{Op: OpRollEdit, LeftClipID: "l", RightClipID: "l", DeltaMs: 100}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation for identical left/right clip IDs, got %v", err)
+	}
+	if _, err := ApplyOps(&base, []EditOp{{Op: OpRollEdit, LeftClipID: "l", RightClipID: "other-tr", DeltaMs: 100}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation for cross-track roll, got %v", err)
+	}
+	if _, err := ApplyOps(&base, []EditOp{{Op: OpRollEdit, LeftClipID: "l", RightClipID: "gap-r", DeltaMs: 100}}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation for non-adjacent clips, got %v", err)
+	}
+
+	// 2. Primary roll edit with MinRollDuration, source bounds, reversed clip, keyframes, and captions.
+	doc := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&doc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "left", Kind: ClipVideo, MediaPath: "a.mp4",
+			StartMs: 0, DurationMs: 2000, SourceStartMs: 500, SourceDurMs: 3000,
+			Reversed: true,
+			Keyframes: []KeyframeTrack{
+				{Property: KeyframeOpacity, Points: []KeyframePoint{{TimeMs: 0, Value: 0.0}, {TimeMs: 2000, Value: 1.0}}},
+			},
+		}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{
+			ID: "right", Kind: ClipVideo, MediaPath: "b.mp4",
+			StartMs: 2000, DurationMs: 2000, SourceStartMs: 400, SourceDurMs: 5000,
+			Keyframes: []KeyframeTrack{
+				{Property: KeyframeOpacity, Points: []KeyframePoint{{TimeMs: 0, Value: 1.0}, {TimeMs: 2000, Value: 0.0}}},
+			},
+		}},
+		{Op: OpUpdateCaptions, Captions: &CaptionTrack{
+			Enabled: true,
+			Blocks: []CaptionBlock{
+				{ID: "cap-l", ClipID: "left", StartMs: 100, EndMs: 1900, Text: "left"},
+				{ID: "cap-r", ClipID: "right", StartMs: 2100, EndMs: 3800, Text: "right"},
+			},
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed primary roll doc: %v", err)
+	}
+
+	// Reversed left has 500ms head handle in source (SourceStartMs=500 -> can extend right by at most 500ms before SourceStartMs hits 0!).
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpRollEdit, LeftClipID: "left", RightClipID: "right", DeltaMs: 900}}, 0); err != nil {
+		t.Fatalf("roll right clamped by reversed source start: %v", err)
+	}
+	lClip := doc.Tracks[0].Clips[0]
+	rClip := doc.Tracks[0].Clips[1]
+	if lClip.DurationMs != 2500 || lClip.SourceStartMs != 0 || rClip.StartMs != 2500 || rClip.DurationMs != 1500 || rClip.SourceStartMs != 900 {
+		t.Fatalf("unexpected clamped reversed roll right state: left=%+v right=%+v", lClip, rClip)
+	}
+	assertFloatNear(t, "rolled right keyframe start", EvaluateKeyframeTrack(rClip.Keyframes[0], 0, -1), 0.75)
+	if doc.Captions.Blocks[1].StartMs != 2500 {
+		t.Fatalf("expected right caption clamped to 2500ms, got %+v", doc.Captions.Blocks[1])
+	}
+
+	// Roll left by -2450ms -> clamped by MinRollDuration (100ms) or right SourceStartMs=900 (900ms head handle -> delta=-900!).
+	if _, err := ApplyOps(&doc, []EditOp{{Op: OpRollEdit, LeftClipID: "left", RightClipID: "right", DeltaMs: -2450}}, 0); err != nil {
+		t.Fatalf("roll left clamped by right source start: %v", err)
+	}
+	lClip = doc.Tracks[0].Clips[0]
+	rClip = doc.Tracks[0].Clips[1]
+	if lClip.DurationMs != 1600 || lClip.SourceStartMs != 900 || rClip.StartMs != 1600 || rClip.DurationMs != 2400 || rClip.SourceStartMs != 0 {
+		t.Fatalf("unexpected clamped roll left state: left=%+v right=%+v", lClip, rClip)
+	}
+	assertFloatNear(t, "rolled left keyframe end", EvaluateKeyframeTrack(lClip.Keyframes[0], 1600, -1), 0.8)
+	assertFloatNear(t, "rolled right keyframe shifted", EvaluateKeyframeTrack(rClip.Keyframes[0], 900, -1), 0.75)
+	if doc.Captions.Blocks[0].EndMs != 1600 {
+		t.Fatalf("expected left caption clamped to 1600ms, got %+v", doc.Captions.Blocks[0])
+	}
+
+	// Verify MinRollDuration=100ms clamping on unbounded solid clips.
+	solidDoc := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&solidDoc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "s1", Kind: ClipSolid, StartMs: 0, DurationMs: 500}},
+		{Op: OpAddClip, TrackID: "v1", Clip: &Clip{ID: "s2", Kind: ClipSolid, StartMs: 500, DurationMs: 500}},
+		{Op: OpRollEdit, LeftClipID: "s1", RightClipID: "s2", DeltaMs: 480},
+	}, 0); err != nil {
+		t.Fatalf("solid roll min duration clamp: %v", err)
+	}
+	if solidDoc.Tracks[0].Clips[0].DurationMs != 900 || solidDoc.Tracks[0].Clips[1].DurationMs != 100 {
+		t.Fatalf("expected MinRollDuration=100 clamp [900, 100], got %+v", solidDoc.Tracks[0].Clips)
+	}
+
+	// 3. Linked 4-clip roll sync, cross-pair source clamping, locked partner rejection, and Unlink:true.
+	linkedDoc := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&linkedDoc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: true, Clip: &Clip{
+			ID: "v-left", Kind: ClipVideo, MediaPath: "l.mp4",
+			StartMs: 0, DurationMs: 2000, SourceStartMs: 0, SourceDurMs: 4000,
+		}},
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: true, Clip: &Clip{
+			ID: "v-right", Kind: ClipVideo, MediaPath: "r.mp4",
+			StartMs: 2000, DurationMs: 2000, SourceStartMs: 1000, SourceDurMs: 5000,
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed linked roll doc: %v", err)
+	}
+	// Make linked audio left clip tighter on tail source (only 300ms remaining) than v-left (2000ms remaining).
+	linkedDoc.Tracks[1].Clips[0].SourceDurMs = 2300
+
+	// Lock a1 -> roll edit must reject because linked partner track is locked.
+	if _, err := ApplyOps(&linkedDoc, []EditOp{
+		{Op: OpUpdateTrack, TrackID: "a1", TrackLocked: ptrBool(true)},
+		{Op: OpRollEdit, LeftClipID: "v-left", RightClipID: "v-right", DeltaMs: 200},
+	}, 0); !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation when linked partner track is locked, got %v", err)
+	}
+
+	// Unlock and roll +800ms -> clamps to +300ms across ALL 4 clips!
+	affected, err := ApplyOps(&linkedDoc, []EditOp{
+		{Op: OpRollEdit, LeftClipID: "v-left", RightClipID: "v-right", DeltaMs: 800},
+	}, 0)
+	if err != nil {
+		t.Fatalf("linked roll edit failed: %v", err)
+	}
+	if len(affected) != 4 {
+		t.Fatalf("expected 4 affected clip IDs on linked roll, got %+v", affected)
+	}
+	vl, vr := linkedDoc.Tracks[0].Clips[0], linkedDoc.Tracks[0].Clips[1]
+	al, ar := linkedDoc.Tracks[1].Clips[0], linkedDoc.Tracks[1].Clips[1]
+	if vl.DurationMs != 2300 || vr.StartMs != 2300 || vr.DurationMs != 1700 || vr.SourceStartMs != 1300 ||
+		al.DurationMs != 2300 || ar.StartMs != 2300 || ar.DurationMs != 1700 || ar.SourceStartMs != 1300 {
+		t.Fatalf("linked roll sync mismatch: vl=%+v vr=%+v al=%+v ar=%+v", vl, vr, al, ar)
+	}
+
+	// Roll with Unlink: true -> rolls v1 only, clears LinkID on v1 pair, leaves a1 untouched.
+	if _, err := ApplyOps(&linkedDoc, []EditOp{
+		{Op: OpRollEdit, LeftClipID: "v-left", RightClipID: "v-right", DeltaMs: -200, Unlink: true},
+	}, 0); err != nil {
+		t.Fatalf("unlinked roll edit failed: %v", err)
+	}
+	vl, vr = linkedDoc.Tracks[0].Clips[0], linkedDoc.Tracks[0].Clips[1]
+	al, ar = linkedDoc.Tracks[1].Clips[0], linkedDoc.Tracks[1].Clips[1]
+	if vl.DurationMs != 2100 || vr.StartMs != 2100 || vl.LinkID != "" || vr.LinkID != "" {
+		t.Fatalf("expected primary unlinked and rolled -200ms, got vl=%+v vr=%+v", vl, vr)
+	}
+	if al.DurationMs != 2300 || ar.StartMs != 2300 {
+		t.Fatalf("expected audio clips untouched on Unlink:true roll, got al=%+v ar=%+v", al, ar)
 	}
 }

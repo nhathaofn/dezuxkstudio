@@ -148,6 +148,7 @@ func ValidateAndNormalize(doc *ProjectDocument, maxDim int) error {
 				WithMsg("errors.editor.invalid_document", nil)
 		}
 	}
+	doc.MediaFolders = normalizeMediaFolders(doc.MediaFolders, doc.MediaBin)
 
 	if doc.Tracks == nil {
 		doc.Tracks = []Track{}
@@ -352,6 +353,15 @@ func ValidateAndNormalize(doc *ProjectDocument, maxDim int) error {
 					return apperr.Validation(fmt.Sprintf("clip %q has invalid transition_in", cl.ID)).
 						WithMsg("errors.editor.invalid_document", nil)
 				}
+			}
+			if len(cl.Keyframes) > 0 {
+				kfs, err := NormalizeAndValidateKeyframes(cl.Keyframes, cl.Kind, cl.DurationMs)
+				if err != nil {
+					return err
+				}
+				cl.Keyframes = kfs
+			} else if cl.Keyframes != nil {
+				cl.Keyframes = nil
 			}
 
 			if (cl.Kind == ClipVideo || cl.Kind == ClipImage || cl.Kind == ClipAudio) &&
@@ -577,6 +587,31 @@ func cloneClip(c Clip) Clip {
 		tr := *c.TransitionIn
 		out.TransitionIn = &tr
 	}
+	out.Keyframes = CloneKeyframeTracks(c.Keyframes)
+	return out
+}
+
+func normalizeMediaFolders(folders []string, media []MediaItem) []string {
+	seen := make(map[string]struct{}, len(folders)+len(media))
+	var out []string
+	add := func(raw string) {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return
+		}
+		if _, exists := seen[trimmed]; exists {
+			return
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	for _, f := range folders {
+		add(f)
+	}
+	for _, m := range media {
+		add(m.Folder)
+	}
+	slices.Sort(out)
 	return out
 }
 
@@ -585,6 +620,7 @@ func CloneDocument(doc ProjectDocument) ProjectDocument {
 	out := doc
 	out.InPointMs = cloneInt64Ptr(doc.InPointMs)
 	out.OutPointMs = cloneInt64Ptr(doc.OutPointMs)
+	out.MediaFolders = slices.Clone(doc.MediaFolders)
 	out.MediaBin = make([]MediaItem, len(doc.MediaBin))
 	for i, m := range doc.MediaBin {
 		mCopy := m

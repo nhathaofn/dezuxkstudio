@@ -390,6 +390,8 @@ func Enums() []EnumSpec {
 		{"EditorEditOrigin", t[domaineditor.EditOrigin](), stringsOf(domaineditor.EditOrigins())},
 		{"EditorFadeCurve", t[domaineditor.FadeCurve](), stringsOf(domaineditor.FadeCurves())},
 		{"EditorTransitionKind", t[domaineditor.TransitionKind](), stringsOf(domaineditor.TransitionKinds())},
+		{"EditorKeyframeProperty", t[domaineditor.KeyframeProperty](), stringsOf(domaineditor.KeyframeProperties())},
+		{"EditorKeyframeEasing", t[domaineditor.KeyframeEasing](), stringsOf(domaineditor.KeyframeEasings())},
 		{"EditorOpKind", t[domaineditor.OpKind](), stringsOf(domaineditor.OpKinds())},
 		{"EditorExportQuality", t[EditorExportQuality](), stringsOf(EditorExportQualities())},
 		{"EditorExportEncoder", t[EditorExportEncoder](), stringsOf(EditorExportEncoders())},

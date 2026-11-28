@@ -173,26 +173,28 @@ func (k TransitionKind) Valid() bool {
 type OpKind string
 
 const (
-	OpAddClip         OpKind = "add_clip"
-	OpMoveClip        OpKind = "move_clip"
-	OpTrimClip        OpKind = "trim_clip"
-	OpSplitClip       OpKind = "split_clip"
-	OpDeleteClips     OpKind = "delete_clips"
-	OpDuplicateClip   OpKind = "duplicate_clip"
-	OpUpdateClip      OpKind = "update_clip"
-	OpDetachAudio     OpKind = "detach_audio"
-	OpCloseGaps       OpKind = "close_gaps"
-	OpAddTrack        OpKind = "add_track"
-	OpUpdateTrack     OpKind = "update_track"
-	OpDeleteTrack     OpKind = "delete_track"
-	OpReorderTracks   OpKind = "reorder_tracks"
-	OpAddMarker       OpKind = "add_marker"
-	OpDeleteMarker    OpKind = "delete_marker"
-	OpSetInOut        OpKind = "set_in_out"
-	OpUpdateSequence  OpKind = "update_sequence"
-	OpUpdateCaptions  OpKind = "update_captions"
-	OpRemoveMedia     OpKind = "remove_media"
-	OpUpdateMediaMeta OpKind = "update_media_meta"
+	OpAddClip            OpKind = "add_clip"
+	OpMoveClip           OpKind = "move_clip"
+	OpTrimClip           OpKind = "trim_clip"
+	OpSplitClip          OpKind = "split_clip"
+	OpDeleteClips        OpKind = "delete_clips"
+	OpDuplicateClip      OpKind = "duplicate_clip"
+	OpUpdateClip         OpKind = "update_clip"
+	OpDetachAudio        OpKind = "detach_audio"
+	OpCloseGaps          OpKind = "close_gaps"
+	OpAddTrack           OpKind = "add_track"
+	OpUpdateTrack        OpKind = "update_track"
+	OpDeleteTrack        OpKind = "delete_track"
+	OpReorderTracks      OpKind = "reorder_tracks"
+	OpAddMarker          OpKind = "add_marker"
+	OpDeleteMarker       OpKind = "delete_marker"
+	OpSetInOut           OpKind = "set_in_out"
+	OpUpdateSequence     OpKind = "update_sequence"
+	OpUpdateCaptions     OpKind = "update_captions"
+	OpRemoveMedia        OpKind = "remove_media"
+	OpUpdateMediaMeta    OpKind = "update_media_meta"
+	OpManageMediaFolders OpKind = "manage_media_folders"
+	OpRollEdit           OpKind = "roll_edit"
 )
 
 // OpKinds returns all supported atomic edit operation kinds.
@@ -203,6 +205,7 @@ func OpKinds() []OpKind {
 		OpAddTrack, OpUpdateTrack, OpDeleteTrack, OpReorderTracks,
 		OpAddMarker, OpDeleteMarker, OpSetInOut, OpUpdateSequence,
 		OpUpdateCaptions, OpRemoveMedia, OpUpdateMediaMeta,
+		OpManageMediaFolders, OpRollEdit,
 	}
 }
 
@@ -213,7 +216,8 @@ func (k OpKind) Valid() bool {
 		OpDuplicateClip, OpUpdateClip, OpDetachAudio, OpCloseGaps,
 		OpAddTrack, OpUpdateTrack, OpDeleteTrack, OpReorderTracks,
 		OpAddMarker, OpDeleteMarker, OpSetInOut, OpUpdateSequence,
-		OpUpdateCaptions, OpRemoveMedia, OpUpdateMediaMeta:
+		OpUpdateCaptions, OpRemoveMedia, OpUpdateMediaMeta,
+		OpManageMediaFolders, OpRollEdit:
 		return true
 	default:
 		return false
@@ -248,6 +252,7 @@ type ProjectDocument struct {
 	FPS           float64       `json:"fps"`
 	InPointMs     *int64        `json:"in_point_ms,omitempty"`
 	OutPointMs    *int64        `json:"out_point_ms,omitempty"`
+	MediaFolders  []string      `json:"media_folders,omitempty"`
 	MediaBin      []MediaItem   `json:"media_bin"`
 	Tracks        []Track       `json:"tracks"`
 	Markers       []Marker      `json:"markers"`
@@ -405,6 +410,7 @@ type Clip struct {
 	Grade        *ColorGrade     `json:"grade,omitempty"`
 	Transform    *ClipTransform  `json:"transform,omitempty"`
 	TransitionIn *ClipTransition `json:"transition_in,omitempty"`
+	Keyframes    []KeyframeTrack `json:"keyframes,omitempty"`
 
 	// Phase 3 smart analysis flag.
 	Captioned bool `json:"captioned,omitempty"`
@@ -509,9 +515,11 @@ type EditOp struct {
 	ClearTransform    bool            `json:"clear_transform,omitempty"`
 	TransitionIn      *ClipTransition `json:"transition_in,omitempty"`
 	ClearTransitionIn bool            `json:"clear_transition_in,omitempty"`
+	Keyframes         []KeyframeTrack `json:"keyframes,omitempty"`
+	ClearKeyframes    bool            `json:"clear_keyframes,omitempty"`
 	Captioned         *bool           `json:"captioned,omitempty"`
 
-	// Marker, In/Out, Sequence, Captions, and Media Bin operations.
+	// Marker, In/Out, Sequence, Captions, Media Bin, and Roll Edit operations.
 	Marker          *Marker        `json:"marker,omitempty"`
 	MarkerID        string         `json:"marker_id,omitempty"`
 	InPointMs       *int64         `json:"in_point_ms,omitempty"`
@@ -526,6 +534,11 @@ type EditOp struct {
 	CaptionBlocks   []CaptionBlock `json:"caption_blocks,omitempty"`
 	MediaID         string         `json:"media_id,omitempty"`
 	Folder          *string        `json:"folder,omitempty"`
+	FolderAction    string         `json:"folder_action,omitempty"`
+	FolderName      string         `json:"folder_name,omitempty"`
+	NewFolderName   string         `json:"new_folder_name,omitempty"`
+	LeftClipID      string         `json:"left_clip_id,omitempty"`
+	RightClipID     string         `json:"right_clip_id,omitempty"`
 	Notes           *string        `json:"notes,omitempty"`
 	SceneTags       []string       `json:"scene_tags,omitempty"`
 	BeatsReady      *bool          `json:"beats_ready,omitempty"`
