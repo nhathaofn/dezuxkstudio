@@ -28,15 +28,11 @@ export const ShortcutsDialog: React.FC<{
     );
     const firstBtn =
       bodyBtn ?? modalRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
-    const focusNow = () => firstBtn?.focus();
-    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(focusNow) : 0;
-    if (typeof requestAnimationFrame !== "function") {
-      focusNow();
-    }
+    const timerId = window.setTimeout(() => {
+      firstBtn?.focus();
+    }, 50);
     return () => {
-      if (rafId && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(rafId);
-      }
+      window.clearTimeout(timerId);
       if (prevFocus instanceof HTMLElement && prevFocus.isConnected) {
         prevFocus.focus();
       }

@@ -108,3 +108,41 @@ export function isEditableTarget(el: EventTarget | null): boolean {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
   return el.isContentEditable;
 }
+
+let trailingEnterSuppressUntil = 0;
+
+export function isTrailingEnterSubmitSuppressed(): boolean {
+  return Date.now() < trailingEnterSuppressUntil;
+}
+
+export function clearTrailingEnterSubmitSuppression(): void {
+  trailingEnterSuppressUntil = 0;
+}
+
+export function suppressTrailingEnterActivation(): void {
+  trailingEnterSuppressUntil = Date.now() + 250;
+  if (typeof window === "undefined") return;
+  let cleaned = false;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener("keypress", onTrailingKey, true);
+    window.removeEventListener("keyup", onTrailingKey, true);
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+  const onTrailingKey = (ev: KeyboardEvent) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.type === "keyup") {
+      cleanup();
+    }
+  };
+  window.addEventListener("keypress", onTrailingKey, true);
+  window.addEventListener("keyup", onTrailingKey, true);
+  timerId = setTimeout(cleanup, 250);
+}

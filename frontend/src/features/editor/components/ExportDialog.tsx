@@ -20,6 +20,10 @@ import { isDesktop } from "../../../lib/bridge";
 import { isMessageKey, translateServerMessage, useT } from "../../../lib/i18n";
 import { rtClient } from "../../../lib/rtClient";
 import { findParam, useNodeSpec } from "../../workflow/useNodeSpecs";
+import {
+  clearTrailingEnterSubmitSuppression,
+  isTrailingEnterSubmitSuppressed,
+} from "../core/shortcuts";
 import { formatTimecode } from "../core/timelineMath";
 import {
   ASPECT_RATIO_PRESETS,
@@ -51,6 +55,7 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const t = useT();
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
+  const explicitSubmitClickRef = useRef(false);
   const snapshot = useEditorStore((s) => s.snapshot);
   const encoders = useEditorStore((s) => s.encoders);
   const exporting = useEditorStore((s) => s.exporting);
@@ -147,15 +152,12 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
       '.editor-modal__body input:not(:disabled), .editor-modal__body select:not(:disabled), .editor-modal__body button:not(:disabled), [tabindex="0"]'
     );
     const firstEl = bodyEl ?? modalRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
-    const focusNow = () => firstEl?.focus();
-    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(focusNow) : 0;
-    if (typeof requestAnimationFrame !== "function") {
-      focusNow();
-    }
+    const timerId = window.setTimeout(() => {
+      firstEl?.focus();
+    }, 50);
     return () => {
-      if (rafId && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(rafId);
-      }
+      clearTrailingEnterSubmitSuppression();
+      window.clearTimeout(timerId);
       if (prevFocus instanceof HTMLElement && prevFocus.isConnected) {
         prevFocus.focus();
       }
@@ -184,6 +186,12 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nativeEvt = e.nativeEvent as SubmitEvent | undefined;
+    const wasExplicitClick = explicitSubmitClickRef.current;
+    explicitSubmitClickRef.current = false;
+    if (nativeEvt?.isTrusted && !wasExplicitClick && isTrailingEnterSubmitSuppressed()) {
+      return;
+    }
     await exportProject({
       project_id: snapshot.record.id,
       output_name: outputName.trim() || undefined,
@@ -567,7 +575,15 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             <Button type="button" variant="ghost" size="sm" disabled={exporting} onClick={onClose}>
               {t("dialog.close")}
             </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={exporting}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={exporting}
+              onClick={() => {
+                explicitSubmitClickRef.current = true;
+              }}
+            >
               {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
               <span>{t("editor.export.start")}</span>
             </Button>

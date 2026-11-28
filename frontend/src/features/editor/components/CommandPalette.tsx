@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useT } from "../../../lib/i18n";
+import { suppressTrailingEnterActivation } from "../core/shortcuts";
 
 export interface CommandPaletteItem {
   id: string;
@@ -16,33 +17,6 @@ export interface CommandPaletteProps {
   open: boolean;
   items: CommandPaletteItem[];
   onClose: () => void;
-}
-
-function suppressTrailingEnterActivation(): void {
-  if (typeof window === "undefined") return;
-  let cleaned = false;
-  let timerId: ReturnType<typeof setTimeout> | null = null;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    window.removeEventListener("keypress", onTrailingKey, true);
-    window.removeEventListener("keyup", onTrailingKey, true);
-    if (timerId !== null) {
-      clearTimeout(timerId);
-      timerId = null;
-    }
-  };
-  const onTrailingKey = (ev: KeyboardEvent) => {
-    if (ev.key !== "Enter") return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (ev.type === "keyup") {
-      cleanup();
-    }
-  };
-  window.addEventListener("keypress", onTrailingKey, true);
-  window.addEventListener("keyup", onTrailingKey, true);
-  timerId = setTimeout(cleanup, 150);
 }
 
 const CommandPaletteInner: React.FC<{
