@@ -249,7 +249,7 @@ func TestEditorTools_RegisteredAndAtomicAgentUndoFlow(t *testing.T) {
 		"editor_history", "editor_export",
 		"editor_set_grade", "editor_set_transform", "editor_set_transition_fade",
 		"editor_set_speed", "editor_analyze_media", "editor_manage_captions",
-		"editor_search_and_note_media",
+		"editor_search_and_note_media", "editor_manage_folders",
 	} {
 		if !names[want] {
 			t.Fatalf("missing MCP tool %q", want)
@@ -704,6 +704,7 @@ func TestEditorTools_HardeningAndSecurity(t *testing.T) {
 		{"editor_analyze_media", map[string]any{"project_id": "ed-1", "media_id": "m1", "action": "beats"}},
 		{"editor_manage_captions", map[string]any{"project_id": "ed-1"}},
 		{"editor_search_and_note_media", map[string]any{"project_id": "ed-1", "query": "test"}},
+		{"editor_manage_folders", map[string]any{"project_id": "ed-1", "action": "add", "folder_name": "B-Roll"}},
 	}
 	for _, tc := range leakChecks {
 		res, _ := callRaw(tc.tool, tc.args)
@@ -1041,6 +1042,40 @@ func TestEditorTools_RealServiceAndAccessPolicyIntegration(t *testing.T) {
 		t.Fatalf("expected explicit LUTIntensity=0.0 preserved cleanly, got %+v", g0)
 	}
 
+	// 1b. Persistent folders + folder assignment + keyframes persist via real Service.
+	if fRes, _ := callRaw("editor_manage_folders", map[string]any{
+		"project_id": pid, "action": "add", "folder_name": "Voiceovers",
+	}); fRes.IsError {
+		t.Fatalf("real service editor_manage_folders(add) failed: %+v", fRes)
+	}
+	if aRes, _ := callRaw("editor_search_and_note_media", map[string]any{
+		"project_id": pid, "media_id": mediaID, "folder": "Voiceovers",
+	}); aRes.IsError {
+		t.Fatalf("real service editor_search_and_note_media(folder) failed: %+v", aRes)
+	}
+	if kRes, _ := callRaw("editor_edit_clip", map[string]any{
+		"project_id": pid, "clip_id": cid, "action": "set_keyframes",
+		"keyframes": []map[string]any{{
+			"property": "opacity",
+			"points":   []map[string]any{{"time_ms": 0, "value": 0.25}, {"time_ms": 2000, "value": 1.0}},
+		}},
+	}); kRes.IsError {
+		t.Fatalf("real service editor_edit_clip(set_keyframes) failed: %+v", kRes)
+	}
+	snapReal, err := edSvc.GetProject(ctx, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapReal.Document.MediaFolders) != 1 || snapReal.Document.MediaFolders[0] != "Voiceovers" {
+		t.Fatalf("expected persisted MediaFolders=[Voiceovers], got %+v", snapReal.Document.MediaFolders)
+	}
+	if snapReal.Document.MediaBin[0].Folder != "Voiceovers" {
+		t.Fatalf("expected persisted MediaBin folder Voiceovers, got %q", snapReal.Document.MediaBin[0].Folder)
+	}
+	if len(snapReal.Document.Tracks[0].Clips[0].Keyframes) != 1 {
+		t.Fatalf("expected persisted clip keyframes, got %+v", snapReal.Document.Tracks[0].Clips[0].Keyframes)
+	}
+
 	// 2. editor_analyze_media free mode ("beats") executes without approval; paid modes ("scene_tags", "transcript" openai) require approval when SkipTrustedApproval=false.
 	svc.SetSkipTrustedApproval(false)
 	freeRes, freeBody := callRaw("editor_analyze_media", map[string]any{
@@ -1106,5 +1141,275 @@ func TestEditorTools_RealServiceAndAccessPolicyIntegration(t *testing.T) {
 	failTxt := failRes.Content[0].(*mcp.TextContent).Text
 	if strings.Contains(failTxt, "SECRET_UNREDACTED") || strings.Contains(failTxt, "/root/.ssh/id_ed25519") {
 		t.Fatalf("MCP editor error leaked wrapped internal path/secret: %s", failTxt)
+	}
+}
+
+func TestEditorTools_KeyframesRollEditAndMediaFolders(t *testing.T) {
+	svc, _, cleanup := newTestAgentService(t, 5)
+	defer cleanup()
+	stub := &stubEditorManager{}
+	svc.editor = stub
+
+	srv := svc.BuildMCPServer()
+	ctx := context.Background()
+	serverT, clientT := mcp.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, serverT, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, clientT, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+
+	callRaw := func(name string, args map[string]any) (*mcp.CallToolResult, map[string]any) {
+		t.Helper()
+		res, cErr := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if cErr != nil {
+			t.Fatalf("CallTool(%s): %v", name, cErr)
+		}
+		var body map[string]any
+		if len(res.Content) > 0 {
+			if tc, ok := res.Content[0].(*mcp.TextContent); ok {
+				_ = json.Unmarshal([]byte(tc.Text), &body)
+			}
+		}
+		return res, body
+	}
+	callOK := func(name string, args map[string]any) map[string]any {
+		t.Helper()
+		res, body := callRaw(name, args)
+		if res.IsError {
+			t.Fatalf("CallTool(%s) returned unexpected error: %+v", name, res.Content)
+		}
+		return body
+	}
+
+	callOK("editor_project_create", map[string]any{"title": "Keyframes Roll Folders"})
+	callOK("editor_import_media", map[string]any{"project_id": "ed-1", "paths": []string{"clip.mp4"}})
+	callOK("editor_add_clip", map[string]any{
+		"project_id": "ed-1", "track_id": "v1", "kind": "solid", "name": "Left", "start_ms": 0, "duration_ms": 2000, "solid_color": "#111111",
+	})
+	callOK("editor_add_clip", map[string]any{
+		"project_id": "ed-1", "track_id": "v1", "kind": "solid", "name": "Right", "start_ms": 2000, "duration_ms": 2000, "solid_color": "#222222",
+	})
+	callOK("editor_add_clip", map[string]any{
+		"project_id": "ed-1", "track_id": "v1", "kind": "text", "name": "Title", "start_ms": 5000, "duration_ms": 2000, "text": "Hello",
+	})
+
+	leftID := stub.projects["ed-1"].Document.Tracks[0].Clips[0].ID
+	rightID := stub.projects["ed-1"].Document.Tracks[0].Clips[1].ID
+	textID := stub.projects["ed-1"].Document.Tracks[0].Clips[2].ID
+
+	// 1. Keyframes: validation + single set_keyframes + batch set_keyframes + clear_keyframes + undo.
+	if emptyKFRes, _ := callRaw("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "clip_id": leftID, "action": "set_keyframes",
+	}); !emptyKFRes.IsError {
+		t.Fatalf("expected set_keyframes without keyframes or clear_keyframes to fail")
+	}
+	if badKindKFRes, _ := callRaw("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "clip_id": textID, "action": "set_keyframes",
+		"keyframes": []map[string]any{{"property": "scale", "points": []map[string]any{{"time_ms": 0, "value": 1.2}}}},
+	}); !badKindKFRes.IsError {
+		t.Fatalf("expected scale keyframes on text clip to fail validation")
+	}
+
+	callOK("editor_edit_clip", map[string]any{
+		"project_id": "ed-1",
+		"clip_id":    leftID,
+		"action":     "set_keyframes",
+		"keyframes": []map[string]any{
+			{
+				"property": "opacity",
+				"points": []map[string]any{
+					{"time_ms": 0, "value": 0.0, "easing": "ease_in_out"},
+					{"time_ms": 2000, "value": 1.0, "easing": "linear"},
+				},
+			},
+			{
+				"property": "scale",
+				"points": []map[string]any{
+					{"time_ms": 0, "value": 1.0, "easing": "ease_out"},
+					{"time_ms": 2000, "value": 1.5, "easing": "hold"},
+				},
+			},
+		},
+	})
+	leftClip := stub.projects["ed-1"].Document.Tracks[0].Clips[0]
+	if len(leftClip.Keyframes) != 2 || leftClip.Keyframes[0].Property != domaineditor.KeyframeOpacity || leftClip.Keyframes[1].Property != domaineditor.KeyframeScale {
+		t.Fatalf("expected sorted opacity & scale keyframes on left clip, got %+v", leftClip.Keyframes)
+	}
+
+	// Batch set_keyframes across both solid clips, then clear_keyframes on both, then undo.
+	callOK("editor_edit_clip", map[string]any{
+		"project_id": "ed-1",
+		"clip_ids":   []string{leftID, rightID},
+		"action":     "set_keyframes",
+		"keyframes": []map[string]any{
+			{
+				"property": "opacity",
+				"points": []map[string]any{
+					{"time_ms": 0, "value": 0.2, "easing": "linear"},
+					{"time_ms": 2000, "value": 1.0, "easing": "linear"},
+				},
+			},
+		},
+	})
+	for i := 0; i < 2; i++ {
+		kfs := stub.projects["ed-1"].Document.Tracks[0].Clips[i].Keyframes
+		if len(kfs) != 1 || kfs[0].Property != domaineditor.KeyframeOpacity || kfs[0].Points[0].Value != 0.2 {
+			t.Fatalf("expected batch opacity keyframes on clip %d, got %+v", i, kfs)
+		}
+	}
+
+	callOK("editor_edit_clip", map[string]any{
+		"project_id":      "ed-1",
+		"clip_ids":        []string{leftID, rightID},
+		"action":          "set_keyframes",
+		"clear_keyframes": true,
+	})
+	for i := 0; i < 2; i++ {
+		if len(stub.projects["ed-1"].Document.Tracks[0].Clips[i].Keyframes) != 0 {
+			t.Fatalf("expected keyframes cleared on clip %d", i)
+		}
+	}
+
+	// Undo clear_keyframes restores batch opacity keyframes on both clips.
+	callOK("editor_history", map[string]any{"project_id": "ed-1", "action": "undo"})
+	for i := 0; i < 2; i++ {
+		if len(stub.projects["ed-1"].Document.Tracks[0].Clips[i].Keyframes) != 1 {
+			t.Fatalf("expected undo to restore keyframes on clip %d", i)
+		}
+	}
+
+	// 2. Roll Edit: validation + adjacent roll_edit without clip_id + keyframe shift + linked pair sync.
+	if badRoll, _ := callRaw("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "action": "roll_edit", "left_clip_id": leftID, "delta_ms": 200,
+	}); !badRoll.IsError {
+		t.Fatalf("expected roll_edit missing right_clip_id to fail")
+	}
+	if noDeltaRoll, _ := callRaw("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "action": "roll_edit", "left_clip_id": leftID, "right_clip_id": rightID,
+	}); !noDeltaRoll.IsError {
+		t.Fatalf("expected roll_edit missing delta_ms to fail")
+	}
+	if nonAdjRoll, _ := callRaw("editor_edit_clip", map[string]any{
+		"project_id": "ed-1", "action": "roll_edit", "left_clip_id": rightID, "right_clip_id": textID, "delta_ms": 100,
+	}); !nonAdjRoll.IsError {
+		t.Fatalf("expected roll_edit on non-adjacent clips to fail")
+	}
+
+	callOK("editor_edit_clip", map[string]any{
+		"project_id":    "ed-1",
+		"action":        "roll_edit",
+		"left_clip_id":  leftID,
+		"right_clip_id": rightID,
+		"delta_ms":      500,
+		"keep_linked":   true,
+	})
+	rolledLeft := stub.projects["ed-1"].Document.Tracks[0].Clips[0]
+	rolledRight := stub.projects["ed-1"].Document.Tracks[0].Clips[1]
+	if rolledLeft.DurationMs != 2500 || rolledRight.StartMs != 2500 || rolledRight.DurationMs != 1500 {
+		t.Fatalf("expected roll_edit +500ms => left dur 2500, right [2500..4000], got left=%+v right=%+v", rolledLeft, rolledRight)
+	}
+	// Right clip started at 2000 with opacity 0.2@0 -> 1.0@2000; trimming 500ms off head shifts t=0 to 0.4.
+	if val := domaineditor.EvaluateKeyframeTrack(rolledRight.Keyframes[0], 0, -1); val < 0.399 || val > 0.401 {
+		t.Fatalf("expected rolled right clip keyframe at t=0 == 0.4, got %v", val)
+	}
+
+	// Negative delta rolls cut point left.
+	callOK("editor_edit_clip", map[string]any{
+		"project_id":    "ed-1",
+		"action":        "roll_edit",
+		"left_clip_id":  leftID,
+		"right_clip_id": rightID,
+		"delta_ms":      -300,
+	})
+	rolledLeft = stub.projects["ed-1"].Document.Tracks[0].Clips[0]
+	rolledRight = stub.projects["ed-1"].Document.Tracks[0].Clips[1]
+	if rolledLeft.DurationMs != 2200 || rolledRight.StartMs != 2200 || rolledRight.DurationMs != 1800 {
+		t.Fatalf("expected roll_edit -300ms => left dur 2200, right [2200..4000], got left=%+v right=%+v", rolledLeft, rolledRight)
+	}
+
+	// Linked V+A roll_edit sync test.
+	proj := stub.projects["ed-1"]
+	proj.Document.Tracks[0].Clips = []domaineditor.Clip{
+		{ID: "vl", TrackID: "v1", Kind: domaineditor.ClipVideo, MediaPath: "clip.mp4", Name: "VL", StartMs: 0, DurationMs: 2000, SourceDurMs: 5000, LinkID: "lk1"},
+		{ID: "vr", TrackID: "v1", Kind: domaineditor.ClipVideo, MediaPath: "clip.mp4", Name: "VR", StartMs: 2000, DurationMs: 2000, SourceStartMs: 500, SourceDurMs: 5000, LinkID: "lk2"},
+	}
+	proj.Document.Tracks[1].Clips = []domaineditor.Clip{
+		{ID: "al", TrackID: "a1", Kind: domaineditor.ClipAudio, MediaPath: "clip.mp4", Name: "AL", StartMs: 0, DurationMs: 2000, SourceDurMs: 5000, LinkID: "lk1"},
+		{ID: "ar", TrackID: "a1", Kind: domaineditor.ClipAudio, MediaPath: "clip.mp4", Name: "AR", StartMs: 2000, DurationMs: 2000, SourceStartMs: 500, SourceDurMs: 5000, LinkID: "lk2"},
+	}
+	stub.projects["ed-1"] = proj
+	callOK("editor_edit_clip", map[string]any{
+		"project_id":    "ed-1",
+		"action":        "roll_edit",
+		"left_clip_id":  "vl",
+		"right_clip_id": "vr",
+		"delta_ms":      250,
+		"keep_linked":   true,
+	})
+	if al, ar := stub.projects["ed-1"].Document.Tracks[1].Clips[0], stub.projects["ed-1"].Document.Tracks[1].Clips[1]; al.DurationMs != 2250 || ar.StartMs != 2250 || ar.DurationMs != 1750 {
+		t.Fatalf("expected linked audio pair to roll in sync, got al=%+v ar=%+v", al, ar)
+	}
+
+	// 3. Persistent Media Folders: validation + add + assign via editor_search_and_note_media + rename + delete + compactEditorSnapshot.
+	for _, bad := range []map[string]any{
+		{"project_id": "ed-1", "action": "add", "folder_name": "   "},
+		{"project_id": "ed-1", "action": "rename", "folder_name": "B-Roll", "new_folder_name": ""},
+		{"project_id": "ed-1", "action": "delete", "folder_name": ""},
+		{"project_id": "ed-1", "action": "invalid", "folder_name": "B-Roll"},
+	} {
+		if res, _ := callRaw("editor_manage_folders", bad); !res.IsError {
+			t.Fatalf("expected error for invalid editor_manage_folders args %+v", bad)
+		}
+	}
+
+	addBody := callOK("editor_manage_folders", map[string]any{
+		"project_id": "ed-1", "action": "add", "folder_name": "B-Roll",
+	})
+	callOK("editor_manage_folders", map[string]any{
+		"project_id": "ed-1", "action": "add", "folder_name": "Selects",
+	})
+	foldersRaw, ok := addBody["media_folders"].([]any)
+	if !ok || len(foldersRaw) != 1 || foldersRaw[0] != "B-Roll" {
+		t.Fatalf("expected compact snapshot media_folders=[B-Roll], got %#v", addBody["media_folders"])
+	}
+
+	assignBody := callOK("editor_search_and_note_media", map[string]any{
+		"project_id": "ed-1", "media_id": "m1", "folder": "B-Roll",
+	})
+	if stub.projects["ed-1"].Document.MediaBin[0].Folder != "B-Roll" {
+		t.Fatalf("expected m1 assigned to B-Roll, got %q", stub.projects["ed-1"].Document.MediaBin[0].Folder)
+	}
+	if _, hasFolders := assignBody["media_folders"]; !hasFolders {
+		t.Fatalf("expected compactEditorSnapshot to expose media_folders")
+	}
+
+	renameBody := callOK("editor_manage_folders", map[string]any{
+		"project_id": "ed-1", "action": "rename", "folder_name": "B-Roll", "new_folder_name": "Hero Shots",
+	})
+	if got := stub.projects["ed-1"].Document.MediaBin[0].Folder; got != "Hero Shots" {
+		t.Fatalf("expected m1 folder updated to Hero Shots on rename, got %q", got)
+	}
+	if fList, ok := renameBody["media_folders"].([]any); !ok || len(fList) != 2 || fList[0] != "Hero Shots" || fList[1] != "Selects" {
+		t.Fatalf("expected sorted media_folders [Hero Shots, Selects], got %#v", renameBody["media_folders"])
+	}
+
+	delBody := callOK("editor_manage_folders", map[string]any{
+		"project_id": "ed-1", "action": "delete", "folder_name": "Hero Shots",
+	})
+	if got := stub.projects["ed-1"].Document.MediaBin[0].Folder; got != "" {
+		t.Fatalf("expected m1 unfiled after folder delete, got %q", got)
+	}
+	if fList, ok := delBody["media_folders"].([]any); !ok || len(fList) != 1 || fList[0] != "Selects" {
+		t.Fatalf("expected media_folders=[Selects] after delete, got %#v", delBody["media_folders"])
+	}
+
+	// editor_get_project also returns media_folders.
+	getBody := callOK("editor_get_project", map[string]any{"project_id": "ed-1"})
+	if fList, ok := getBody["media_folders"].([]any); !ok || len(fList) != 1 || fList[0] != "Selects" {
+		t.Fatalf("expected editor_get_project media_folders=[Selects], got %#v", getBody["media_folders"])
 	}
 }

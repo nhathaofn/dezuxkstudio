@@ -72,26 +72,30 @@ type editorAddClipToolInput struct {
 }
 
 type editorEditClipToolInput struct {
-	ProjectID     string                  `json:"project_id" jsonschema:"Editor project ID or slug"`
-	ClipID        string                  `json:"clip_id,omitempty" jsonschema:"Target clip ID"`
-	ClipIDs       []string                `json:"clip_ids,omitempty" jsonschema:"Optional multiple clip IDs for batch move, opacity, audio, freeze, or reverse"`
-	Action        string                  `json:"action" jsonschema:"move|trim|duplicate|detach_audio|freeze|reverse|update_text|update_solid|update_opacity|update_audio"`
-	TargetTrackID string                  `json:"target_track_id,omitempty" jsonschema:"Destination track ID for move"`
-	StartMs       *int64                  `json:"start_ms,omitempty" jsonschema:"New timeline start_ms (move or duplicate)"`
-	DeltaMs       *int64                  `json:"delta_ms,omitempty" jsonschema:"Relative timeline shift in ms (move single or batch clip_ids)"`
-	DurationMs    *int64                  `json:"duration_ms,omitempty" jsonschema:"New clip duration_ms (trim)"`
-	SourceStartMs *int64                  `json:"source_start_ms,omitempty" jsonschema:"New source_start_ms (trim)"`
-	Ripple        bool                    `json:"ripple,omitempty" jsonschema:"Sticky/ripple mode for move or trim: pushes/pulls downstream clips without overwriting"`
-	KeepLinked    bool                    `json:"keep_linked,omitempty" jsonschema:"Apply move/trim to linked partner clip as well"`
-	Unlink        bool                    `json:"unlink,omitempty" jsonschema:"Clear link_id when moving only one half of a V+A pair"`
-	Name          *string                 `json:"name,omitempty" jsonschema:"Optional new clip name"`
-	GainDB        *float64                `json:"gain_db,omitempty" jsonschema:"Audio gain in dB (-60..+12)"`
-	Muted         *bool                   `json:"muted,omitempty" jsonschema:"Clip mute flag"`
-	Opacity       *float64                `json:"opacity,omitempty" jsonschema:"Visual opacity 0..1"`
-	Freeze        *bool                   `json:"freeze,omitempty" jsonschema:"Freeze frame toggle"`
-	Reversed      *bool                   `json:"reversed,omitempty" jsonschema:"Reverse playback toggle"`
-	SolidColor    *string                 `json:"solid_color,omitempty" jsonschema:"New solid hex color"`
-	TextStyle     *domaineditor.TextStyle `json:"text_style,omitempty" jsonschema:"Updated text style fields"`
+	ProjectID      string                       `json:"project_id" jsonschema:"Editor project ID or slug"`
+	ClipID         string                       `json:"clip_id,omitempty" jsonschema:"Target clip ID"`
+	ClipIDs        []string                     `json:"clip_ids,omitempty" jsonschema:"Optional multiple clip IDs for batch move, opacity, audio, freeze, reverse, or set_keyframes"`
+	Action         string                       `json:"action" jsonschema:"move|trim|duplicate|detach_audio|freeze|reverse|update_text|update_solid|update_opacity|update_audio|set_keyframes|roll_edit"`
+	TargetTrackID  string                       `json:"target_track_id,omitempty" jsonschema:"Destination track ID for move"`
+	StartMs        *int64                       `json:"start_ms,omitempty" jsonschema:"New timeline start_ms (move or duplicate)"`
+	DeltaMs        *int64                       `json:"delta_ms,omitempty" jsonschema:"Relative timeline shift in ms (move single/batch clip_ids or roll_edit)"`
+	DurationMs     *int64                       `json:"duration_ms,omitempty" jsonschema:"New clip duration_ms (trim)"`
+	SourceStartMs  *int64                       `json:"source_start_ms,omitempty" jsonschema:"New source_start_ms (trim)"`
+	Ripple         bool                         `json:"ripple,omitempty" jsonschema:"Sticky/ripple mode for move or trim: pushes/pulls downstream clips without overwriting"`
+	KeepLinked     bool                         `json:"keep_linked,omitempty" jsonschema:"Apply move/trim/roll_edit to linked partner clip as well"`
+	Unlink         bool                         `json:"unlink,omitempty" jsonschema:"Clear link_id when moving only one half of a V+A pair"`
+	Name           *string                      `json:"name,omitempty" jsonschema:"Optional new clip name"`
+	GainDB         *float64                     `json:"gain_db,omitempty" jsonschema:"Audio gain in dB (-60..+12)"`
+	Muted          *bool                        `json:"muted,omitempty" jsonschema:"Clip mute flag"`
+	Opacity        *float64                     `json:"opacity,omitempty" jsonschema:"Visual opacity 0..1"`
+	Freeze         *bool                        `json:"freeze,omitempty" jsonschema:"Freeze frame toggle"`
+	Reversed       *bool                        `json:"reversed,omitempty" jsonschema:"Reverse playback toggle"`
+	SolidColor     *string                      `json:"solid_color,omitempty" jsonschema:"New solid hex color"`
+	TextStyle      *domaineditor.TextStyle      `json:"text_style,omitempty" jsonschema:"Updated text style fields"`
+	Keyframes      []domaineditor.KeyframeTrack `json:"keyframes,omitempty" jsonschema:"Clip-local keyframe tracks (property: pos_x|pos_y|scale|rotation|opacity|gain_db, points: [{time_ms, value, easing}])"`
+	ClearKeyframes bool                         `json:"clear_keyframes,omitempty" jsonschema:"Set true to remove all keyframes from target clip(s)"`
+	LeftClipID     string                       `json:"left_clip_id,omitempty" jsonschema:"Left clip ID for roll_edit"`
+	RightClipID    string                       `json:"right_clip_id,omitempty" jsonschema:"Right adjacent clip ID for roll_edit"`
 }
 
 type editorSplitClipToolInput struct {
@@ -124,6 +128,13 @@ type editorManageTrackToolInput struct {
 	DuckUnderTrackID *string  `json:"duck_under_track_id,omitempty" jsonschema:"Target speech/dialogue track ID to duck under (empty string clears)"`
 	DuckDB           *float64 `json:"duck_db,omitempty" jsonschema:"Ducking attenuation in dB (<= 0)"`
 	TrackOrder       []string `json:"track_order,omitempty" jsonschema:"Complete ordered list of track IDs for reorder"`
+}
+
+type editorManageFoldersToolInput struct {
+	ProjectID     string `json:"project_id" jsonschema:"Editor project ID or slug"`
+	Action        string `json:"action" jsonschema:"add|rename|delete"`
+	FolderName    string `json:"folder_name" jsonschema:"Target folder name"`
+	NewFolderName string `json:"new_folder_name,omitempty" jsonschema:"New folder name for rename"`
 }
 
 type editorSetMarkersRangeToolInput struct {
@@ -401,17 +412,45 @@ func (s *Service) registerEditorTools(server *mcpToolset) {
 		})
 
 	addMCPTool(server, "editor_edit_clip",
-		"Atomically edit one or more clips: move (supports ripple/delta_ms/batch clip_ids), trim (supports ripple), duplicate, detach_audio, freeze, reverse, update_text, update_solid, update_opacity, or update_audio.",
+		"Atomically edit one or more clips: move (supports ripple/delta_ms/batch clip_ids), trim (supports ripple), duplicate, detach_audio, freeze, reverse, update_text, update_solid, update_opacity, update_audio, set_keyframes (supports batch clip_ids or clear_keyframes), or roll_edit (adjacent left_clip_id + right_clip_id + delta_ms).",
 		func(ctx context.Context, in editorEditClipToolInput) (*mcp.CallToolResult, any, error) {
 			if s.editor == nil {
 				return mcpError("video editor service is unavailable")
 			}
 			gctx := guardCtx(ctx)
+			act := strings.ToLower(strings.TrimSpace(in.Action))
+			if act == "roll_edit" {
+				leftID := strings.TrimSpace(in.LeftClipID)
+				rightID := strings.TrimSpace(in.RightClipID)
+				if leftID == "" || rightID == "" {
+					return mcpError("roll_edit requires left_clip_id and right_clip_id")
+				}
+				if in.DeltaMs == nil {
+					return mcpError("roll_edit requires delta_ms")
+				}
+				snap, err := s.editor.ApplyOperations(gctx, contracts.EditorApplyOpsPayload{
+					ProjectID: in.ProjectID,
+					Origin:    domaineditor.OriginAgent,
+					Label:     "Roll edit",
+					Ops: []domaineditor.EditOp{{
+						Op:          domaineditor.OpRollEdit,
+						LeftClipID:  leftID,
+						RightClipID: rightID,
+						DeltaMs:     *in.DeltaMs,
+						KeepLinked:  in.KeepLinked,
+						Unlink:      in.Unlink,
+					}},
+				})
+				if err != nil {
+					return mcpSafeError(err)
+				}
+				return mcpJSON(compactEditorSnapshot(snap))
+			}
 			targetIDs := dedupNonEmptyIDs(in.ClipID, in.ClipIDs)
 			if len(targetIDs) == 0 {
 				return mcpError("clip_id or clip_ids is required")
 			}
-			if len(targetIDs) > 1 && strings.EqualFold(strings.TrimSpace(in.Action), "move") {
+			if len(targetIDs) > 1 && act == "move" {
 				if in.DeltaMs == nil && strings.TrimSpace(in.TargetTrackID) == "" {
 					return mcpSafeError(apperr.Validation("batch move requires delta_ms or target_track_id"))
 				}
@@ -529,6 +568,28 @@ func (s *Service) registerEditorTools(server *mcpToolset) {
 				ProjectID: in.ProjectID,
 				Origin:    domaineditor.OriginAgent,
 				Label:     fmt.Sprintf("Track %s", strings.TrimSpace(in.Action)),
+				Ops:       []domaineditor.EditOp{op},
+			})
+			if err != nil {
+				return mcpSafeError(err)
+			}
+			return mcpJSON(compactEditorSnapshot(snap))
+		})
+
+	addMCPTool(server, "editor_manage_folders",
+		"Add, rename, or delete persistent Media Bin folders on an /editor project (renaming updates assigned items; deleting unfiles assigned items).",
+		func(ctx context.Context, in editorManageFoldersToolInput) (*mcp.CallToolResult, any, error) {
+			if s.editor == nil {
+				return mcpError("video editor service is unavailable")
+			}
+			op, label, err := buildManageFoldersOp(in)
+			if err != nil {
+				return mcpSafeError(err)
+			}
+			snap, err := s.editor.ApplyOperations(guardCtx(ctx), contracts.EditorApplyOpsPayload{
+				ProjectID: in.ProjectID,
+				Origin:    domaineditor.OriginAgent,
+				Label:     label,
 				Ops:       []domaineditor.EditOp{op},
 			})
 			if err != nil {
@@ -768,15 +829,29 @@ func buildEditClipOps(in editorEditClipToolInput, targetIDs []string) ([]domaine
 			SolidColor: in.SolidColor,
 			TextStyle:  in.TextStyle,
 		}
-		if len(targetIDs) == 1 {
-			op.ClipID = primaryID
-		} else {
-			op.ClipIDs = targetIDs
+		return []domaineditor.EditOp{withClipTargets(op, targetIDs)}, nil
+	case "set_keyframes":
+		if !in.ClearKeyframes && len(in.Keyframes) == 0 {
+			return nil, apperr.Validation("set_keyframes requires keyframes or clear_keyframes=true")
 		}
-		return []domaineditor.EditOp{op}, nil
+		op := domaineditor.EditOp{
+			Op:             domaineditor.OpUpdateClip,
+			Keyframes:      in.Keyframes,
+			ClearKeyframes: in.ClearKeyframes,
+		}
+		return []domaineditor.EditOp{withClipTargets(op, targetIDs)}, nil
 	default:
 		return nil, apperr.Validation(fmt.Sprintf("unsupported editor_edit_clip action %q", in.Action))
 	}
+}
+
+func withClipTargets(op domaineditor.EditOp, targetIDs []string) domaineditor.EditOp {
+	if len(targetIDs) == 1 {
+		op.ClipID = targetIDs[0]
+	} else {
+		op.ClipIDs = targetIDs
+	}
+	return op
 }
 
 func buildManageTrackOp(in editorManageTrackToolInput) (domaineditor.EditOp, error) {
@@ -850,26 +925,59 @@ func buildMarkersRangeOp(in editorSetMarkersRangeToolInput) (domaineditor.EditOp
 	}
 }
 
+func buildManageFoldersOp(in editorManageFoldersToolInput) (domaineditor.EditOp, string, error) {
+	act := strings.ToLower(strings.TrimSpace(in.Action))
+	name := strings.TrimSpace(in.FolderName)
+	newName := strings.TrimSpace(in.NewFolderName)
+	var label string
+	switch act {
+	case "add":
+		if name == "" {
+			return domaineditor.EditOp{}, "", apperr.Validation("folder_name is required")
+		}
+		label = fmt.Sprintf("Add media folder %q", name)
+	case "rename":
+		if name == "" || newName == "" {
+			return domaineditor.EditOp{}, "", apperr.Validation("folder_name and new_folder_name are required")
+		}
+		label = fmt.Sprintf("Rename media folder %q to %q", name, newName)
+	case "delete":
+		if name == "" {
+			return domaineditor.EditOp{}, "", apperr.Validation("folder_name is required")
+		}
+		label = fmt.Sprintf("Delete media folder %q", name)
+	default:
+		return domaineditor.EditOp{}, "", apperr.Validation(fmt.Sprintf("unsupported editor_manage_folders action %q", in.Action))
+	}
+	return domaineditor.EditOp{
+		Op:            domaineditor.OpManageMediaFolders,
+		FolderAction:  act,
+		FolderName:    name,
+		NewFolderName: newName,
+	}, label, nil
+}
+
 func compactEditorSnapshot(snap contracts.EditorProjectSnapshot) map[string]any {
 	return map[string]any{
-		"project_id":   snap.Record.ID,
-		"slug":         snap.Record.Slug,
-		"title":        snap.Record.Title,
-		"root_dir":     snap.Record.RootDir,
-		"revision":     snap.Document.Revision,
-		"duration_ms":  snap.Record.DurationMs,
-		"width":        snap.Document.Width,
-		"height":       snap.Document.Height,
-		"fps":          snap.Document.FPS,
-		"in_point_ms":  snap.Document.InPointMs,
-		"out_point_ms": snap.Document.OutPointMs,
-		"can_undo":     snap.CanUndo,
-		"can_redo":     snap.CanRedo,
-		"undo_label":   snap.UndoLabel,
-		"redo_label":   snap.RedoLabel,
-		"tracks":       snap.Document.Tracks,
-		"markers":      snap.Document.Markers,
-		"captions":     snap.Document.Captions,
-		"media_bin":    snap.Document.MediaBin,
+		"project_id":    snap.Record.ID,
+		"slug":          snap.Record.Slug,
+		"title":         snap.Record.Title,
+		"root_dir":      snap.Record.RootDir,
+		"revision":      snap.Document.Revision,
+		"duration_ms":   snap.Record.DurationMs,
+		"width":         snap.Document.Width,
+		"height":        snap.Document.Height,
+		"fps":           snap.Document.FPS,
+		"in_point_ms":   snap.Document.InPointMs,
+		"out_point_ms":  snap.Document.OutPointMs,
+		"can_undo":      snap.CanUndo,
+		"can_redo":      snap.CanRedo,
+		"undo_label":    snap.UndoLabel,
+		"redo_label":    snap.RedoLabel,
+		"tracks":        snap.Document.Tracks,
+		"markers":       snap.Document.Markers,
+		"captions":      snap.Document.Captions,
+		"media_folders": snap.Document.MediaFolders,
+		"media_bin":     snap.Document.MediaBin,
 	}
 }
