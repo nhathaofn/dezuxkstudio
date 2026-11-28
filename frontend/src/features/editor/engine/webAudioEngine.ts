@@ -1,5 +1,10 @@
 import type { Track } from "../../../contracts/generated";
 
+const MAX_PCM_BUFFERS = 8;
+const MAX_PCM_BYTES = 60 * 1024 * 1024;
+const SCRUB_GRAIN_DURATION_SEC = 0.045;
+const SCRUB_GRAIN_FADE_SEC = 0.006;
+
 export function dbToLinear(db: number): number {
   if (!Number.isFinite(db) || db <= -60) return 0;
   const clamped = Math.min(12, Math.max(-60, db));
@@ -38,7 +43,12 @@ interface TrackAudioChain {
   buf: Float32Array<ArrayBuffer>;
 }
 
-/** Manages per-track GainNode (-60..+12 dB), mute/solo mixing, and live VU meter AnalyserNodes via Web Audio API. */
+interface ActiveGrainSource {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
+/** Manages per-track GainNode (-60..+12 dB), mute/solo mixing, PCM scrub grains, and live VU meter AnalyserNodes. */
 export class WebAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -49,6 +59,10 @@ export class WebAudioEngine {
   private elements = new Map<string, AttachedMedia>();
   private scrubLastTrigger = new Map<string, { atMs: number; targetSec: number }>();
   private scrubTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  private pcmBuffers = new Map<string, AudioBuffer>();
+  private pendingDecodes = new Map<string, AbortController>();
+  private activeGrainSources = new Set<ActiveGrainSource>();
 
   private ensureContext(): AudioContext | null {
     if (this.ctx && this.ctx.state !== "closed") return this.ctx;
@@ -98,6 +112,79 @@ export class WebAudioEngine {
     return chain;
   }
 
+  private touchPcmBufferLRU(mediaKey: string, buffer: AudioBuffer): void {
+    this.pcmBuffers.delete(mediaKey);
+    this.pcmBuffers.set(mediaKey, buffer);
+    while (this.pcmBuffers.size > MAX_PCM_BUFFERS) {
+      const oldestKey = this.pcmBuffers.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.pcmBuffers.delete(oldestKey);
+    }
+  }
+
+  hasPcmBuffer(mediaKey: string): boolean {
+    return this.pcmBuffers.has(mediaKey);
+  }
+
+  getPcmBufferCount(): number {
+    return this.pcmBuffers.size;
+  }
+
+  private isContextClosedOrMissing(): boolean {
+    return !this.ctx || this.ctx.state === "closed";
+  }
+
+  /** Fetches and decodes audio PCM into a bounded LRU cache (max 8 entries, 60MB cap) for glitch-free scrub grains. */
+  async decodeAudioUrl(mediaKey: string, url: string): Promise<AudioBuffer | null> {
+    if (!mediaKey || !url || typeof fetch !== "function") return null;
+    const cached = this.pcmBuffers.get(mediaKey);
+    if (cached) {
+      this.touchPcmBufferLRU(mediaKey, cached);
+      return cached;
+    }
+    if (this.pendingDecodes.has(mediaKey)) return null;
+
+    const ctx = this.ensureContext();
+    if (!ctx || typeof ctx.decodeAudioData !== "function") return null;
+
+    const ac = new AbortController();
+    this.pendingDecodes.set(mediaKey, ac);
+    try {
+      const res = await fetch(url, { signal: ac.signal });
+      if (!res.ok) return null;
+      const contentLen = res.headers?.get?.("content-length");
+      if (contentLen) {
+        const parsedLen = Number(contentLen);
+        if (Number.isFinite(parsedLen) && parsedLen > MAX_PCM_BYTES) {
+          return null;
+        }
+      }
+      const rawBuf = await res.arrayBuffer();
+      if (ac.signal.aborted || rawBuf.byteLength > MAX_PCM_BYTES) {
+        return null;
+      }
+      if (this.pendingDecodes.get(mediaKey) !== ac || this.isContextClosedOrMissing()) {
+        return null;
+      }
+      const decoded = await ctx.decodeAudioData(rawBuf);
+      if (
+        ac.signal.aborted ||
+        this.pendingDecodes.get(mediaKey) !== ac ||
+        this.isContextClosedOrMissing()
+      ) {
+        return null;
+      }
+      this.touchPcmBufferLRU(mediaKey, decoded);
+      return decoded;
+    } catch {
+      return null;
+    } finally {
+      if (this.pendingDecodes.get(mediaKey) === ac) {
+        this.pendingDecodes.delete(mediaKey);
+      }
+    }
+  }
+
   detachElement(key: string): void {
     const t = this.scrubTimers.get(key);
     if (t) {
@@ -116,9 +203,95 @@ export class WebAudioEngine {
     this.elements.delete(key);
   }
 
-  /** Plays a short 55ms throttled audible scrub grain while paused & skimming/scrubbing. */
-  triggerScrubGrain(key: string, element: HTMLMediaElement, targetSec: number): void {
-    if (!Number.isFinite(targetSec) || targetSec < 0 || element.seeking) return;
+  /** Plays a short throttled audible scrub grain via decoded PCM AudioBufferSourceNode (45ms + 6ms fades) or HTMLAudio fallback. */
+  triggerScrubGrain(
+    key: string,
+    element: HTMLMediaElement,
+    targetSec: number,
+    mediaKey?: string
+  ): void {
+    if (!Number.isFinite(targetSec) || targetSec < 0) return;
+
+    const bufKey = mediaKey || key;
+    const pcmBuf = this.pcmBuffers.get(bufKey);
+    const ctx = this.ctx && this.ctx.state !== "closed" ? this.ctx : null;
+
+    if (pcmBuf && ctx && typeof ctx.createBufferSource === "function") {
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const prev = this.scrubLastTrigger.get(key);
+      if (prev && now - prev.atMs < 40 && Math.abs(targetSec - prev.targetSec) < 0.02) {
+        return;
+      }
+      this.scrubLastTrigger.set(key, { atMs: now, targetSec });
+      this.touchPcmBufferLRU(bufKey, pcmBuf);
+      void this.resume();
+
+      const oldTimer = this.scrubTimers.get(key);
+      if (oldTimer) {
+        clearTimeout(oldTimer);
+        this.scrubTimers.delete(key);
+      }
+
+      const att = this.elements.get(key);
+      const chain = att ? this.ensureTrackChain(att.trackId) : null;
+      const dest: AudioNode | null = chain ? chain.gain : this.masterGain;
+      if (!dest) return;
+
+      const source = ctx.createBufferSource();
+      source.buffer = pcmBuf;
+      const grainGain = ctx.createGain();
+      source.connect(grainGain);
+      grainGain.connect(dest);
+
+      const t0 = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
+      const hasDur = Number.isFinite(pcmBuf.duration) && pcmBuf.duration > 0;
+      const clampedOffset = hasDur
+        ? Math.max(0, Math.min(Math.max(0, pcmBuf.duration - 0.001), targetSec))
+        : Math.max(0, targetSec);
+      const playDur = hasDur
+        ? Math.min(SCRUB_GRAIN_DURATION_SEC, Math.max(0.001, pcmBuf.duration - clampedOffset))
+        : SCRUB_GRAIN_DURATION_SEC;
+
+      if (
+        typeof grainGain.gain.setValueAtTime === "function" &&
+        typeof grainGain.gain.linearRampToValueAtTime === "function"
+      ) {
+        const fadeInEnd = t0 + Math.min(SCRUB_GRAIN_FADE_SEC, playDur * 0.4);
+        const fadeOutStart = Math.max(fadeInEnd, t0 + playDur - SCRUB_GRAIN_FADE_SEC);
+        grainGain.gain.setValueAtTime(0, t0);
+        grainGain.gain.linearRampToValueAtTime(1, fadeInEnd);
+        grainGain.gain.setValueAtTime(1, fadeOutStart);
+        grainGain.gain.linearRampToValueAtTime(0, t0 + playDur);
+      } else {
+        grainGain.gain.value = 1;
+      }
+
+      const entry: ActiveGrainSource = { source, gain: grainGain };
+      this.activeGrainSources.add(entry);
+      source.onended = () => {
+        this.activeGrainSources.delete(entry);
+        try {
+          source.disconnect();
+          grainGain.disconnect();
+        } catch {
+          // ignore teardown errors
+        }
+      };
+      try {
+        source.start(t0, clampedOffset, playDur);
+      } catch {
+        this.activeGrainSources.delete(entry);
+        try {
+          source.disconnect();
+          grainGain.disconnect();
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    if (element.seeking) return;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const prev = this.scrubLastTrigger.get(key);
     if (prev && now - prev.atMs < 60 && Math.abs(targetSec - prev.targetSec) < 0.03) {
@@ -157,8 +330,20 @@ export class WebAudioEngine {
     this.scrubTimers.set(key, timer);
   }
 
-  /** Cancels pending scrub grain timers (pass pauseElements=false when transitioning directly to playback). */
+  /** Cancels active PCM scrub grains and pending HTMLAudio timers. */
   stopScrubGrains(pauseElements = true): void {
+    for (const entry of this.activeGrainSources) {
+      try {
+        entry.source.onended = null;
+        entry.source.stop();
+        entry.source.disconnect();
+        entry.gain.disconnect();
+      } catch {
+        // ignore already-stopped grain errors
+      }
+    }
+    this.activeGrainSources.clear();
+
     for (const [key, timer] of this.scrubTimers.entries()) {
       clearTimeout(timer);
       if (pauseElements) {
@@ -185,7 +370,7 @@ export class WebAudioEngine {
     fadeAlpha = 1,
     playbackRate = 1
   ): void {
-    const safeFade = Math.max(0, Math.min(1, fadeAlpha));
+    const safeFade = Number.isFinite(fadeAlpha) ? Math.max(0, Math.min(1, fadeAlpha)) : 1;
     const linearGain = clipMuted ? 0 : dbToLinear(clipGainDB) * safeFade;
     const clampedRate = Math.max(
       0.1,
@@ -279,9 +464,15 @@ export class WebAudioEngine {
     }
   }
 
-  /** Disconnects and clears all clip sources and track buses while keeping AudioContext reusable across projects. */
+  /** Disconnects and clears all clip sources, PCM decode cache, and track buses while keeping AudioContext reusable. */
   resetProjectGraph(): void {
     this.stopScrubGrains(true);
+    for (const ac of this.pendingDecodes.values()) {
+      ac.abort();
+    }
+    this.pendingDecodes.clear();
+    this.pcmBuffers.clear();
+
     for (const att of this.elements.values()) {
       try {
         att.source.disconnect();

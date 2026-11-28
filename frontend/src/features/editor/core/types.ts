@@ -1,5 +1,7 @@
 export type EditorToolMode = "select" | "razor";
 
+export type InspectorTab = "basic" | "color" | "speed" | "audio";
+
 export interface EditorToggles {
   strip: boolean;
   snap: boolean;

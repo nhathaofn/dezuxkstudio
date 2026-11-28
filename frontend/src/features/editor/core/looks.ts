@@ -6,6 +6,7 @@ import type {
   ColorGrade,
   EditorFadeCurve,
 } from "../../../contracts/generated";
+import { evaluateBaseTransformWithZoomMove, evaluateKeyframeProperty } from "./keyframes";
 
 export interface LookPreset {
   id: string;
@@ -247,34 +248,45 @@ export function computeClipFadeAlpha(
 }
 
 export function evaluateClipTransform(
-  clip: Pick<Clip, "duration_ms" | "transform">,
+  clip: Pick<Clip, "duration_ms" | "transform" | "keyframes">,
   offsetMs: number
 ): EffectiveTransform {
   const tr = clip.transform;
-  const base: EffectiveTransform = {
-    scale: tr?.scale && tr.scale > 0 ? tr.scale : 1,
-    posX: tr?.pos_x ?? 0,
-    posY: tr?.pos_y ?? 0,
-    rotation: tr?.rotation ?? 0,
+  const fallback = evaluateBaseTransformWithZoomMove(clip, offsetMs);
+  const scaleKf = evaluateKeyframeProperty(clip.keyframes, "scale", offsetMs, fallback.scale);
+  const posXKf = evaluateKeyframeProperty(clip.keyframes, "pos_x", offsetMs, fallback.posX);
+  const posYKf = evaluateKeyframeProperty(clip.keyframes, "pos_y", offsetMs, fallback.posY);
+  const rotKf = evaluateKeyframeProperty(clip.keyframes, "rotation", offsetMs, fallback.rotation);
+
+  return {
+    scale: scaleKf.hasTrack ? clamp(scaleKf.value, 0.1, 8.0) : fallback.scale,
+    posX: posXKf.hasTrack ? clamp(posXKf.value, -2, 2) : fallback.posX,
+    posY: posYKf.hasTrack ? clamp(posYKf.value, -2, 2) : fallback.posY,
+    rotation: rotKf.hasTrack ? clamp(rotKf.value, -360, 360) : fallback.rotation,
     cropTop: clamp(tr?.crop_top ?? 0, 0, 0.9),
     cropBottom: clamp(tr?.crop_bottom ?? 0, 0, 0.9),
     cropLeft: clamp(tr?.crop_left ?? 0, 0, 0.9),
     cropRight: clamp(tr?.crop_right ?? 0, 0, 0.9),
   };
-  const zm = tr?.zoom_move;
-  if (zm?.enabled) {
-    const u = clip.duration_ms > 0 ? clamp(offsetMs / clip.duration_ms, 0, 1) : 0;
-    const sScale = zm.start_scale && zm.start_scale > 0 ? zm.start_scale : 1;
-    const eScale = zm.end_scale && zm.end_scale > 0 ? zm.end_scale : sScale;
-    const sx = zm.start_x ?? 0;
-    const ex = zm.end_x ?? sx;
-    const sy = zm.start_y ?? 0;
-    const ey = zm.end_y ?? sy;
-    base.scale *= sScale + (eScale - sScale) * u;
-    base.posX += sx + (ex - sx) * u;
-    base.posY += sy + (ey - sy) * u;
-  }
-  return base;
+}
+
+export function evaluateClipOpacity(
+  clip: Pick<
+    Clip,
+    | "duration_ms"
+    | "opacity"
+    | "fade_in_ms"
+    | "fade_out_ms"
+    | "fade_in_curve"
+    | "fade_out_curve"
+    | "keyframes"
+  >,
+  offsetMs: number
+): number {
+  const staticOpacity = clamp(clip.opacity ?? 1, 0, 1);
+  const opacityKf = evaluateKeyframeProperty(clip.keyframes, "opacity", offsetMs, staticOpacity);
+  const baseOpacity = clamp(opacityKf.value, 0, 1);
+  return clamp(baseOpacity * computeClipFadeAlpha(clip, offsetMs), 0, 1);
 }
 
 export function evaluateSpeedMultiplier(

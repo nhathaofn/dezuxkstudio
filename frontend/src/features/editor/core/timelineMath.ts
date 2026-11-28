@@ -1,5 +1,7 @@
 import type { Clip, ProjectDocument, Track } from "../../../contracts/generated";
-import { mapTimelineOffsetToSourceMs } from "./looks";
+import { evaluateSpeedMultiplier, mapTimelineOffsetToSourceMs } from "./looks";
+
+export const MIN_ROLL_DURATION_MS = 100;
 
 export interface ActiveClipFrame {
   track: Track;
@@ -144,4 +146,188 @@ export function activeClipsAtTime(
     }
   }
   return { visuals, audios };
+}
+
+/** Computes source media span consumed by durMs on clip (matching Go sourceSpanForDuration). */
+export function sourceSpanForDuration(clip: Clip, durMs: number): number {
+  if (durMs <= 0 || clip.freeze || (clip.kind !== "video" && clip.kind !== "audio")) {
+    return 0;
+  }
+  return mapTimelineOffsetToSourceMs(
+    {
+      ...clip,
+      source_start_ms: 0,
+      duration_ms: durMs,
+      reversed: false,
+    },
+    durMs
+  );
+}
+
+/** Clamps clip duration_ms to remaining available source media (matching Go clampClipDurationToSource). */
+export function clampClipDurationToSource(clip: Clip): number {
+  const srcDur = clip.source_dur_ms ?? 0;
+  const srcStart = clip.source_start_ms ?? 0;
+  if (srcDur <= 0 || clip.freeze || (clip.kind !== "video" && clip.kind !== "audio")) {
+    return clip.duration_ms;
+  }
+  const avail = srcDur - srcStart;
+  if (avail <= 0) return 0;
+  if (sourceSpanForDuration(clip, clip.duration_ms) <= avail) {
+    return clip.duration_ms;
+  }
+  let lo = 1;
+  let hi = clip.duration_ms;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = Math.floor(lo + (hi - lo) / 2);
+    if (sourceSpanForDuration(clip, mid) <= avail) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+/** Computes updated source_start_ms after trimming clip to [newStartMs, newStartMs+newDurMs]. */
+export function computeTrimmedSourceStartMs(
+  clip: Clip,
+  newStartMs: number,
+  newDurMs: number
+): number {
+  const oldSrcStart = clip.source_start_ms ?? 0;
+  if (clip.freeze || (clip.kind !== "video" && clip.kind !== "audio")) {
+    return oldSrcStart;
+  }
+  const oldStart = clip.start_ms;
+  const oldEnd = clip.start_ms + clip.duration_ms;
+  const newEnd = newStartMs + newDurMs;
+
+  if (!clip.reversed) {
+    const deltaStart = newStartMs - oldStart;
+    if (deltaStart === 0) return oldSrcStart;
+    if (deltaStart > 0 && deltaStart <= clip.duration_ms) {
+      return mapTimelineOffsetToSourceMs(clip, deltaStart);
+    }
+    if (deltaStart > clip.duration_ms) {
+      const endSrc = mapTimelineOffsetToSourceMs(clip, clip.duration_ms);
+      const tailSpd = evaluateSpeedMultiplier(clip, clip.duration_ms);
+      return endSrc + Math.round((deltaStart - clip.duration_ms) * tailSpd);
+    }
+    const headSpd = evaluateSpeedMultiplier(clip, 0);
+    return oldSrcStart - Math.round(-deltaStart * headSpd);
+  }
+
+  const deltaEnd = newEnd - oldEnd;
+  if (deltaEnd === 0) return oldSrcStart;
+  if (deltaEnd < 0) {
+    const offset = newEnd - oldStart;
+    if (offset >= 0 && offset <= clip.duration_ms) {
+      return mapTimelineOffsetToSourceMs(clip, offset);
+    }
+    const startSrc = mapTimelineOffsetToSourceMs(clip, 0);
+    const headSpd = evaluateSpeedMultiplier(clip, clip.duration_ms);
+    return startSrc + Math.round(-offset * headSpd);
+  }
+  const tailSpd = evaluateSpeedMultiplier(clip, 0);
+  return oldSrcStart - Math.round(deltaEnd * tailSpd);
+}
+
+/** Validates newSourceStartMs and newDurMs against source_dur_ms (matching Go validateSourceBounds). */
+export function validateClipSourceBounds(
+  clip: Clip,
+  newSourceStartMs: number,
+  newDurMs: number
+): boolean {
+  if (newSourceStartMs < 0 || newDurMs <= 0) return false;
+  const srcDur = clip.source_dur_ms ?? 0;
+  if (srcDur > 0 && !clip.freeze && (clip.kind === "video" || clip.kind === "audio")) {
+    const needed = sourceSpanForDuration(clip, newDurMs);
+    if (newSourceStartMs + needed > srcDur) return false;
+  }
+  return true;
+}
+
+export interface RollClipPair {
+  left: Clip;
+  right: Clip;
+}
+
+function isRollPairValidAtDelta(pair: RollClipPair, deltaMs: number): boolean {
+  const newLeftDur = pair.left.duration_ms + deltaMs;
+  const newRightStart = pair.right.start_ms + deltaMs;
+  const newRightDur = pair.right.duration_ms - deltaMs;
+  if (
+    newLeftDur < MIN_ROLL_DURATION_MS ||
+    newRightDur < MIN_ROLL_DURATION_MS ||
+    newRightStart < 0
+  ) {
+    return false;
+  }
+  const newLeftSrc = computeTrimmedSourceStartMs(pair.left, pair.left.start_ms, newLeftDur);
+  if (!validateClipSourceBounds(pair.left, newLeftSrc, newLeftDur)) {
+    return false;
+  }
+  const newRightSrc = computeTrimmedSourceStartMs(pair.right, newRightStart, newRightDur);
+  if (!validateClipSourceBounds(pair.right, newRightSrc, newRightDur)) {
+    return false;
+  }
+  return true;
+}
+
+/** Clamps a roll-edit delta_ms across all linked adjacent clip pairs respecting 100ms min duration & source bounds. */
+export function clampRollPairListDeltaMs(
+  pairs: readonly RollClipPair[],
+  rawDeltaMs: number
+): number {
+  const reqDelta = Math.round(Number.isFinite(rawDeltaMs) ? rawDeltaMs : 0);
+  if (reqDelta === 0 || pairs.length === 0) return 0;
+
+  const allValid = (d: number) => pairs.every((p) => isRollPairValidAtDelta(p, d));
+
+  if (reqDelta > 0) {
+    let lo = 0;
+    let hi = reqDelta;
+    for (const p of pairs) {
+      lo = Math.max(lo, MIN_ROLL_DURATION_MS - p.left.duration_ms);
+      hi = Math.min(hi, p.right.duration_ms - MIN_ROLL_DURATION_MS);
+    }
+    if (lo > hi || hi <= 0) return 0;
+    if (allValid(hi)) return hi;
+    if (!allValid(lo)) return 0;
+    let best = lo;
+    while (lo <= hi) {
+      const mid = Math.floor(lo + (hi - lo) / 2);
+      if (allValid(mid)) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
+
+  let lo = reqDelta;
+  let hi = 0;
+  for (const p of pairs) {
+    lo = Math.max(lo, MIN_ROLL_DURATION_MS - p.left.duration_ms, -p.right.start_ms);
+    hi = Math.min(hi, p.right.duration_ms - MIN_ROLL_DURATION_MS);
+  }
+  if (lo > hi || lo >= 0) return 0;
+  if (allValid(lo)) return lo;
+  if (!allValid(hi)) return 0;
+  let best = hi;
+  while (lo <= hi) {
+    const mid = Math.floor(lo + (hi - lo) / 2);
+    if (allValid(mid)) {
+      best = mid;
+      hi = mid - 1;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return best;
 }

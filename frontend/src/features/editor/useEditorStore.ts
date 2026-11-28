@@ -25,10 +25,12 @@ import {
 import { ActionError, rtClient, toActionError } from "../../lib/rtClient";
 import { resolveMediaHttpUrl, signMediaURL } from "../../lib/rtClient/media";
 import { useConnectionStore } from "../connection/useConnectionStore";
+import { applyOptimisticOps } from "./core/optimisticOps";
 import type {
   EditorPaneSizes,
   EditorToggles,
   EditorToolMode,
+  InspectorTab,
   MediaAnalysisEntry,
   ReframeGuideState,
 } from "./core/types";
@@ -63,6 +65,7 @@ let opQueueEpoch = 0;
 let pumpIdCounter = 0;
 let activePumpId: number | null = null;
 let mutationRunning = false;
+let committedSnapshot: EditorProjectSnapshot | null = null;
 const pendingMutations: PendingMutation[] = [];
 
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -124,6 +127,12 @@ export interface AgentPresenceState {
   revision: number;
 }
 
+export interface AgentBannerState {
+  label: string;
+  canUndo: boolean;
+  revision: number;
+}
+
 function resolveAgentFocusTimeMs(
   doc: EditorProjectSnapshot["document"],
   affectedClipIds: string[]
@@ -161,6 +170,7 @@ function resetPerProjectUIState() {
     reframeGuide: { ...DEFAULT_REFRAME_GUIDE },
     agentHighlightedClipIds: [] as string[],
     agentPresence: null as AgentPresenceState | null,
+    lastAgentBanner: null as AgentBannerState | null,
   };
 }
 
@@ -184,6 +194,7 @@ interface EditorState {
 
   agentHighlightedClipIds: string[];
   agentPresence: AgentPresenceState | null;
+  lastAgentBanner: AgentBannerState | null;
   waveformPeaks: Record<string, number[]>;
   signedAssetUrls: Record<string, string>;
 
@@ -193,6 +204,8 @@ interface EditorState {
   shuttleRate: number;
   loopInOut: boolean;
   toolMode: EditorToolMode;
+  inspectorTab: InspectorTab;
+  gizmoEnabled: boolean;
   toggles: EditorToggles;
   pxPerSec: number;
   trackHeight: number;
@@ -220,6 +233,9 @@ interface EditorState {
   setShuttleRate: (rate: number) => void;
   setLoopInOut: (loop: boolean) => void;
   setToolMode: (mode: EditorToolMode) => void;
+  setInspectorTab: (tab: InspectorTab) => void;
+  setGizmoEnabled: (enabled: boolean) => void;
+  dismissAgentBanner: () => void;
   toggleOption: (key: keyof EditorToggles) => void;
   setSnapToBeat: (enabled: boolean) => void;
   setPxPerSec: (pxPerSec: number) => void;
@@ -308,9 +324,26 @@ function hydrateProjectMediaSidecars(
 }
 
 export const useEditorStore = create<EditorState>((set, get) => {
+  const replayQueuedOptimisticOps = (
+    baseDoc: EditorProjectSnapshot["document"],
+    epoch: number,
+    projectId: string
+  ): EditorProjectSnapshot["document"] | null => {
+    let doc = baseDoc;
+    let applied = false;
+    for (const m of pendingMutations) {
+      if (m.epoch !== epoch || m.projectId !== projectId) continue;
+      if (m.kind !== "ops") break;
+      doc = applyOptimisticOps(doc, m.ops);
+      applied = true;
+    }
+    return applied ? { ...doc, revision: baseDoc.revision } : null;
+  };
+
   const commitSnapshotIfCurrent = (
     next: EditorProjectSnapshot,
-    clearSavingIfSeq?: number
+    clearSavingIfSeq?: number,
+    replayEpoch?: number
   ): boolean => {
     let applied = false;
     set((s) => {
@@ -321,7 +354,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
         clearSavingIfSeq !== undefined && clearSavingIfSeq === openSeq && !mutationRunning
           ? { saving: false }
           : {};
-      const curRev = s.snapshot?.document.revision ?? 0;
+      const curRev =
+        committedSnapshot?.record.id === next.record.id
+          ? committedSnapshot.document.revision
+          : (s.snapshot?.document.revision ?? 0);
       if (s.activeProjectId !== next.record.id || next.document.revision < curRev) {
         return {
           ...savingPatch,
@@ -329,9 +365,14 @@ export const useEditorStore = create<EditorState>((set, get) => {
         };
       }
       applied = true;
+      committedSnapshot = next;
+      const replayedDoc =
+        replayEpoch !== undefined
+          ? replayQueuedOptimisticOps(next.document, replayEpoch, next.record.id)
+          : null;
       return {
         ...savingPatch,
-        snapshot: next,
+        snapshot: replayedDoc ? { ...next, document: replayedDoc } : next,
         projects,
       };
     });
@@ -374,9 +415,13 @@ export const useEditorStore = create<EditorState>((set, get) => {
       resolveItem(null);
       return;
     }
+    if (!committedSnapshot || committedSnapshot.record.id !== snap.record.id) {
+      committedSnapshot = snap;
+    }
+    const baseSnap = committedSnapshot;
 
     if (item.kind === "history") {
-      if (item.redo ? !snap.can_redo : !snap.can_undo) {
+      if (item.redo ? !baseSnap.can_redo : !baseSnap.can_undo) {
         resolveItem(null);
         return;
       }
@@ -391,7 +436,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         item.kind === "ops"
           ? await rtClient.request(Actions.EDITOR_APPLY_OPS, {
               project_id: item.projectId,
-              expected_revision: snap.document.revision,
+              expected_revision: baseSnap.document.revision,
               origin: "user",
               label: item.label,
               ops: item.ops,
@@ -399,7 +444,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           : await rtClient.request(item.redo ? Actions.EDITOR_REDO : Actions.EDITOR_UNDO, {
               project_id: item.projectId,
               origin: "user",
-              expected_revision: snap.document.revision,
+              expected_revision: baseSnap.document.revision,
             });
 
       if (item.epoch !== opQueueEpoch) {
@@ -407,9 +452,12 @@ export const useEditorStore = create<EditorState>((set, get) => {
         return;
       }
 
-      const applied = commitSnapshotIfCurrent(next);
+      const applied = commitSnapshotIfCurrent(next, undefined, item.epoch);
       if (applied) {
         hydrateProjectMediaSidecars(next, get());
+        if (item.kind === "history" && !item.redo) {
+          set({ lastAgentBanner: null });
+        }
       }
       resolveItem(applied ? next : null);
     } catch (err) {
@@ -418,12 +466,30 @@ export const useEditorStore = create<EditorState>((set, get) => {
         return;
       }
       const ae = toActionError(err);
-      if (get().activeProjectId === item.projectId) {
-        set({ error: ae });
-      }
-      if (ae instanceof ActionError && ae.code === "ERR_CONFLICT") {
+      const isConflict = ae instanceof ActionError && ae.code === "ERR_CONFLICT";
+      if (isConflict) {
         // Drop queued mutations for this epoch so conflict banner isn't cleared by subsequent ops.
         resolvePendingMutationsForEpoch(item.epoch);
+      }
+      if (get().activeProjectId === item.projectId) {
+        const rollbackBase =
+          committedSnapshot && committedSnapshot.record.id === item.projectId
+            ? committedSnapshot
+            : null;
+        const replayed =
+          rollbackBase && !isConflict
+            ? replayQueuedOptimisticOps(rollbackBase.document, item.epoch, item.projectId)
+            : null;
+        set({
+          error: ae,
+          ...(rollbackBase
+            ? {
+                snapshot: replayed ? { ...rollbackBase, document: replayed } : rollbackBase,
+              }
+            : {}),
+        });
+      }
+      if (isConflict) {
         await get().refreshActiveProject({ preserveError: true, preservePlayback: true });
       }
       resolveItem(null);
@@ -472,6 +538,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
 
     agentHighlightedClipIds: [],
     agentPresence: null,
+    lastAgentBanner: null,
     waveformPeaks: {},
     signedAssetUrls: {},
 
@@ -481,6 +548,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
     shuttleRate: 1,
     loopInOut: false,
     toolMode: "select",
+    inspectorTab: "basic",
+    gizmoEnabled: true,
     toggles: {
       strip: true,
       snap: true,
@@ -522,6 +591,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       pendingWaveformFetches.clear();
       pendingAssetSigns.clear();
       pendingLutLoads.clear();
+      committedSnapshot = null;
       editorClock.clearAllOverrides();
       set({
         loadingProjects: false,
@@ -533,6 +603,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         searchQuery: "",
         searchHits: null,
         agentPresence: null,
+        lastAgentBanner: null,
       });
     },
 
@@ -548,6 +619,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
     setShuttleRate: (rate) => set({ shuttleRate: rate }),
     setLoopInOut: (loopInOut) => set({ loopInOut }),
     setToolMode: (toolMode) => set({ toolMode }),
+    setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+    setGizmoEnabled: (gizmoEnabled) => set({ gizmoEnabled }),
+    dismissAgentBanner: () => set({ lastAgentBanner: null }),
     toggleOption: (key) => set((s) => ({ toggles: { ...s.toggles, [key]: !s.toggles[key] } })),
     setSnapToBeat: (snapToBeat) => set({ snapToBeat }),
     setPxPerSec: (pxPerSec) => set({ pxPerSec: Math.min(400, Math.max(12, Math.round(pxPerSec))) }),
@@ -585,6 +659,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           }));
           return null;
         }
+        committedSnapshot = snap;
         set((s) => ({
           projects: [snap.record, ...s.projects.filter((p) => p.id !== snap.record.id)],
           activeProjectId: snap.record.id,
@@ -612,6 +687,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           project_id: projectId,
         });
         if (seq !== openSeq) return null;
+        committedSnapshot = snap;
         set((s) => ({
           activeProjectId: snap.record.id,
           snapshot: snap,
@@ -639,6 +715,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           episode_id: episodeId,
         });
         if (seq !== openSeq) return null;
+        committedSnapshot = snap;
         set((s) => ({
           activeProjectId: snap.record.id,
           snapshot: snap,
@@ -677,11 +754,15 @@ export const useEditorStore = create<EditorState>((set, get) => {
           const projects = s.projects.some((p) => p.id === snap.record.id)
             ? s.projects.map((p) => (p.id === snap.record.id ? snap.record : p))
             : [snap.record, ...s.projects];
-          const curRev = s.snapshot?.document.revision ?? 0;
+          const curRev =
+            committedSnapshot?.record.id === snap.record.id
+              ? committedSnapshot.document.revision
+              : (s.snapshot?.document.revision ?? 0);
           if (snap.document.revision < curRev) {
             return { projects };
           }
           applied = true;
+          committedSnapshot = snap;
           const trackStillExists =
             s.selectedTrackId != null &&
             snap.document.tracks.some((tr) => tr.id === s.selectedTrackId);
@@ -719,6 +800,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
           project_id: projectId,
           title,
         });
+        if (committedSnapshot && committedSnapshot.record.id === rec.id) {
+          committedSnapshot = { ...committedSnapshot, record: rec };
+        }
         set((s) => ({
           saving: false,
           projects: s.projects.map((p) => (p.id === rec.id ? rec : p)),
@@ -741,6 +825,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         const wasCurrent = get().activeProjectId === projectId;
         if (wasCurrent) {
           resetProjectContext();
+          committedSnapshot = null;
         }
         set((s) => {
           const isCurrent = s.activeProjectId === projectId;
@@ -766,6 +851,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
 
     closeProject: () => {
       resetProjectContext();
+      committedSnapshot = null;
       set({
         activeProjectId: null,
         snapshot: null,
@@ -782,6 +868,31 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (!snap || !pid || snap.record.id !== pid || ops.length === 0) {
         return Promise.resolve(null);
       }
+      set((s) => {
+        if (!s.snapshot || s.activeProjectId !== pid || s.snapshot.record.id !== pid) {
+          return {};
+        }
+        if (
+          !committedSnapshot ||
+          committedSnapshot.record.id !== s.snapshot.record.id ||
+          (!mutationRunning &&
+            pendingMutations.length === 0 &&
+            committedSnapshot.document.revision !== s.snapshot.document.revision)
+        ) {
+          committedSnapshot = s.snapshot;
+        }
+        const committedRev = committedSnapshot?.document.revision ?? s.snapshot.document.revision;
+        const nextDoc = applyOptimisticOps(s.snapshot.document, ops);
+        return {
+          snapshot: {
+            ...s.snapshot,
+            document: {
+              ...nextDoc,
+              revision: committedRev,
+            },
+          },
+        };
+      });
       return new Promise((resolve) => {
         const tail = pendingMutations[pendingMutations.length - 1];
         if (
@@ -814,6 +925,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (!snap || !pid || snap.record.id !== pid || (!mutationRunning && !snap.can_undo)) {
         return Promise.resolve(null);
       }
+      set({ lastAgentBanner: null });
       return new Promise((resolve) => {
         pendingMutations.push({
           kind: "history",
@@ -970,7 +1082,11 @@ export const useEditorStore = create<EditorState>((set, get) => {
         if (s.activeProjectId !== evt.project_id || !cur || cur.record.id !== evt.project_id) {
           return { projects };
         }
-        if (evt.revision < cur.document.revision) {
+        const curCommittedRev =
+          committedSnapshot?.record.id === evt.project_id
+            ? committedSnapshot.document.revision
+            : cur.document.revision;
+        if (evt.revision < curCommittedRev) {
           return { projects };
         }
         const nextSnap: EditorProjectSnapshot = {
@@ -983,8 +1099,14 @@ export const useEditorStore = create<EditorState>((set, get) => {
           cache_urls: evt.cache_urls,
         };
         appliedSnap = nextSnap;
+        committedSnapshot = nextSnap;
+        const replayedDoc = replayQueuedOptimisticOps(
+          nextSnap.document,
+          opQueueEpoch,
+          evt.project_id
+        );
         return {
-          snapshot: nextSnap,
+          snapshot: replayedDoc ? { ...nextSnap, document: replayedDoc } : nextSnap,
           projects,
           ...(evt.origin === "agent"
             ? {
@@ -995,6 +1117,11 @@ export const useEditorStore = create<EditorState>((set, get) => {
                   label: evt.label || "AI",
                   timeMs: agentTimeMs,
                   clipIds: evt.affected_clip_ids,
+                  revision: evt.revision,
+                },
+                lastAgentBanner: {
+                  label: evt.label || "AI Edit",
+                  canUndo: evt.can_undo,
                   revision: evt.revision,
                 },
               }
@@ -1043,6 +1170,27 @@ export const useEditorStore = create<EditorState>((set, get) => {
           ? snap.document.media_bin.map((it) => (it.id === evt.media_id ? evt.item : it))
           : snap.document.media_bin;
         const nextCache = { ...(snap.cache_urls ?? {}), [evt.media_id]: evt.cache_urls };
+        if (
+          committedSnapshot &&
+          committedSnapshot.record.id === evt.project_id &&
+          evt.revision >= committedSnapshot.document.revision
+        ) {
+          const baseHasItem = committedSnapshot.document.media_bin.some(
+            (it) => it.id === evt.media_id
+          );
+          committedSnapshot = {
+            ...committedSnapshot,
+            document: {
+              ...committedSnapshot.document,
+              media_bin: baseHasItem
+                ? committedSnapshot.document.media_bin.map((it) =>
+                    it.id === evt.media_id ? evt.item : it
+                  )
+                : committedSnapshot.document.media_bin,
+            },
+            cache_urls: { ...(committedSnapshot.cache_urls ?? {}), [evt.media_id]: evt.cache_urls },
+          };
+        }
         return {
           snapshot: {
             ...snap,
@@ -1187,7 +1335,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
           const canCommitSnap =
             s.activeProjectId === res.snapshot.record.id &&
             res.snapshot.document.revision >= curRev;
-          if (canCommitSnap) appliedSnapshot = true;
+          if (canCommitSnap) {
+            appliedSnapshot = true;
+            committedSnapshot = res.snapshot;
+          }
           return {
             analyzingMediaIds: nextAnalyzing,
             analysisByMedia: { ...s.analysisByMedia, [params.media_id]: nextEntry },

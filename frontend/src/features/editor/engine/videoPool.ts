@@ -2,6 +2,20 @@ import type { Clip, ProjectDocument } from "../../../contracts/generated";
 import { mapTimelineOffsetToSourceMs } from "../core/looks";
 import { editorAudioEngine } from "./webAudioEngine";
 
+const FRAME_BUCKET_MS = 250;
+const MAX_FRAME_BUCKETS_PER_CLIP = 24;
+const MAX_NEAREST_BUCKET_DISTANCE = 4;
+
+type CachedFrameEntry = ImageBitmap | HTMLCanvasElement;
+
+type VideoWithRVFC = Omit<
+  HTMLVideoElement,
+  "requestVideoFrameCallback" | "cancelVideoFrameCallback"
+> & {
+  requestVideoFrameCallback?: (cb: () => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
 export interface EditorVideoPoolOptions {
   maxVideoDecoders?: number;
   onFrameReady?: () => void;
@@ -19,9 +33,25 @@ interface ClipLastFrameEntry {
   timeSec: number;
 }
 
+function closeCachedFrame(entry: CachedFrameEntry): void {
+  if (typeof (entry as ImageBitmap).close === "function") {
+    try {
+      (entry as ImageBitmap).close();
+    } catch {
+      // ignore close errors
+    }
+    return;
+  }
+  if ("width" in entry) {
+    (entry as HTMLCanvasElement).width = 0;
+    (entry as HTMLCanvasElement).height = 0;
+  }
+}
+
 /**
  * Manages HTMLVideoElement/HTMLAudioElement/HTMLImageElement pooling outside React render cycles
- * with LRU bounding, lookahead pre-warming across upcoming cuts, coalesced non-blocking seeks,
+ * with LRU bounding, requestVideoFrameCallback scheduling, bounded frame bitmap caching,
+ * lookahead pre-warming across upcoming cuts, coalesced non-blocking seeks,
  * and zero-flash last-frame / filmstrip fallbacks during scrubbing.
  */
 export class EditorVideoPool {
@@ -31,9 +61,11 @@ export class EditorVideoPool {
   private videos = new Map<string, HTMLVideoElement>();
   private videoUrls = new Map<string, string>();
   private videoCleanup = new Map<string, () => void>();
+  private rvfcHandles = new Map<string, number>();
   private decodedVideoClips = new Set<string>();
   private pendingSeekSec = new Map<string, number>();
   private lastFrames = new Map<string, ClipLastFrameEntry>();
+  private frameBitmapCache = new Map<string, Map<number, CachedFrameEntry>>();
 
   private audios = new Map<string, HTMLAudioElement>();
   private audioUrls = new Map<string, string>();
@@ -73,6 +105,42 @@ export class EditorVideoPool {
 
   getActiveVideoCount(): number {
     return this.videos.size;
+  }
+
+  private scheduleRVFC(clipId: string, vid: HTMLVideoElement): void {
+    const rVFC = (vid as VideoWithRVFC).requestVideoFrameCallback;
+    if (typeof rVFC !== "function" || this.rvfcHandles.has(clipId)) return;
+    try {
+      const handle = rVFC.call(vid, () => {
+        this.rvfcHandles.delete(clipId);
+        if (this.videos.get(clipId) !== vid) return;
+        if (vid.videoWidth > 0 && vid.readyState >= 2) {
+          this.decodedVideoClips.add(clipId);
+        }
+        this.onFrameReady?.();
+        if (!vid.paused || vid.seeking) {
+          this.scheduleRVFC(clipId, vid);
+        }
+      });
+      this.rvfcHandles.set(clipId, handle);
+    } catch {
+      // ignore rVFC scheduling failures in headless/unready video elements
+    }
+  }
+
+  private cancelRVFC(clipId: string, vid?: HTMLVideoElement): void {
+    const handle = this.rvfcHandles.get(clipId);
+    if (handle === undefined) return;
+    this.rvfcHandles.delete(clipId);
+    const target = vid ?? this.videos.get(clipId);
+    const cancel = (target as VideoWithRVFC | undefined)?.cancelVideoFrameCallback;
+    if (target && typeof cancel === "function") {
+      try {
+        cancel.call(target, handle);
+      } catch {
+        // ignore cancel errors
+      }
+    }
   }
 
   private touchVideoLRU(clipId: string): void {
@@ -137,24 +205,35 @@ export class EditorVideoPool {
     };
 
     const onLoadedMetadata = () => flushQueuedSeekOrNotify();
-    const onLoadedData = () => flushQueuedSeekOrNotify();
+    const onLoadedData = () => {
+      this.scheduleRVFC(clipId, vid);
+      flushQueuedSeekOrNotify();
+    };
     const onCanPlay = () => flushQueuedSeekOrNotify();
     const onSeeked = () => flushQueuedSeekOrNotify();
+    const onPlay = () => this.scheduleRVFC(clipId, vid);
+    const onSeeking = () => this.scheduleRVFC(clipId, vid);
+
     vid.addEventListener("loadedmetadata", onLoadedMetadata);
     vid.addEventListener("loadeddata", onLoadedData);
     vid.addEventListener("canplay", onCanPlay);
     vid.addEventListener("seeked", onSeeked);
+    vid.addEventListener("play", onPlay);
+    vid.addEventListener("seeking", onSeeking);
 
     this.videoCleanup.set(clipId, () => {
       vid.removeEventListener("loadedmetadata", onLoadedMetadata);
       vid.removeEventListener("loadeddata", onLoadedData);
       vid.removeEventListener("canplay", onCanPlay);
       vid.removeEventListener("seeked", onSeeked);
+      vid.removeEventListener("play", onPlay);
+      vid.removeEventListener("seeking", onSeeking);
     });
 
     this.videos.set(clipId, vid);
     this.videoUrls.set(clipId, url);
     vid.src = url;
+    this.scheduleRVFC(clipId, vid);
     this.evictVideosIfNeeded(clipId);
     return vid;
   }
@@ -212,6 +291,7 @@ export class EditorVideoPool {
       return;
     }
     this.pendingSeekSec.delete(clipId);
+    this.scheduleRVFC(clipId, vid);
     try {
       if (
         fastMode &&
@@ -261,9 +341,103 @@ export class EditorVideoPool {
     }
   }
 
+  /** Lazily captures a decoded video frame into a 250ms-bucketed per-clip LRU bitmap cache (max 24 entries). */
+  captureFrameBucket(clipId: string, vid: HTMLVideoElement, sourceTimeMs: number): void {
+    if (vid.seeking || vid.videoWidth <= 0 || vid.videoHeight <= 0 || vid.readyState < 2) return;
+    if (typeof document === "undefined") return;
+
+    const bucket = Math.floor(
+      Math.max(0, Number.isFinite(sourceTimeMs) ? sourceTimeMs : 0) / FRAME_BUCKET_MS
+    );
+    let clipCache = this.frameBitmapCache.get(clipId);
+    if (!clipCache) {
+      clipCache = new Map<number, CachedFrameEntry>();
+      this.frameBitmapCache.set(clipId, clipCache);
+    }
+    const existing = clipCache.get(bucket);
+    if (existing) {
+      clipCache.delete(bucket);
+      clipCache.set(bucket, existing);
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = vid.videoWidth;
+    canvas.height = vid.videoHeight;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx) return;
+    try {
+      ctx.drawImage(vid, 0, 0, vid.videoWidth, vid.videoHeight);
+    } catch {
+      return;
+    }
+
+    while (clipCache.size >= MAX_FRAME_BUCKETS_PER_CLIP) {
+      const oldestKey = clipCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const evicted = clipCache.get(oldestKey);
+      clipCache.delete(oldestKey);
+      if (evicted) closeCachedFrame(evicted);
+    }
+    clipCache.set(bucket, canvas);
+
+    if (typeof createImageBitmap === "function") {
+      void createImageBitmap(canvas)
+        .then((bmp) => {
+          const activeCache = this.frameBitmapCache.get(clipId);
+          if (
+            this.videos.get(clipId) !== vid ||
+            !activeCache ||
+            activeCache.get(bucket) !== canvas
+          ) {
+            closeCachedFrame(bmp);
+            return;
+          }
+          activeCache.set(bucket, bmp);
+          canvas.width = 0;
+          canvas.height = 0;
+        })
+        .catch(() => {
+          // keep synchronous canvas fallback on ImageBitmap creation failure
+        });
+    }
+  }
+
+  private lookupCachedFrameBucket(
+    clipId: string,
+    sourceTimeMs: number
+  ): { source: Exclude<CanvasImageSource, SVGImageElement>; width: number; height: number } | null {
+    const clipCache = this.frameBitmapCache.get(clipId);
+    if (!clipCache || clipCache.size === 0) return null;
+
+    const targetBucket = Math.floor(
+      Math.max(0, Number.isFinite(sourceTimeMs) ? sourceTimeMs : 0) / FRAME_BUCKET_MS
+    );
+    let matchedKey: number | null = null;
+    if (clipCache.has(targetBucket)) {
+      matchedKey = targetBucket;
+    } else {
+      let bestDist = MAX_NEAREST_BUCKET_DISTANCE + 1;
+      for (const b of clipCache.keys()) {
+        const dist = Math.abs(b - targetBucket);
+        if (dist < bestDist) {
+          bestDist = dist;
+          matchedKey = b;
+        }
+      }
+    }
+    if (matchedKey === null) return null;
+
+    const entry = clipCache.get(matchedKey);
+    if (!entry || entry.width <= 0 || entry.height <= 0) return null;
+    clipCache.delete(matchedKey);
+    clipCache.set(matchedKey, entry);
+    return { source: entry, width: entry.width, height: entry.height };
+  }
+
   /**
    * Resolves the best zero-flash source for a video clip:
-   * live video if ready >= 2, held last decoded frame if seeking/loading, or cached filmstrip sprite frame.
+   * live video if ready >= 2 & not seeking, cached frame bitmap bucket, held last decoded frame, or filmstrip sprite.
    */
   resolveVideoDrawSource(
     clip: Clip,
@@ -279,9 +453,15 @@ export class EditorVideoPool {
     width: number;
     height: number;
   } | null {
-    if (vid && vid.videoWidth > 0 && vid.readyState >= 2) {
+    if (vid && !vid.seeking && vid.videoWidth > 0 && vid.readyState >= 2) {
+      this.decodedVideoClips.add(clip.id);
       this.captureLastFrame(clip.id, vid);
+      this.captureFrameBucket(clip.id, vid, sourceTimeMs);
       return { source: vid, width: vid.videoWidth, height: vid.videoHeight };
+    }
+    const cachedBucket = this.lookupCachedFrameBucket(clip.id, sourceTimeMs);
+    if (cachedBucket) {
+      return cachedBucket;
     }
     const held = this.lastFrames.get(clip.id);
     if (held && held.width > 0 && held.height > 0 && this.decodedVideoClips.has(clip.id)) {
@@ -298,6 +478,9 @@ export class EditorVideoPool {
         tileH ?? 90
       );
       if (stripFallback) return stripFallback;
+    }
+    if (vid && vid.videoWidth > 0 && vid.readyState >= 2) {
+      return { source: vid, width: vid.videoWidth, height: vid.videoHeight };
     }
     return null;
   }
@@ -433,10 +616,21 @@ export class EditorVideoPool {
     }
   }
 
+  private clearClipFrameBitmapCache(clipId: string): void {
+    const clipCache = this.frameBitmapCache.get(clipId);
+    if (!clipCache) return;
+    for (const entry of clipCache.values()) {
+      closeCachedFrame(entry);
+    }
+    clipCache.clear();
+    this.frameBitmapCache.delete(clipId);
+  }
+
   disposeVideo(clipId: string): void {
+    const vid = this.videos.get(clipId);
+    this.cancelRVFC(clipId, vid);
     this.videoCleanup.get(clipId)?.();
     this.videoCleanup.delete(clipId);
-    const vid = this.videos.get(clipId);
     if (vid) {
       try {
         vid.pause();
@@ -450,6 +644,7 @@ export class EditorVideoPool {
     this.videoUrls.delete(clipId);
     this.decodedVideoClips.delete(clipId);
     this.pendingSeekSec.delete(clipId);
+    this.clearClipFrameBitmapCache(clipId);
     const held = this.lastFrames.get(clipId);
     if (held) {
       held.canvas.width = 0;
@@ -493,6 +688,9 @@ export class EditorVideoPool {
   disposeAll(): void {
     for (const cid of [...this.videos.keys()]) {
       this.disposeVideo(cid);
+    }
+    for (const cid of [...this.frameBitmapCache.keys()]) {
+      this.clearClipFrameBitmapCache(cid);
     }
     for (const cid of [...this.audios.keys()]) {
       this.disposeAudio(cid);
