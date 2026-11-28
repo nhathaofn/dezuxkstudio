@@ -2885,10 +2885,16 @@
   border-radius: var(--radius-sm);
   border: var(--border-width) dashed transparent;
   background: transparent;
-  z-index: 4;
+  pointer-events: none;
+  z-index: 2;
   transition:
     background var(--transition-fast),
     border-color var(--transition-fast);
+}
+
+body[data-editor-transition-drag="1"] .editor-cut-dropzone {
+  pointer-events: auto;
+  z-index: 12;
 }
 
 .editor-cut-dropzone:hover {

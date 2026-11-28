@@ -524,6 +524,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     const canvasEl = canvasRef.current;
     const rafIds = rafIdsRef.current;
     return () => {
+      document.body.removeAttribute("data-editor-transition-drag");
       rulerScrubCleanupRef.current?.();
       marqueeCleanupRef.current?.();
       dragCleanupRef.current?.();
@@ -535,6 +536,28 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
         }
       }
       rafIds.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onDragEnter = (e: DragEvent) => {
+      if (
+        Array.from(e.dataTransfer?.types ?? []).includes("application/x-dezuxk-transition-kind")
+      ) {
+        document.body.setAttribute("data-editor-transition-drag", "1");
+      }
+    };
+    const clearDragAttr = () => {
+      document.body.removeAttribute("data-editor-transition-drag");
+    };
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragend", clearDragAttr);
+    window.addEventListener("drop", clearDragAttr);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragend", clearDragAttr);
+      window.removeEventListener("drop", clearDragAttr);
+      clearDragAttr();
     };
   }, []);
 
@@ -2127,6 +2150,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
                       e.currentTarget.classList.remove("editor-cut-dropzone--active");
                     }}
                     onDrop={(e) => {
+                      document.body.removeAttribute("data-editor-transition-drag");
                       e.currentTarget.classList.remove("editor-cut-dropzone--active");
                       const kind = e.dataTransfer?.getData("application/x-dezuxk-transition-kind");
                       if (!kind) return;

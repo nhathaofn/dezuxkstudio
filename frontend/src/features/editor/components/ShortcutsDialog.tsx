@@ -23,11 +23,20 @@ export const ShortcutsDialog: React.FC<{
 
   useEffect(() => {
     const prevFocus = document.activeElement;
-    const firstBtn = modalRef.current?.querySelector<HTMLElement>(
-      'button:not(:disabled), [tabindex="0"]'
+    const bodyBtn = modalRef.current?.querySelector<HTMLElement>(
+      '.editor-modal__body button:not(:disabled), [tabindex="0"]'
     );
-    firstBtn?.focus();
+    const firstBtn =
+      bodyBtn ?? modalRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
+    const focusNow = () => firstBtn?.focus();
+    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(focusNow) : 0;
+    if (typeof requestAnimationFrame !== "function") {
+      focusNow();
+    }
     return () => {
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
       if (prevFocus instanceof HTMLElement && prevFocus.isConnected) {
         prevFocus.focus();
       }

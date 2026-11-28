@@ -1073,8 +1073,12 @@ export const MediaLibraryPanel: React.FC = () => {
                     data-testid={`transition-card-${kind}`}
                     draggable
                     onDragStart={(e) => {
+                      document.body.setAttribute("data-editor-transition-drag", "1");
                       e.dataTransfer.setData("application/x-dezuxk-transition-kind", kind);
                       e.dataTransfer.effectAllowed = "copy";
+                    }}
+                    onDragEnd={() => {
+                      document.body.removeAttribute("data-editor-transition-drag");
                     }}
                     onDoubleClick={() => {
                       const targetId = selectedClipIds[0];

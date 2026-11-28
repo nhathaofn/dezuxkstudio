@@ -143,11 +143,19 @@ export const ExportDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
   useEffect(() => {
     const prevFocus = document.activeElement;
-    const firstEl = modalRef.current?.querySelector<HTMLElement>(
-      'input:not(:disabled), select:not(:disabled), button:not(:disabled), [tabindex="0"]'
+    const bodyEl = modalRef.current?.querySelector<HTMLElement>(
+      '.editor-modal__body input:not(:disabled), .editor-modal__body select:not(:disabled), .editor-modal__body button:not(:disabled), [tabindex="0"]'
     );
-    firstEl?.focus();
+    const firstEl = bodyEl ?? modalRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
+    const focusNow = () => firstEl?.focus();
+    const rafId = typeof requestAnimationFrame === "function" ? requestAnimationFrame(focusNow) : 0;
+    if (typeof requestAnimationFrame !== "function") {
+      focusNow();
+    }
     return () => {
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
       if (prevFocus instanceof HTMLElement && prevFocus.isConnected) {
         prevFocus.focus();
       }
