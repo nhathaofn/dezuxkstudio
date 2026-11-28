@@ -258,6 +258,20 @@
   --editor-gizmo-stroke: #f0451a;
   --editor-gizmo-fill: rgba(240, 69, 26, 0.08);
   --editor-gizmo-handle: #ffffff;
+  --editor-gizmo-guide: #0284c7;
+  --editor-kf-idle: #64748b;
+  --editor-kf-active: #d97706;
+  --editor-kf-active-bg: rgba(217, 119, 6, 0.14);
+  --editor-agent-banner-bg: rgba(147, 51, 234, 0.08);
+  --editor-agent-banner-border: rgba(147, 51, 234, 0.28);
+  --editor-hud-bg: rgba(15, 23, 42, 0.9);
+  --editor-hud-fg: #f8fafc;
+  --editor-cut-drop-bg: rgba(240, 69, 26, 0.08);
+  --editor-cut-drop-active-bg: rgba(240, 69, 26, 0.3);
+  --editor-transition-preview-a: #d4d4d0;
+  --editor-transition-preview-b: #f0451a;
+  --editor-transition-preview-black: #0a0a0c;
+  --editor-transition-preview-white: #ffffff;
   --editor-cmdpalette-shadow: 0 20px 44px rgba(0, 0, 0, 0.24);
 }
 
@@ -461,5 +475,19 @@ html[data-theme="light"],
   --editor-gizmo-stroke: #ff4a1c;
   --editor-gizmo-fill: rgba(255, 74, 28, 0.08);
   --editor-gizmo-handle: #f2f2f0;
+  --editor-gizmo-guide: #38bdf8;
+  --editor-kf-idle: #94a3b8;
+  --editor-kf-active: #fbbf24;
+  --editor-kf-active-bg: rgba(251, 191, 36, 0.16);
+  --editor-agent-banner-bg: rgba(126, 34, 206, 0.16);
+  --editor-agent-banner-border: rgba(192, 132, 252, 0.35);
+  --editor-hud-bg: rgba(10, 10, 10, 0.92);
+  --editor-hud-fg: #f2f2f0;
+  --editor-cut-drop-bg: rgba(255, 74, 28, 0.1);
+  --editor-cut-drop-active-bg: rgba(255, 74, 28, 0.36);
+  --editor-transition-preview-a: #242429;
+  --editor-transition-preview-b: #ff4a1c;
+  --editor-transition-preview-black: #050507;
+  --editor-transition-preview-white: #f8fafc;
   --editor-cmdpalette-shadow: 0 24px 52px rgba(0, 0, 0, 0.68);
 }

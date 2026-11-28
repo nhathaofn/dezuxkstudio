@@ -96,6 +96,9 @@ describe("EditorWorkspace DOM behavior", () => {
       selectedTrackId: null,
       agentHighlightedClipIds: [],
       agentPresence: null,
+      lastAgentBanner: null,
+      inspectorTab: "basic",
+      gizmoEnabled: true,
       searchQuery: "",
       searchHits: null,
       playheadMs: 1200,
@@ -125,6 +128,10 @@ describe("EditorWorkspace DOM behavior", () => {
       selectedClipIds: [],
       selectedTrackId: null,
       agentHighlightedClipIds: [],
+      agentPresence: null,
+      lastAgentBanner: null,
+      inspectorTab: "basic",
+      gizmoEnabled: true,
       playheadMs: 0,
       playing: false,
       shuttleRate: 1,
@@ -232,6 +239,9 @@ describe("EditorWorkspace DOM behavior", () => {
   it("applies agent-highlight class only to highlighted clips and dispatches EDITOR_UNDO / EDITOR_REDO with expected_revision", async () => {
     const snap = buildSnapshot();
     const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_ENCODERS) {
+        return Promise.resolve({ encoders: [] }) as never;
+      }
       if (action === Actions.EDITOR_UNDO) {
         return Promise.resolve({
           ...snap,
@@ -436,10 +446,15 @@ describe("EditorWorkspace DOM behavior", () => {
     fireEvent.click(capBlock);
     expect(container.querySelector(".editor-inspector .editor-badge")?.textContent).toBe("STT");
 
-    // Select video clip -> Color & Look / Transform / Speed / Transition inspector appear
+    // Select video clip -> switch to Speed tab -> speed ramp SVG curve renders
     act(() => {
       useEditorStore.getState().selectClips(["clip-1"], "v1");
     });
+    const speedTabBtn = container.querySelector(
+      '[data-testid="inspector-tabs"] [data-tab="speed"]'
+    ) as HTMLButtonElement;
+    expect(speedTabBtn).toBeTruthy();
+    fireEvent.click(speedTabBtn);
     expect(container.querySelector(".editor-inspector__svg")).toBeTruthy();
 
     // Smart search in Media Library triggers EDITOR_SEARCH_MEDIA and renders clickable timestamp pill
@@ -636,7 +651,12 @@ describe("EditorWorkspace DOM behavior", () => {
     fireEvent.click(listToggleBtn!);
     expect(container.querySelector(".editor-media-card")).toBeTruthy();
 
-    // 2. ContextInspector shows Editroom 3-way Color Wheels and Fade Curve Picker with live preview override.
+    // 2. ContextInspector Color tab shows Editroom 3-way Color Wheels with live preview override.
+    const colorTabBtn = container.querySelector(
+      '[data-testid="inspector-tabs"] [data-tab="color"]'
+    ) as HTMLButtonElement;
+    expect(colorTabBtn).toBeTruthy();
+    fireEvent.click(colorTabBtn);
     const wheels = container.querySelectorAll<HTMLElement>('.editor-wheels-row [role="slider"]');
     expect(wheels).toHaveLength(3);
     vi.spyOn(wheels[0], "getBoundingClientRect").mockReturnValue({
@@ -998,6 +1018,11 @@ describe("EditorWorkspace DOM behavior", () => {
     fireEvent.click(gizmoToggle);
     expect(container.querySelector('[data-testid="preview-canvas-gizmo"]')).toBeNull();
 
+    const speedTab = container.querySelector(
+      '[data-testid="inspector-tabs"] [data-tab="speed"]'
+    ) as HTMLButtonElement;
+    expect(speedTab).toBeTruthy();
+    fireEvent.click(speedTab);
     const rampRoot = container.querySelector('[data-testid="speed-ramp-editor"]');
     expect(rampRoot).toBeTruthy();
     const svg = rampRoot!.querySelector("svg.editor-inspector__svg") as SVGSVGElement;
@@ -1032,6 +1057,295 @@ describe("EditorWorkspace DOM behavior", () => {
           ],
         })
       );
+    });
+  });
+
+  it("removes WebGL2/2D pill badge, supports 4 Inspector tabs, keyframe ◆ toggle & timeline diamond, and Zoom-Move conversion", async () => {
+    const snap = buildSnapshot();
+    snap.document.tracks[0].clips[0] = {
+      ...snap.document.tracks[0].clips[0],
+      kind: "video",
+      media_id: "m-1",
+      media_path: "C:/workspace/clip.mp4",
+      transform: {
+        scale: 1,
+        zoom_move: {
+          enabled: true,
+          start_scale: 1,
+          end_scale: 1.25,
+          start_x: 0,
+          start_y: 0,
+          end_x: 0.1,
+          end_y: 0,
+        },
+      },
+    };
+    useEditorStore.setState({
+      snapshot: snap,
+      selectedClipIds: ["clip-1"],
+      selectedTrackId: "v1",
+      playheadMs: 600,
+    });
+    let currentSnap = snap;
+    const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action, payload) => {
+      if (action === Actions.EDITOR_ENCODERS) {
+        return Promise.resolve({ encoders: [] }) as never;
+      }
+      if (action === Actions.EDITOR_APPLY_OPS) {
+        const ops = (payload as { ops?: Array<{ clip_id?: string; keyframes?: unknown[] }> })?.ops;
+        const first = ops?.[0];
+        if (first?.keyframes) {
+          currentSnap = {
+            ...currentSnap,
+            document: {
+              ...currentSnap.document,
+              revision: currentSnap.document.revision + 1,
+              tracks: currentSnap.document.tracks.map((tr) => ({
+                ...tr,
+                clips: tr.clips.map((cl) =>
+                  cl.id === first.clip_id
+                    ? { ...cl, keyframes: first.keyframes as typeof cl.keyframes }
+                    : cl
+                ),
+              })),
+            },
+          };
+        }
+      }
+      return Promise.resolve(currentSnap) as never;
+    });
+
+    const { container } = render(<EditorWorkspace />);
+
+    // Preview keeps data-render-mode on canvas without WebGL2/2D pill badge text
+    expect(
+      container.querySelector(".editor-preview__canvas")?.getAttribute("data-render-mode")
+    ).toBeTruthy();
+    expect(container.querySelector(".editor-preview__badge-row")?.textContent).not.toMatch(
+      /webgl2/i
+    );
+
+    // 4 Inspector tabs exist for video clip
+    const tabBtns = container.querySelectorAll('[data-testid="inspector-tabs"] [role="tab"]');
+    expect(tabBtns).toHaveLength(4);
+    expect(Array.from(tabBtns).map((b) => b.getAttribute("data-tab"))).toEqual([
+      "basic",
+      "color",
+      "speed",
+      "audio",
+    ]);
+
+    // Toggle Scale keyframe at playhead 600ms -> renders timeline keyframe diamond
+    const kfToggle = container.querySelector(
+      '[data-testid="kf-toggle-scale"]'
+    ) as HTMLButtonElement;
+    expect(kfToggle).toBeTruthy();
+    fireEvent.click(kfToggle);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: [
+            expect.objectContaining({
+              op: "update_clip",
+              clip_id: "clip-1",
+              keyframes: expect.arrayContaining([
+                expect.objectContaining({
+                  property: "scale",
+                  points: [expect.objectContaining({ time_ms: 600 })],
+                }),
+              ]),
+            }),
+          ],
+        })
+      );
+    });
+    expect(container.querySelector('.editor-clip__kf-diamond[data-kf-time="600"]')).toBeTruthy();
+
+    // Convert Zoom-Move to Keyframes button dispatches update_clip with keyframes and zoom_move disabled
+    const convertBtn = container.querySelector(
+      ".editor-inspector__convert-kf-btn"
+    ) as HTMLButtonElement;
+    expect(convertBtn).toBeTruthy();
+    fireEvent.click(convertBtn);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: [
+            expect.objectContaining({
+              op: "update_clip",
+              clip_id: "clip-1",
+              keyframes: expect.arrayContaining([
+                expect.objectContaining({ property: "scale" }),
+                expect.objectContaining({ property: "pos_x" }),
+                expect.objectContaining({ property: "pos_y" }),
+              ]),
+              transform: expect.objectContaining({
+                zoom_move: expect.objectContaining({ enabled: false }),
+              }),
+            }),
+          ],
+        })
+      );
+    });
+  });
+
+  it("drags Transition onto cut-point dropzone, manages persistent Media Folders, renders Agent Undo banner & Gizmo snap guides, and runs Command Palette Enter on input", async () => {
+    const snap = buildSnapshot();
+    snap.document.media_folders = ["B-Roll"];
+    snap.document.tracks[0].clips[0] = {
+      ...snap.document.tracks[0].clips[0],
+      kind: "video",
+      media_path: "C:/workspace/a.mp4",
+      transform: { scale: 1, pos_x: 0.02, pos_y: 0.01 },
+    };
+    snap.document.tracks[0].clips[1] = {
+      ...snap.document.tracks[0].clips[1],
+      kind: "video",
+      media_path: "C:/workspace/b.mp4",
+    };
+    useEditorStore.setState({
+      snapshot: snap,
+      selectedClipIds: ["clip-1"],
+      selectedTrackId: "v1",
+      playheadMs: 500,
+      lastAgentBanner: { label: "Trim clip", canUndo: true, revision: 3 },
+    });
+
+    const requestSpy = vi.spyOn(rtClient, "request").mockImplementation((action) => {
+      if (action === Actions.EDITOR_ENCODERS) {
+        return Promise.resolve({ encoders: [] }) as never;
+      }
+      if (action === Actions.EDITOR_UNDO) {
+        return Promise.resolve({
+          ...snap,
+          document: { ...snap.document, revision: 4 },
+          can_undo: false,
+        }) as never;
+      }
+      return Promise.resolve({
+        ...snap,
+        document: { ...snap.document, revision: 4 },
+      }) as never;
+    });
+
+    const { container } = render(<EditorWorkspace />);
+
+    // 1. Agent Undo Banner triggers EDITOR_UNDO on 1-tap Undo click
+    const banner = container.querySelector('[data-testid="agent-undo-banner"]');
+    expect(banner).toBeTruthy();
+    const undoBannerBtn = banner!.querySelector("button") as HTMLButtonElement;
+    fireEvent.click(undoBannerBtn);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(Actions.EDITOR_UNDO, {
+        project_id: snap.record.id,
+        origin: "user",
+        expected_revision: 3,
+      });
+    });
+
+    // 2. Dragging Transition from Transitions tab onto cut-dropzone-clip-2 applies dissolve transition
+    const transitionsTabBtn = container.querySelector(
+      '.editor-library [role="tab"][data-tab="transitions"], .editor-library .editor-tab:nth-child(2)'
+    ) as HTMLButtonElement;
+    expect(transitionsTabBtn).toBeTruthy();
+    fireEvent.click(transitionsTabBtn);
+    const dissolveCard = container.querySelector(
+      '[data-testid="transition-card-dissolve"]'
+    ) as HTMLElement;
+    expect(dissolveCard).toBeTruthy();
+
+    const cutDrop = container.querySelector('[data-testid="cut-dropzone-clip-2"]') as HTMLElement;
+    expect(cutDrop).toBeTruthy();
+    const dt = {
+      types: ["application/x-dezuxk-transition-kind"],
+      dropEffect: "none",
+      getData: (k: string) => (k === "application/x-dezuxk-transition-kind" ? "dissolve" : ""),
+      setData: vi.fn(),
+    };
+    fireEvent.dragOver(cutDrop, { dataTransfer: dt });
+    expect(cutDrop.classList.contains("editor-cut-dropzone--active")).toBe(true);
+    fireEvent.drop(cutDrop, { dataTransfer: dt });
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: [
+            expect.objectContaining({
+              op: "update_clip",
+              clip_id: "clip-2",
+              transition_in: { kind: "dissolve", duration_ms: 500 },
+            }),
+          ],
+        })
+      );
+    });
+
+    // 3. Persistent Media Folders: Rename & Delete emit manage_media_folders
+    const binTabBtn = container.querySelector(
+      ".editor-library .editor-tab:first-child"
+    ) as HTMLButtonElement;
+    fireEvent.click(binTabBtn);
+    const renameBtn = container.querySelector(
+      '[data-testid="folder-rename-B-Roll"]'
+    ) as HTMLButtonElement;
+    expect(renameBtn).toBeTruthy();
+    fireEvent.click(renameBtn);
+    const renameInput = container.querySelector(
+      '[data-testid="folder-rename-input-B-Roll"]'
+    ) as HTMLInputElement;
+    fireEvent.change(renameInput, { target: { value: "A-Roll" } });
+    fireEvent.submit(renameInput.closest("form")!);
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(
+        Actions.EDITOR_APPLY_OPS,
+        expect.objectContaining({
+          ops: [
+            {
+              op: "manage_media_folders",
+              folder_action: "rename",
+              folder_name: "B-Roll",
+              new_folder_name: "A-Roll",
+            },
+          ],
+        })
+      );
+    });
+
+    // 4. Smart Gizmo shows center snap guides when dragged near center (0, 0)
+    const stageFrame = container.querySelector(".editor-preview__frame") as HTMLElement;
+    vi.spyOn(stageFrame, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 225,
+      right: 400,
+      bottom: 225,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const gizmo = container.querySelector('[data-testid="preview-canvas-gizmo"]') as HTMLElement;
+    expect(gizmo).toBeTruthy();
+    fireEvent.mouseDown(gizmo, { clientX: 204, clientY: 113 });
+    fireEvent.mouseMove(window, { clientX: 200, clientY: 112 });
+    expect(container.querySelector('[data-testid="gizmo-snap-x"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="gizmo-snap-y"]')).toBeTruthy();
+    fireEvent.mouseUp(window);
+
+    // 5. Command Palette Enter handled directly on <input> launches Export modal
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const paletteInput = container.querySelector(
+      '[data-testid="command-palette"] input'
+    ) as HTMLInputElement;
+    expect(paletteInput).toBeTruthy();
+    fireEvent.change(paletteInput, { target: { value: "Export" } });
+    fireEvent.keyDown(paletteInput, { key: "Enter" });
+    expect(container.querySelector('[data-testid="command-palette"]')).toBeNull();
+    expect(container.querySelector(".editor-modal")).toBeTruthy();
+    await waitFor(() => {
+      expect(requestSpy).toHaveBeenCalledWith(Actions.EDITOR_ENCODERS, {});
     });
   });
 });
