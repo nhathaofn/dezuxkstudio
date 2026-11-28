@@ -501,20 +501,42 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
   const lastAnchorClipRef = useRef<{ trackId: string; clipId: string } | null>(null);
   const justMarqueedRef = useRef(false);
   const rulerScrubCleanupRef = useRef<(() => void) | null>(null);
+  const rafIdsRef = useRef<Set<number>>(new Set());
+
+  const scheduleUiRaf = useCallback((fn: () => void) => {
+    if (typeof requestAnimationFrame !== "function") {
+      fn();
+      return;
+    }
+    let id = 0;
+    id = requestAnimationFrame(() => {
+      rafIdsRef.current.delete(id);
+      fn();
+    });
+    rafIdsRef.current.add(id);
+  }, []);
 
   const [marquee, setMarquee] = useState<MarqueeState | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
   const [dropPreview, setDropPreview] = useState<DropTargetPreview | null>(null);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    const rafIds = rafIdsRef.current;
+    return () => {
       rulerScrubCleanupRef.current?.();
       marqueeCleanupRef.current?.();
       dragCleanupRef.current?.();
       auxDragCleanupRef.current?.();
-    },
-    []
-  );
+      clearDragTransforms(canvasEl);
+      if (typeof cancelAnimationFrame === "function") {
+        for (const id of rafIds) {
+          cancelAnimationFrame(id);
+        }
+      }
+      rafIds.clear();
+    };
+  }, []);
 
   const doc = snapshot?.document;
   const timelineBeats = useMemo(() => {
@@ -1065,7 +1087,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
         cleanup();
         if (didMove && latestTMs !== origTMs) {
           suppressKfClickRef.current = true;
-          requestAnimationFrame(() => {
+          scheduleUiRaf(() => {
             suppressKfClickRef.current = false;
           });
           const nextKfs = shiftKeyframeTime(clip.keyframes, origTMs, latestTMs, clip.duration_ms);
@@ -1082,7 +1104,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
       window.addEventListener("mousemove", onMove);
       window.addEventListener("mouseup", onUp);
     },
-    [t]
+    [t, scheduleUiRaf]
   );
 
   const startTransitionPillDrag = useCallback(
@@ -1174,7 +1196,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
         const nextPx = Math.min(400, Math.max(12, Math.round(st.pxPerSec * factor)));
         if (nextPx !== st.pxPerSec) {
           st.setPxPerSec(nextPx);
-          requestAnimationFrame(() => {
+          scheduleUiRaf(() => {
             if (lanesRef.current) {
               lanesRef.current.scrollLeft = Math.max(0, msToPx(tAtCursor, nextPx) - offsetX);
             }
@@ -1189,7 +1211,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [scheduleUiRaf]);
 
   // Close clip context menu on Escape and clamp within viewport bounds.
   useEffect(() => {
@@ -1513,7 +1535,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             cleanup();
             if (cur?.active) {
               justMarqueedRef.current = true;
-              requestAnimationFrame(() => {
+              scheduleUiRaf(() => {
                 justMarqueedRef.current = false;
               });
             }

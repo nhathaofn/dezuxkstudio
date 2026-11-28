@@ -1321,7 +1321,8 @@ func TestExportKeyframes_ExpressionsASSAndWindowSlice(t *testing.T) {
 		"overlay=x='(W-w)/2+",
 		"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(",
 		"if(lte(T,0.0000),0.200000,",
-		"volume='pow(10,clip((0.0000)+(",
+		"volume='if(lte((0.0000)+(",
+		"-60.0),0,pow(10,clip((0.0000)+(",
 		":eval=frame",
 	} {
 		if !strings.Contains(plan.FilterScript, want) {

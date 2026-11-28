@@ -42,6 +42,6 @@ Use the `editor_*` MCP tools whenever the user asks to assemble, cut, color-grad
      - `editor_set_grade` — Look presets, `.cube` 3D LUT import/intensity, and 7-slider grading (`exposure`, `contrast`, `temperature`, `tint`, `saturation`, `highlights`, `shadows`) across single or batch `clip_ids`.
      - `editor_set_transform` — `scale`, `pos_x`/`pos_y`, `rotation`, edge crops, and animated Ken Burns `zoom_move`.
      - `editor_set_transition_fade` — incoming `transition_in` (`dissolve`, `dip_black`, `dip_white`, `wipe_left`, `wipe_right`) and Fade In/Out durations + curves.
-     - `editor_set_speed` — constant `speed` (`0.25..4.0`) or keyframed `speed_ramp`.
+     - `editor_set_speed` — constant `speed` (`0.1..16.0`) or keyframed `speed_ramp`.
    - `editor_history` — `action: "undo"` or `"redo"`.
    - `editor_export` — render to `mp4_h264`, `webm_vp9`, `mov_prores`, or audio-only (`audio_mp3`, `audio_wav`) with optional `upscale` (`none`, `1080p`, `4k`), auto-detected GPU encoder (`NVENC`/`QSV`/`AMF` or `libx264`), 2-pass `loudness_target` (`raw`, `youtube`, `podcast`, `broadcast`, `broadcast_us`), and dynamic `aspect_ratio` + `reframe_x`/`reframe_y` center crop.

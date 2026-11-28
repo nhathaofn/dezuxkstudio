@@ -1205,7 +1205,7 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 			volFilter := fmt.Sprintf("volume=%.6f", linVol)
 			if hasGainKF {
 				gainExpr := buildKeyframeExpr(gainTrack, cl.GainDB)
-				volFilter = fmt.Sprintf("volume='pow(10,clip((%.4f)+(%s),-120.0,24.0)/20)':eval=frame", tr.GainDB, gainExpr)
+				volFilter = fmt.Sprintf("volume='if(lte((%.4f)+(%s),-60.0),0,pow(10,clip((%.4f)+(%s),-60.0,24.0)/20))':eval=frame", tr.GainDB, gainExpr, tr.GainDB, gainExpr)
 			}
 
 			var chain strings.Builder

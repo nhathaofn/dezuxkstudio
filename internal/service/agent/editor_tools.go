@@ -82,7 +82,7 @@ type editorEditClipToolInput struct {
 	DurationMs     *int64                       `json:"duration_ms,omitempty" jsonschema:"New clip duration_ms (trim)"`
 	SourceStartMs  *int64                       `json:"source_start_ms,omitempty" jsonschema:"New source_start_ms (trim)"`
 	Ripple         bool                         `json:"ripple,omitempty" jsonschema:"Sticky/ripple mode for move or trim: pushes/pulls downstream clips without overwriting"`
-	KeepLinked     bool                         `json:"keep_linked,omitempty" jsonschema:"Apply move/trim/roll_edit to linked partner clip as well"`
+	KeepLinked     *bool                        `json:"keep_linked,omitempty" jsonschema:"Apply move/trim/roll_edit to linked partner clip as well"`
 	Unlink         bool                         `json:"unlink,omitempty" jsonschema:"Clear link_id when moving only one half of a V+A pair"`
 	Name           *string                      `json:"name,omitempty" jsonschema:"Optional new clip name"`
 	GainDB         *float64                     `json:"gain_db,omitempty" jsonschema:"Audio gain in dB (-60..+12)"`
@@ -102,7 +102,7 @@ type editorSplitClipToolInput struct {
 	ProjectID  string `json:"project_id" jsonschema:"Editor project ID or slug"`
 	ClipID     string `json:"clip_id" jsonschema:"Target clip ID to blade split"`
 	TimeMs     int64  `json:"time_ms" jsonschema:"Timeline cut timestamp in milliseconds strictly inside the clip"`
-	KeepLinked bool   `json:"keep_linked,omitempty" jsonschema:"Also split linked video/audio partner at time_ms"`
+	KeepLinked *bool  `json:"keep_linked,omitempty" jsonschema:"Also split linked video/audio partner at time_ms"`
 }
 
 type editorDeleteClipsToolInput struct {
@@ -111,7 +111,7 @@ type editorDeleteClipsToolInput struct {
 	Ripple     bool     `json:"ripple,omitempty" jsonschema:"Pull trailing clips left to close deleted gap"`
 	CloseGaps  bool     `json:"close_gaps,omitempty" jsonschema:"After deleting, close all gaps on track_id (or all unlocked tracks)"`
 	TrackID    string   `json:"track_id,omitempty" jsonschema:"Optional track ID when close_gaps=true"`
-	KeepLinked bool     `json:"keep_linked,omitempty" jsonschema:"Also delete linked V+A partner clips"`
+	KeepLinked *bool    `json:"keep_linked,omitempty" jsonschema:"Also delete linked V+A partner clips"`
 }
 
 type editorManageTrackToolInput struct {

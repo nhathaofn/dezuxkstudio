@@ -496,6 +496,41 @@ describe("WebAudioEngine", () => {
     expect(await pendingDecode).toBeNull();
     expect(engine.hasPcmBuffer("m-abort")).toBe(false);
 
+    // Decoded PCM byte budget (60 MiB) evicts oldest cached entry even when count <= 8.
+    const bigDecodeCtx = env.contexts[0];
+    bigDecodeCtx.decodeAudioData.mockImplementationOnce(
+      async () =>
+        ({
+          duration: 100,
+          length: 10_000_000,
+          numberOfChannels: 1,
+        }) as unknown as AudioBuffer
+    );
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers(),
+      arrayBuffer: async () => new ArrayBuffer(1024),
+    } as unknown as Response);
+    await engine.decodeAudioUrl("m-huge-1", "http://localhost/h1.mp3");
+    expect(engine.hasPcmBuffer("m-huge-1")).toBe(true);
+
+    bigDecodeCtx.decodeAudioData.mockImplementationOnce(
+      async () =>
+        ({
+          duration: 100,
+          length: 10_000_000,
+          numberOfChannels: 1,
+        }) as unknown as AudioBuffer
+    );
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers(),
+      arrayBuffer: async () => new ArrayBuffer(1024),
+    } as unknown as Response);
+    await engine.decodeAudioUrl("m-huge-2", "http://localhost/h2.mp3");
+    expect(engine.hasPcmBuffer("m-huge-2")).toBe(true);
+    expect(engine.hasPcmBuffer("m-huge-1")).toBe(false);
+
     engine.dispose();
   });
 });

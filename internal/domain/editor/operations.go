@@ -143,7 +143,13 @@ func uniqueClipID(doc *ProjectDocument, candidate string) string {
 }
 
 func shouldAffectLinked(op EditOp) bool {
-	return !op.Unlink
+	if op.Unlink {
+		return false
+	}
+	if op.KeepLinked != nil && !*op.KeepLinked {
+		return false
+	}
+	return true
 }
 
 func cloneSpeedRamp(sr *SpeedRamp) *SpeedRamp {

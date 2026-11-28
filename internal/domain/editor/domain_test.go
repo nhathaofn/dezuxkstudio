@@ -1807,4 +1807,25 @@ func TestApplyOps_RollEditAndLinkedSync(t *testing.T) {
 	if al.DurationMs != 2300 || ar.StartMs != 2300 {
 		t.Fatalf("expected audio clips untouched on Unlink:true roll, got al=%+v ar=%+v", al, ar)
 	}
+
+	// KeepLinked: false preserves LinkID when moving or trimming a still-linked pair without mutating its partner.
+	keepFalseDoc := NewEmptyDocument(1920, 1080, 30)
+	if _, err := ApplyOps(&keepFalseDoc, []EditOp{
+		{Op: OpAddClip, TrackID: "v1", LinkedAudio: true, Clip: &Clip{
+			ID: "kv", Kind: ClipVideo, MediaPath: "k.mp4",
+			StartMs: 0, DurationMs: 2000, SourceDurMs: 4000,
+		}},
+	}, 0); err != nil {
+		t.Fatalf("seed KeepLinked doc: %v", err)
+	}
+	if _, err := ApplyOps(&keepFalseDoc, []EditOp{
+		{Op: OpTrimClip, ClipID: "kv", DurationMs: ptrInt64(1600), KeepLinked: ptrBool(false)},
+	}, 0); err != nil {
+		t.Fatalf("KeepLinked=false trim failed: %v", err)
+	}
+	kv := keepFalseDoc.Tracks[0].Clips[0]
+	ka := keepFalseDoc.Tracks[1].Clips[0]
+	if kv.DurationMs != 1600 || kv.LinkID == "" || ka.DurationMs != 2000 || ka.LinkID == "" {
+		t.Fatalf("expected only primary trimmed while keeping LinkID, got kv=%+v ka=%+v", kv, ka)
+	}
 }

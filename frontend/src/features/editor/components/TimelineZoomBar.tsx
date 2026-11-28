@@ -28,6 +28,7 @@ export const TimelineZoomBar: React.FC<TimelineZoomBarProps> = ({
   const t = useT();
   const trackRef = useRef<HTMLDivElement>(null);
   const cleanupDragRef = useRef<(() => void) | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const [thumb, setThumb] = useState<ViewportFrac>({ leftPct: 0, widthPct: 100 });
 
   const syncFromScroller = useCallback(() => {
@@ -66,7 +67,16 @@ export const TimelineZoomBar: React.FC<TimelineZoomBarProps> = ({
     };
   }, [lanesRef, syncFromScroller]);
 
-  useEffect(() => () => cleanupDragRef.current?.(), []);
+  useEffect(
+    () => () => {
+      cleanupDragRef.current?.();
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    },
+    []
+  );
 
   const startDrag = (e: React.MouseEvent, mode: "pan" | "left" | "right") => {
     e.preventDefault();
@@ -97,27 +107,31 @@ export const TimelineZoomBar: React.FC<TimelineZoomBarProps> = ({
         return;
       }
 
+      const scheduleScroll = (leftPx: number) => {
+        if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(scrollRafRef.current);
+        }
+        scrollRafRef.current = requestAnimationFrame(() => {
+          scrollRafRef.current = null;
+          if (lanesRef.current) {
+            lanesRef.current.scrollLeft = Math.max(0, leftPx);
+          }
+        });
+      };
+
       const deltaMs = (dxPx / barW) * totalTimelineMs;
       if (mode === "right") {
         const nextSpanMs = Math.max(200, origSpanMs + deltaMs);
         const rawPx = (viewW * 1000) / nextSpanMs;
         const nextPx = Math.max(MIN_PX_PER_SEC, Math.min(MAX_PX_PER_SEC, Math.round(rawPx)));
         onChangePxPerSec(nextPx);
-        requestAnimationFrame(() => {
-          if (lanesRef.current) {
-            lanesRef.current.scrollLeft = Math.max(0, msToPx(anchorStartMs, nextPx));
-          }
-        });
+        scheduleScroll(msToPx(anchorStartMs, nextPx));
       } else {
         const nextSpanMs = Math.max(200, origSpanMs - deltaMs);
         const rawPx = (viewW * 1000) / nextSpanMs;
         const nextPx = Math.max(MIN_PX_PER_SEC, Math.min(MAX_PX_PER_SEC, Math.round(rawPx)));
         onChangePxPerSec(nextPx);
-        requestAnimationFrame(() => {
-          if (lanesRef.current) {
-            lanesRef.current.scrollLeft = Math.max(0, msToPx(anchorEndMs, nextPx) - viewW);
-          }
-        });
+        scheduleScroll(msToPx(anchorEndMs, nextPx) - viewW);
       }
     };
 

@@ -487,7 +487,7 @@ type EditOp struct {
 	SplitTimeMs   *int64   `json:"split_time_ms,omitempty"`
 	DeltaMs       int64    `json:"delta_ms,omitempty"`
 	Ripple        bool     `json:"ripple,omitempty"`
-	KeepLinked    bool     `json:"keep_linked,omitempty"`
+	KeepLinked    *bool    `json:"keep_linked,omitempty"`
 	Unlink        bool     `json:"unlink,omitempty"`
 	LinkedAudio   bool     `json:"linked_audio,omitempty"`
 

@@ -441,6 +441,26 @@ describe("useEditorStore", () => {
     );
     expect(reqSpy).not.toHaveBeenCalled();
 
+    // Delayed editor:project_updated at the same revision (4) must preserve already-received cache metadata/URLs.
+    useEditorStore.getState().receiveProjectUpdated({
+      project_id: "p1",
+      revision: 4,
+      origin: "user",
+      label: "Update",
+      affected_clip_ids: [],
+      record: snap.record,
+      document: makeSnapshot("p1", 4).document,
+      can_undo: false,
+      can_redo: false,
+      cache_urls: {},
+    });
+    expect(useEditorStore.getState().snapshot?.document.media_bin[0].waveform_path).toBe(
+      "waveforms/m-1.peaks.json"
+    );
+    expect(useEditorStore.getState().snapshot?.cache_urls?.["m-1"]?.waveform_url).toBe(
+      "/api/editor/cache/waveforms/m-1.peaks.json"
+    );
+
     await vi.waitFor(() => {
       expect(useEditorStore.getState().waveformPeaks["p1:m-1:waveforms/m-1.peaks.json"]).toEqual([
         0.1, 0.8, 0.4,

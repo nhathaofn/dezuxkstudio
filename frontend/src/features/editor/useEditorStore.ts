@@ -133,6 +133,57 @@ export interface AgentBannerState {
   revision: number;
 }
 
+type MediaCacheURLMap = NonNullable<EditorProjectSnapshot["cache_urls"]>;
+
+function mergeMediaItemCacheFlags(
+  incomingItem: MediaItem,
+  currentItem: MediaItem | undefined
+): MediaItem {
+  if (!currentItem) return incomingItem;
+  return {
+    ...incomingItem,
+    filmstrip_path: incomingItem.filmstrip_path || currentItem.filmstrip_path,
+    filmstrip_cols: incomingItem.filmstrip_cols ?? currentItem.filmstrip_cols,
+    filmstrip_rows: incomingItem.filmstrip_rows ?? currentItem.filmstrip_rows,
+    filmstrip_frame_w: incomingItem.filmstrip_frame_w ?? currentItem.filmstrip_frame_w,
+    filmstrip_frame_h: incomingItem.filmstrip_frame_h ?? currentItem.filmstrip_frame_h,
+    waveform_path: incomingItem.waveform_path || currentItem.waveform_path,
+    proxy_path: incomingItem.proxy_path || currentItem.proxy_path,
+    beats_ready: incomingItem.beats_ready || currentItem.beats_ready,
+    beats_path: incomingItem.beats_path || currentItem.beats_path,
+    bpm: incomingItem.bpm ?? currentItem.bpm,
+    beat_count: incomingItem.beat_count ?? currentItem.beat_count,
+    transcript_ready: incomingItem.transcript_ready || currentItem.transcript_ready,
+    transcript_path: incomingItem.transcript_path || currentItem.transcript_path,
+  };
+}
+
+function preserveEqualRevisionMediaCache(
+  incoming: EditorProjectSnapshot,
+  current: EditorProjectSnapshot | null
+): EditorProjectSnapshot {
+  if (
+    !current ||
+    current.record.id !== incoming.record.id ||
+    incoming.document.revision !== current.document.revision
+  ) {
+    return incoming;
+  }
+  const curById = new Map(current.document.media_bin.map((it) => [it.id, it]));
+  const mergedBin = incoming.document.media_bin.map((it) =>
+    mergeMediaItemCacheFlags(it, curById.get(it.id))
+  );
+  const mergedUrls: MediaCacheURLMap = { ...(current.cache_urls ?? {}) };
+  for (const [mid, urls] of Object.entries(incoming.cache_urls ?? {})) {
+    mergedUrls[mid] = { ...(mergedUrls[mid] ?? {}), ...urls };
+  }
+  return {
+    ...incoming,
+    document: { ...incoming.document, media_bin: mergedBin },
+    cache_urls: mergedUrls,
+  };
+}
+
 function resolveAgentFocusTimeMs(
   doc: EditorProjectSnapshot["document"],
   affectedClipIds: string[]
@@ -365,14 +416,15 @@ export const useEditorStore = create<EditorState>((set, get) => {
         };
       }
       applied = true;
-      committedSnapshot = next;
+      const mergedSnap = preserveEqualRevisionMediaCache(next, committedSnapshot ?? s.snapshot);
+      committedSnapshot = mergedSnap;
       const replayedDoc =
         replayEpoch !== undefined
-          ? replayQueuedOptimisticOps(next.document, replayEpoch, next.record.id)
+          ? replayQueuedOptimisticOps(mergedSnap.document, replayEpoch, mergedSnap.record.id)
           : null;
       return {
         ...savingPatch,
-        snapshot: replayedDoc ? { ...next, document: replayedDoc } : next,
+        snapshot: replayedDoc ? { ...mergedSnap, document: replayedDoc } : mergedSnap,
         projects,
       };
     });
@@ -468,7 +520,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const ae = toActionError(err);
       const isConflict = ae instanceof ActionError && ae.code === "ERR_CONFLICT";
       if (isConflict) {
-        // Drop queued mutations for this epoch so conflict banner isn't cleared by subsequent ops.
+        // Advance queue epoch and flush stale pre-conflict mutations so post-conflict edits replay against refreshed state.
+        opQueueEpoch += 1;
         resolvePendingMutationsForEpoch(item.epoch);
       }
       if (get().activeProjectId === item.projectId) {
@@ -762,16 +815,22 @@ export const useEditorStore = create<EditorState>((set, get) => {
             return { projects };
           }
           applied = true;
-          committedSnapshot = snap;
+          const mergedSnap = preserveEqualRevisionMediaCache(snap, committedSnapshot ?? s.snapshot);
+          committedSnapshot = mergedSnap;
+          const replayedDoc = replayQueuedOptimisticOps(
+            mergedSnap.document,
+            opQueueEpoch,
+            mergedSnap.record.id
+          );
           const trackStillExists =
             s.selectedTrackId != null &&
-            snap.document.tracks.some((tr) => tr.id === s.selectedTrackId);
+            mergedSnap.document.tracks.some((tr) => tr.id === s.selectedTrackId);
           return {
-            snapshot: snap,
+            snapshot: replayedDoc ? { ...mergedSnap, document: replayedDoc } : mergedSnap,
             projects,
             selectedTrackId: trackStillExists
               ? s.selectedTrackId
-              : (snap.document.tracks[0]?.id ?? null),
+              : (mergedSnap.document.tracks[0]?.id ?? null),
             ...(!opts?.preservePlayback ? { playing: false, shuttleRate: 1 } : {}),
           };
         });
@@ -966,7 +1025,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           ...payload,
           project_id: pid,
         });
-        const applied = commitSnapshotIfCurrent(res.snapshot, seq);
+        const applied = commitSnapshotIfCurrent(res.snapshot, seq, opQueueEpoch);
         if (applied) {
           hydrateProjectMediaSidecars(res.snapshot, get());
         }
@@ -1089,7 +1148,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         if (evt.revision < curCommittedRev) {
           return { projects };
         }
-        const nextSnap: EditorProjectSnapshot = {
+        const rawNextSnap: EditorProjectSnapshot = {
           record: evt.record,
           document: evt.document,
           can_undo: evt.can_undo,
@@ -1098,6 +1157,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           redo_label: evt.redo_label,
           cache_urls: evt.cache_urls,
         };
+        const nextSnap = preserveEqualRevisionMediaCache(rawNextSnap, committedSnapshot ?? cur);
         appliedSnap = nextSnap;
         committedSnapshot = nextSnap;
         const replayedDoc = replayQueuedOptimisticOps(
@@ -1290,7 +1350,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           clip_ids: clipIds,
           target_lufs: targetLufs,
         });
-        commitSnapshotIfCurrent(res.snapshot, seq);
+        commitSnapshotIfCurrent(res.snapshot, seq, opQueueEpoch);
         return res;
       } catch (err) {
         set((s) => ({
@@ -1331,18 +1391,32 @@ export const useEditorStore = create<EditorState>((set, get) => {
             beats: res.beats ?? prevEntry.beats,
             transcript: res.transcript ?? prevEntry.transcript,
           };
-          const curRev = s.snapshot?.document.revision ?? 0;
+          const curRev =
+            committedSnapshot?.record.id === res.snapshot.record.id
+              ? committedSnapshot.document.revision
+              : (s.snapshot?.document.revision ?? 0);
           const canCommitSnap =
             s.activeProjectId === res.snapshot.record.id &&
             res.snapshot.document.revision >= curRev;
+          let nextSnap: EditorProjectSnapshot | null = null;
           if (canCommitSnap) {
             appliedSnapshot = true;
-            committedSnapshot = res.snapshot;
+            const mergedSnap = preserveEqualRevisionMediaCache(
+              res.snapshot,
+              committedSnapshot ?? s.snapshot
+            );
+            committedSnapshot = mergedSnap;
+            const replayedDoc = replayQueuedOptimisticOps(
+              mergedSnap.document,
+              opQueueEpoch,
+              mergedSnap.record.id
+            );
+            nextSnap = replayedDoc ? { ...mergedSnap, document: replayedDoc } : mergedSnap;
           }
           return {
             analyzingMediaIds: nextAnalyzing,
             analysisByMedia: { ...s.analysisByMedia, [params.media_id]: nextEntry },
-            ...(canCommitSnap ? { snapshot: res.snapshot } : {}),
+            ...(nextSnap ? { snapshot: nextSnap } : {}),
             projects,
           };
         });
@@ -1424,7 +1498,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
           ...params,
           project_id: pid,
         });
-        const applied = commitSnapshotIfCurrent(snap, seq);
+        const applied = commitSnapshotIfCurrent(snap, seq, opQueueEpoch);
         if (applied) {
           hydrateProjectMediaSidecars(snap, get());
         }

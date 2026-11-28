@@ -60,7 +60,8 @@ export class WebAudioEngine {
   private scrubLastTrigger = new Map<string, { atMs: number; targetSec: number }>();
   private scrubTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  private pcmBuffers = new Map<string, AudioBuffer>();
+  private pcmBuffers = new Map<string, { buffer: AudioBuffer; byteSize: number }>();
+  private pcmTotalBytes = 0;
   private pendingDecodes = new Map<string, AbortController>();
   private activeGrainSources = new Set<ActiveGrainSource>();
 
@@ -112,13 +113,35 @@ export class WebAudioEngine {
     return chain;
   }
 
+  private calcAudioBufferBytes(buffer: AudioBuffer): number {
+    const len = Number.isFinite(buffer.length) && buffer.length > 0 ? buffer.length : 0;
+    const ch =
+      Number.isFinite(buffer.numberOfChannels) && buffer.numberOfChannels > 0
+        ? buffer.numberOfChannels
+        : 1;
+    return len * ch * 4;
+  }
+
   private touchPcmBufferLRU(mediaKey: string, buffer: AudioBuffer): void {
-    this.pcmBuffers.delete(mediaKey);
-    this.pcmBuffers.set(mediaKey, buffer);
-    while (this.pcmBuffers.size > MAX_PCM_BUFFERS) {
+    const existing = this.pcmBuffers.get(mediaKey);
+    if (existing) {
+      this.pcmTotalBytes = Math.max(0, this.pcmTotalBytes - existing.byteSize);
+      this.pcmBuffers.delete(mediaKey);
+    }
+    const byteSize = this.calcAudioBufferBytes(buffer);
+    this.pcmBuffers.set(mediaKey, { buffer, byteSize });
+    this.pcmTotalBytes += byteSize;
+    while (
+      this.pcmBuffers.size > MAX_PCM_BUFFERS ||
+      (this.pcmTotalBytes > MAX_PCM_BYTES && this.pcmBuffers.size > 1)
+    ) {
       const oldestKey = this.pcmBuffers.keys().next().value;
       if (oldestKey === undefined) break;
+      const evicted = this.pcmBuffers.get(oldestKey);
       this.pcmBuffers.delete(oldestKey);
+      if (evicted) {
+        this.pcmTotalBytes = Math.max(0, this.pcmTotalBytes - evicted.byteSize);
+      }
     }
   }
 
@@ -139,8 +162,8 @@ export class WebAudioEngine {
     if (!mediaKey || !url || typeof fetch !== "function") return null;
     const cached = this.pcmBuffers.get(mediaKey);
     if (cached) {
-      this.touchPcmBufferLRU(mediaKey, cached);
-      return cached;
+      this.touchPcmBufferLRU(mediaKey, cached.buffer);
+      return cached.buffer;
     }
     if (this.pendingDecodes.has(mediaKey)) return null;
 
@@ -213,17 +236,17 @@ export class WebAudioEngine {
     if (!Number.isFinite(targetSec) || targetSec < 0) return;
 
     const bufKey = mediaKey || key;
-    const pcmBuf = this.pcmBuffers.get(bufKey);
+    const pcmEntry = this.pcmBuffers.get(bufKey);
     const ctx = this.ctx && this.ctx.state !== "closed" ? this.ctx : null;
 
-    if (pcmBuf && ctx && typeof ctx.createBufferSource === "function") {
+    if (pcmEntry && ctx && typeof ctx.createBufferSource === "function") {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       const prev = this.scrubLastTrigger.get(key);
       if (prev && now - prev.atMs < 40 && Math.abs(targetSec - prev.targetSec) < 0.02) {
         return;
       }
       this.scrubLastTrigger.set(key, { atMs: now, targetSec });
-      this.touchPcmBufferLRU(bufKey, pcmBuf);
+      this.touchPcmBufferLRU(bufKey, pcmEntry.buffer);
       void this.resume();
 
       const oldTimer = this.scrubTimers.get(key);
@@ -238,18 +261,21 @@ export class WebAudioEngine {
       if (!dest) return;
 
       const source = ctx.createBufferSource();
-      source.buffer = pcmBuf;
+      source.buffer = pcmEntry.buffer;
       const grainGain = ctx.createGain();
       source.connect(grainGain);
       grainGain.connect(dest);
 
       const t0 = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
-      const hasDur = Number.isFinite(pcmBuf.duration) && pcmBuf.duration > 0;
+      const hasDur = Number.isFinite(pcmEntry.buffer.duration) && pcmEntry.buffer.duration > 0;
       const clampedOffset = hasDur
-        ? Math.max(0, Math.min(Math.max(0, pcmBuf.duration - 0.001), targetSec))
+        ? Math.max(0, Math.min(Math.max(0, pcmEntry.buffer.duration - 0.001), targetSec))
         : Math.max(0, targetSec);
       const playDur = hasDur
-        ? Math.min(SCRUB_GRAIN_DURATION_SEC, Math.max(0.001, pcmBuf.duration - clampedOffset))
+        ? Math.min(
+            SCRUB_GRAIN_DURATION_SEC,
+            Math.max(0.001, pcmEntry.buffer.duration - clampedOffset)
+          )
         : SCRUB_GRAIN_DURATION_SEC;
 
       if (
@@ -472,6 +498,7 @@ export class WebAudioEngine {
     }
     this.pendingDecodes.clear();
     this.pcmBuffers.clear();
+    this.pcmTotalBytes = 0;
 
     for (const att of this.elements.values()) {
       try {

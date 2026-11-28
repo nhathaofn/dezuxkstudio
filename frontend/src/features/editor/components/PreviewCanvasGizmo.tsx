@@ -104,10 +104,6 @@ export const PreviewCanvasGizmo: React.FC<PreviewCanvasGizmoProps> = ({
       : undefined;
     const srcW = mediaItem?.width && mediaItem.width > 0 ? mediaItem.width : docW;
     const srcH = mediaItem?.height && mediaItem.height > 0 ? mediaItem.height : docH;
-    const fitRatio = Math.min(docW / srcW, docH / srcH);
-    const fitWPct = ((srcW * fitRatio) / docW) * 100;
-    const fitHPct = ((srcH * fitRatio) / docH) * 100;
-
     const cropL = clamp(merged.transform?.crop_left ?? 0, 0, 0.9);
     const cropR = clamp(merged.transform?.crop_right ?? 0, 0, 0.9);
     const cropT = clamp(merged.transform?.crop_top ?? 0, 0, 0.9);
@@ -115,13 +111,16 @@ export const PreviewCanvasGizmo: React.FC<PreviewCanvasGizmoProps> = ({
     const cropFracW = Math.max(0.05, 1 - cropL - cropR);
     const cropFracH = Math.max(0.05, 1 - cropT - cropB);
 
-    const cropOffsetXPct = ((cropL - cropR) / 2) * fitWPct * scale;
-    const cropOffsetYPct = ((cropT - cropB) / 2) * fitHPct * scale;
+    const croppedW = srcW * cropFracW;
+    const croppedH = srcH * cropFracH;
+    const fitRatio = Math.min(docW / croppedW, docH / croppedH);
+    const fitWPct = ((croppedW * fitRatio) / docW) * 100;
+    const fitHPct = ((croppedH * fitRatio) / docH) * 100;
 
-    cxPct = 50 + posX * 50 + cropOffsetXPct;
-    cyPct = 50 + posY * 50 + cropOffsetYPct;
-    widthPct = clamp(fitWPct * cropFracW * scale, 4, 240);
-    heightPct = clamp(fitHPct * cropFracH * scale, 4, 240);
+    cxPct = 50 + posX * 50;
+    cyPct = 50 + posY * 50;
+    widthPct = clamp(fitWPct * scale, 4, 240);
+    heightPct = clamp(fitHPct * scale, 4, 240);
   }
 
   const isDefault = isText

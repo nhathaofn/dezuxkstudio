@@ -491,7 +491,21 @@ func buildTransformFilterSteps(inLbl, outLbl string, cl domaineditor.Clip, outW,
 	var parts []string
 	if hasScale {
 		if baseScale > 1.0 {
-			parts = append(parts, fmt.Sprintf("crop=w='iw/%.4f':h='ih/%.4f':x='(iw-ow)/2':y='(ih-oh)/2',scale=%d:%d:flags=lanczos", baseScale, baseScale, outW, outH))
+			if math.Abs(posX) < 1e-3 && math.Abs(posY) < 1e-3 {
+				parts = append(parts, fmt.Sprintf("crop=w='iw/%.4f':h='ih/%.4f':x='(iw-ow)/2':y='(ih-oh)/2',scale=%d:%d:flags=lanczos", baseScale, baseScale, outW, outH))
+			} else {
+				sw := evenDim(float64(outW) * baseScale)
+				sh := evenDim(float64(outH) * baseScale)
+				fgLbl := outLbl + "_zpan"
+				bgLbl := outLbl + "_zpanbg"
+				steps = append(steps,
+					fmt.Sprintf("[%s]scale=%d:%d:flags=lanczos[%s]", inLbl, sw, sh, fgLbl),
+					fmt.Sprintf("color=c=black@0:s=%dx%d:r=%s:d=%s,format=rgba[%s]", outW, outH, fpsStr, fmtSec(durSec), bgLbl),
+					fmt.Sprintf("[%s][%s]overlay=x='(W-w)/2+%.4f':y='(H-h)/2+%.4f':format=rgb:eof_action=pass[%s]",
+						bgLbl, fgLbl, float64(outW)*0.5*posX, float64(outH)*0.5*posY, outLbl),
+				)
+				return steps, outLbl, 0, 0
+			}
 		} else {
 			sw := evenDim(float64(outW) * baseScale)
 			sh := evenDim(float64(outH) * baseScale)

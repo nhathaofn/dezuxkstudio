@@ -5,6 +5,7 @@ import { editorAudioEngine } from "./webAudioEngine";
 const FRAME_BUCKET_MS = 250;
 const MAX_FRAME_BUCKETS_PER_CLIP = 24;
 const MAX_NEAREST_BUCKET_DISTANCE = 4;
+const MAX_FILMSTRIPS = 24;
 
 type CachedFrameEntry = ImageBitmap | HTMLCanvasElement;
 
@@ -24,6 +25,7 @@ export interface EditorVideoPoolOptions {
 interface FilmstripCacheEntry {
   img: HTMLImageElement;
   loaded: boolean;
+  onLoad: () => void;
 }
 
 interface ClipLastFrameEntry {
@@ -485,18 +487,43 @@ export class EditorVideoPool {
     return null;
   }
 
+  private evictFilmstrip(url: string): void {
+    const entry = this.filmstrips.get(url);
+    if (!entry) return;
+    try {
+      entry.img.removeEventListener("load", entry.onLoad);
+      entry.img.removeAttribute("src");
+    } catch {
+      // ignore
+    }
+    this.filmstrips.delete(url);
+  }
+
   private getFilmstripEntry(url: string): FilmstripCacheEntry {
     const existing = this.filmstrips.get(url);
-    if (existing) return existing;
+    if (existing) {
+      this.filmstrips.delete(url);
+      this.filmstrips.set(url, existing);
+      return existing;
+    }
+    while (this.filmstrips.size >= MAX_FILMSTRIPS) {
+      const oldestUrl = this.filmstrips.keys().next().value;
+      if (!oldestUrl) break;
+      this.evictFilmstrip(oldestUrl);
+    }
     const img = new Image();
     img.crossOrigin = "anonymous";
-    const entry: FilmstripCacheEntry = { img, loaded: false };
-    img.addEventListener("load", () => {
-      entry.loaded = img.naturalWidth > 0 && img.naturalHeight > 0;
-      if (entry.loaded) {
-        this.onFrameReady?.();
-      }
-    });
+    const entry: FilmstripCacheEntry = {
+      img,
+      loaded: false,
+      onLoad: () => {
+        entry.loaded = img.naturalWidth > 0 && img.naturalHeight > 0;
+        if (entry.loaded) {
+          this.onFrameReady?.();
+        }
+      },
+    };
+    img.addEventListener("load", entry.onLoad);
     this.filmstrips.set(url, entry);
     // Isolate CORS image requests from non-CORS CSS backgroundImage cache entries in Chromium.
     const corsUrl = url.includes("?") ? `${url}&cors=1` : `${url}?cors=1`;
@@ -698,14 +725,9 @@ export class EditorVideoPool {
     for (const cid of [...this.images.keys()]) {
       this.disposeImage(cid);
     }
-    for (const entry of this.filmstrips.values()) {
-      try {
-        entry.img.removeAttribute("src");
-      } catch {
-        // ignore
-      }
+    for (const url of [...this.filmstrips.keys()]) {
+      this.evictFilmstrip(url);
     }
-    this.filmstrips.clear();
     if (this.filmstripScratch) {
       this.filmstripScratch.width = 0;
       this.filmstripScratch.height = 0;
