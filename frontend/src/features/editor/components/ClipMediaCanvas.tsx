@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import type { EditorFadeCurve } from "../../../contracts/generated";
 import { evaluateFadeCurve } from "../core/looks";
 
@@ -70,44 +70,88 @@ interface ClipWaveformProps {
 
 export const ClipWaveform: React.FC<ClipWaveformProps> = React.memo(
   ({ peaks, sourceStartMs, durationMs, sourceDurMs, widthPx }) => {
-    const pathD = useMemo(() => {
-      if (!peaks || peaks.length === 0) return { d: "", w: 100 };
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+    const draw = useCallback(() => {
+      const canvas = canvasRef.current;
+      if (!canvas || !peaks || peaks.length === 0) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const cssW = rect.width > 0 ? rect.width : Math.max(1, widthPx);
+      const cssH = rect.height > 0 ? rect.height : 40;
+      const dpr =
+        typeof window !== "undefined" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      const bufW = Math.max(1, Math.round(cssW * dpr));
+      const bufH = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== bufW) canvas.width = bufW;
+      if (canvas.height !== bufH) canvas.height = bufH;
+
+      const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+      if (!ctx) return;
+
+      ctx.save();
+      ctx.clearRect(0, 0, bufW, bufH);
+
+      let waveColor = "rgba(148, 163, 184, 0.5)";
+      if (typeof window !== "undefined" && typeof getComputedStyle === "function") {
+        const resolved = getComputedStyle(canvas).getPropertyValue("--editor-waveform").trim();
+        if (resolved) waveColor = resolved;
+      }
+      ctx.fillStyle = waveColor;
+
       const totalSrc = Math.max(1, sourceDurMs || durationMs || 1);
       const startFrac = Math.max(0, Math.min(1, sourceStartMs / totalSrc));
       const endFrac = Math.max(startFrac, Math.min(1, (sourceStartMs + durationMs) / totalSrc));
       const i0 = Math.max(0, Math.floor(startFrac * peaks.length));
       const i1 = Math.max(i0 + 1, Math.min(peaks.length, Math.ceil(endFrac * peaks.length)));
       const sliceLen = i1 - i0;
-      const targetPts = Math.max(12, Math.min(sliceLen, Math.min(180, Math.ceil(widthPx / 2))));
-      const step = sliceLen / targetPts;
 
-      const coords: string[] = [`M 0 24`];
-      for (let i = 0; i < targetPts; i++) {
-        const s0 = i0 + Math.floor(i * step);
-        const s1 = Math.max(s0 + 1, Math.min(i1, i0 + Math.floor((i + 1) * step)));
+      const barPitchCss = 3;
+      const barCount = Math.max(1, Math.floor(cssW / barPitchCss));
+      const pitchPx = bufW / barCount;
+      const barWidthPx = Math.min(
+        Math.max(1, Math.round(2 * dpr)),
+        Math.max(1, Math.floor(pitchPx))
+      );
+      const midY = bufH / 2;
+      const maxHalfH = Math.max(1, midY - Math.max(1, Math.round(2 * dpr)));
+
+      for (let b = 0; b < barCount; b++) {
+        const p0 = i0 + Math.floor((b / barCount) * sliceLen);
+        const p1 = Math.max(p0 + 1, Math.min(i1, i0 + Math.floor(((b + 1) / barCount) * sliceLen)));
         let maxPk = 0;
-        for (let j = s0; j < s1; j++) {
-          if (peaks[j] > maxPk) maxPk = peaks[j];
+        for (let j = p0; j < p1; j++) {
+          const val = peaks[j] ?? 0;
+          if (val > maxPk) maxPk = val;
         }
-        const y = Math.max(2, 24 - maxPk * 21);
-        coords.push(`L ${i.toFixed(1)} ${y.toFixed(1)}`);
+        const amp = Math.max(0, Math.min(1, maxPk));
+        const halfH = Math.max(0.5 * dpr, amp * maxHalfH);
+        const x = Math.round(b * pitchPx);
+        const y = Math.round(midY - halfH);
+        const h = Math.max(1, Math.round(halfH * 2));
+        ctx.fillRect(x, y, barWidthPx, h);
       }
-      coords.push(`L ${(targetPts - 1).toFixed(1)} 24 Z`);
-      return { d: coords.join(" "), w: Math.max(1, targetPts - 1) };
+
+      ctx.restore();
     }, [peaks, sourceStartMs, durationMs, sourceDurMs, widthPx]);
 
-    if (!pathD.d) return null;
+    useEffect(() => {
+      draw();
+    }, [draw]);
 
-    return (
-      <svg
-        className="editor-clip__waveform"
-        viewBox={`0 0 ${pathD.w} 24`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path d={pathD.d} />
-      </svg>
-    );
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas || typeof ResizeObserver === "undefined") return;
+      const ro = new ResizeObserver(() => {
+        draw();
+      });
+      ro.observe(canvas);
+      return () => ro.disconnect();
+    }, [draw]);
+
+    if (!peaks || peaks.length === 0) return null;
+
+    return <canvas ref={canvasRef} className="editor-clip__waveform" aria-hidden="true" />;
   }
 );
 
@@ -123,7 +167,7 @@ export const ClipFadeOverlay: React.FC<ClipFadeOverlayProps> = React.memo(
     const { areaPath, strokePts } = useMemo(() => {
       const steps = 10;
       const linePts: string[] = [];
-      const areaCoords: string[] = [kind === "in" ? "M 0 0 L 100 0" : "M 0 0 L 100 0"];
+      const areaCoords: string[] = [];
       for (let i = 0; i <= steps; i++) {
         const u = i / steps;
         const alpha = kind === "in" ? evaluateFadeCurve(curve, u) : evaluateFadeCurve(curve, 1 - u);
@@ -132,7 +176,6 @@ export const ClipFadeOverlay: React.FC<ClipFadeOverlayProps> = React.memo(
         linePts.push(`${x},${y}`);
       }
       if (kind === "in") {
-        areaCoords.length = 0;
         areaCoords.push("M 0 0");
         for (let i = 0; i <= steps; i++) {
           const u = i / steps;
@@ -142,7 +185,6 @@ export const ClipFadeOverlay: React.FC<ClipFadeOverlayProps> = React.memo(
         }
         areaCoords.push("L 0 0 Z");
       } else {
-        areaCoords.length = 0;
         areaCoords.push("M 100 0");
         for (let i = steps; i >= 0; i--) {
           const u = i / steps;
