@@ -52,6 +52,7 @@ export const toolKeys: Record<string, MessageKey> = {
   editor_analyze_media: "agent.tool.editor_analyze_media",
   editor_manage_captions: "agent.tool.editor_manage_captions",
   editor_search_and_note_media: "agent.tool.editor_search_and_note_media",
+  editor_manage_folders: "agent.tool.editor_manage_folders",
   studio_workflow_plan: "agent.tool.studio_workflow_plan",
   studio_shots_batch_upsert: "agent.tool.studio_shots_batch_upsert",
   studio_asset_rename: "agent.tool.studio_asset_rename",
