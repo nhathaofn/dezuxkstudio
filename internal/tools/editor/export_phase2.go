@@ -318,12 +318,16 @@ func evenDim(v float64) int {
 }
 
 // buildTransformFilterSteps builds scale, animated ZoomMove (including < 1.0 scales and +X/+Y screen pan parity),
-// and rotation filters on an already aspect-fitted outW x outH rgba stream.
+// keyframe-animated transform expressions, and rotation filters on an already aspect-fitted outW x outH rgba stream.
 func buildTransformFilterSteps(inLbl, outLbl string, cl domaineditor.Clip, outW, outH int, fpsStr string) (steps []string, finalLbl string, posX, posY float64) {
-	if cl.Transform == nil {
+	hasKF := hasAnyTransformKeyframe(cl.Keyframes)
+	if cl.Transform == nil && !hasKF {
 		return nil, inLbl, 0, 0
 	}
-	t := cl.Transform
+	var t domaineditor.ClipTransform
+	if cl.Transform != nil {
+		t = *cl.Transform
+	}
 	posX = clampF(t.PosX, -2.0, 2.0)
 	posY = clampF(t.PosY, -2.0, 2.0)
 
@@ -338,6 +342,88 @@ func buildTransformFilterSteps(inLbl, outLbl string, cl domaineditor.Clip, outW,
 
 	hasZoom := t.ZoomMove != nil && t.ZoomMove.Enabled
 	hasRot := math.Abs(t.Rotation) > 1e-2
+
+	if hasKF {
+		scaleTr, hasScaleKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframeScale)
+		posXTr, hasPosXKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframePosX)
+		posYTr, hasPosYKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframePosY)
+		rotTr, hasRotKF := findKeyframeTrack(cl.Keyframes, domaineditor.KeyframeRotation)
+
+		scaleExpr := fmt.Sprintf("%.6f", baseScale)
+		needsScale := math.Abs(baseScale-1.0) > 1e-3
+		if hasScaleKF {
+			scaleExpr = fmt.Sprintf("clip(%s,0.1,8.0)", buildKeyframeExpr(scaleTr, baseScale))
+			needsScale = true
+		} else if hasZoom {
+			s0 := t.ZoomMove.StartScale
+			if s0 <= 0 {
+				s0 = 1.0
+			}
+			s1 := t.ZoomMove.EndScale
+			if s1 <= 0 {
+				s1 = s0
+			}
+			effS0 := clampF(baseScale*s0, 0.1, 8.0)
+			effS1 := clampF(baseScale*s1, 0.1, 8.0)
+			scaleExpr = fmt.Sprintf("(%.4f+(%.4f)*min(1,t/%.3f))", effS0, effS1-effS0, durSec)
+			needsScale = true
+		}
+
+		rotExpr := fmt.Sprintf("%.4f", t.Rotation)
+		needsRot := hasRot
+		if hasRotKF {
+			rotExpr = buildKeyframeExpr(rotTr, t.Rotation)
+			needsRot = true
+		}
+
+		posXExpr := fmt.Sprintf("%.4f", posX)
+		if hasPosXKF {
+			posXExpr = buildKeyframeExpr(posXTr, posX)
+		} else if hasZoom {
+			x0 := posX + clampF(t.ZoomMove.StartX, -1.0, 1.0)
+			x1 := posX + clampF(t.ZoomMove.EndX, -1.0, 1.0)
+			posXExpr = fmt.Sprintf("(%.4f+(%.4f)*min(1,t/%.3f))", x0, x1-x0, durSec)
+		}
+
+		posYExpr := fmt.Sprintf("%.4f", posY)
+		if hasPosYKF {
+			posYExpr = buildKeyframeExpr(posYTr, posY)
+		} else if hasZoom {
+			y0 := posY + clampF(t.ZoomMove.StartY, -1.0, 1.0)
+			y1 := posY + clampF(t.ZoomMove.EndY, -1.0, 1.0)
+			posYExpr = fmt.Sprintf("(%.4f+(%.4f)*min(1,t/%.3f))", y0, y1-y0, durSec)
+		}
+
+		// Rotate before dynamic scale so rotate's init-time ow/oh stays constant for the fixed
+		// outW x outH input and never crops later frames when scale(t) grows beyond scale(0).
+		var fgChain []string
+		if needsRot {
+			fgChain = append(fgChain, fmt.Sprintf("rotate='(%s)*PI/180':c=black@0:ow='ceil(hypot(iw,ih)/2)*2':oh='ceil(hypot(iw,ih)/2)*2'", rotExpr))
+		}
+		if needsScale {
+			fgChain = append(fgChain, fmt.Sprintf(
+				"scale=w='trunc(max(2,iw*(%s))/2)*2':h='trunc(max(2,ih*(%s))/2)*2':eval=frame:flags=lanczos",
+				scaleExpr, scaleExpr,
+			))
+		}
+
+		fgLbl := inLbl
+		if len(fgChain) > 0 {
+			fgLbl = outLbl + "_kffg"
+			steps = append(steps, fmt.Sprintf("[%s]%s[%s]", inLbl, strings.Join(fgChain, ","), fgLbl))
+		}
+		bgLbl := outLbl + "_kfbg"
+		steps = append(steps,
+			fmt.Sprintf("color=c=black@0:s=%dx%d:r=%s:d=%s,format=rgba[%s]", outW, outH, fpsStr, fmtSec(durSec), bgLbl),
+			fmt.Sprintf("[%s][%s]overlay=x='(W-w)/2+%.4f*(%s)':y='(H-h)/2+%.4f*(%s)':format=rgb:eof_action=pass[%s]",
+				bgLbl, fgLbl,
+				float64(outW)*0.5, posXExpr,
+				float64(outH)*0.5, posYExpr,
+				outLbl,
+			),
+		)
+		return steps, outLbl, 0, 0
+	}
 
 	if hasZoom {
 		s0 := t.ZoomMove.StartScale

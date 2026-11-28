@@ -314,19 +314,26 @@ func (p *mediaCachePool) ensureFilmstripCache(ctx context.Context, ffmpegExe, pr
 	if durSec <= 0 {
 		durSec = 5.0
 	}
-	totalFrames := int(math.Round(durSec))
-	if totalFrames < 4 {
-		totalFrames = 4
+	minFrames := 4
+	if durSec >= 1.0 {
+		minFrames = 12
 	}
 	maxFrames := cfg.FilmstripMaxCols * cfg.FilmstripMaxRows
-	if totalFrames > maxFrames {
+	totalFrames := int(math.Round(durSec * 3.0))
+	if totalFrames < minFrames {
+		totalFrames = minFrames
+	}
+	if maxFrames > 0 && totalFrames > maxFrames {
 		totalFrames = maxFrames
 	}
 	cols := minIntCache(cfg.FilmstripMaxCols, totalFrames)
+	if cols < 1 {
+		cols = 1
+	}
 	rows := (totalFrames + cols - 1) / cols
 	totalFrames = cols * rows
 
-	fileName := fmt.Sprintf("%s_%dx%d_strip.jpg", hash, cols, rows)
+	fileName := fmt.Sprintf("%s_%dx%d_v2_strip.jpg", hash, cols, rows)
 	outAbs := filepath.Join(filepath.Clean(projectDir), "cache", string(CacheFilmstrips), fileName)
 	if _, err := os.Stat(outAbs); err == nil {
 		return fileName, cols, rows, nil

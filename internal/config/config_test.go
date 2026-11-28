@@ -1317,8 +1317,8 @@ func TestEditorConfigDefaultsResolveLayersAndValidation(t *testing.T) {
 			ed.WaveformMaxBuckets != 1200 ||
 			ed.FilmstripTileWidth != 160 ||
 			ed.FilmstripTileHeight != 90 ||
-			ed.FilmstripMaxCols != 10 ||
-			ed.FilmstripMaxRows != 6 ||
+			ed.FilmstripMaxCols != 12 ||
+			ed.FilmstripMaxRows != 8 ||
 			ed.MaxLUTFileBytes != 16<<20 ||
 			ed.MaxBeatMarkersPerApply != 256 {
 			t.Fatalf("mode %s: unexpected default EditorConfig: %+v", m, ed)

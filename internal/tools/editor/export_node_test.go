@@ -1243,3 +1243,226 @@ func TestExportNode_LiveFFmpeg_Phase23Matrix(t *testing.T) {
 		}
 	})
 }
+
+func TestExportKeyframes_ExpressionsASSAndWindowSlice(t *testing.T) {
+	// 1. buildKeyframeExpr across empty, single, deduped, and all easing curves without single quotes.
+	if got := buildKeyframeExpr(domaineditor.KeyframeTrack{}, 1.25); got != "1.250000" {
+		t.Fatalf("empty track expr = %q, want 1.250000", got)
+	}
+	single := domaineditor.KeyframeTrack{
+		Property: domaineditor.KeyframeScale,
+		Points:   []domaineditor.KeyframePoint{{TimeMs: 500, Value: 1.75}},
+	}
+	if got := buildKeyframeExpr(single, 1.0); got != "1.750000" {
+		t.Fatalf("single point expr = %q, want 1.750000", got)
+	}
+	multi := domaineditor.KeyframeTrack{
+		Property: domaineditor.KeyframeScale,
+		Points: []domaineditor.KeyframePoint{
+			{TimeMs: 2000, Value: 2.0, Easing: domaineditor.EaseInOut},
+			{TimeMs: 0, Value: 0.5, Easing: domaineditor.EaseHold},
+			{TimeMs: 1000, Value: 1.0, Easing: domaineditor.EaseIn},
+			{TimeMs: 1000, Value: 1.2, Easing: domaineditor.EaseOut}, // dedup last-write-wins
+			{TimeMs: 3000, Value: 0.8},
+		},
+	}
+	expr := buildKeyframeExpr(multi, 1.0)
+	if strings.Contains(expr, "'") {
+		t.Fatalf("keyframe expression must not contain single quotes: %s", expr)
+	}
+	for _, want := range []string{"if(lte(t,0.0000),0.500000,", "if(lt(t,1.0000),0.500000,", "1-pow(1-", "pow(((t-2.0000)/1.0000),2)"} {
+		if !strings.Contains(expr, want) {
+			t.Fatalf("multi-easing expr missing %q: %s", want, expr)
+		}
+	}
+
+	// 2. buildTransformFilterSteps must NOT early-return when cl.Transform == nil and transform keyframes exist.
+	zeroOp := 0.0
+	vidWithKF := domaineditor.Clip{
+		ID: "kf-v", TrackID: "v1", Kind: domaineditor.ClipVideo, MediaPath: "a.mp4",
+		StartMs: 0, DurationMs: 2000, Opacity: &zeroOp,
+		Keyframes: []domaineditor.KeyframeTrack{
+			{Property: domaineditor.KeyframeScale, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.6}, {TimeMs: 2000, Value: 1.4, Easing: domaineditor.EaseInOut}}},
+			{Property: domaineditor.KeyframePosX, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: -0.5}, {TimeMs: 2000, Value: 0.5}}},
+			{Property: domaineditor.KeyframeRotation, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0}, {TimeMs: 2000, Value: 45}}},
+			{Property: domaineditor.KeyframeOpacity, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.2}, {TimeMs: 2000, Value: 1.0}}},
+		},
+	}
+	audWithKF := domaineditor.Clip{
+		ID: "kf-a", TrackID: "a1", Kind: domaineditor.ClipAudio, MediaPath: "a.wav",
+		StartMs: 0, DurationMs: 2000, GainDB: domaineditor.MinGainDB,
+		Keyframes: []domaineditor.KeyframeTrack{
+			{Property: domaineditor.KeyframeGainDB, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: -24}, {TimeMs: 2000, Value: 0}}},
+		},
+	}
+	txtWithKF := domaineditor.Clip{
+		ID: "kf-t", TrackID: "v1", Kind: domaineditor.ClipText,
+		StartMs: 0, DurationMs: 1000, Opacity: &zeroOp,
+		TextStyle: &domaineditor.TextStyle{Text: "Anim", FontSize: 40, Color: "#FFFFFF"},
+		Keyframes: []domaineditor.KeyframeTrack{
+			{Property: domaineditor.KeyframePosX, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.2, Easing: domaineditor.EaseInOut}, {TimeMs: 1000, Value: 0.8}}},
+			{Property: domaineditor.KeyframePosY, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.3, Easing: domaineditor.EaseHold}, {TimeMs: 500, Value: 0.7}}},
+			{Property: domaineditor.KeyframeOpacity, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.0, Easing: domaineditor.EaseLinear}, {TimeMs: 1000, Value: 1.0}}},
+		},
+	}
+
+	plan := buildWindowPlan(timedWindow{
+		StartMs: 0, EndMs: 2000,
+		Tracks: []domaineditor.Track{
+			{ID: "v1", Kind: domaineditor.TrackVideo, Clips: []domaineditor.Clip{vidWithKF, txtWithKF}},
+			{ID: "a1", Kind: domaineditor.TrackAudio, Clips: []domaineditor.Clip{audWithKF}},
+		},
+	}, exportSettings{Width: 1920, Height: 1080, FPS: 30}, "subs.ass", config.StudioConfig{})
+
+	for _, want := range []string{
+		"rotate='(",
+		"ow='ceil(hypot(iw,ih)/2)*2'",
+		"eval=frame:flags=lanczos",
+		"overlay=x='(W-w)/2+",
+		"geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(",
+		"if(lte(T,0.0000),0.200000,",
+		"volume='pow(10,clip((0.0000)+(",
+		":eval=frame",
+	} {
+		if !strings.Contains(plan.FilterScript, want) {
+			t.Fatalf("keyframe filter script missing %q:\n%s", want, plan.FilterScript)
+		}
+	}
+	if strings.Contains(plan.FilterScript, "anullsrc=") {
+		t.Fatalf("expected audio clip with GainDB=MinGainDB and KeyframeGainDB NOT to be skipped:\n%s", plan.FilterScript)
+	}
+	if !strings.Contains(plan.ASSContent, `\an5\move(`) || !strings.Contains(plan.ASSContent, `\alpha&HFF&\t(\alpha&H`) {
+		t.Fatalf("expected ASS \\move and \\alpha\\t tags for animated text clip:\n%s", plan.ASSContent)
+	}
+	if strings.Count(plan.ASSContent, "Dialogue: 0,") < 8 {
+		t.Fatalf("expected 100ms sliced ASS dialogues for non-linear text keyframes, got:\n%s", plan.ASSContent)
+	}
+
+	// 3. cloneClipDeep + sliceTracksWindow shift keyframes cleanly.
+	cloned := cloneClipDeep(vidWithKF)
+	cloned.Keyframes[0].Points[0].Value = 99
+	if vidWithKF.Keyframes[0].Points[0].Value == 99 {
+		t.Fatalf("cloneClipDeep shared Keyframes slice with source clip")
+	}
+	sliced := sliceTracksWindow([]domaineditor.Track{{ID: "v1", Kind: domaineditor.TrackVideo, Clips: []domaineditor.Clip{vidWithKF}}}, 500, 1500)
+	sPts := sliced[0].Clips[0].Keyframes[0].Points
+	if len(sPts) < 2 || sPts[0].TimeMs != 0 || sPts[len(sPts)-1].TimeMs != 1000 {
+		t.Fatalf("expected shifted keyframe points in [0..1000], got %+v", sPts)
+	}
+}
+
+func TestExportNode_KeyframesVideoAudioText(t *testing.T) {
+	ffmpegExe, _, okFF := lookup.First(lookup.Candidate[string]{Source: "path", Find: lookup.OnPath("ffmpeg")})
+	ffprobeExe, _, okFP := lookup.First(lookup.Candidate[string]{Source: "path", Find: lookup.OnPath("ffprobe")})
+	if !okFF || !okFP {
+		t.Skip("ffmpeg/ffprobe not installed on PATH; skipping live keyframe FFmpeg test")
+	}
+
+	tmp := t.TempDir()
+	mediaDir := filepath.Join(tmp, "media")
+	outDir := filepath.Join(tmp, "exports")
+	for _, d := range []string{mediaDir, outDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srcVideo := filepath.Join(mediaDir, "kf_src.mp4")
+	runRealFFmpegFixture(t, ffmpegExe,
+		"-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=2.5",
+		"-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2.5",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", srcVideo,
+	)
+
+	zeroOp := 0.0
+	doc := domaineditor.NewEmptyDocument(320, 180, 24)
+	doc.Tracks = []domaineditor.Track{
+		{
+			ID:   "v1",
+			Kind: domaineditor.TrackVideo,
+			Clips: []domaineditor.Clip{
+				{
+					ID: "v-kf", TrackID: "v1", Kind: domaineditor.ClipVideo, MediaPath: srcVideo,
+					StartMs: 0, DurationMs: 2000, SourceDurMs: 2500, Opacity: &zeroOp,
+					Keyframes: []domaineditor.KeyframeTrack{
+						{Property: domaineditor.KeyframePosX, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: -0.25, Easing: domaineditor.EaseOut}, {TimeMs: 2000, Value: 0.25}}},
+						{Property: domaineditor.KeyframePosY, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: -0.15, Easing: domaineditor.EaseIn}, {TimeMs: 2000, Value: 0.15}}},
+						{Property: domaineditor.KeyframeScale, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.6, Easing: domaineditor.EaseInOut}, {TimeMs: 1000, Value: 1.5, Easing: domaineditor.EaseLinear}, {TimeMs: 2000, Value: 0.9}}},
+						{Property: domaineditor.KeyframeRotation, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: -20}, {TimeMs: 2000, Value: 35}}},
+						{Property: domaineditor.KeyframeOpacity, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.25, Easing: domaineditor.EaseLinear}, {TimeMs: 1000, Value: 1.0, Easing: domaineditor.EaseHold}, {TimeMs: 2000, Value: 0.6}}},
+					},
+				},
+			},
+		},
+		{
+			ID:   "v2",
+			Kind: domaineditor.TrackVideo,
+			Clips: []domaineditor.Clip{
+				{
+					ID: "t-kf", TrackID: "v2", Kind: domaineditor.ClipText,
+					StartMs: 100, DurationMs: 1800, Opacity: &zeroOp, FadeInMs: 200, FadeOutMs: 200,
+					TextStyle: &domaineditor.TextStyle{
+						Text: "Keyframe Live", FontFamily: "Arial", FontSize: 36, Color: "#FFFFFF", BgColor: "#000000",
+					},
+					Keyframes: []domaineditor.KeyframeTrack{
+						{Property: domaineditor.KeyframePosX, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.2, Easing: domaineditor.EaseInOut}, {TimeMs: 1800, Value: 0.8}}},
+						{Property: domaineditor.KeyframePosY, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.25, Easing: domaineditor.EaseOut}, {TimeMs: 1800, Value: 0.75}}},
+						{Property: domaineditor.KeyframeOpacity, Points: []domaineditor.KeyframePoint{{TimeMs: 0, Value: 0.1, Easing: domaineditor.EaseLinear}, {TimeMs: 900, Value: 1.0}, {TimeMs: 1800, Value: 0.3}}},
+					},
+				},
+			},
+		},
+		{
+			ID:   "a1",
+			Kind: domaineditor.TrackAudio,
+			Clips: []domaineditor.Clip{
+				{
+					ID: "a-kf", TrackID: "a1", Kind: domaineditor.ClipAudio, MediaPath: srcVideo,
+					StartMs: 0, DurationMs: 2000, SourceDurMs: 2500, GainDB: domaineditor.MinGainDB,
+					Keyframes: []domaineditor.KeyframeTrack{
+						{Property: domaineditor.KeyframeGainDB, Points: []domaineditor.KeyframePoint{
+							{TimeMs: 0, Value: -30, Easing: domaineditor.EaseIn},
+							{TimeMs: 1000, Value: 0, Easing: domaineditor.EaseOut},
+							{TimeMs: 2000, Value: -12},
+						}},
+					},
+				},
+			},
+		},
+	}
+
+	rawDoc, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inJSON, err := json.Marshal(contracts.EditorExportInput{
+		ProjectJSON: string(rawDoc),
+		OutputDir:   outDir,
+		OutputName:  "keyframes_live.mp4",
+		Encoder:     "libx264",
+		Quality:     "fast",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runExport(context.Background(), Options{
+		WorkspaceDir: tmp,
+		MediaDir:     mediaDir,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}, func() contracts.EditorExportInput {
+		var parsed contracts.EditorExportInput
+		_ = json.Unmarshal(inJSON, &parsed)
+		return parsed
+	}())
+	if err != nil {
+		t.Fatalf("live keyframe export failed: %v", err)
+	}
+	if out.FileSizeBytes <= 0 || out.Width != 320 || out.Height != 180 {
+		t.Fatalf("unexpected keyframe export output: %+v", out)
+	}
+	probe, pErr := mediautil.ProbeFile(context.Background(), ffprobeExe, out.OutputPath)
+	if pErr != nil || !probe.Probed || !probe.HasAudio || probe.Width != 320 || probe.Height != 180 || probe.DurationSec < 1.8 {
+		t.Fatalf("ffprobe mismatch on keyframe export output: err=%v probe=%+v", pErr, probe)
+	}
+}
