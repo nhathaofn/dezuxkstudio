@@ -25,19 +25,25 @@ export const AppHeader: React.FC = () => {
         <div className="header-left">
           <span className="logo">{build?.product_name ?? document.title}</span>
           <nav className="header-nav" aria-label={t("header.nav.ariaLabel")}>
-            {navRoutes.map(({ path, label, icon: Icon }) => (
-              <NavLink
-                key={path}
-                to={path}
-                end
-                title={t(label)}
-                aria-label={t(label)}
-                className={({ isActive }) => `header-nav-link${isActive ? " is-active" : ""}`}
-              >
-                <Icon size={15} className="header-nav-link__icon" />
-                <span className="header-nav-link__label">{t(label)}</span>
-              </NavLink>
-            ))}
+            {navRoutes.map(({ path, label, icon: Icon, group }, idx) => {
+              const prevGroup = idx > 0 ? navRoutes[idx - 1].group : group;
+              const showDivider = prevGroup !== group;
+              return (
+                <React.Fragment key={path}>
+                  {showDivider && <span className="header-nav-divider" aria-hidden="true" />}
+                  <NavLink
+                    to={path}
+                    end
+                    title={t(label)}
+                    aria-label={t(label)}
+                    className={({ isActive }) => `header-nav-link${isActive ? " is-active" : ""}`}
+                  >
+                    <Icon size={15} className="header-nav-link__icon" />
+                    <span className="header-nav-link__label">{t(label)}</span>
+                  </NavLink>
+                </React.Fragment>
+              );
+            })}
           </nav>
         </div>
         <div className="header-right">

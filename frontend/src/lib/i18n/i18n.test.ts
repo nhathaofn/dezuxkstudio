@@ -29,7 +29,7 @@ describe("translate", () => {
 });
 
 it("translates the video stage and distinguishes close from cancel", () => {
-  expect(translate("vi", "studio.stage.video")).toBe("4. Cảnh quay video");
+  expect(translate("vi", "studio.stage.video")).toBe("4. Cảnh quay");
   expect(translate("en", "studio.stage.video")).toBe("4. Video Shots");
   for (const lang of LanguageValues) {
     expect(translate(lang, "dialog.close")).not.toBe(translate(lang, "tools.cancel"));

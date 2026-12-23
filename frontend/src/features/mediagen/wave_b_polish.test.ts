@@ -75,29 +75,36 @@ describe("Phase 1 Wave B - Feature Worker 4 Enhancements", () => {
 
   describe("Task 2: Mode Gate (Desktop vs Remote Server/Client)", () => {
     it("SystemCard disables folder open buttons in remote server mode", () => {
-      useSystemStore.setState({
-        info: {
-          mode: "server",
-          build: {
-            version: "1.0.0",
-            commit: "abc",
-            os: "windows",
-            arch: "amd64",
-            go_version: "1.24",
-          },
-          runtime: { uptime_seconds: 3600, goroutines: 10, memory_alloc_bytes: 1000 },
-          paths: {
-            config_dir: "C:/app",
-            data_dir: "C:/app",
-            logs_dir: "C:/app",
-            tools_dir: "C:/app",
-          },
-        } as unknown as SystemInfo,
-      });
+      const spy = vi
+        .spyOn(React, "useSyncExternalStore")
+        .mockImplementation((_subscribe, getSnapshot) => getSnapshot());
+      try {
+        useSystemStore.setState({
+          info: {
+            mode: "server",
+            build: {
+              version: "1.0.0",
+              commit: "abc",
+              os: "windows",
+              arch: "amd64",
+              go_version: "1.24",
+            },
+            runtime: { uptime_seconds: 3600, goroutines: 10, memory_alloc_bytes: 1000 },
+            paths: {
+              config_dir: "C:/app",
+              data_dir: "C:/app",
+              logs_dir: "C:/app",
+              tools_dir: "C:/app",
+            },
+          } as unknown as SystemInfo,
+        });
 
-      const html = renderToStaticMarkup(React.createElement(SystemCard));
-      expect(html).toContain("disabled");
-      expect(html).toContain("This action is only available in desktop mode");
+        const html = renderToStaticMarkup(React.createElement(SystemCard));
+        expect(html).toContain("disabled");
+        expect(html).toContain("This action is only available in desktop mode");
+      } finally {
+        spy.mockRestore();
+      }
     });
 
     it("BinaryCard disables browse button in remote client mode with informative tooltip", () => {

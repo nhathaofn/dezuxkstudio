@@ -1,13 +1,21 @@
 .ds-badge {
   display: inline-flex;
   align-items: center;
-  font-size: var(--text-xs);
+  gap: var(--gap-inline-tight);
+  font-size: var(--type-badge);
   font-weight: var(--weight-medium);
-  padding: 2px var(--space-2);
+  line-height: 1;
+  padding: 3px var(--space-2);
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface-elevated);
   border: var(--border-width) solid var(--border-subtle);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.agent-badge-online {
+  background-color: var(--status-connected-bg);
+  color: var(--status-connected);
+  border-color: transparent;
 }

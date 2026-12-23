@@ -1,5 +1,7 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   Cpu,
   FolderOpen,
   Loader2,
@@ -23,6 +25,8 @@ import {
 } from "../../contracts/generated";
 import { isMessageKey, useT } from "../../lib/i18n";
 import { MediaModelSelect } from "../mediagen/MediaModelSelect";
+import { resolvePurposeDefault } from "../mediagen/types";
+import { useProvidersStore } from "../providers/useProvidersStore";
 import { useSystemStore } from "../system/useSystemStore";
 import { findParam, useNodeSpec } from "../workflow/useNodeSpecs";
 import { StylePresetPicker } from "./StylePresetPicker";
@@ -35,6 +39,8 @@ export const ProjectSettingsPanel: React.FC<{
   onRequestDelete: () => void;
 }> = ({ project, busy, canOpenFolder, onRequestDelete }) => {
   const t = useT();
+  const navigate = useNavigate();
+  const providerDefaults = useProvidersStore((s) => s.defaults);
   const scriptSpec = useNodeSpec(NodeTypes.SCRIPT_NORMALIZE);
   const shotSpec = useNodeSpec(NodeTypes.AUTHOR_SHOT_PROMPTS);
   const genreParam = findParam(scriptSpec, "genre");
@@ -114,10 +120,7 @@ export const ProjectSettingsPanel: React.FC<{
   return (
     <form className="studio-form-stack studio-settings-page" onSubmit={(e) => void handleSave(e)}>
       <div className="studio-stage-header">
-        <div>
-          <h2 className="studio-stage-title">{t("studio.settings.title")}</h2>
-          <p className="field-hint">{t("studio.settings.subtitle")}</p>
-        </div>
+        <h2 className="studio-stage-title">{t("studio.settings.title")}</h2>
         <div className="studio-toolbar">
           {isDirty && (
             <Button variant="ghost" size="sm" onClick={handleReset} disabled={busy}>
@@ -237,9 +240,8 @@ export const ProjectSettingsPanel: React.FC<{
           </div>
         </Card>
 
-        <Card icon={Cpu} title={t("studio.settings.modelsTitle")} className="card--flex-fill">
+        <Card icon={Cpu} title={t("studio.settings.modelsTitle")}>
           <div className="studio-settings-card-body">
-            <p className="field-hint">{t("studio.settings.modelsHint")}</p>
             <div className="studio-settings-model-grid">
               <MediaModelSelect
                 purpose="text"
@@ -247,6 +249,7 @@ export const ProjectSettingsPanel: React.FC<{
                 value={defaultTextModel}
                 onChange={setDefaultTextModel}
                 disabled={busy}
+                hideWarning
               />
               <MediaModelSelect
                 purpose="image"
@@ -254,6 +257,7 @@ export const ProjectSettingsPanel: React.FC<{
                 value={defaultImageModel}
                 onChange={setDefaultImageModel}
                 disabled={busy}
+                hideWarning
               />
               <MediaModelSelect
                 purpose="video"
@@ -261,6 +265,7 @@ export const ProjectSettingsPanel: React.FC<{
                 value={defaultVideoModel}
                 onChange={setDefaultVideoModel}
                 disabled={busy}
+                hideWarning
               />
               <MediaModelSelect
                 purpose="tts"
@@ -268,8 +273,27 @@ export const ProjectSettingsPanel: React.FC<{
                 value={defaultTtsModel}
                 onChange={setDefaultTtsModel}
                 disabled={busy}
+                hideWarning
               />
             </div>
+            {providerDefaults &&
+              (["text", "image", "video", "tts"] as const).some(
+                (p) => (resolvePurposeDefault(providerDefaults, p)?.candidates?.length ?? 0) === 0
+              ) && (
+                <div className="mediagen-provider-warning" role="status">
+                  <AlertTriangle size={14} className="mediagen-provider-warning__icon" />
+                  <span className="mediagen-provider-warning__text">
+                    {t("providers.noCandidates")}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => navigate("/settings?tab=providers")}
+                  >
+                    {t("providers.configureProvider")}
+                  </Button>
+                </div>
+              )}
           </div>
         </Card>
       </div>

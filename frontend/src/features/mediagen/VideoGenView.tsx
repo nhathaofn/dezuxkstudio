@@ -159,7 +159,6 @@ export const VideoGenView: React.FC = () => {
     <MediaGenLayout
       kind="video"
       title={t("mediagen.video.title")}
-      subtitle={t("mediagen.video.subtitle")}
       settingsIcon={VideoIcon}
       actionIcon={Film}
       actionLabel={t("mediagen.video.action.generate")}
@@ -330,29 +329,34 @@ export const VideoGenView: React.FC = () => {
         />
       </div>
 
-      <div className="form-group">
-        <label className="field-label" htmlFor="mediagen-video-seed">
-          {t("mediagen.field.seed")}
-        </label>
-        <input
-          id="mediagen-video-seed"
-          type="number"
-          min={seedParam?.min ?? 0}
-          max={seedParam?.max}
-          className="input-control input-control--mono"
-          placeholder={t("mediagen.field.seedPlaceholder")}
-          value={seed}
-          onChange={(e) => setSeed(e.target.value)}
-          disabled={loading}
-        />
-      </div>
+      <details className="form-disclosure">
+        <summary className="form-disclosure__summary">{t("common.advancedOptions")}</summary>
+        <div className="form-disclosure__content">
+          <div className="form-group">
+            <label className="field-label" htmlFor="mediagen-video-seed">
+              {t("mediagen.field.seed")}
+            </label>
+            <input
+              id="mediagen-video-seed"
+              type="number"
+              min={seedParam?.min ?? 0}
+              max={seedParam?.max}
+              className="input-control input-control--mono"
+              placeholder={t("mediagen.field.seedPlaceholder")}
+              value={seed}
+              onChange={(e) => setSeed(e.target.value)}
+              disabled={loading}
+            />
+          </div>
 
-      <OutputDirField
-        id="mediagen-video-output-dir"
-        value={outputDir}
-        onChange={setOutputDir}
-        disabled={loading}
-      />
+          <OutputDirField
+            id="mediagen-video-output-dir"
+            value={outputDir}
+            onChange={setOutputDir}
+            disabled={loading}
+          />
+        </div>
+      </details>
     </MediaGenLayout>
   );
 };

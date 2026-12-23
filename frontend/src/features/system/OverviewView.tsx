@@ -2,231 +2,208 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
+  Clapperboard,
   Film,
   Image as ImageIcon,
+  KeyRound,
+  Scissors,
   Settings,
   Sliders,
   Sparkles,
   Terminal,
   Volume2,
   Wrench,
+  type LucideIcon,
 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
+import { useT, type MessageKey } from "../../lib/i18n";
 import { SystemCard } from "./SystemCard";
 import { UpdateCard } from "./UpdateCard";
 import { useSystemStore } from "./useSystemStore";
-import { useT } from "../../lib/i18n";
+
+interface ShortcutItem {
+  to: string;
+  icon: LucideIcon;
+  titleKey: MessageKey;
+  descKey: MessageKey;
+}
+
+const WORKSPACES: readonly ShortcutItem[] = [
+  {
+    to: "/studio",
+    icon: Clapperboard,
+    titleKey: "overview.action.studio",
+    descKey: "overview.action.studioDesc",
+  },
+  {
+    to: "/editor",
+    icon: Scissors,
+    titleKey: "overview.action.editor",
+    descKey: "overview.action.editorDesc",
+  },
+];
+
+const QUICK_TOOLS: readonly ShortcutItem[] = [
+  {
+    to: "/watermark",
+    icon: Sparkles,
+    titleKey: "overview.action.watermark",
+    descKey: "overview.action.watermarkDesc",
+  },
+  {
+    to: "/image",
+    icon: ImageIcon,
+    titleKey: "overview.action.image",
+    descKey: "overview.action.imageDesc",
+  },
+  {
+    to: "/video",
+    icon: Film,
+    titleKey: "overview.action.video",
+    descKey: "overview.action.videoDesc",
+  },
+  {
+    to: "/tts",
+    icon: Volume2,
+    titleKey: "overview.action.tts",
+    descKey: "overview.action.ttsDesc",
+  },
+];
+
+const SYSTEM_SHORTCUTS: readonly ShortcutItem[] = [
+  {
+    to: "/settings?tab=providers",
+    icon: KeyRound,
+    titleKey: "overview.action.providers",
+    descKey: "overview.action.providersDesc",
+  },
+  {
+    to: "/settings?tab=tools",
+    icon: Wrench,
+    titleKey: "overview.action.tools",
+    descKey: "overview.action.toolsDesc",
+  },
+  {
+    to: "/settings?tab=logs",
+    icon: Terminal,
+    titleKey: "overview.action.logs",
+    descKey: "overview.action.logsDesc",
+  },
+  {
+    to: "/settings?tab=general",
+    icon: Settings,
+    titleKey: "overview.action.settings",
+    descKey: "overview.action.settingsDesc",
+  },
+];
 
 export const OverviewView: React.FC = () => {
   const t = useT();
   const navigate = useNavigate();
-
-  const info = useSystemStore((s) => s.info);
-
-  const handleShortcutKeyDown = (e: React.KeyboardEvent, to: string) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      navigate(to);
-    }
-  };
+  const build = useSystemStore((s) => s.info?.build);
 
   return (
-    <div className="dashboard-layout">
-      {/* Lightweight Page Header (detailed telemetry stays in SystemCard + AppHeader) */}
+    <div className="dashboard-layout dashboard-layout--centered">
       <header className="workspace-page-header">
         <div className="workspace-page-header__title-group">
           <h1 className="workspace-page-header__title">{t("overview.welcome")}</h1>
-          <span className="workspace-page-header__meta">{t("overview.subtitle")}</span>
         </div>
-        {info?.build && (
+        {build && (
           <div className="workspace-page-header__meta">
-            <Badge>{`v${info.build.version} · ${info.build.os}/${info.build.arch}`}</Badge>
+            <Badge>{`v${build.version} · ${build.os}/${build.arch}`}</Badge>
           </div>
         )}
       </header>
 
-      {/* Main Balanced Bento Layout */}
       <div className="overview-bento">
-        {/* Left: Organized Action Shortcuts */}
         <section className="overview-shortcuts-section" aria-label={t("overview.quickActions")}>
-          {/* Group 1: Media & AI Studio Features */}
           <div className="overview-section">
             <div className="overview-section-header">
               <h2 className="overview-section-title">
-                <Sparkles size={14} />
-                {t("overview.studioSection")}
+                <Clapperboard size={13} />
+                {t("overview.workspaceSection")}
               </h2>
             </div>
-
             <div className="dashboard-grid">
-              {/* Watermark Remover Shortcut */}
-              <div
-                className="dashboard-action-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/watermark")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/watermark")}
-              >
-                <div className="dashboard-action-header">
-                  <span className="dashboard-action-icon dashboard-action-icon--watermark">
-                    <Sparkles size={19} />
-                  </span>
-                  <div className="dashboard-action-header-right">
-                    <span className="dashboard-action-tag">{t("overview.tag.watermark")}</span>
-                    <ArrowRight size={16} className="dashboard-action-arrow" />
+              {WORKSPACES.map(({ to, icon: Icon, titleKey, descKey }) => (
+                <button
+                  key={to}
+                  type="button"
+                  className="dashboard-action-card"
+                  onClick={() => navigate(to)}
+                >
+                  <div className="dashboard-action-card__main">
+                    <span className="dashboard-action-icon" aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <div className="dashboard-action-body">
+                      <h3 className="dashboard-action-title">{t(titleKey)}</h3>
+                      <p className="dashboard-action-desc">{t(descKey)}</p>
+                    </div>
                   </div>
-                </div>
-                <div className="dashboard-action-body">
-                  <h3 className="dashboard-action-title">{t("overview.action.watermark")}</h3>
-                  <p className="dashboard-action-desc">{t("overview.action.watermarkDesc")}</p>
-                </div>
-              </div>
-
-              {/* Image Generation Shortcut */}
-              <div
-                className="dashboard-action-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/image")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/image")}
-              >
-                <div className="dashboard-action-header">
-                  <span className="dashboard-action-icon dashboard-action-icon--image">
-                    <ImageIcon size={19} />
-                  </span>
-                  <div className="dashboard-action-header-right">
-                    <span className="dashboard-action-tag">{t("overview.tag.image")}</span>
-                    <ArrowRight size={16} className="dashboard-action-arrow" />
-                  </div>
-                </div>
-                <div className="dashboard-action-body">
-                  <h3 className="dashboard-action-title">{t("overview.action.image")}</h3>
-                  <p className="dashboard-action-desc">{t("overview.action.imageDesc")}</p>
-                </div>
-              </div>
-
-              {/* Video Generation Shortcut */}
-              <div
-                className="dashboard-action-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/video")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/video")}
-              >
-                <div className="dashboard-action-header">
-                  <span className="dashboard-action-icon dashboard-action-icon--video">
-                    <Film size={19} />
-                  </span>
-                  <div className="dashboard-action-header-right">
-                    <span className="dashboard-action-tag">{t("overview.tag.video")}</span>
-                    <ArrowRight size={16} className="dashboard-action-arrow" />
-                  </div>
-                </div>
-                <div className="dashboard-action-body">
-                  <h3 className="dashboard-action-title">{t("overview.action.video")}</h3>
-                  <p className="dashboard-action-desc">{t("overview.action.videoDesc")}</p>
-                </div>
-              </div>
-
-              {/* TTS Generation Shortcut */}
-              <div
-                className="dashboard-action-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/tts")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/tts")}
-              >
-                <div className="dashboard-action-header">
-                  <span className="dashboard-action-icon dashboard-action-icon--tts">
-                    <Volume2 size={19} />
-                  </span>
-                  <div className="dashboard-action-header-right">
-                    <span className="dashboard-action-tag">{t("overview.tag.tts")}</span>
-                    <ArrowRight size={16} className="dashboard-action-arrow" />
-                  </div>
-                </div>
-                <div className="dashboard-action-body">
-                  <h3 className="dashboard-action-title">{t("overview.action.tts")}</h3>
-                  <p className="dashboard-action-desc">{t("overview.action.ttsDesc")}</p>
-                </div>
-              </div>
+                  <ArrowRight size={15} className="dashboard-action-arrow" aria-hidden="true" />
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Group 2: System Utilities & Preferences */}
           <div className="overview-section">
             <div className="overview-section-header">
               <h2 className="overview-section-title">
-                <Sliders size={14} />
+                <Sparkles size={13} />
+                {t("overview.studioSection")}
+              </h2>
+            </div>
+            <div className="dashboard-utilities-grid">
+              {QUICK_TOOLS.map(({ to, icon: Icon, titleKey, descKey }) => (
+                <button
+                  key={to}
+                  type="button"
+                  className="dashboard-utility-card"
+                  onClick={() => navigate(to)}
+                >
+                  <span className="dashboard-utility-icon" aria-hidden="true">
+                    <Icon size={15} />
+                  </span>
+                  <div className="dashboard-utility-body">
+                    <h3 className="dashboard-utility-title">{t(titleKey)}</h3>
+                    <p className="dashboard-utility-desc">{t(descKey)}</p>
+                  </div>
+                  <ArrowRight size={14} className="dashboard-utility-arrow" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overview-section">
+            <div className="overview-section-header">
+              <h2 className="overview-section-title">
+                <Sliders size={13} />
                 {t("overview.systemSection")}
               </h2>
             </div>
-
             <div className="dashboard-utilities-grid">
-              {/* Tools Shortcut */}
-              <div
-                className="dashboard-utility-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/settings?tab=tools")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/settings?tab=tools")}
-              >
-                <div className="dashboard-utility-top">
-                  <span className="dashboard-utility-icon dashboard-utility-icon--tools">
-                    <Wrench size={16} />
+              {SYSTEM_SHORTCUTS.map(({ to, icon: Icon, titleKey, descKey }) => (
+                <button
+                  key={to}
+                  type="button"
+                  className="dashboard-utility-card"
+                  onClick={() => navigate(to)}
+                >
+                  <span className="dashboard-utility-icon" aria-hidden="true">
+                    <Icon size={15} />
                   </span>
-                  <ArrowRight size={15} className="dashboard-utility-arrow" />
-                </div>
-                <div className="dashboard-utility-body">
-                  <h3 className="dashboard-utility-title">{t("overview.action.tools")}</h3>
-                  <p className="dashboard-utility-desc">{t("overview.action.toolsDesc")}</p>
-                </div>
-              </div>
-
-              {/* Logs Shortcut */}
-              <div
-                className="dashboard-utility-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/settings?tab=logs")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/settings?tab=logs")}
-              >
-                <div className="dashboard-utility-top">
-                  <span className="dashboard-utility-icon dashboard-utility-icon--logs">
-                    <Terminal size={16} />
-                  </span>
-                  <ArrowRight size={15} className="dashboard-utility-arrow" />
-                </div>
-                <div className="dashboard-utility-body">
-                  <h3 className="dashboard-utility-title">{t("overview.action.logs")}</h3>
-                  <p className="dashboard-utility-desc">{t("overview.action.logsDesc")}</p>
-                </div>
-              </div>
-
-              {/* Settings Shortcut */}
-              <div
-                className="dashboard-utility-card"
-                role="button"
-                tabIndex={0}
-                onClick={() => navigate("/settings?tab=general")}
-                onKeyDown={(e) => handleShortcutKeyDown(e, "/settings?tab=general")}
-              >
-                <div className="dashboard-utility-top">
-                  <span className="dashboard-utility-icon dashboard-utility-icon--settings">
-                    <Settings size={16} />
-                  </span>
-                  <ArrowRight size={15} className="dashboard-utility-arrow" />
-                </div>
-                <div className="dashboard-utility-body">
-                  <h3 className="dashboard-utility-title">{t("overview.action.settings")}</h3>
-                  <p className="dashboard-utility-desc">{t("overview.action.settingsDesc")}</p>
-                </div>
-              </div>
+                  <div className="dashboard-utility-body">
+                    <h3 className="dashboard-utility-title">{t(titleKey)}</h3>
+                    <p className="dashboard-utility-desc">{t(descKey)}</p>
+                  </div>
+                  <ArrowRight size={14} className="dashboard-utility-arrow" aria-hidden="true" />
+                </button>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* Right: Runtime Telemetry & Updates */}
         <aside className="overview-side-stack">
           <SystemCard />
           <UpdateCard />

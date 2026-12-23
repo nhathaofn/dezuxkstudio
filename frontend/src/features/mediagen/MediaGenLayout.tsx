@@ -12,7 +12,7 @@ const QUICK_ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3"] as const;
 export interface MediaGenLayoutProps {
   kind: MediaResultKind;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   heroMeta?: React.ReactNode;
   settingsIcon: LucideIcon;
   actionIcon: LucideIcon;
@@ -65,10 +65,12 @@ export const MediaGenLayout: React.FC<MediaGenLayoutProps> = ({
       <header className="workspace-page-header">
         <div className="workspace-page-header__title-group">
           <h1 className="workspace-page-header__title">{title}</h1>
-          <div className="workspace-page-header__meta">
-            <span>{subtitle}</span>
-            {heroMeta}
-          </div>
+          {(subtitle || heroMeta) && (
+            <div className="workspace-page-header__meta">
+              {subtitle && <span>{subtitle}</span>}
+              {heroMeta}
+            </div>
+          )}
         </div>
       </header>
 

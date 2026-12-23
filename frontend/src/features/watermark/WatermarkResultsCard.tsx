@@ -207,10 +207,6 @@ export const WatermarkResultsCard: React.FC = () => {
                     src={queuedVideoPreviewUrl}
                     controls
                     preload="metadata"
-                    ref={(el) => {
-                      if (!el) return;
-                      // Clean unmount handled via React node teardown & store revokeTrackedObjectURL
-                    }}
                     className="watermark-video-preview"
                   />
                 </div>

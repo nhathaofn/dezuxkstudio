@@ -50,7 +50,6 @@ export const DiagnosticsCard: React.FC = () => {
     <Card
       icon={LifeBuoy}
       title={t("diagnostics.title")}
-      subtitle={t("diagnostics.subtitle")}
       actions={
         running ? (
           <Button size="sm" onClick={() => abortRef.current?.abort()}>

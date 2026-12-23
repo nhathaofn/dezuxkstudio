@@ -76,10 +76,7 @@ export const ExportStagePanel: React.FC<{
       {inRouter && <RouterNavigateBridge navRef={navRef} />}
 
       <div className="studio-panel-header">
-        <div>
-          <h3 className="studio-panel-title">{t("studio.stage.export")}</h3>
-          <p className="studio-muted-copy">{t("studio.export.subtitle")}</p>
-        </div>
+        <h3 className="studio-panel-title">{t("studio.stage.export")}</h3>
         <div className="studio-inline-actions">
           <Button
             variant="secondary"

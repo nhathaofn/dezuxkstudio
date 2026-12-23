@@ -336,9 +336,6 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
             <span className="agent-provider-card__name">{provider.name}</span>
             <Badge>{provider.executable}</Badge>
           </div>
-          <p className="agent-provider-card__desc">
-            {t(`agent.provider.${provider.id}.description`)}
-          </p>
         </div>
 
         <span className="agent-provider-card__status">
@@ -353,52 +350,11 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         <div className="agent-provider-note">{provider.unsupported_reason}</div>
       )}
 
-      <div className="agent-provider-meta">
-        <span className="agent-provider-meta__label">{t("agent.connections.version")}:</span>
-        <span className="agent-provider-meta__val">{provider.version || "—"}</span>
-
-        <span className="agent-provider-meta__label">{t("agent.connections.auth")}:</span>
-        <span className="agent-provider-meta__val" title={provider.account_info || ""}>
+      <div className="agent-provider-summary">
+        <span>{provider.version || "—"}</span>
+        <span aria-hidden="true">·</span>
+        <span title={provider.account_info || ""}>
           {authLabel(provider.auth_state, provider.account_info, t)}
-        </span>
-
-        <span className="agent-provider-meta__label">{t("agent.connections.location")}:</span>
-        <span
-          className="agent-provider-meta__val"
-          title={provider.resolved_path || t("agent.source.none")}
-        >
-          {provider.resolved_path || t("agent.source.none")}
-        </span>
-
-        {provider.source !== "none" && (
-          <>
-            <span className="agent-provider-meta__label">{t("agent.connections.source")}:</span>
-            <span className="agent-provider-meta__val">{t(`agent.source.${provider.source}`)}</span>
-          </>
-        )}
-
-        {provider.isolated_profile_dir && (
-          <>
-            <span className="agent-provider-meta__label">{t("agent.connections.profileDir")}:</span>
-            <span className="agent-provider-meta__val" title={provider.isolated_profile_dir}>
-              {provider.isolated_profile_dir}
-            </span>
-          </>
-        )}
-
-        {provider.protocol_version > 0 && (
-          <>
-            <span className="agent-provider-meta__label">{t("agent.connections.protocol")}:</span>
-            <span className="agent-provider-meta__val">
-              ACP v{provider.protocol_version}
-              {provider.agent_name ? ` (${provider.agent_name})` : ""}
-            </span>
-          </>
-        )}
-
-        <span className="agent-provider-meta__label">{t("agent.connections.billing")}:</span>
-        <span className="agent-provider-meta__val agent-provider-meta__val--strong">
-          {activeBillingSource}
         </span>
       </div>
 
@@ -451,10 +407,6 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         </div>
       )}
 
-      {provider.supported && provider.auth_state !== "authenticated" && (
-        <p className="agent-provider-note">{t(`agent.provider.${provider.id}.signInHint`)}</p>
-      )}
-
       {provider.last_error && (
         <div className="agent-provider-error" role="alert">
           {translateServerMessage(t, provider.last_error_key, provider.last_error_params) ??
@@ -489,59 +441,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         </div>
       )}
 
-      <div className="input-action-row agent-path-row">
-        <input
-          type="text"
-          className="input-control input-control--mono"
-          value={customInput}
-          onChange={(e) => setCustomDraft(e.target.value)}
-          placeholder={t("agent.connections.pathPlaceholder")}
-          disabled={disabled || probing || busyAction}
-        />
-        {isDesktop() && (
-          <Button
-            size="sm"
-            onClick={() => void handleBrowse()}
-            disabled={disabled || probing || busyAction}
-            title={t("agent.connections.browse")}
-          >
-            <FolderOpen size={12} />
-            {t("agent.connections.browse")}
-          </Button>
-        )}
-        {isDirty && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleSavePath()}
-            disabled={disabled || probing || busyAction}
-          >
-            <Save size={12} />
-            {t("agent.connections.savePath")}
-          </Button>
-        )}
-        {Boolean(provider.custom_path) && !isDirty && (
-          <Button
-            size="sm"
-            onClick={() => void handleResetPath()}
-            disabled={disabled || probing || busyAction}
-          >
-            <RotateCcw size={12} />
-            {t("agent.connections.clearPath")}
-          </Button>
-        )}
-      </div>
-
       <div className="agent-provider-card__actions">
-        <Button
-          size="sm"
-          onClick={() => void handleProbe()}
-          disabled={disabled || probing || busyAction}
-        >
-          <RefreshCw size={12} className={probing ? "animate-spin" : ""} />
-          {t("agent.connections.probe")}
-        </Button>
-
         {provider.supported && provider.resolved_path && (
           <>
             {provider.auth_state === "authenticated" ? (
@@ -593,6 +493,124 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
           </Button>
         )}
       </div>
+
+      <details className="form-disclosure">
+        <summary className="form-disclosure__summary">{t("agent.connections.details")}</summary>
+        <div className="form-disclosure__content">
+          <div className="agent-provider-meta">
+            <span className="agent-provider-meta__label">{t("agent.connections.version")}:</span>
+            <span className="agent-provider-meta__val">{provider.version || "—"}</span>
+
+            <span className="agent-provider-meta__label">{t("agent.connections.auth")}:</span>
+            <span className="agent-provider-meta__val" title={provider.account_info || ""}>
+              {authLabel(provider.auth_state, provider.account_info, t)}
+            </span>
+
+            <span className="agent-provider-meta__label">{t("agent.connections.location")}:</span>
+            <span
+              className="agent-provider-meta__val"
+              title={provider.resolved_path || t("agent.source.none")}
+            >
+              {provider.resolved_path || t("agent.source.none")}
+            </span>
+
+            {provider.source !== "none" && (
+              <>
+                <span className="agent-provider-meta__label">{t("agent.connections.source")}:</span>
+                <span className="agent-provider-meta__val">
+                  {t(`agent.source.${provider.source}`)}
+                </span>
+              </>
+            )}
+
+            {provider.isolated_profile_dir && (
+              <>
+                <span className="agent-provider-meta__label">
+                  {t("agent.connections.profileDir")}:
+                </span>
+                <span className="agent-provider-meta__val" title={provider.isolated_profile_dir}>
+                  {provider.isolated_profile_dir}
+                </span>
+              </>
+            )}
+
+            {provider.protocol_version > 0 && (
+              <>
+                <span className="agent-provider-meta__label">
+                  {t("agent.connections.protocol")}:
+                </span>
+                <span className="agent-provider-meta__val">
+                  ACP v{provider.protocol_version}
+                  {provider.agent_name ? ` (${provider.agent_name})` : ""}
+                </span>
+              </>
+            )}
+
+            <span className="agent-provider-meta__label">{t("agent.connections.billing")}:</span>
+            <span className="agent-provider-meta__val agent-provider-meta__val--strong">
+              {activeBillingSource}
+            </span>
+          </div>
+
+          {provider.supported && provider.auth_state !== "authenticated" && (
+            <p className="agent-provider-note">{t(`agent.provider.${provider.id}.signInHint`)}</p>
+          )}
+
+          <div className="input-action-row agent-path-row">
+            <input
+              type="text"
+              className="input-control input-control--mono"
+              value={customInput}
+              onChange={(e) => setCustomDraft(e.target.value)}
+              placeholder={t("agent.connections.pathPlaceholder")}
+              disabled={disabled || probing || busyAction}
+            />
+            {isDesktop() && (
+              <Button
+                size="sm"
+                onClick={() => void handleBrowse()}
+                disabled={disabled || probing || busyAction}
+                title={t("agent.connections.browse")}
+              >
+                <FolderOpen size={12} />
+                {t("agent.connections.browse")}
+              </Button>
+            )}
+            {isDirty && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleSavePath()}
+                disabled={disabled || probing || busyAction}
+              >
+                <Save size={12} />
+                {t("agent.connections.savePath")}
+              </Button>
+            )}
+            {Boolean(provider.custom_path) && !isDirty && (
+              <Button
+                size="sm"
+                onClick={() => void handleResetPath()}
+                disabled={disabled || probing || busyAction}
+              >
+                <RotateCcw size={12} />
+                {t("agent.connections.clearPath")}
+              </Button>
+            )}
+          </div>
+
+          <div className="agent-provider-card__actions">
+            <Button
+              size="sm"
+              onClick={() => void handleProbe()}
+              disabled={disabled || probing || busyAction}
+            >
+              <RefreshCw size={12} className={probing ? "animate-spin" : ""} />
+              {t("agent.connections.probe")}
+            </Button>
+          </div>
+        </div>
+      </details>
       {loginPrompt && <LoginPromptDialog provider={provider} prompt={loginPrompt} />}
     </div>
   );

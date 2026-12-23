@@ -63,7 +63,7 @@ export const ConnectionCard: React.FC = () => {
   };
 
   return (
-    <Card icon={Server} title={t("connection.title")} subtitle={t("connection.subtitle")}>
+    <Card icon={Server} title={t("connection.title")}>
       {feedback}
       <label className="field-label">{t("connection.endpoint")}</label>
       {!editing ? (

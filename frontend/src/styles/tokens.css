@@ -5,7 +5,7 @@
    ========================================================================== */
 
 :root {
-  /* 1. Global Typography */
+  /* 1. Global Typography Scale & Semantic Roles */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
 
@@ -14,9 +14,10 @@
   --text-caption: 12px;
   --text-sm: 13px;
   --text-base: 14px;
+  --text-md: 15px;
   --text-lg: 16px;
-  --text-xl: 18px;
-  --text-2xl: 22px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
 
   --weight-regular: 400;
   --weight-medium: 500;
@@ -25,6 +26,18 @@
 
   --line-tight: 1.25;
   --line-normal: 1.5;
+
+  /* Semantic Text Roles — use these instead of collapsing everything to --text-xs */
+  --type-page-title: var(--text-xl); /* 20px: page h1 */
+  --type-section-title: var(--text-md); /* 15px: stage / workspace section heading */
+  --type-card-title: var(--text-base); /* 14px: card h2, drawer title, primary card title */
+  --type-body: var(--text-sm); /* 13px: body copy, messages, form inputs, row titles */
+  --type-control: var(--text-caption); /* 12px: buttons (sm), nav links, tabs, segmented items */
+  --type-label: var(--text-caption); /* 12px: ALL form labels & key-value labels (unified) */
+  --type-meta: var(--text-caption); /* 12px: subtitles, hints, descriptions, dates */
+  --type-mono: var(--text-caption); /* 12px: paths, URLs, tokens, IDs, code */
+  --type-eyebrow: var(--text-xs); /* 11px: uppercase group/sidebar headings only */
+  --type-badge: var(--text-xs); /* 11px: badges, status pills, micro counters */
 
   /* 2. Global Spacing (4px grid) */
   --space-0-5: 2px;
@@ -39,6 +52,14 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-10: 40px;
+
+  /* Semantic Component Spacing Rhythm */
+  --gap-inline-tight: var(--space-1); /* 4px: icon-only button clusters, badge clusters */
+  --gap-icon-text: var(--space-1-5); /* 6px: icon <-> text inside buttons/labels/links */
+  --gap-label-control: var(--space-1-5); /* 6px: label <-> input/select/textarea */
+  --gap-actions: var(--space-2); /* 8px: button <-> button, control <-> button */
+  --gap-field-stack: var(--space-3); /* 12px: field <-> field inside forms */
+  --gap-section: var(--space-4); /* 16px: card <-> card, major section <-> section */
 
   /* Control Height Scale (one source of truth across buttons, inputs, selects, tabs) */
   --control-h-xs: 24px;
@@ -65,9 +86,11 @@
   --overlay-bg: rgb(0 0 0 / 45%);
 
   /* 4. Transitions & Layout Bounds */
-  --transition-fast: 120ms ease;
-  --transition-normal: 200ms ease;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --transition-fast: 140ms var(--ease-out);
+  --transition-normal: 220ms var(--ease-out);
   --layout-max-width: 100%;
+  --content-max-width: 1180px;
   --header-height: 48px;
 
   /* ========================================================================
@@ -171,73 +194,73 @@
   --code-attr: #79c0ff;
   --code-punctuation: #c9d1d9;
 
-  /* Standalone Video Editor (/editor) - Editroom Light Chrome */
-  --editor-bg: #e3e3e0;
-  --editor-panel: #f4f4f2;
-  --editor-panel-alt: #ebebea;
-  --editor-header: #f4f4f2;
+  /* Standalone Video Editor (/editor) - Unified Cool-Slate Light Chrome */
+  --editor-bg: #f8fafc;
+  --editor-panel: #ffffff;
+  --editor-panel-alt: #f1f5f9;
+  --editor-header: #ffffff;
   --editor-raised: #ffffff;
-  --editor-hairline: #d4d4d0;
+  --editor-hairline: #e2e8f0;
   --editor-top-light: rgba(255, 255, 255, 0.72);
-  --editor-splitter: #d4d4d0;
-  --editor-splitter-hover: #f0451a;
-  --editor-preview-bg: #0a0a0a;
-  --editor-preview-fg: #f2f2f0;
+  --editor-splitter: #e2e8f0;
+  --editor-splitter-hover: #0284c7;
+  --editor-preview-bg: #0f172a;
+  --editor-preview-fg: #f8fafc;
   --editor-preview-border: rgba(255, 255, 255, 0.08);
-  --editor-transport-ring: #dcdcd8;
-  --editor-track-bg: #ecece9;
-  --editor-track-alt: #e4e4e0;
-  --editor-ruler-bg: #f4f4f2;
-  --editor-zone-divider: #d4d4d0;
-  --editor-clip-video: #dadad6;
-  --editor-clip-video-border: #b8b8b2;
-  --editor-clip-audio: #d4d4cf;
-  --editor-clip-audio-border: #b0b0aa;
-  --editor-clip-image: #dadad6;
-  --editor-clip-image-border: #b8b8b2;
-  --editor-clip-solid: #d1d1cc;
-  --editor-clip-text: #dfdcd3;
-  --editor-clip-text-border: #b5ae99;
-  --editor-clip-fg: #1c1c1b;
-  --editor-clip-pill-bg: rgba(255, 255, 255, 0.84);
-  --editor-overlay-pill-bg: rgba(10, 10, 10, 0.78);
-  --editor-playhead: #f0451a;
-  --editor-selection: #1c1c1b;
+  --editor-transport-ring: #e2e8f0;
+  --editor-track-bg: #f1f5f9;
+  --editor-track-alt: #e2e8f0;
+  --editor-ruler-bg: #ffffff;
+  --editor-zone-divider: #e2e8f0;
+  --editor-clip-video: #e2e8f0;
+  --editor-clip-video-border: #cbd5e1;
+  --editor-clip-audio: #e0f2fe;
+  --editor-clip-audio-border: #bae6fd;
+  --editor-clip-image: #e2e8f0;
+  --editor-clip-image-border: #cbd5e1;
+  --editor-clip-solid: #cbd5e1;
+  --editor-clip-text: #f1f5f9;
+  --editor-clip-text-border: #cbd5e1;
+  --editor-clip-fg: #0f172a;
+  --editor-clip-pill-bg: rgba(255, 255, 255, 0.88);
+  --editor-overlay-pill-bg: rgba(15, 23, 42, 0.78);
+  --editor-playhead: #0284c7;
+  --editor-selection: #0f172a;
   --editor-snap-guide: #d97706;
-  --editor-skim-line: rgba(28, 28, 27, 0.42);
-  --editor-in-out: rgba(240, 69, 26, 0.16);
-  --editor-marker: #f0451a;
+  --editor-skim-line: rgba(15, 23, 42, 0.42);
+  --editor-in-out: rgba(2, 132, 199, 0.14);
+  --editor-marker: #0284c7;
   --editor-agent-highlight: #a855f7;
   --editor-vu-ok: #10b981;
   --editor-vu-warn: #f59e0b;
   --editor-vu-peak: #ef4444;
-  --editor-waveform: rgba(28, 28, 27, 0.45);
-  --editor-fade-line: rgba(28, 28, 27, 0.68);
-  --editor-fade-active: #f0451a;
-  --editor-badge-bg: rgba(28, 28, 27, 0.08);
-  --editor-backdrop: rgba(10, 10, 10, 0.62);
+  --editor-waveform: rgba(15, 23, 42, 0.42);
+  --editor-fade-line: rgba(15, 23, 42, 0.65);
+  --editor-fade-active: #0284c7;
+  --editor-badge-bg: rgba(15, 23, 42, 0.06);
+  --editor-backdrop: rgba(15, 23, 42, 0.56);
   --editor-beat-line: rgba(217, 119, 6, 0.24);
   --editor-bar-line: rgba(217, 119, 6, 0.52);
-  --editor-fade-fill: rgba(28, 28, 27, 0.22);
-  --editor-transition-bg: rgba(240, 69, 26, 0.14);
-  --editor-transition-border: #f0451a;
-  --editor-transition-hatch: rgba(28, 28, 27, 0.22);
-  --editor-clip-caption: rgba(234, 179, 8, 0.22);
+  --editor-fade-fill: rgba(15, 23, 42, 0.18);
+  --editor-transition-bg: rgba(2, 132, 199, 0.12);
+  --editor-transition-border: #0284c7;
+  --editor-transition-hatch: rgba(15, 23, 42, 0.18);
+  --editor-clip-caption: rgba(234, 179, 8, 0.2);
   --editor-clip-caption-border: #ca8a04;
-  --editor-reframe-mask: rgba(10, 10, 10, 0.62);
-  --editor-reframe-frame: #f0451a;
-  --editor-speed-curve: #f0451a;
-  --editor-tag-bg: rgba(28, 28, 27, 0.08);
-  --editor-tag-fg: #1c1c1b;
-  --editor-accent-bg: #f0451a;
+  --editor-reframe-mask: rgba(15, 23, 42, 0.6);
+  --editor-reframe-frame: #0284c7;
+  --editor-speed-curve: #0284c7;
+  --editor-tag-bg: rgba(15, 23, 42, 0.06);
+  --editor-tag-fg: #0f172a;
+  --editor-accent-bg: #0284c7;
   --editor-accent-fg: #ffffff;
-  --editor-export-bg: #1c1c1b;
-  --editor-export-fg: #f4f4f2;
-  --editor-play-btn-bg: #1c1c1b;
-  --editor-play-btn-fg: #f4f4f2;
-  --editor-slider-track: #cbcbc6;
-  --editor-slider-thumb: #1c1c1b;
-  --editor-drop-highlight: rgba(240, 69, 26, 0.14);
+  --editor-export-bg: #0f172a;
+  --editor-export-fg: #ffffff;
+  --editor-play-btn-bg: #0f172a;
+  --editor-play-btn-fg: #ffffff;
+  --editor-slider-track: #cbd5e1;
+  --editor-slider-thumb: #0f172a;
+  --editor-drop-highlight: rgba(2, 132, 199, 0.12);
   --editor-tag-dot-grade: #0284c7;
   --editor-tag-dot-speed: #d97706;
   --editor-tag-dot-link: #7c3aed;
@@ -247,16 +270,16 @@
   --editor-wheel-ring-4: #06b6d4;
   --editor-wheel-ring-5: #6366f1;
   --editor-wheel-ring-6: #ec4899;
-  --editor-marquee-bg: rgba(240, 69, 26, 0.14);
-  --editor-marquee-border: #f0451a;
+  --editor-marquee-bg: rgba(2, 132, 199, 0.12);
+  --editor-marquee-border: #0284c7;
   --editor-agent-cursor: #9333ea;
   --editor-agent-cursor-bg: #9333ea;
   --editor-agent-cursor-fg: #ffffff;
-  --editor-zoombar-bg: #e2e2dd;
-  --editor-zoombar-thumb: rgba(28, 28, 27, 0.18);
-  --editor-zoombar-handle: #f0451a;
-  --editor-gizmo-stroke: #f0451a;
-  --editor-gizmo-fill: rgba(240, 69, 26, 0.08);
+  --editor-zoombar-bg: #e2e8f0;
+  --editor-zoombar-thumb: rgba(15, 23, 42, 0.18);
+  --editor-zoombar-handle: #0284c7;
+  --editor-gizmo-stroke: #0284c7;
+  --editor-gizmo-fill: rgba(2, 132, 199, 0.08);
   --editor-gizmo-handle: #ffffff;
   --editor-gizmo-guide: #0284c7;
   --editor-kf-idle: #64748b;
@@ -266,10 +289,10 @@
   --editor-agent-banner-border: rgba(147, 51, 234, 0.28);
   --editor-hud-bg: rgba(15, 23, 42, 0.9);
   --editor-hud-fg: #f8fafc;
-  --editor-cut-drop-bg: rgba(240, 69, 26, 0.08);
-  --editor-cut-drop-active-bg: rgba(240, 69, 26, 0.3);
-  --editor-transition-preview-a: #d4d4d0;
-  --editor-transition-preview-b: #f0451a;
+  --editor-cut-drop-bg: rgba(2, 132, 199, 0.08);
+  --editor-cut-drop-active-bg: rgba(2, 132, 199, 0.26);
+  --editor-transition-preview-a: #cbd5e1;
+  --editor-transition-preview-b: #0284c7;
   --editor-transition-preview-black: #0a0a0c;
   --editor-transition-preview-white: #ffffff;
   --editor-cmdpalette-shadow: 0 20px 44px rgba(0, 0, 0, 0.24);
@@ -388,73 +411,73 @@ html[data-theme="light"],
   --code-attr: #79c0ff;
   --code-punctuation: #c9d1d9;
 
-  /* Standalone Video Editor (/editor) - Editroom Dark Chrome */
-  --editor-bg: #0a0a0a;
-  --editor-panel: #111111;
-  --editor-panel-alt: #181818;
-  --editor-header: #111111;
-  --editor-raised: #1a1a1a;
-  --editor-hairline: #1f1f1f;
-  --editor-top-light: rgba(255, 255, 255, 0.045);
-  --editor-splitter: #1f1f1f;
-  --editor-splitter-hover: #ff4a1c;
-  --editor-preview-bg: #0a0a0a;
-  --editor-preview-fg: #f2f2f0;
+  /* Standalone Video Editor (/editor) - Unified Slate Dark Chrome */
+  --editor-bg: #090b10;
+  --editor-panel: #12151f;
+  --editor-panel-alt: #1a1e2b;
+  --editor-header: #12151f;
+  --editor-raised: #1a1e2b;
+  --editor-hairline: #1e2333;
+  --editor-top-light: rgba(255, 255, 255, 0.04);
+  --editor-splitter: #1e2333;
+  --editor-splitter-hover: #38bdf8;
+  --editor-preview-bg: #090b10;
+  --editor-preview-fg: #f8fafc;
   --editor-preview-border: rgba(255, 255, 255, 0.08);
-  --editor-transport-ring: #161616;
-  --editor-track-bg: #0d0d0d;
-  --editor-track-alt: #0a0a0a;
-  --editor-ruler-bg: #111111;
-  --editor-zone-divider: #070707;
-  --editor-clip-video: #1e1e1e;
-  --editor-clip-video-border: #2c2c2c;
-  --editor-clip-audio: #151515;
-  --editor-clip-audio-border: #262626;
-  --editor-clip-image: #1e1e1e;
-  --editor-clip-image-border: #2c2c2c;
-  --editor-clip-solid: #1c1c1c;
-  --editor-clip-text: #1b1b1b;
-  --editor-clip-text-border: #303030;
-  --editor-clip-fg: #f2f2f0;
-  --editor-clip-pill-bg: rgba(10, 10, 10, 0.72);
-  --editor-overlay-pill-bg: rgba(10, 10, 10, 0.78);
-  --editor-playhead: #ff4a1c;
-  --editor-selection: #ffffff;
+  --editor-transport-ring: #1e2333;
+  --editor-track-bg: #0c0e14;
+  --editor-track-alt: #090b10;
+  --editor-ruler-bg: #12151f;
+  --editor-zone-divider: #07090d;
+  --editor-clip-video: #1e2333;
+  --editor-clip-video-border: #2d344b;
+  --editor-clip-audio: #0f2537;
+  --editor-clip-audio-border: #1d4ed8;
+  --editor-clip-image: #1e2333;
+  --editor-clip-image-border: #2d344b;
+  --editor-clip-solid: #1a1e2b;
+  --editor-clip-text: #1a1e2b;
+  --editor-clip-text-border: #2d344b;
+  --editor-clip-fg: #f8fafc;
+  --editor-clip-pill-bg: rgba(9, 11, 16, 0.76);
+  --editor-overlay-pill-bg: rgba(9, 11, 16, 0.8);
+  --editor-playhead: #38bdf8;
+  --editor-selection: #f8fafc;
   --editor-snap-guide: #f2c14e;
-  --editor-skim-line: rgba(242, 242, 240, 0.42);
-  --editor-in-out: rgba(255, 74, 28, 0.2);
-  --editor-marker: #ff4a1c;
+  --editor-skim-line: rgba(248, 250, 252, 0.42);
+  --editor-in-out: rgba(56, 189, 248, 0.16);
+  --editor-marker: #38bdf8;
   --editor-agent-highlight: #c084fc;
   --editor-vu-ok: #34d399;
   --editor-vu-warn: #f2c14e;
-  --editor-vu-peak: #ff4a1c;
-  --editor-waveform: rgba(242, 242, 240, 0.48);
-  --editor-fade-line: rgba(242, 242, 240, 0.78);
-  --editor-fade-active: #ff4a1c;
+  --editor-vu-peak: #ef4444;
+  --editor-waveform: rgba(248, 250, 252, 0.45);
+  --editor-fade-line: rgba(248, 250, 252, 0.75);
+  --editor-fade-active: #38bdf8;
   --editor-badge-bg: rgba(255, 255, 255, 0.08);
-  --editor-backdrop: rgba(10, 10, 10, 0.78);
+  --editor-backdrop: rgba(9, 11, 16, 0.78);
   --editor-beat-line: rgba(242, 193, 78, 0.22);
   --editor-bar-line: rgba(242, 193, 78, 0.48);
-  --editor-fade-fill: rgba(10, 10, 10, 0.46);
-  --editor-transition-bg: rgba(255, 74, 28, 0.18);
-  --editor-transition-border: #ff4a1c;
-  --editor-transition-hatch: rgba(242, 242, 240, 0.24);
+  --editor-fade-fill: rgba(9, 11, 16, 0.46);
+  --editor-transition-bg: rgba(56, 189, 248, 0.16);
+  --editor-transition-border: #38bdf8;
+  --editor-transition-hatch: rgba(248, 250, 252, 0.22);
   --editor-clip-caption: #1d1a14;
   --editor-clip-caption-border: #4a3f22;
-  --editor-reframe-mask: rgba(10, 10, 10, 0.68);
-  --editor-reframe-frame: #ff4a1c;
-  --editor-speed-curve: #ff4a1c;
-  --editor-tag-bg: rgba(255, 255, 255, 0.09);
-  --editor-tag-fg: #f2f2f0;
-  --editor-accent-bg: #ff4a1c;
-  --editor-accent-fg: #ffffff;
-  --editor-export-bg: #f2f2f0;
-  --editor-export-fg: #0a0a0a;
-  --editor-play-btn-bg: #f2f2f0;
-  --editor-play-btn-fg: #0a0a0a;
-  --editor-slider-track: #2a2a2a;
-  --editor-slider-thumb: #f2f2f0;
-  --editor-drop-highlight: rgba(255, 74, 28, 0.16);
+  --editor-reframe-mask: rgba(9, 11, 16, 0.68);
+  --editor-reframe-frame: #38bdf8;
+  --editor-speed-curve: #38bdf8;
+  --editor-tag-bg: rgba(255, 255, 255, 0.08);
+  --editor-tag-fg: #f8fafc;
+  --editor-accent-bg: #38bdf8;
+  --editor-accent-fg: #090b10;
+  --editor-export-bg: #f8fafc;
+  --editor-export-fg: #090b10;
+  --editor-play-btn-bg: #f8fafc;
+  --editor-play-btn-fg: #090b10;
+  --editor-slider-track: #2d344b;
+  --editor-slider-thumb: #f8fafc;
+  --editor-drop-highlight: rgba(56, 189, 248, 0.14);
   --editor-tag-dot-grade: #38bdf8;
   --editor-tag-dot-speed: #f2c14e;
   --editor-tag-dot-link: #a78bfa;
@@ -464,29 +487,29 @@ html[data-theme="light"],
   --editor-wheel-ring-4: #38bdf8;
   --editor-wheel-ring-5: #a78bfa;
   --editor-wheel-ring-6: #f472b6;
-  --editor-marquee-bg: rgba(255, 74, 28, 0.16);
-  --editor-marquee-border: #ff4a1c;
+  --editor-marquee-bg: rgba(56, 189, 248, 0.14);
+  --editor-marquee-border: #38bdf8;
   --editor-agent-cursor: #c084fc;
   --editor-agent-cursor-bg: #7e22ce;
   --editor-agent-cursor-fg: #ffffff;
-  --editor-zoombar-bg: #181818;
-  --editor-zoombar-thumb: rgba(242, 242, 240, 0.22);
-  --editor-zoombar-handle: #ff4a1c;
-  --editor-gizmo-stroke: #ff4a1c;
-  --editor-gizmo-fill: rgba(255, 74, 28, 0.08);
-  --editor-gizmo-handle: #f2f2f0;
+  --editor-zoombar-bg: #1a1e2b;
+  --editor-zoombar-thumb: rgba(248, 250, 252, 0.22);
+  --editor-zoombar-handle: #38bdf8;
+  --editor-gizmo-stroke: #38bdf8;
+  --editor-gizmo-fill: rgba(56, 189, 248, 0.08);
+  --editor-gizmo-handle: #f8fafc;
   --editor-gizmo-guide: #38bdf8;
   --editor-kf-idle: #94a3b8;
   --editor-kf-active: #fbbf24;
   --editor-kf-active-bg: rgba(251, 191, 36, 0.16);
   --editor-agent-banner-bg: rgba(126, 34, 206, 0.16);
   --editor-agent-banner-border: rgba(192, 132, 252, 0.35);
-  --editor-hud-bg: rgba(10, 10, 10, 0.92);
-  --editor-hud-fg: #f2f2f0;
-  --editor-cut-drop-bg: rgba(255, 74, 28, 0.1);
-  --editor-cut-drop-active-bg: rgba(255, 74, 28, 0.36);
-  --editor-transition-preview-a: #242429;
-  --editor-transition-preview-b: #ff4a1c;
+  --editor-hud-bg: rgba(9, 11, 16, 0.92);
+  --editor-hud-fg: #f8fafc;
+  --editor-cut-drop-bg: rgba(56, 189, 248, 0.1);
+  --editor-cut-drop-active-bg: rgba(56, 189, 248, 0.32);
+  --editor-transition-preview-a: #1e2333;
+  --editor-transition-preview-b: #38bdf8;
   --editor-transition-preview-black: #050507;
   --editor-transition-preview-white: #f8fafc;
   --editor-cmdpalette-shadow: 0 24px 52px rgba(0, 0, 0, 0.68);

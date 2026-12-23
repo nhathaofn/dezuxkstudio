@@ -22,6 +22,8 @@ export interface NavRoute {
   path: string;
   label: MessageKey;
   icon: LucideIcon;
+  /** Visual grouping in the top header bar. */
+  group?: "workspace" | "tool";
   /** Code-split page module; its default export is the page component. */
   load: () => Promise<{ default: React.ComponentType }>;
 }
@@ -32,42 +34,49 @@ export const navRoutes: NavRoute[] = [
     path: "/",
     label: "nav.overview",
     icon: LayoutDashboard,
+    group: "workspace",
     load: () => import("../features/system/OverviewView"),
   },
   {
     path: "/studio",
     label: "nav.studio",
     icon: Clapperboard,
+    group: "workspace",
     load: () => import("../features/studio/StudioView"),
   },
   {
     path: "/editor",
     label: "nav.editor",
     icon: Scissors,
+    group: "workspace",
     load: () => import("../features/editor/EditorView"),
   },
   {
     path: "/watermark",
     label: "nav.watermark",
     icon: Sparkles,
+    group: "tool",
     load: () => import("../features/watermark/WatermarkView"),
   },
   {
     path: "/image",
     label: "nav.image",
     icon: ImageIcon,
+    group: "tool",
     load: () => import("../features/mediagen/ImageGenView"),
   },
   {
     path: "/video",
     label: "nav.video",
     icon: Film,
+    group: "tool",
     load: () => import("../features/mediagen/VideoGenView"),
   },
   {
     path: "/tts",
     label: "nav.tts",
     icon: Volume2,
+    group: "tool",
     load: () => import("../features/mediagen/TTSGenView"),
   },
 ];

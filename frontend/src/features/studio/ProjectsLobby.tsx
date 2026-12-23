@@ -61,7 +61,6 @@ export const ProjectsLobby: React.FC<{
             </div>
             <div>
               <h1 className="studio-lobby-heading">{t("studio.lobby.title")}</h1>
-              <p className="studio-lobby-sub">{t("studio.lobby.subtitle")}</p>
             </div>
           </div>
 

@@ -32,7 +32,7 @@ import { useSystemStore } from "../system/useSystemStore";
 import { useT } from "../../lib/i18n";
 import { usePreferencesStore } from "./usePreferencesStore";
 
-const TABS = ["general", "tools", "providers", "logs"] as const;
+const TABS = ["general", "providers", "tools", "logs"] as const;
 type TabKey = (typeof TABS)[number];
 
 export const SettingsView: React.FC = () => {
@@ -103,7 +103,9 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div className="settings-layout">
+    <div
+      className={`settings-layout${effectiveTab === "providers" ? " settings-layout--wide" : ""}`}
+    >
       {/* Header & Internal Navigation Tabs */}
       <div className="settings-header-row">
         <h1 className="settings-title">{t("settings.title")}</h1>
@@ -121,6 +123,11 @@ export const SettingsView: React.FC = () => {
               label: t("settings.tabs.general"),
             },
             {
+              value: "providers" as const,
+              icon: <KeyRound size={14} />,
+              label: t("settings.tabs.providers"),
+            },
+            {
               value: "tools" as const,
               icon: <Wrench size={14} />,
               label: t("settings.tabs.tools"),
@@ -129,11 +136,6 @@ export const SettingsView: React.FC = () => {
               value: "logs" as const,
               icon: <Terminal size={14} />,
               label: t("settings.tabs.logs"),
-            },
-            {
-              value: "providers" as const,
-              icon: <KeyRound size={14} />,
-              label: t("settings.tabs.providers"),
             },
           ]}
         />
@@ -145,127 +147,127 @@ export const SettingsView: React.FC = () => {
         {effectiveTab === "general" && (
           <div className="scrollable-pane">
             <div className="settings-general-grid">
-              {/* Preferences configuration card */}
-              <Card icon={Sliders} title={t("settings.tabs.general")} className="card--flex-fill">
-                <div className="settings-rows-list">
-                  {/* Theme row */}
-                  <div className="settings-row">
-                    <div className="settings-row-info">
-                      <span className="settings-row-title">{t("settings.theme.title")}</span>
-                      <span className="settings-row-desc">{t("settings.theme.desc")}</span>
-                    </div>
-                    <SegmentedControl
-                      size="sm"
-                      ariaLabel={t("settings.theme.title")}
-                      value={theme}
-                      onChange={(nextTheme) =>
-                        void runAction(() => update({ theme: nextTheme as Theme }))
-                      }
-                      options={ThemeValues.map((themeOption) => {
-                        const Icon =
-                          themeOption === "light" ? Sun : themeOption === "dark" ? Moon : Monitor;
-                        return {
-                          value: themeOption as Theme,
-                          icon: <Icon size={13} />,
-                          label: t(`theme.${themeOption}`),
-                        };
-                      })}
-                    />
-                  </div>
-
-                  {/* Language row */}
-                  <div className="settings-row">
-                    <div className="settings-row-info">
-                      <span className="settings-row-title">{t("settings.language.title")}</span>
-                      <span className="settings-row-desc">{t("settings.language.desc")}</span>
-                    </div>
-                    <SegmentedControl
-                      size="sm"
-                      ariaLabel={t("settings.language.title")}
-                      value={language}
-                      onChange={(nextLang) =>
-                        void runAction(() => update({ language: nextLang as Language }))
-                      }
-                      options={LanguageValues.map((langOption) => ({
-                        value: langOption as Language,
-                        icon: <Globe size={13} />,
-                        label: t(`language.${langOption}`),
-                      }))}
-                    />
-                  </div>
-
-                  {/* Workspace Root row */}
-                  <div className="settings-row settings-row--workspace">
-                    <div className="settings-row-info settings-row-info--workspace">
-                      <span className="settings-row-title">
-                        {t("settings.workspaceRoot.title")}
-                      </span>
-                      <span className="settings-row-desc">{t("settings.workspaceRoot.desc")}</span>
-                    </div>
-                    <div className="settings-workspace-controls">
-                      <div className="settings-workspace-path-row">
-                        <span
-                          className="truncate settings-workspace-path"
-                          title={activeWorkspaceRoot}
-                        >
-                          {activeWorkspaceRoot || t("settings.workspaceRoot.notSet")}
-                        </span>
-                        <Badge className={isCustomRoot ? "agent-badge-online" : ""}>
-                          {isCustomRoot
-                            ? t("settings.workspaceRoot.custom")
-                            : t("settings.workspaceRoot.default")}
-                        </Badge>
+              {/* Left column: Preferences + Core Connection */}
+              <div className="settings-general-col">
+                <Card icon={Sliders} title={t("settings.tabs.general")}>
+                  <div className="settings-rows-list">
+                    {/* Theme row */}
+                    <div className="settings-row">
+                      <div className="settings-row-info">
+                        <span className="settings-row-title">{t("settings.theme.title")}</span>
                       </div>
-                      <div
-                        className="row row--wrap"
-                        title={!isDesktopApp ? t("system.desktopOnly") : undefined}
-                      >
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => void handleOpenWorkspaceRoot()}
-                          disabled={!isDesktopApp}
+                      <SegmentedControl
+                        size="sm"
+                        ariaLabel={t("settings.theme.title")}
+                        value={theme}
+                        onChange={(nextTheme) =>
+                          void runAction(() => update({ theme: nextTheme as Theme }))
+                        }
+                        options={ThemeValues.map((themeOption) => {
+                          const Icon =
+                            themeOption === "light" ? Sun : themeOption === "dark" ? Moon : Monitor;
+                          return {
+                            value: themeOption as Theme,
+                            icon: <Icon size={13} />,
+                            label: t(`theme.${themeOption}`),
+                          };
+                        })}
+                      />
+                    </div>
+
+                    {/* Language row */}
+                    <div className="settings-row">
+                      <div className="settings-row-info">
+                        <span className="settings-row-title">{t("settings.language.title")}</span>
+                      </div>
+                      <SegmentedControl
+                        size="sm"
+                        ariaLabel={t("settings.language.title")}
+                        value={language}
+                        onChange={(nextLang) =>
+                          void runAction(() => update({ language: nextLang as Language }))
+                        }
+                        options={LanguageValues.map((langOption) => ({
+                          value: langOption as Language,
+                          icon: <Globe size={13} />,
+                          label: t(`language.${langOption}`),
+                        }))}
+                      />
+                    </div>
+
+                    {/* Workspace Root row */}
+                    <div className="settings-row settings-row--workspace">
+                      <div className="settings-row-info settings-row-info--workspace">
+                        <span className="settings-row-title">
+                          {t("settings.workspaceRoot.title")}
+                        </span>
+                      </div>
+                      <div className="settings-workspace-controls">
+                        <div className="settings-workspace-path-row">
+                          <span
+                            className="truncate settings-workspace-path"
+                            title={activeWorkspaceRoot}
+                          >
+                            {activeWorkspaceRoot || t("settings.workspaceRoot.notSet")}
+                          </span>
+                          <Badge className={isCustomRoot ? "agent-badge-online" : ""}>
+                            {isCustomRoot
+                              ? t("settings.workspaceRoot.custom")
+                              : t("settings.workspaceRoot.default")}
+                          </Badge>
+                        </div>
+                        <div
+                          className="row row--wrap"
+                          title={!isDesktopApp ? t("system.desktopOnly") : undefined}
                         >
-                          <Folder size={13} />
-                          {t("settings.workspaceRoot.open")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => void handleChangeWorkspaceRoot()}
-                          disabled={!isDesktopApp}
-                        >
-                          <FolderOpen size={13} />
-                          {t("settings.workspaceRoot.change")}
-                        </Button>
-                        {isCustomRoot && (
                           <Button
                             size="sm"
                             variant="secondary"
-                            onClick={() => void handleResetDefaultWorkspaceRoot()}
+                            onClick={() => void handleOpenWorkspaceRoot()}
                             disabled={!isDesktopApp}
                           >
-                            <RotateCcw size={13} />
-                            {t("settings.workspaceRoot.useDefault")}
+                            <Folder size={13} />
+                            {t("settings.workspaceRoot.open")}
                           </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void handleChangeWorkspaceRoot()}
+                            disabled={!isDesktopApp}
+                          >
+                            <FolderOpen size={13} />
+                            {t("settings.workspaceRoot.change")}
+                          </Button>
+                          {isCustomRoot && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => void handleResetDefaultWorkspaceRoot()}
+                              disabled={!isDesktopApp}
+                            >
+                              <RotateCcw size={13} />
+                              {t("settings.workspaceRoot.useDefault")}
+                            </Button>
+                          )}
+                        </div>
+                        {activeWorkspaceError && (
+                          <div className="settings-workspace-error">
+                            <ErrorText error={activeWorkspaceError} />
+                          </div>
                         )}
                       </div>
-                      {activeWorkspaceError && (
-                        <div className="settings-workspace-error">
-                          <ErrorText error={activeWorkspaceError} />
-                        </div>
-                      )}
                     </div>
                   </div>
-                </div>
-              </Card>
+                </Card>
 
-              {/* System Runtime Card */}
-              <SystemCard />
+                <ConnectionCard />
+              </div>
 
-              {/* Core Connection & Diagnostics */}
-              <ConnectionCard />
-              <DiagnosticsCard />
+              {/* Right column: System Runtime + Diagnostics */}
+              <div className="settings-general-col">
+                <SystemCard />
+                <DiagnosticsCard />
+              </div>
             </div>
           </div>
         )}

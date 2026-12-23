@@ -433,28 +433,6 @@ export const WatermarkConfigCard: React.FC = () => {
                 </select>
               </div>
 
-              {/* Multi-threading Workers */}
-              <div className="form-group">
-                <label className="field-label watermark-label-with-icon">
-                  <Cpu size={12} />
-                  {t("watermark.workers")}
-                </label>
-                <select
-                  value={workersValue}
-                  onChange={(e) => setWorkers(Number(e.target.value))}
-                  className="input-control"
-                  disabled={!workersParam}
-                >
-                  {workerChoices.map((n) => (
-                    <option key={n} value={n}>
-                      {n === 0
-                        ? t("watermark.workers.auto")
-                        : t("watermark.workers.count", { count: n })}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               {/* Output Mode Switch */}
               <div className="form-group">
                 <label className="field-label">{t("watermark.outputMode")}</label>
@@ -477,41 +455,65 @@ export const WatermarkConfigCard: React.FC = () => {
                 />
               </div>
 
-              {/* Output Directory Input with Folder Picker (desktop mode only) */}
-              {!inPlace && renderOutputDirField()}
-
-              {/* Copy Clean & Preserve Tree Options (only when not in-place) */}
-              {!inPlace && (
-                <div className="watermark-config-stack">
-                  <div className="watermark-toggle-row">
-                    <div>
-                      <div className="watermark-toggle-title">{t("watermark.copyClean.label")}</div>
-                      <div className="watermark-toggle-desc">{t("watermark.copyClean.desc")}</div>
-                    </div>
-                    <Switch
-                      checked={copyClean}
-                      onCheckedChange={setCopyClean}
-                      aria-label={t("watermark.copyClean.label")}
-                    />
+              {/* Power-user options tucked into collapsible progressive disclosure */}
+              <details className="form-disclosure">
+                <summary className="form-disclosure__summary">
+                  {t("common.advancedOptions")}
+                </summary>
+                <div className="form-disclosure__content">
+                  {/* Multi-threading Workers */}
+                  <div className="form-group">
+                    <label className="field-label watermark-label-with-icon">
+                      <Cpu size={12} />
+                      {t("watermark.workers")}
+                    </label>
+                    <select
+                      value={workersValue}
+                      onChange={(e) => setWorkers(Number(e.target.value))}
+                      className="input-control"
+                      disabled={!workersParam}
+                    >
+                      {workerChoices.map((n) => (
+                        <option key={n} value={n}>
+                          {n === 0
+                            ? t("watermark.workers.auto")
+                            : t("watermark.workers.count", { count: n })}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
-                  <div className="watermark-toggle-row">
-                    <div>
-                      <div className="watermark-toggle-title">
-                        {t("watermark.preserveTree.label")}
+                  {/* Output Directory Input with Folder Picker (desktop mode only) */}
+                  {!inPlace && renderOutputDirField()}
+
+                  {/* Copy Clean & Preserve Tree Options (only when not in-place) */}
+                  {!inPlace && (
+                    <>
+                      <div className="watermark-toggle-row">
+                        <span className="watermark-toggle-title">
+                          {t("watermark.copyClean.label")}
+                        </span>
+                        <Switch
+                          checked={copyClean}
+                          onCheckedChange={setCopyClean}
+                          aria-label={t("watermark.copyClean.label")}
+                        />
                       </div>
-                      <div className="watermark-toggle-desc">
-                        {t("watermark.preserveTree.desc")}
+
+                      <div className="watermark-toggle-row">
+                        <span className="watermark-toggle-title">
+                          {t("watermark.preserveTree.label")}
+                        </span>
+                        <Switch
+                          checked={preserveTree}
+                          onCheckedChange={setPreserveTree}
+                          aria-label={t("watermark.preserveTree.label")}
+                        />
                       </div>
-                    </div>
-                    <Switch
-                      checked={preserveTree}
-                      onCheckedChange={setPreserveTree}
-                      aria-label={t("watermark.preserveTree.label")}
-                    />
-                  </div>
+                    </>
+                  )}
                 </div>
-              )}
+              </details>
             </div>
           </>
         )}
