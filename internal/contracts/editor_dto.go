@@ -12,6 +12,7 @@ import (
 
 // Action names for standalone Video Editor (/editor).
 const (
+	EventRenderPressure        = "system:render_pressure"
 	ActionEditorProjectList    = "editor:project_list"
 	ActionEditorProjectCreate  = "editor:project_create"
 	ActionEditorProjectGet     = "editor:project_get"
@@ -36,6 +37,7 @@ const (
 
 // Server-pushed event names for standalone Video Editor (/editor).
 const (
+	EventEditorDelta           = "editor:delta"
 	EventEditorProjectUpdated  = "editor:project_updated"
 	EventEditorMediaCacheReady = "editor:media_cache_ready"
 )
@@ -237,6 +239,7 @@ func (p EditorOpenFromStudioPayload) Validate() error {
 
 // EditorApplyOpsPayload atomically executes NLE operations against an editor project.
 type EditorApplyOpsPayload struct {
+	SkipSelfEvent    bool                    `json:"skip_self_event,omitempty"`
 	ProjectID        string                  `json:"project_id"`
 	ExpectedRevision int                     `json:"expected_revision,omitempty"`
 	Origin           domaineditor.EditOrigin `json:"origin,omitempty"`
@@ -451,6 +454,33 @@ type EditorProjectUpdatedEvent struct {
 	Document        domaineditor.ProjectDocument `json:"document"`
 	Record          domaineditor.ProjectRecord   `json:"record"`
 	CacheURLs       map[string]EditorCacheURLs   `json:"cache_urls,omitempty"`
+}
+
+type EditorClipSplice struct {
+	TrackID string              `json:"track_id"`
+	Start   int                 `json:"start"`
+	Remove  int                 `json:"remove"`
+	Clips   []domaineditor.Clip `json:"clips"`
+}
+type EditorDeltaEvent struct {
+	Additional      []EditorClipSplice         `json:"additional,omitempty"`
+	BaseRevision    int                        `json:"base_revision"`
+	UpdatedAt       int64                      `json:"updated_at"`
+	TrackID         string                     `json:"track_id"`
+	Start           int                        `json:"start"`
+	Remove          int                        `json:"remove"`
+	Clips           []domaineditor.Clip        `json:"clips"`
+	ProjectID       string                     `json:"project_id"`
+	Revision        int                        `json:"revision"`
+	Origin          domaineditor.EditOrigin    `json:"origin"`
+	Label           string                     `json:"label"`
+	AffectedClipIDs []string                   `json:"affected_clip_ids"`
+	CanUndo         bool                       `json:"can_undo"`
+	CanRedo         bool                       `json:"can_redo"`
+	UndoLabel       string                     `json:"undo_label,omitempty"`
+	RedoLabel       string                     `json:"redo_label,omitempty"`
+	Record          domaineditor.ProjectRecord `json:"record"`
+	CacheURLs       map[string]EditorCacheURLs `json:"cache_urls,omitempty"`
 }
 
 // EditorMediaCacheReadyEvent is pushed on editor:media_cache_ready when background waveform/filmstrip/proxy completes.

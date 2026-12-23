@@ -1,0 +1,248 @@
+{
+  "version": 2,
+  "mode": "full",
+  "seconds": 15,
+  "metrics": {
+    "libx265.roundtrip_s": 2.1307630999945104,
+    "libx264.roundtrip_s": 0.3170780999935232,
+    "1000.test_s": 0.06,
+    "1000.open_ms": 7.9104,
+    "1000.save_ms": 5.2743,
+    "5000.test_s": 0.1,
+    "5000.open_ms": 15.7126,
+    "5000.save_ms": 8.7843,
+    "10000.test_s": 0.15,
+    "10000.open_ms": 25.7623,
+    "10000.save_ms": 13.1551,
+    "50000.test_s": 0.58,
+    "50000.open_ms": 94.1609,
+    "50000.save_ms": 55.5748,
+    "watermark.test_s": 0.69,
+    "watermark.detect_ms": 137.9835,
+    "recovery.test_s": 0.1,
+    "delta.test_s": 0.0,
+    "negotiation.test_s": 0.01,
+    "websocket.test_s": 0.6,
+    "export.test_s": 0.12,
+    "effects.test_s": 3.1,
+    "100.timeline500_ms": 0.15,
+    "1000.timeline500_ms": 0.184,
+    "5000.timeline500_ms": 0.194,
+    "10000.timeline500_ms": 0.297,
+    "1280.fps": 99.99000868475862,
+    "1280.p95ms": 10.199999999999818,
+    "1280.PeakDedicatedMiB": 217.27,
+    "1280.dropPercent": 0.0,
+    "1280.cpuPeak": 44,
+    "1280.ramPeak": 48.6,
+    "1280.gpuPeak": 23.29,
+    "1280.privateMiBPeak": 458.06,
+    "1920.fps": 99.99153917745421,
+    "1920.p95ms": 10.200000000000728,
+    "1920.PeakDedicatedMiB": 329.32,
+    "1920.dropPercent": 0.0,
+    "1920.cpuPeak": 44,
+    "1920.ramPeak": 50.1,
+    "1920.gpuPeak": 29.89,
+    "1920.privateMiBPeak": 575.53,
+    "3840.fps": 99.99154568022688,
+    "3840.p95ms": 10.200000000000273,
+    "3840.PeakDedicatedMiB": 789.31,
+    "3840.dropPercent": 0.0,
+    "3840.cpuPeak": 50,
+    "3840.ramPeak": 48.5,
+    "3840.gpuPeak": 32.46,
+    "3840.privateMiBPeak": 1248.49
+  },
+  "commit": "c0a7d52eb68a7896a7449c46186f528065783469",
+  "dirty": true,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "preview": [
+    {
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1280,
+      "height": 720,
+      "videoFrames": 453,
+      "droppedVideoFrames": 0,
+      "frames": 1301,
+      "fps": 99.99000868475862,
+      "p95ms": 10.199999999999818,
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+      "PeakDedicatedMiB": 217.27,
+      "usage": [
+        {
+          "seconds": 1.99,
+          "gpu": 0,
+          "cpu": 44,
+          "ram": 48.2,
+          "privateMiB": 9.21,
+          "vramMiB": 217.27
+        },
+        {
+          "seconds": 4.89,
+          "gpu": 9.41,
+          "cpu": 27,
+          "ram": 48.6,
+          "privateMiB": 458.06,
+          "vramMiB": 200.39
+        },
+        {
+          "seconds": 7.63,
+          "gpu": 21.02,
+          "cpu": 4,
+          "ram": 48.5,
+          "privateMiB": 457.42,
+          "vramMiB": 156.83
+        },
+        {
+          "seconds": 10.33,
+          "gpu": 22.72,
+          "cpu": 2,
+          "ram": 48.5,
+          "privateMiB": 433.73,
+          "vramMiB": 148.38
+        },
+        {
+          "seconds": 13.06,
+          "gpu": 23.29,
+          "cpu": 3,
+          "ram": 48.4,
+          "privateMiB": 422.12,
+          "vramMiB": 156.83
+        },
+        {
+          "seconds": 15.76,
+          "gpu": 22.98,
+          "cpu": 4,
+          "ram": 48.4,
+          "privateMiB": 399.82
+        }
+      ],
+      "SampleCount": 5
+    },
+    {
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 1920,
+      "height": 1080,
+      "videoFrames": 452,
+      "droppedVideoFrames": 0,
+      "frames": 1300,
+      "fps": 99.99153917745421,
+      "p95ms": 10.200000000000728,
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+      "PeakDedicatedMiB": 329.32,
+      "usage": [
+        {
+          "seconds": 1.69,
+          "gpu": 0,
+          "cpu": 44,
+          "ram": 48.6,
+          "privateMiB": 5.34,
+          "vramMiB": 329.32
+        },
+        {
+          "seconds": 4.53,
+          "gpu": 7.77,
+          "cpu": 19,
+          "ram": 50.1,
+          "privateMiB": 575.53,
+          "vramMiB": 329.32
+        },
+        {
+          "seconds": 7.34,
+          "gpu": 27.02,
+          "cpu": 1,
+          "ram": 50.1,
+          "privateMiB": 562.25,
+          "vramMiB": 237.77
+        },
+        {
+          "seconds": 10.14,
+          "gpu": 28.6,
+          "cpu": 19,
+          "ram": 50.1,
+          "privateMiB": 549.68,
+          "vramMiB": 237.8
+        },
+        {
+          "seconds": 12.92,
+          "gpu": 28.32,
+          "cpu": 24,
+          "ram": 50.1,
+          "privateMiB": 474.49,
+          "vramMiB": 237.81
+        },
+        {
+          "seconds": 15.71,
+          "gpu": 29.89,
+          "cpu": 4,
+          "ram": 50.1,
+          "privateMiB": 461.95
+        }
+      ],
+      "SampleCount": 5
+    },
+    {
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "width": 3840,
+      "height": 2160,
+      "videoFrames": 452,
+      "droppedVideoFrames": 0,
+      "frames": 1301,
+      "fps": 99.99154568022688,
+      "p95ms": 10.200000000000273,
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+      "PeakDedicatedMiB": 789.31,
+      "usage": [
+        {
+          "seconds": 1.66,
+          "gpu": 0,
+          "cpu": 50,
+          "ram": 48,
+          "privateMiB": 0.78,
+          "vramMiB": 789.31
+        },
+        {
+          "seconds": 4.54,
+          "gpu": 18.5,
+          "cpu": 4,
+          "ram": 48.3,
+          "privateMiB": 1248.49,
+          "vramMiB": 789.29
+        },
+        {
+          "seconds": 7.27,
+          "gpu": 29.96,
+          "cpu": 6,
+          "ram": 48.5,
+          "privateMiB": 1042.36,
+          "vramMiB": 593.28
+        },
+        {
+          "seconds": 9.98,
+          "gpu": 32.46,
+          "cpu": 9,
+          "ram": 48.4,
+          "privateMiB": 1033.06,
+          "vramMiB": 601.77
+        },
+        {
+          "seconds": 12.69,
+          "gpu": 28.53,
+          "cpu": 5,
+          "ram": 48.4,
+          "privateMiB": 839.29,
+          "vramMiB": 601.77
+        },
+        {
+          "seconds": 15.4,
+          "gpu": 30.86,
+          "cpu": 3,
+          "ram": 48.4,
+          "privateMiB": 825.47
+        }
+      ],
+      "SampleCount": 5
+    }
+  ]
+}

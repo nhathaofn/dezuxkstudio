@@ -2,6 +2,7 @@
 package runner
 
 import (
+	"app/internal/resources"
 	"bufio"
 	"bytes"
 	"context"
@@ -88,6 +89,13 @@ func Run(ctx context.Context, executable string, args ...string) (*RunResult, er
 
 // RunWithOptions executes a command with full lifecycle management, line streaming, and cancellation.
 func RunWithOptions(ctx context.Context, executable string, args []string, opts RunOptions) (*RunResult, error) {
+	if cost, ok := resources.FFmpegCost(executable, args); ok {
+		release, err := resources.App.Acquire(ctx, cost)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	// Same process setup as every other external tool (no console window, own process group,
 	// .cmd/.bat support); runner itself stops the tree when ctx ends.
 	if opts.ProgressParser != nil && opts.OnProgress == nil {

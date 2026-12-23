@@ -1,6 +1,8 @@
 import type { Track } from "../../../contracts/generated";
 
 const MAX_PCM_BUFFERS = 8;
+const MAX_PENDING_DECODES = 2;
+const DECODE_RETRY_MS = 30_000;
 const MAX_PCM_BYTES = 60 * 1024 * 1024;
 const SCRUB_GRAIN_DURATION_SEC = 0.045;
 const SCRUB_GRAIN_FADE_SEC = 0.006;
@@ -62,6 +64,7 @@ export class WebAudioEngine {
 
   private pcmBuffers = new Map<string, { buffer: AudioBuffer; byteSize: number }>();
   private pcmTotalBytes = 0;
+  private decodeFailures = new Map<string, { url: string; retryAt: number }>();
   private pendingDecodes = new Map<string, AbortController>();
   private activeGrainSources = new Set<ActiveGrainSource>();
 
@@ -165,7 +168,11 @@ export class WebAudioEngine {
       this.touchPcmBufferLRU(mediaKey, cached.buffer);
       return cached.buffer;
     }
-    if (this.pendingDecodes.has(mediaKey)) return null;
+    if (this.pendingDecodes.has(mediaKey) || this.pendingDecodes.size >= MAX_PENDING_DECODES)
+      return null;
+    const failure = this.decodeFailures.get(mediaKey);
+    if (failure?.url === url && failure.retryAt > Date.now()) return null;
+    this.decodeFailures.delete(mediaKey);
 
     const ctx = this.ensureContext();
     if (!ctx || typeof ctx.decodeAudioData !== "function") return null;
@@ -197,6 +204,7 @@ export class WebAudioEngine {
       ) {
         return null;
       }
+      if (this.calcAudioBufferBytes(decoded) > MAX_PCM_BYTES) return null;
       this.touchPcmBufferLRU(mediaKey, decoded);
       return decoded;
     } catch {
@@ -204,6 +212,15 @@ export class WebAudioEngine {
     } finally {
       if (this.pendingDecodes.get(mediaKey) === ac) {
         this.pendingDecodes.delete(mediaKey);
+        if (!this.pcmBuffers.has(mediaKey) && !ac.signal.aborted) {
+          // The render loop can request the same failed decode on every frame.
+          if (this.decodeFailures.size >= 64) {
+            const oldest = this.decodeFailures.keys().next().value;
+            if (oldest !== undefined) this.decodeFailures.delete(oldest);
+          }
+          this.decodeFailures.set(mediaKey, { url, retryAt: Date.now() + DECODE_RETRY_MS });
+          ac.abort();
+        }
       }
     }
   }
@@ -497,6 +514,7 @@ export class WebAudioEngine {
       ac.abort();
     }
     this.pendingDecodes.clear();
+    this.decodeFailures.clear();
     this.pcmBuffers.clear();
     this.pcmTotalBytes = 0;
 

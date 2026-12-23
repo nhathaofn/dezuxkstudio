@@ -36,10 +36,25 @@ func (m *mediaOutput) cleanup() {
 
 type localImageData struct {
 	Raw      []byte
-	Base64   string
 	MimeType string
-	DataURI  string
 	Filename string
+}
+
+// Keep only raw bytes until the provider selects its wire format.
+func (img localImageData) base64Text() string {
+	return base64.StdEncoding.EncodeToString(img.Raw)
+}
+
+func (img localImageData) dataURI() string {
+	var out strings.Builder
+	out.Grow(len("data:;base64,") + len(img.MimeType) + base64.StdEncoding.EncodedLen(len(img.Raw)))
+	out.WriteString("data:")
+	out.WriteString(img.MimeType)
+	out.WriteString(";base64,")
+	enc := base64.NewEncoder(base64.StdEncoding, &out)
+	_, _ = enc.Write(img.Raw)
+	_ = enc.Close()
+	return out.String()
 }
 
 func (s *Service) readReferenceImage(ctx context.Context, path string) (localImageData, error) {
@@ -75,12 +90,9 @@ func (s *Service) readReferenceImage(ctx context.Context, path string) (localIma
 	if !strings.HasPrefix(mimeType, "image/") {
 		mimeType = "image/png"
 	}
-	b64 := base64.StdEncoding.EncodeToString(raw)
 	return localImageData{
 		Raw:      raw,
-		Base64:   b64,
 		MimeType: mimeType,
-		DataURI:  "data:" + mimeType + ";base64," + b64,
 		Filename: baseName,
 	}, nil
 }

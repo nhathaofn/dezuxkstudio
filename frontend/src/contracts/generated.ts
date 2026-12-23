@@ -821,6 +821,7 @@ export interface EditorAnalyzeOutput {
 }
 
 export interface EditorApplyOpsPayload {
+  skip_self_event?: boolean;
   project_id: string;
   expected_revision?: number;
   origin?: EditorEditOrigin;
@@ -853,6 +854,13 @@ export interface EditorClipLoudness {
   applied_gain_db: number;
 }
 
+export interface EditorClipSplice {
+  track_id: string;
+  start: number;
+  remove: number;
+  clips: Clip[];
+}
+
 export interface EditorCutToBeatPayload {
   project_id: string;
   audio_media_id?: string;
@@ -860,6 +868,27 @@ export interface EditorCutToBeatPayload {
   target_track_id?: string;
   clip_ids?: string[];
   every_n_beats?: number;
+}
+
+export interface EditorDeltaEvent {
+  additional?: EditorClipSplice[];
+  base_revision: number;
+  updated_at: number;
+  track_id: string;
+  start: number;
+  remove: number;
+  clips: Clip[];
+  project_id: string;
+  revision: number;
+  origin: EditorEditOrigin;
+  label: string;
+  affected_clip_ids: string[];
+  can_undo: boolean;
+  can_redo: boolean;
+  undo_label?: string;
+  redo_label?: string;
+  record: ProjectRecord;
+  cache_urls?: Record<string, EditorCacheURLs>;
 }
 
 export interface EditorEncoderInfo {
@@ -3292,6 +3321,10 @@ export const Events = {
   STUDIO_QUEUE_UPDATED: "studio:queue_updated",
   /** Studio cost ledger totals updated. */
   STUDIO_COST_UPDATED: "studio:cost_updated",
+  /** Resource pressure for connected previews. */
+  SYSTEM_RENDER_PRESSURE: "system:render_pressure",
+  /** Incremental clip changes for opted in editors. */
+  EDITOR_DELTA: "editor:delta",
   /** An /editor project changed via user edit, AI agent edit, or undo/redo. */
   EDITOR_PROJECT_UPDATED: "editor:project_updated",
   /** Background waveform peaks, filmstrip sprite, or preview proxy completed for a media bin item. */
@@ -3315,6 +3348,8 @@ export interface EventMap {
   "studio:batch_progress": StudioBatchProgressEvent;
   "studio:queue_updated": StudioQueueUpdatedEvent;
   "studio:cost_updated": StudioCostUpdatedEvent;
+  "system:render_pressure": boolean;
+  "editor:delta": EditorDeltaEvent;
   "editor:project_updated": EditorProjectUpdatedEvent;
   "editor:media_cache_ready": EditorMediaCacheReadyEvent;
 }

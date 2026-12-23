@@ -34,6 +34,7 @@ import (
 	"app/internal/paths"
 	"app/internal/realtime"
 	"app/internal/realtime/modules"
+	"app/internal/resources"
 	"app/internal/safego"
 	"app/internal/secrets"
 	"app/internal/security"
@@ -170,6 +171,27 @@ func New(ctx context.Context, o Options) (_ *Core, err error) {
 		return nil, err
 	}
 
+	c.background("resource-pressure", func(ctx context.Context) {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		last := false
+		sample, closeSampler := resources.SystemSampler()
+		defer closeSampler()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				used, b := resources.App.Usage(), resources.App.Budget()
+				pressure := resources.App.UpdateLoad(sample())
+				busy := pressure || used.GPU > 0 || used.CPU*4 >= b.CPU*3 || used.MiB*4 >= b.MiB*3
+				if busy || last {
+					c.hub.Publish(contracts.EventRenderPressure, busy)
+				}
+				last = busy
+			}
+		}
+	})
 	ticketSecret := make([]byte, 32)
 	if _, err := rand.Read(ticketSecret); err != nil {
 		return nil, fmt.Errorf("core: ticket secret: %w", err)
@@ -803,7 +825,7 @@ type editorHubEmitter struct {
 
 func (e *editorHubEmitter) EmitProjectUpdated(n editorsvc.ProjectUpdatedNotice) {
 	if e.hub != nil {
-		e.hub.Publish(contracts.EventEditorProjectUpdated, n.ToContract())
+		e.hub.PublishEditor(n.ExcludeClientID, func() any { return n.ToContract() }, func() (any, bool) { return n.Delta() })
 	}
 }
 

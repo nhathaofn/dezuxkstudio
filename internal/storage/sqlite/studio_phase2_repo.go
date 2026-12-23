@@ -246,6 +246,69 @@ func (r *StudioRepository) ListJobs(ctx context.Context, f studio.JobFilter) ([]
 	}
 	defer func() { _ = rows.Close() }()
 
+	return scanJobs(rows)
+}
+
+// QueueSnapshot counts the whole scope and reads bounded details from the same
+// SQLite snapshot. Intermediate polls only need counts while jobs are active.
+func (r *StudioRepository) QueueSnapshot(ctx context.Context, projectID, episodeID string, ids []string, limit int, final bool) (map[studio.JobStatus]int, []studio.Job, error) {
+	where := " FROM studio_jobs WHERE 1=1"
+	var args []any
+	if projectID != "" {
+		where += " AND project_id = ?"
+		args = append(args, projectID)
+	}
+	if episodeID != "" {
+		where += " AND episode_id = ?"
+		args = append(args, episodeID)
+	}
+	if len(ids) > 0 {
+		// One parameter avoids the SQLite variable limit on large selections.
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		where += " AND id IN (SELECT value FROM json_each(?))"
+		args = append(args, string(raw))
+	}
+	tx, err := r.db.read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, wrapStudioReadErr(err, "open queue snapshot")
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, "SELECT status, COUNT(*)"+where+" GROUP BY status", args...)
+	if err != nil {
+		return nil, nil, wrapStudioReadErr(err, "count studio jobs")
+	}
+	defer func() { _ = rows.Close() }()
+	counts := make(map[studio.JobStatus]int)
+	for rows.Next() {
+		var status studio.JobStatus
+		var n int
+		if err := rows.Scan(&status, &n); err != nil {
+			return nil, nil, wrapStudioReadErr(err, "scan queue counts")
+		}
+		counts[status] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, wrapStudioReadErr(err, "iterate queue counts")
+	}
+	if !final && counts[studio.JobQueued]+counts[studio.JobSubmitted]+counts[studio.JobPolling] > 0 {
+		return counts, nil, nil
+	}
+	if limit <= 0 {
+		limit = r.defaultListLimit()
+	}
+	details, err := tx.QueryContext(ctx, "SELECT "+jobCols+where+" ORDER BY created_at DESC, id ASC LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, nil, wrapStudioReadErr(err, "read queue details")
+	}
+	defer func() { _ = details.Close() }()
+	jobs, err := scanJobs(details)
+	return counts, jobs, err
+}
+
+func scanJobs(rows *sql.Rows) ([]studio.Job, error) {
 	out := []studio.Job{}
 	for rows.Next() {
 		j, err := scanJob(rows)

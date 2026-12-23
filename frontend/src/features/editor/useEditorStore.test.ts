@@ -638,6 +638,7 @@ describe("useEditorStore", () => {
 
     await useEditorStore.getState().pasteGrade(["clip-1", "clip-2"], "Paste grade");
     expect(reqSpy).toHaveBeenCalledWith(Actions.EDITOR_APPLY_OPS, {
+      skip_self_event: true,
       project_id: "p1",
       expected_revision: 2,
       origin: "user",
@@ -734,6 +735,53 @@ describe("useEditorStore", () => {
     refreshDef.resolve(makeSnapshot("p1", 9));
     expect(await p3).toBeNull();
     expect(useEditorStore.getState().snapshot?.document.revision).toBe(9);
+  });
+
+  it("applies one remote clip splice and resyncs when a revision is missing", async () => {
+    const snap = makeSnapshot("remote", 5);
+    useEditorStore.setState({ activeProjectId: "remote", snapshot: snap, projects: [snap.record] });
+    const track = snap.document.tracks[0];
+    const evt = {
+      base_revision: 5,
+      revision: 6,
+      updated_at: 9,
+      track_id: track.id,
+      start: 0,
+      remove: 1,
+      clips: [{ ...track.clips[0], name: "Updated" }],
+      project_id: "remote",
+      record: snap.record,
+      origin: "user" as const,
+      label: "rename",
+      affected_clip_ids: [track.clips[0].id],
+      can_undo: true,
+      can_redo: false,
+    };
+    const second = { ...track, id: "secondary", clips: [] };
+    snap.document.tracks.push(second);
+    useEditorStore.getState().receiveDelta({
+      ...evt,
+      additional: [
+        {
+          track_id: second.id,
+          start: 0,
+          remove: 0,
+          clips: [{ ...track.clips[0], id: "copy", track_id: second.id }],
+        },
+      ],
+    });
+    expect(useEditorStore.getState().snapshot?.document.tracks.slice(-1)[0]?.clips[0].id).toBe(
+      "copy"
+    );
+    expect(second.clips).toHaveLength(0);
+    expect(useEditorStore.getState().snapshot?.document.tracks[0].clips[0].name).toBe("Updated");
+    expect(snap.document.tracks[0].clips[0].name).not.toBe("Updated");
+    const req = vi
+      .spyOn(rtClient, "request")
+      .mockResolvedValueOnce(makeSnapshot("remote", 8) as never);
+    useEditorStore.getState().receiveDelta({ ...evt, base_revision: 7, revision: 8 });
+    await vi.waitFor(() => expect(useEditorStore.getState().snapshot?.document.revision).toBe(8));
+    expect(req.mock.calls[0][0]).toBe(Actions.EDITOR_PROJECT_GET);
   });
 
   it("populates and dismisses lastAgentBanner on agent updates, undo, and UI tab/gizmo toggles", async () => {

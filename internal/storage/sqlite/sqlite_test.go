@@ -31,6 +31,35 @@ func open(t *testing.T, dir string) *DB {
 	return db
 }
 
+func TestStudioQueueCountPlans(t *testing.T) {
+	db := open(t, t.TempDir())
+	defer db.Close()
+	for _, column := range []string{"project_id", "episode_id"} {
+		rows, err := db.read().Query("EXPLAIN QUERY PLAN SELECT status, COUNT(*) FROM studio_jobs WHERE "+column+" = ? GROUP BY status", "sample")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var details []string
+		for rows.Next() {
+			var id, parent, aux int
+			var detail string
+			if err := rows.Scan(&id, &parent, &aux, &detail); err != nil {
+				rows.Close()
+				t.Fatal(err)
+			}
+			details = append(details, detail)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		plan := strings.Join(details, " ")
+		if !strings.Contains(plan, "COVERING INDEX") || strings.Contains(plan, "TEMP B-TREE") {
+			t.Errorf("%s: %s", column, plan)
+		}
+	}
+}
+
 func TestMigrationsAreIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	db := open(t, dir)

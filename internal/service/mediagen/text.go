@@ -199,7 +199,7 @@ func (s *Service) genOpenAIChatText(
 			for _, img := range images {
 				parts = append(parts, map[string]any{
 					"type":      "image_url",
-					"image_url": map[string]any{"url": img.DataURI},
+					"image_url": map[string]any{"url": img.dataURI()},
 				})
 			}
 			msgs = append(msgs, map[string]any{"role": "user", "content": parts})
@@ -289,7 +289,7 @@ func (s *Service) genOpenAIResponsesText(
 	content := make([]map[string]any, 0, len(images)+1)
 	content = append(content, map[string]any{"type": "input_text", "text": req.UserPrompt})
 	for _, img := range images {
-		content = append(content, map[string]any{"type": "input_image", "image_url": img.DataURI})
+		content = append(content, map[string]any{"type": "input_image", "image_url": img.dataURI()})
 	}
 	payload := map[string]any{
 		"model":             t.modelID,
@@ -384,7 +384,7 @@ func (s *Service) genGeminiText(
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": img.MimeType,
-				"data":     img.Base64,
+				"data":     img.base64Text(),
 			},
 		})
 	}
@@ -498,7 +498,7 @@ func (s *Service) genAnthropicText(
 			"source": map[string]any{
 				"type":       "base64",
 				"media_type": img.MimeType,
-				"data":       img.Base64,
+				"data":       img.base64Text(),
 			},
 		})
 	}

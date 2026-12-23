@@ -21,6 +21,17 @@ import (
 
 const testToken = "secret-token"
 
+func TestPublishExceptBuildsOnlyForListeners(t *testing.T) {
+	sender := &session{id: "a"}
+	h := &Hub{events: map[string]bool{"test": true}, sessions: map[*session]struct{}{sender: {}}}
+	calls := 0
+	data := func() any { calls++; return "payload" }
+	h.PublishExcept("test", "a", data)
+	if calls != 0 {
+		t.Fatal("created duplicate event for sender")
+	}
+}
+
 type echoPayload struct {
 	Text string `json:"text"`
 }
@@ -619,5 +630,27 @@ func TestProgressBurstDoesNotDisconnectSlowClient(t *testing.T) {
 	f2, _ := c.response("echo-after")
 	if !f2.Success {
 		t.Fatalf("expected connection to remain open after progress burst, got %+v", f2.Error)
+	}
+}
+
+func TestMultiTrackNegotiation(t *testing.T) {
+	h, srv, _ := newTestHub(t, nil)
+	old := mustDial(t, srv)
+	v1 := mustDial(t, &httptest.Server{URL: srv.URL + "?editor_delta=1"})
+	v2 := mustDial(t, &httptest.Server{URL: srv.URL + "?editor_delta=2"})
+	deadline := time.Now().Add(3 * time.Second)
+	for h.ClientCount() != 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	h.PublishEditor("", func() any { return "full" }, func() (any, bool) {
+		return contracts.EditorDeltaEvent{Additional: []contracts.EditorClipSplice{{TrackID: "audio"}}}, true
+	})
+	for _, c := range []*client{old, v1} {
+		if got := c.read(); got.Event != contracts.EventEditorProjectUpdated {
+			t.Fatalf("legacy client: %+v", got)
+		}
+	}
+	if got := v2.read(); got.Event != contracts.EventEditorDelta {
+		t.Fatalf("multi-track client: %+v", got)
 	}
 }

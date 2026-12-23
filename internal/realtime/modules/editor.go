@@ -87,8 +87,13 @@ func (m Editor) Register(r *realtime.Registry) {
 		})
 
 	realtime.Handle(r, contracts.ActionEditorApplyOps,
-		func(ctx context.Context, _ *realtime.Request, p contracts.EditorApplyOpsPayload) (contracts.EditorProjectSnapshot, error) {
+		func(ctx context.Context, req *realtime.Request, p contracts.EditorApplyOpsPayload) (contracts.EditorProjectSnapshot, error) {
+			var excludeID string
+			if p.SkipSelfEvent {
+				excludeID = req.ClientID
+			}
 			snap, err := m.Service.ApplyOperations(guard(ctx), editorsvc.ApplyOpsParams{
+				ExcludeClientID:  excludeID,
 				ProjectID:        p.ProjectID,
 				ExpectedRevision: p.ExpectedRevision,
 				Origin:           p.Origin,

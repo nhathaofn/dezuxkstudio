@@ -92,18 +92,20 @@ type ProjectSnapshot struct {
 
 // ProjectUpdatedNotice describes an atomic state change broadcast via WebSocket.
 type ProjectUpdatedNotice struct {
-	ProjectID       string                       `json:"project_id"`
-	Revision        int                          `json:"revision"`
-	Origin          domaineditor.EditOrigin      `json:"origin"`
-	Label           string                       `json:"label"`
-	AffectedClipIDs []string                     `json:"affected_clip_ids"`
-	CanUndo         bool                         `json:"can_undo"`
-	CanRedo         bool                         `json:"can_redo"`
-	UndoLabel       string                       `json:"undo_label,omitempty"`
-	RedoLabel       string                       `json:"redo_label,omitempty"`
-	Document        domaineditor.ProjectDocument `json:"document"`
-	Record          domaineditor.ProjectRecord   `json:"record"`
-	CacheURLs       map[string]SignedCacheURLs   `json:"cache_urls,omitempty"`
+	Previous        *domaineditor.ProjectDocument `json:"-"`
+	ExcludeClientID string                        `json:"-"`
+	ProjectID       string                        `json:"project_id"`
+	Revision        int                           `json:"revision"`
+	Origin          domaineditor.EditOrigin       `json:"origin"`
+	Label           string                        `json:"label"`
+	AffectedClipIDs []string                      `json:"affected_clip_ids"`
+	CanUndo         bool                          `json:"can_undo"`
+	CanRedo         bool                          `json:"can_redo"`
+	UndoLabel       string                        `json:"undo_label,omitempty"`
+	RedoLabel       string                        `json:"redo_label,omitempty"`
+	Document        domaineditor.ProjectDocument  `json:"document"`
+	Record          domaineditor.ProjectRecord    `json:"record"`
+	CacheURLs       map[string]SignedCacheURLs    `json:"cache_urls,omitempty"`
 }
 
 // CreateProjectParams creates an empty standalone editor project.
@@ -119,6 +121,7 @@ type CreateProjectParams struct {
 
 // ApplyOpsParams atomically applies operations against a project with CAS revision verification.
 type ApplyOpsParams struct {
+	ExcludeClientID  string
 	ProjectID        string
 	ExpectedRevision int
 	Origin           domaineditor.EditOrigin
@@ -172,17 +175,6 @@ type ExportProjectParams struct {
 	ReframeY       *float64
 }
 
-type undoEntry struct {
-	Label  string
-	Before domaineditor.ProjectDocument
-	After  domaineditor.ProjectDocument
-}
-
-type projectHistory struct {
-	Undo []undoEntry
-	Redo []undoEntry
-}
-
 // Service manages standalone /editor projects, bounded server-side undo history, cache pipeline, and exports.
 type Service struct {
 	repo      domaineditor.Repository
@@ -208,8 +200,10 @@ type Service struct {
 	locksMu      sync.Mutex
 	projectLocks map[string]chan struct{}
 
-	histMu  sync.Mutex
-	history map[string]*projectHistory
+	histMu      sync.Mutex
+	history     map[string]*projectHistory
+	documents   documentCache
+	checkpoints checkpointQueue
 
 	cachePool *mediaCachePool
 }
@@ -259,6 +253,11 @@ func (s *Service) Close() {
 	if s.cachePool != nil {
 		s.cachePool.Close()
 	}
+	s.drainCheckpoints()
+	s.documents.clear("")
+	s.histMu.Lock()
+	clear(s.history)
+	s.histMu.Unlock()
 }
 
 // SetWorkspaceDir updates the active workspace root directory used to anchor relative paths.
@@ -489,7 +488,12 @@ func (s *Service) GetProject(ctx context.Context, idOrSlug string) (ProjectSnaps
 	}
 	defer unlock()
 
-	doc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
+	// The record may have changed while waiting for the project lock.
+	rec, err = s.repo.GetProject(ctx, rec.ID)
+	if err != nil {
+		return ProjectSnapshot{}, err
+	}
+	doc, err := s.loadDocument(ctx, rec.RootDir, rec, nil, &rec)
 	if err != nil {
 		return ProjectSnapshot{}, err
 	}
@@ -548,6 +552,7 @@ func (s *Service) DeleteProject(ctx context.Context, idOrSlug string) error {
 		return apperr.Wrap(apperr.CodeInternal, "delete project files", err)
 	}
 	s.clearHistory(rec.ID)
+	s.documents.clear(cleanRoot)
 	return s.repo.DeleteProject(ctx, rec.ID)
 }
 
@@ -972,7 +977,8 @@ func (s *Service) ApplyOperations(ctx context.Context, p ApplyOpsParams) (Projec
 	}
 	defer unlock()
 
-	doc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
+	var beforeBytes []byte
+	doc, err := s.loadDocument(ctx, rec.RootDir, rec, &beforeBytes, nil)
 	if err != nil {
 		return ProjectSnapshot{}, err
 	}
@@ -1056,7 +1062,9 @@ func (s *Service) ApplyOperations(ctx context.Context, p ApplyOpsParams) (Projec
 		ops[i] = op
 	}
 
-	beforeDoc := domaineditor.CloneDocument(doc)
+	// readProjectJSON owns this fresh document. ApplyOps edits a deep copy
+	// and replaces doc only on success, so the original is safe for undo.
+	beforeDoc := doc
 	affectedIDs, err := domaineditor.ApplyOps(&doc, ops, s.maxDim())
 	if err != nil {
 		return ProjectSnapshot{}, err
@@ -1065,7 +1073,14 @@ func (s *Service) ApplyOperations(ctx context.Context, p ApplyOpsParams) (Projec
 	now := time.Now().UnixMilli()
 	doc.Revision++
 	doc.UpdatedAt = now
-	if err := writeProjectJSON(rec.RootDir, doc); err != nil {
+	if beforeBytes == nil {
+		beforeBytes, err = json.Marshal(beforeDoc)
+		if err != nil {
+			return ProjectSnapshot{}, apperr.Wrap(apperr.CodeInternal, "encode undo document", err)
+		}
+	}
+	afterBytes, err := s.saveEdit(ctx, rec, doc)
+	if err != nil {
 		return ProjectSnapshot{}, err
 	}
 
@@ -1076,19 +1091,14 @@ func (s *Service) ApplyOperations(ctx context.Context, p ApplyOpsParams) (Projec
 	rec.UpdatedAt = now
 	updatedRec, err := s.repo.UpsertProject(ctx, rec)
 	if err != nil {
-		_ = writeProjectJSON(rec.RootDir, beforeDoc)
-		return ProjectSnapshot{}, err
+		return ProjectSnapshot{}, rollbackDocument(rec.RootDir, beforeDoc, err)
 	}
 
 	label := strings.TrimSpace(p.Label)
 	if label == "" {
 		label = string(ops[0].Op)
 	}
-	s.pushUndo(rec.ID, undoEntry{
-		Label:  label,
-		Before: beforeDoc,
-		After:  domaineditor.CloneDocument(doc),
-	})
+	s.pushUndo(rec.ID, label, beforeBytes, afterBytes)
 
 	snap := s.snapshotFor(updatedRec, doc)
 	if s.emitter != nil {
@@ -1096,6 +1106,8 @@ func (s *Service) ApplyOperations(ctx context.Context, p ApplyOpsParams) (Projec
 			ProjectID:       updatedRec.ID,
 			Revision:        doc.Revision,
 			Origin:          p.Origin,
+			ExcludeClientID: p.ExcludeClientID,
+			Previous:        &beforeDoc,
 			Label:           label,
 			AffectedClipIDs: affectedIDs,
 			CanUndo:         snap.CanUndo,
@@ -1171,17 +1183,27 @@ func (s *Service) stepHistory(ctx context.Context, projectID string, origin doma
 		return ProjectSnapshot{}, apperr.Validation("nothing to undo").WithMsg("errors.editor.nothing_to_undo", nil)
 	}
 
-	var targetDoc domaineditor.ProjectDocument
-	curBin := curDoc.MediaBin
+	version := entry.Before
 	if redo {
-		targetDoc = domaineditor.CloneDocument(entry.After)
+		version = entry.After
+	}
+	targetDoc, err := version.decode()
+	if err != nil {
+		return ProjectSnapshot{}, apperr.Wrap(apperr.CodeIntegrity, "decode edit history", err)
+	}
+	curBin := curDoc.MediaBin
+	if redo && len(curBin) > 0 {
+		before, err := entry.Before.decode()
+		if err != nil {
+			return ProjectSnapshot{}, apperr.Wrap(apperr.CodeIntegrity, "decode media history", err)
+		}
 		// If this step intentionally removed MediaBin items (OpRemoveMedia), allow Redo to remove them again.
-		afterIDs := make(map[string]bool, len(entry.After.MediaBin))
-		for _, it := range entry.After.MediaBin {
+		afterIDs := make(map[string]bool, len(targetDoc.MediaBin))
+		for _, it := range targetDoc.MediaBin {
 			afterIDs[it.ID] = true
 		}
 		removedByStep := make(map[string]bool)
-		for _, it := range entry.Before.MediaBin {
+		for _, it := range before.MediaBin {
 			if !afterIDs[it.ID] {
 				removedByStep[it.ID] = true
 			}
@@ -1195,8 +1217,6 @@ func (s *Service) stepHistory(ctx context.Context, projectID string, origin doma
 			}
 			curBin = filtered
 		}
-	} else {
-		targetDoc = domaineditor.CloneDocument(entry.Before)
 	}
 	// Preserve any cache fields computed after the snapshot was originally captured,
 	// and retain newly imported MediaBin items missing from the historical snapshot.
@@ -1208,7 +1228,7 @@ func (s *Service) stepHistory(ctx context.Context, projectID string, origin doma
 	now := time.Now().UnixMilli()
 	targetDoc.Revision = curDoc.Revision + 1
 	targetDoc.UpdatedAt = now
-	if err := writeProjectJSON(rec.RootDir, targetDoc); err != nil {
+	if _, err := s.saveEdit(ctx, rec, targetDoc); err != nil {
 		return ProjectSnapshot{}, err
 	}
 
@@ -1219,8 +1239,7 @@ func (s *Service) stepHistory(ctx context.Context, projectID string, origin doma
 	rec.UpdatedAt = now
 	updatedRec, err := s.repo.UpsertProject(ctx, rec)
 	if err != nil {
-		_ = writeProjectJSON(rec.RootDir, curDoc)
-		return ProjectSnapshot{}, err
+		return ProjectSnapshot{}, rollbackDocument(rec.RootDir, curDoc, err)
 	}
 
 	s.commitHistoryStep(rec.ID, redo)
@@ -1464,8 +1483,7 @@ func (s *Service) ImportMedia(ctx context.Context, p ImportMediaParams) (Project
 	rec.UpdatedAt = now
 	updatedRec, err := s.repo.UpsertProject(ctx, rec)
 	if err != nil {
-		_ = writeProjectJSON(rec.RootDir, beforeDoc)
-		return ProjectSnapshot{}, nil, err
+		return ProjectSnapshot{}, nil, rollbackDocument(rec.RootDir, beforeDoc, err)
 	}
 
 	s.enqueueMediaBinCache(updatedRec, newlyAdded)
@@ -1837,92 +1855,6 @@ func (s *Service) snapshotFor(rec domaineditor.ProjectRecord, doc domaineditor.P
 	}
 }
 
-func (s *Service) pushUndo(projectID string, e undoEntry) {
-	maxHist := s.editorCfg.MaxUndoHistory
-	if maxHist <= 0 {
-		maxHist = config.Default(config.ModeDesktop).Editor.MaxUndoHistory
-	}
-	s.histMu.Lock()
-	defer s.histMu.Unlock()
-	h, ok := s.history[projectID]
-	if !ok {
-		h = &projectHistory{}
-		s.history[projectID] = h
-	}
-	h.Undo = append(h.Undo, e)
-	if len(h.Undo) > maxHist {
-		h.Undo = h.Undo[len(h.Undo)-maxHist:]
-	}
-	h.Redo = nil
-}
-
-func (s *Service) peekHistory(projectID string, redo bool) (undoEntry, bool) {
-	s.histMu.Lock()
-	defer s.histMu.Unlock()
-	h := s.history[projectID]
-	if h == nil {
-		return undoEntry{}, false
-	}
-	if redo {
-		if len(h.Redo) == 0 {
-			return undoEntry{}, false
-		}
-		return h.Redo[len(h.Redo)-1], true
-	}
-	if len(h.Undo) == 0 {
-		return undoEntry{}, false
-	}
-	return h.Undo[len(h.Undo)-1], true
-}
-
-func (s *Service) commitHistoryStep(projectID string, redo bool) {
-	s.histMu.Lock()
-	defer s.histMu.Unlock()
-	h := s.history[projectID]
-	if h == nil {
-		return
-	}
-	if redo {
-		if len(h.Redo) == 0 {
-			return
-		}
-		last := h.Redo[len(h.Redo)-1]
-		h.Redo = h.Redo[:len(h.Redo)-1]
-		h.Undo = append(h.Undo, last)
-		return
-	}
-	if len(h.Undo) == 0 {
-		return
-	}
-	last := h.Undo[len(h.Undo)-1]
-	h.Undo = h.Undo[:len(h.Undo)-1]
-	h.Redo = append(h.Redo, last)
-}
-
-func (s *Service) historyFlags(projectID string) (canUndo, canRedo bool, undoLabel, redoLabel string) {
-	s.histMu.Lock()
-	defer s.histMu.Unlock()
-	h := s.history[projectID]
-	if h == nil {
-		return false, false, "", ""
-	}
-	if n := len(h.Undo); n > 0 {
-		canUndo = true
-		undoLabel = h.Undo[n-1].Label
-	}
-	if n := len(h.Redo); n > 0 {
-		canRedo = true
-		redoLabel = h.Redo[n-1].Label
-	}
-	return canUndo, canRedo, undoLabel, redoLabel
-}
-
-func (s *Service) clearHistory(projectID string) {
-	s.histMu.Lock()
-	delete(s.history, projectID)
-	s.histMu.Unlock()
-}
-
 func (s *Service) allocateUniqueSlug(ctx context.Context, base string) (string, error) {
 	if base == "" {
 		base = "project"
@@ -1968,38 +1900,11 @@ func ensureProjectDirs(projRoot string) error {
 	return nil
 }
 
-func (s *Service) readProjectJSON(ctx context.Context, projRoot string, rec domaineditor.ProjectRecord) (domaineditor.ProjectDocument, error) {
-	p := filepath.Join(filepath.Clean(projRoot), projectFileName)
-	if s.hasFileGuard(ctx) {
-		if err := s.checkFile(ctx, p, false); err != nil {
-			return domaineditor.ProjectDocument{}, err
-		}
-	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		if os.IsNotExist(err) {
-			doc := domaineditor.NewEmptyDocument(rec.Width, rec.Height, rec.FPS)
-			return doc, nil
-		}
-		return domaineditor.ProjectDocument{}, apperr.Wrap(apperr.CodeInternal, "read project.json", err)
-	}
-	var doc domaineditor.ProjectDocument
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return domaineditor.ProjectDocument{}, apperr.Wrap(apperr.CodeIntegrity, "corrupt project.json", err)
-	}
-	if err := domaineditor.ValidateAndNormalize(&doc, s.maxDim()); err != nil {
-		return domaineditor.ProjectDocument{}, err
-	}
-	if s.hasFileGuard(ctx) {
-		s.sanitizeDocumentPaths(ctx, rec.ID, &doc, "")
-	}
-	return doc, nil
-}
-
-func (s *Service) sanitizeDocumentPaths(ctx context.Context, projectID string, doc *domaineditor.ProjectDocument, relBase string) {
+func (s *Service) sanitizeDocumentPaths(ctx context.Context, projectID string, doc *domaineditor.ProjectDocument, relBase string) bool {
 	if doc == nil {
-		return
+		return false
 	}
+	changed := false
 	guardActive := s.hasFileGuard(ctx)
 	resolveAndCheck := func(raw string) (string, bool) {
 		var anchored string
@@ -2010,18 +1915,23 @@ func (s *Service) sanitizeDocumentPaths(ctx context.Context, projectID string, d
 			anchored, err = s.anchorPath(ctx, raw)
 		}
 		if err != nil {
+			changed = true
 			return "", false
 		}
 		if guardActive {
 			if cErr := s.checkFile(ctx, anchored, false); cErr != nil {
+				changed = true
 				return "", false
 			}
+		}
+		if anchored != raw {
+			changed = true
 		}
 		return anchored, true
 	}
 
 	strippedMediaIDs := make(map[string]bool)
-	keptBin := make([]domaineditor.MediaItem, 0, len(doc.MediaBin))
+	keptBin := doc.MediaBin[:0]
 	for _, it := range doc.MediaBin {
 		if strings.TrimSpace(it.MediaPath) != "" {
 			anchored, ok := resolveAndCheck(it.MediaPath)
@@ -2036,10 +1946,11 @@ func (s *Service) sanitizeDocumentPaths(ctx context.Context, projectID string, d
 		}
 		keptBin = append(keptBin, it)
 	}
+	clear(doc.MediaBin[len(keptBin):])
 	doc.MediaBin = keptBin
 
 	for ti := range doc.Tracks {
-		keptClips := make([]domaineditor.Clip, 0, len(doc.Tracks[ti].Clips))
+		keptClips := doc.Tracks[ti].Clips[:0]
 		for _, cl := range doc.Tracks[ti].Clips {
 			if cl.Grade != nil && strings.TrimSpace(cl.Grade.LUTPath) != "" {
 				anchoredLUT, ok := resolveAndCheck(cl.Grade.LUTPath)
@@ -2070,20 +1981,10 @@ func (s *Service) sanitizeDocumentPaths(ctx context.Context, projectID string, d
 			}
 			keptClips = append(keptClips, cl)
 		}
+		clear(doc.Tracks[ti].Clips[len(keptClips):])
 		doc.Tracks[ti].Clips = keptClips
 	}
-}
-
-func writeProjectJSON(projRoot string, doc domaineditor.ProjectDocument) error {
-	data, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return apperr.Wrap(apperr.CodeInternal, "encode project.json", err)
-	}
-	p := filepath.Join(filepath.Clean(projRoot), projectFileName)
-	if err := fsutil.WriteFileAtomic(p, data, 0o644); err != nil {
-		return apperr.Wrap(apperr.CodeInternal, "write project.json", err)
-	}
-	return nil
+	return changed
 }
 
 func dimensionsFromAspectRatio(ar string) (int, int) {

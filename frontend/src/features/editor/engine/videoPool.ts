@@ -1,11 +1,16 @@
+import { indexClips } from "../core/clipIndex";
 import type { Clip, ProjectDocument } from "../../../contracts/generated";
 import { mapTimelineOffsetToSourceMs } from "../core/looks";
 import { editorAudioEngine } from "./webAudioEngine";
 
 const FRAME_BUCKET_MS = 250;
 const MAX_FRAME_BUCKETS_PER_CLIP = 24;
+// Budget for RGBA seek previews only. Live video retains source resolution.
+const FRAME_CACHE_BYTES_PER_CLIP = 32 * 1024 * 1024;
 const MAX_NEAREST_BUCKET_DISTANCE = 4;
 const MAX_FILMSTRIPS = 24;
+const MAX_IDLE_IMAGES = 8;
+const MAX_IDLE_AUDIO = 4;
 
 type CachedFrameEntry = ImageBitmap | HTMLCanvasElement;
 
@@ -72,6 +77,7 @@ export class EditorVideoPool {
   private audios = new Map<string, HTMLAudioElement>();
   private audioUrls = new Map<string, string>();
 
+  private frameImages = new Set<string>();
   private images = new Map<string, HTMLImageElement>();
   private imageUrls = new Map<string, string>();
   private imageCleanup = new Map<string, () => void>();
@@ -98,7 +104,9 @@ export class EditorVideoPool {
   }
 
   getImage(clipId: string): HTMLImageElement | undefined {
-    return this.images.get(clipId);
+    const img = this.images.get(clipId);
+    if (img) this.frameImages.add(clipId);
+    return img;
   }
 
   getAudio(clipId: string): HTMLAudioElement | undefined {
@@ -243,6 +251,8 @@ export class EditorVideoPool {
   acquireAudio(clipId: string, url: string): HTMLAudioElement {
     const existing = this.audios.get(clipId);
     if (existing && this.audioUrls.get(clipId) === url) {
+      this.audios.delete(clipId);
+      this.audios.set(clipId, existing);
       return existing;
     }
     if (existing) {
@@ -259,8 +269,11 @@ export class EditorVideoPool {
   }
 
   acquireImage(clipId: string, url: string): HTMLImageElement {
+    this.frameImages.add(clipId);
     const existing = this.images.get(clipId);
     if (existing && this.imageUrls.get(clipId) === url) {
+      this.images.delete(clipId);
+      this.images.set(clipId, existing);
       return existing;
     }
     if (existing) {
@@ -348,6 +361,8 @@ export class EditorVideoPool {
     if (vid.seeking || vid.videoWidth <= 0 || vid.videoHeight <= 0 || vid.readyState < 2) return;
     if (typeof document === "undefined") return;
 
+    const bytes = vid.videoWidth * vid.videoHeight * 4;
+    if (bytes > FRAME_CACHE_BYTES_PER_CLIP) return;
     const bucket = Math.floor(
       Math.max(0, Number.isFinite(sourceTimeMs) ? sourceTimeMs : 0) / FRAME_BUCKET_MS
     );
@@ -374,12 +389,20 @@ export class EditorVideoPool {
       return;
     }
 
-    while (clipCache.size >= MAX_FRAME_BUCKETS_PER_CLIP) {
+    let used = 0;
+    for (const frame of clipCache.values()) used += frame.width * frame.height * 4;
+    while (
+      clipCache.size >= MAX_FRAME_BUCKETS_PER_CLIP ||
+      used + bytes > FRAME_CACHE_BYTES_PER_CLIP
+    ) {
       const oldestKey = clipCache.keys().next().value;
       if (oldestKey === undefined) break;
       const evicted = clipCache.get(oldestKey);
       clipCache.delete(oldestKey);
-      if (evicted) closeCachedFrame(evicted);
+      if (evicted) {
+        used -= evicted.width * evicted.height * 4;
+        closeCachedFrame(evicted);
+      }
     }
     clipCache.set(bucket, canvas);
 
@@ -578,20 +601,20 @@ export class EditorVideoPool {
 
   /** Pre-warms decoders for upcoming video/image clips within [timeMs - 500, timeMs + 3500]. */
   prewarmAround(
-    doc: ProjectDocument | null,
+    doc: Pick<ProjectDocument, "tracks"> | null,
     timeMs: number,
     resolveUrl: (clip: Clip) => string,
     windowBeforeMs = 500,
     windowAfterMs = 3500
   ): void {
     if (!doc) return;
+    this.frameImages.clear();
     const lo = Math.max(0, timeMs - windowBeforeMs);
     const hi = timeMs + windowAfterMs;
     for (const tr of doc.tracks) {
       if (tr.kind !== "video" || tr.hidden) continue;
-      for (const cl of tr.clips) {
+      for (const cl of indexClips(tr.clips).overlapping(lo, hi)) {
         const end = cl.start_ms + cl.duration_ms;
-        if (end < lo || cl.start_ms > hi) continue;
         // Skip clips already active right under the playhead; render loop handles them.
         if (timeMs >= cl.start_ms && timeMs < end) continue;
         const url = resolveUrl(cl);
@@ -613,10 +636,15 @@ export class EditorVideoPool {
         vid.pause();
       }
     }
-    for (const [cid, aud] of this.audios.entries()) {
-      if (!activeAudioIds.has(cid) && !aud.paused) {
-        aud.pause();
-      }
+    // Keep currently visible, transitioning and prewarmed images. Bound only idle elements.
+    for (const cid of this.images.keys()) {
+      if (this.images.size <= this.frameImages.size + MAX_IDLE_IMAGES) break;
+      if (!this.frameImages.has(cid)) this.disposeImage(cid);
+    }
+    for (const [cid, aud] of this.audios) {
+      if (activeAudioIds.has(cid)) continue;
+      if (this.audios.size > activeAudioIds.size + MAX_IDLE_AUDIO) this.disposeAudio(cid);
+      else if (!aud.paused) aud.pause();
     }
   }
 
@@ -734,5 +762,6 @@ export class EditorVideoPool {
       this.filmstripScratch = null;
     }
     this.activePinnedVideoIds.clear();
+    this.frameImages.clear();
   }
 }

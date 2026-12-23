@@ -1,8 +1,6 @@
 import React, { Suspense, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
-import { AgentDrawer } from "../features/agent/AgentDrawer";
-import { MediaLibraryDrawer } from "../features/media/MediaLibraryDrawer";
 import { useAgentDrawerStore } from "../features/agent/useAgentDrawerStore";
 import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
 import { useScreenContextStore } from "../features/agent/screenContext";
@@ -16,7 +14,17 @@ import { AppHeader } from "./AppHeader";
 import { StatusBanner } from "./StatusBanner";
 import { appConfig } from "../config/appConfig";
 
+const AgentDrawer = React.lazy(async () => ({
+  default: (await import("../features/agent/AgentDrawer")).AgentDrawer,
+}));
+
+const MediaLibraryDrawer = React.lazy(async () => ({
+  default: (await import("../features/media/MediaLibraryDrawer")).MediaLibraryDrawer,
+}));
+
 export const MainLayout: React.FC = () => {
+  const showAgentDrawer = useAgentDrawerStore((s) => s.panelOpen);
+  const showMediaLibraryDrawer = useMediaLibraryStore((s) => s.drawerOpen);
   const { pathname } = useLocation();
   const connected = useConnectionStore((s) => s.status === "connected");
   const sysMode = useSystemStore((s) => s.info?.mode);
@@ -72,8 +80,16 @@ export const MainLayout: React.FC = () => {
             <Outlet />
           </Suspense>
         </main>
-        <AgentDrawer />
-        <MediaLibraryDrawer />
+        {showAgentDrawer && (
+          <Suspense fallback={null}>
+            <AgentDrawer />
+          </Suspense>
+        )}
+        {showMediaLibraryDrawer && (
+          <Suspense fallback={null}>
+            <MediaLibraryDrawer />
+          </Suspense>
+        )}
         {showOnboarding && <WorkspaceOnboardingDialog />}
       </div>
     </div>

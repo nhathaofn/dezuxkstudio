@@ -98,9 +98,10 @@ type wsClient struct {
 	seq  int
 }
 
-func (h *harness) dial() *wsClient {
+func (h *harness) dial() *wsClient { return h.dialQuery("") }
+func (h *harness) dialQuery(query string) *wsClient {
 	h.t.Helper()
-	conn, _, err := websocket.Dial(context.Background(), h.core.WSURL(), &websocket.DialOptions{
+	conn, _, err := websocket.Dial(context.Background(), h.core.WSURL()+query, &websocket.DialOptions{
 		Subprotocols: []string{contracts.ProtocolVersion, contracts.AuthSubprotocolPrefix + h.token},
 	})
 	if err != nil {
@@ -2116,7 +2117,9 @@ func TestEditorWebSocketRoundTrip(t *testing.T) {
 	}
 
 	// Valid apply_ops at revision 2 adds a solid clip on v1.
-	validApplyResp, _ := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+	clientDelta := h.dialQuery("?editor_delta=1")
+	validApplyResp, ownFrames := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		SkipSelfEvent:    true,
 		ProjectID:        studioEdID,
 		ExpectedRevision: impOut.Snapshot.Document.Revision,
 		Origin:           domaineditor.OriginUser,
@@ -2129,6 +2132,11 @@ func TestEditorWebSocketRoundTrip(t *testing.T) {
 			},
 		},
 	})
+	for _, frame := range ownFrames {
+		if frame.Event == contracts.EventEditorProjectUpdated {
+			t.Fatal("duplicate project update sent to requesting client")
+		}
+	}
 	if !validApplyResp.Success {
 		t.Fatalf("editor:apply_ops failed: %+v", validApplyResp.Error)
 	}
@@ -2140,6 +2148,13 @@ func TestEditorWebSocketRoundTrip(t *testing.T) {
 		t.Fatalf("expected revision 3, got %d", afterSolid.Document.Revision)
 	}
 	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	deltaFrame := clientDelta.waitForEvent(contracts.EventEditorDelta, 5*time.Second)
+	var delta contracts.EditorDeltaEvent
+	if err := json.Unmarshal(deltaFrame.Data, &delta); err != nil || delta.BaseRevision != 2 || delta.Revision != 3 || delta.TrackID != "v1" || len(delta.Clips) != 1 || delta.Clips[0].ID != "e2e-solid" {
+		t.Fatalf("unexpected clip delta: %+v %v", delta, err)
+	}
+	_ = clientDelta.conn.CloseNow()
 
 	// MCP agent edit (broadcast origin:"agent") + User WS editor:undo with CAS expected_revision.
 	mcpCtx := context.Background()

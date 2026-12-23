@@ -483,7 +483,7 @@ func TestWaitForQueueJobScanExceedsDefaultListLimit(t *testing.T) {
 	ctx := context.Background()
 	svc, db, _ := newTier123TestService(t, true, func(cfg *config.StudioConfig) {
 		cfg.DefaultListLimit = 3
-		cfg.WorkflowPlanJobScanLimit = 50
+		cfg.WorkflowPlanJobScanLimit = 2
 		cfg.QueueWaitMaxDuration = 150 * time.Millisecond
 		cfg.QueueWaitPollInterval = 40 * time.Millisecond
 	})
@@ -534,8 +534,16 @@ func TestWaitForQueueJobScanExceedsDefaultListLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WaitForQueue(1): %v", err)
 	}
-	if !res1.TimedOut || res1.AllDone || res1.PendingCount != 2 || res1.FailedCount != 1 || res1.SucceededCount != 3 || len(res1.Jobs) != 6 {
+	if !res1.TimedOut || res1.AllDone || res1.PendingCount != 2 || res1.FailedCount != 1 || res1.SucceededCount != 3 || len(res1.Jobs) != 2 {
 		t.Fatalf("unexpected WaitForQueue(1) result: %+v", res1)
+	}
+
+	selected, err := svc.WaitForQueue(ctx, contracts.StudioQueueWaitPayload{EpisodeID: epID, JobIDs: []string{queuedJobs[0].ID, queuedJobs[0].ID}})
+	if err != nil || !selected.TimedOut || selected.PendingCount != 1 || len(selected.Jobs) != 1 || selected.Jobs[0].ID != queuedJobs[0].ID {
+		t.Fatalf("old job: %+v, %v", selected, err)
+	}
+	if _, err := svc.WaitForQueue(ctx, contracts.StudioQueueWaitPayload{EpisodeID: epID, JobIDs: []string{"missing"}}); err == nil {
+		t.Fatal("missing job reported complete")
 	}
 
 	// 2. Complete the older queued jobs and verify WaitForQueue observes all 6 jobs finished.
@@ -551,7 +559,24 @@ func TestWaitForQueueJobScanExceedsDefaultListLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WaitForQueue(2): %v", err)
 	}
-	if res2.TimedOut || !res2.AllDone || res2.PendingCount != 0 || res2.FailedCount != 1 || res2.SucceededCount != 5 || len(res2.Jobs) != 6 {
+	if res2.TimedOut || !res2.AllDone || res2.PendingCount != 0 || res2.FailedCount != 1 || res2.SucceededCount != 5 || len(res2.Jobs) != 2 {
 		t.Fatalf("unexpected WaitForQueue(2) result: %+v", res2)
+	}
+
+	paused, err := repo.CreateJob(ctx, domainstudio.Job{
+		ProjectID: projID, EpisodeID: epID, JobKind: domainstudio.JobVideo,
+		IdempotencyKey: "wait-paused", Status: domainstudio.JobPaused, CreatedAt: baseTime - 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res3, err := svc.WaitForQueue(ctx, contracts.StudioQueueWaitPayload{JobIDs: []string{paused.ID}})
+	if err != nil || res3.AllDone || res3.TimedOut || res3.PausedCount != 1 {
+		t.Fatalf("paused job: %+v, %v", res3, err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := svc.WaitForQueue(canceled, contracts.StudioQueueWaitPayload{EpisodeID: epID}); err == nil {
+		t.Fatal("expected cancellation")
 	}
 }

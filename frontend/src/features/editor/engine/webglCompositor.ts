@@ -378,6 +378,7 @@ export class WebGL2Renderer implements PreviewRenderer {
   private lutTextures = new Map<ParsedCubeLUT, WebGLTexture>();
   private textCanvas: HTMLCanvasElement | null = null;
   private lastTextKey = "";
+  private textTex: WebGLTexture | null = null;
   private texW = 0;
   private texH = 0;
   private fromTexW = 0;
@@ -440,22 +441,35 @@ export class WebGL2Renderer implements PreviewRenderer {
     this.canvas = canvas;
     this.gl = gl;
     this.onContextLostCallback = typeof options === "function" ? options : options?.onContextLost;
+    try {
+      this.initGLResources();
+    } catch (err) {
+      this.dispose();
+      throw err;
+    }
     canvas.addEventListener("webglcontextlost", this.onContextLost);
     canvas.addEventListener("webglcontextrestored", this.onContextRestored);
-    this.initGLResources();
   }
 
   private initGLResources(): void {
     const gl = this.gl;
     const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SRC);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
-    const prog = gl.createProgram();
-    if (!prog) throw new Error("Failed to create WebGL2 program");
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
+    let fs: WebGLShader | undefined;
+    let prog: WebGLProgram | null = null;
+    try {
+      fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+      prog = gl.createProgram();
+      if (!prog) throw new Error("Failed to create WebGL2 program");
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+    } catch (err) {
+      if (prog) gl.deleteProgram(prog);
+      throw err;
+    } finally {
+      gl.deleteShader(vs);
+      if (fs) gl.deleteShader(fs);
+    }
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       const msg = gl.getProgramInfoLog(prog) || "WebGL2 link failed";
       gl.deleteProgram(prog);
@@ -506,6 +520,7 @@ export class WebGL2Renderer implements PreviewRenderer {
     this.texH = 0;
     this.fromTexW = 1;
     this.fromTexH = 1;
+    this.textTex = null;
     this.lastTextKey = "";
 
     if (gl.TEXTURE_3D && typeof gl.texImage3D === "function") {
@@ -776,7 +791,8 @@ export class WebGL2Renderer implements PreviewRenderer {
           layer.kind === "caption" && layer.caption
             ? `cap:${this.width}x${this.height}:${layer.caption.block.id}:${layer.caption.block.text}:${layer.caption.activeWordIndex}:${JSON.stringify(layer.caption.style)}`
             : `txt:${this.width}x${this.height}:${JSON.stringify(layer.textStyle)}`;
-        if (sizeChanged || nextTextKey !== this.lastTextKey) {
+        const redraw = sizeChanged || nextTextKey !== this.lastTextKey;
+        if (redraw) {
           const tctx = this.textCanvas.getContext("2d");
           if (!tctx) continue;
           tctx.clearRect(0, 0, this.width, this.height);
@@ -794,17 +810,25 @@ export class WebGL2Renderer implements PreviewRenderer {
         gl.uniform1i(this.uHasFromTex, 0);
         this.applyUniformDefaults(gl);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.tex);
-        if (
-          this.texW === this.width &&
-          this.texH === this.height &&
-          typeof gl.texSubImage2D === "function"
-        ) {
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
-        } else {
+        // Separate texture so drawing video underneath does not invalidate a static overlay.
+        if (!this.textTex) {
+          this.textTex = gl.createTexture();
+          if (!this.textTex) continue;
+          gl.bindTexture(gl.TEXTURE_2D, this.textTex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
-          this.texW = this.width;
-          this.texH = this.height;
+        } else {
+          gl.bindTexture(gl.TEXTURE_2D, this.textTex);
+          if (redraw) {
+            if (!sizeChanged && typeof gl.texSubImage2D === "function") {
+              gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
+            } else {
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
+            }
+          }
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (layer.source && layer.sourceWidth && layer.sourceHeight) {
@@ -847,6 +871,10 @@ export class WebGL2Renderer implements PreviewRenderer {
     if (this.tex) {
       gl.deleteTexture(this.tex);
       this.tex = null;
+    }
+    if (this.textTex) {
+      gl.deleteTexture(this.textTex);
+      this.textTex = null;
     }
     if (this.fromTex) {
       gl.deleteTexture(this.fromTex);
@@ -919,7 +947,8 @@ export function createPreviewRenderer(
         return new WebGL2Renderer(canvas, gl, { onContextLost });
       }
     } catch {
-      // Fall back cleanly to 2D Canvas compositor.
+      // A canvas with a WebGL context cannot also acquire 2D. Ask the viewer to remount it.
+      onContextLost?.();
     }
   }
   return new Canvas2DFallbackRenderer(canvas);

@@ -128,14 +128,56 @@ func (h *Hub) Actions() []string { return h.registry.Names() }
 
 // Publish broadcasts a declared event to every session (implements events.Publisher).
 func (h *Hub) Publish(event string, data any) {
+	h.PublishExcept(event, "", func() any { return data })
+}
+
+// PublishExcept skips the requesting session when its response already carries the event data.
+func (h *Hub) PublishExcept(event, excludeID string, buildData func() any) {
 	if !h.events[event] {
 		h.log.Error("realtime: publish of undeclared event dropped", "event", event)
 		return
 	}
-	sessions := h.snapshot()
+	sessions := h.snapshot(excludeID)
 	if len(sessions) == 0 {
 		return
 	}
+	h.broadcast(sessions, event, buildData())
+}
+
+func (h *Hub) PublishEditor(exclude string, full func() any, delta func() (any, bool)) {
+	var legacy, modern []*session
+	for _, s := range h.snapshot(exclude) {
+		if s.editorDelta {
+			modern = append(modern, s)
+		} else {
+			legacy = append(legacy, s)
+		}
+	}
+	if len(modern) > 0 {
+		if payload, ok := delta(); ok {
+			if d, ok := payload.(contracts.EditorDeltaEvent); ok && len(d.Additional) > 0 {
+				eligible := modern[:0]
+				for _, s := range modern {
+					if s.multiDelta {
+						eligible = append(eligible, s)
+					} else {
+						legacy = append(legacy, s)
+					}
+				}
+				modern = eligible
+			}
+			if len(modern) > 0 {
+				h.broadcast(modern, contracts.EventEditorDelta, payload)
+			}
+		} else {
+			legacy = append(legacy, modern...)
+		}
+	}
+	if len(legacy) > 0 {
+		h.broadcast(legacy, contracts.EventEditorProjectUpdated, full())
+	}
+}
+func (h *Hub) broadcast(sessions []*session, event string, data any) {
 	// Marshal once for all connected subscribers instead of repeating per session.
 	payload, err := json.Marshal(contracts.EventMessage{
 		Type: contracts.MessageEvent, Event: event, Data: data, Timestamp: time.Now().UnixMilli(),
@@ -156,12 +198,14 @@ func (h *Hub) ClientCount() int {
 	return len(h.sessions)
 }
 
-func (h *Hub) snapshot() []*session {
+func (h *Hub) snapshot(excludeID string) []*session {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	out := make([]*session, 0, len(h.sessions))
 	for s := range h.sessions {
-		out = append(out, s)
+		if excludeID == "" || s.id != excludeID {
+			out = append(out, s)
+		}
 	}
 	return out
 }
@@ -188,6 +232,8 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s := newSession(newID(), h, conn)
+	s.multiDelta = r.URL.Query().Get("editor_delta") == "2"
+	s.editorDelta = s.multiDelta || r.URL.Query().Get("editor_delta") == "1"
 	if !h.register(s) {
 		_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
 		return
@@ -290,7 +336,7 @@ func (h *Hub) Close(ctx context.Context) error {
 	h.closed = true
 	h.mu.Unlock()
 	h.cancel()
-	for _, s := range h.snapshot() {
+	for _, s := range h.snapshot("") {
 		s.close(websocket.StatusGoingAway, "server shutting down")
 	}
 

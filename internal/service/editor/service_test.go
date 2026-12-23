@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -25,6 +26,61 @@ import (
 	"app/internal/service/media"
 	"app/internal/storage/sqlite"
 )
+
+func TestProjectJSONCompactAndLegacy(t *testing.T) {
+	dir := t.TempDir()
+	doc := domaineditor.NewEmptyDocument(1920, 1080, 30)
+	legacy, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, projectFileName)
+	if err := os.WriteFile(path, legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := newTestEditorService(t, t.TempDir(), nil, nil, nil)
+	defer svc.Close()
+	load := func() domaineditor.ProjectDocument {
+		got, err := svc.readProjectJSON(context.Background(), dir, domaineditor.ProjectRecord{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	before := load()
+	if err := writeProjectJSON(dir, before); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) >= len(legacy) {
+		t.Fatalf("compact size %d vs legacy %d: %v", len(raw), len(legacy), err)
+	}
+	if !reflect.DeepEqual(before, load()) {
+		t.Fatal("compact save changed project data")
+	}
+}
+
+func BenchmarkProjectEncoding(b *testing.B) {
+	doc := historyFixture(5000)
+	for _, pretty := range []bool{true, false} {
+		b.Run(fmt.Sprintf("indent=%t", pretty), func(b *testing.B) {
+			b.ReportAllocs()
+			var data []byte
+			var err error
+			for b.Loop() {
+				if pretty {
+					data, err = json.MarshalIndent(doc, "", "  ")
+				} else {
+					data, err = json.Marshal(doc)
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ReportMetric(float64(len(data)), "bytes/file")
+		})
+	}
+}
 
 type stubStudioSource struct {
 	detail contracts.StudioEpisodeDetailResult
@@ -176,6 +232,9 @@ func TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo(t *testing.T) {
 		t.Fatalf("unexpected emitted update notice: %+v", emitter.updated)
 	}
 
+	// A client can modify its returned snapshot without changing redo history.
+	afterAdd.Document.Tracks[0].Clips[0].Name = "mutated by client"
+
 	// CAS conflict must reject stale revision.
 	if _, err := svc.ApplyOperations(ctx, ApplyOpsParams{
 		ProjectID:        created.Record.ID,
@@ -202,7 +261,7 @@ func TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Redo: %v", err)
 	}
-	if len(afterRedo.Document.Tracks[0].Clips) != 1 {
+	if len(afterRedo.Document.Tracks[0].Clips) != 1 || afterRedo.Document.Tracks[0].Clips[0].Name != "Intro" {
 		t.Fatalf("expected clip restored after redo")
 	}
 

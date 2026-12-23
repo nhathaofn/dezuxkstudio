@@ -1,3 +1,4 @@
+import { usePreviewPlayback } from "./usePreviewPlayback";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -32,6 +33,7 @@ import {
   formatTimecode,
   stepFrames,
 } from "../core/timelineMath";
+import { indexClips } from "../core/clipIndex";
 import { editorClock } from "../engine/editorClock";
 import type { PreviewLayer, PreviewRenderer } from "../engine/previewRenderer";
 import { EditorVideoPool } from "../engine/videoPool";
@@ -99,6 +101,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   const poolRef = useRef<EditorVideoPool | null>(null);
   const renderScheduledRef = useRef<number | null>(null);
   const timecodeSpanRef = useRef<HTMLSpanElement>(null);
+  const statsRef = useRef<HTMLSpanElement>(null);
   const skimBadgeRef = useRef<HTMLSpanElement>(null);
   const vuFillRef = useRef<HTMLDivElement>(null);
   const lastAudioScrubMsRef = useRef<number | null>(null);
@@ -117,7 +120,10 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
     [doc]
   );
 
+  const mediaBin = doc?.media_bin;
+  const mediaById = useMemo(() => new Map(mediaBin?.map((item) => [item.id, item])), [mediaBin]);
   const stateRef = useRef({
+    mediaById,
     snapshot,
     playing,
     shuttleRate,
@@ -132,6 +138,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
 
   useEffect(() => {
     stateRef.current = {
+      mediaById,
       snapshot,
       playing,
       shuttleRate,
@@ -233,7 +240,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
           mergedClip.transition_in.duration_ms > 0 &&
           clipTimeMs < mergedClip.transition_in.duration_ms
         ) {
-          const idx = track.clips.findIndex((c) => c.id === mergedClip.id);
+          const idx = indexClips(track.clips).positions.get(mergedClip.id) ?? -1;
           const prevClip = idx > 0 ? track.clips[idx - 1] : null;
           const prevEnd = prevClip ? prevClip.start_ms + prevClip.duration_ms : -Infinity;
           if (
@@ -244,7 +251,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             const prevVid = pool.getVideo(prevClip.id);
             const prevImg = pool.getImage(prevClip.id);
             const prevMediaItem = prevClip.media_id
-              ? curDoc.media_bin.find((m) => m.id === prevClip.media_id)
+              ? s.mediaById.get(prevClip.media_id)
               : undefined;
             const prevStripUrl = prevClip.media_id
               ? s.snapshot?.cache_urls?.[prevClip.media_id]?.filmstrip_url
@@ -332,7 +339,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             }
 
             const mediaItem = mergedClip.media_id
-              ? curDoc.media_bin.find((m) => m.id === mergedClip.media_id)
+              ? s.mediaById.get(mergedClip.media_id)
               : undefined;
             const cacheUrls = mergedClip.media_id
               ? s.snapshot?.cache_urls?.[mergedClip.media_id]
@@ -405,7 +412,12 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
           audioRate
         );
         const mediaKey = mergedClip.media_id || mergedClip.id;
-        if (s.toggles.audioScrub && !editorAudioEngine.hasPcmBuffer(mediaKey)) {
+        if (
+          s.toggles.audioScrub &&
+          !mergedClip.muted &&
+          !mergedClip.reversed &&
+          !editorAudioEngine.hasPcmBuffer(mediaKey)
+        ) {
           void editorAudioEngine.decodeAudioUrl(mediaKey, url);
         }
         const targetSec = sourceTimeMs / 1000;
@@ -497,6 +509,8 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
 
   useEffect(() => {
     const pool = poolRef.current;
+    rendererRef.current?.clearLutCache?.();
+    lastAudioScrubMsRef.current = null;
     return () => {
       reframeDragCleanupRef.current?.();
       if (renderScheduledRef.current !== null) {
@@ -508,39 +522,10 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
     };
   }, [snapshot?.record.id]);
 
-  // Pre-decode active audio & media-bin PCM buffers whenever audio scrub is enabled.
-  useEffect(() => {
-    if (!doc || !toggles.audioScrub) return;
-    for (const tr of doc.tracks) {
-      if (tr.kind !== "audio") continue;
-      for (const cl of tr.clips) {
-        const mediaKey = cl.media_id || cl.id;
-        if (editorAudioEngine.hasPcmBuffer(mediaKey)) continue;
-        const url = resolveClipUrlFromState(cl);
-        if (url) {
-          void editorAudioEngine.decodeAudioUrl(mediaKey, url);
-        }
-      }
-    }
-    for (const item of doc.media_bin) {
-      if (item.kind !== "audio" && !item.has_audio) continue;
-      if (editorAudioEngine.hasPcmBuffer(item.id)) continue;
-      const proxyUrl = snapshot?.cache_urls?.[item.id]?.proxy_url;
-      const url = proxyUrl
-        ? resolveMediaHttpUrl(proxyUrl, endpoint)
-        : item.asset_id && signedAssetUrls[item.asset_id]
-          ? signedAssetUrls[item.asset_id]
-          : "";
-      if (url) {
-        void editorAudioEngine.decodeAudioUrl(item.id, url);
-      }
-    }
-  }, [doc, snapshot, toggles.audioScrub, endpoint, signedAssetUrls, resolveClipUrlFromState]);
-
   useEffect(() => {
     if (!doc) return;
     poolRef.current?.pruneToDocument(doc);
-    rendererRef.current?.resize(doc.width, doc.height);
+    if (!playing) rendererRef.current?.resize(doc.width, doc.height);
     updateImperativeTimeUI();
     scheduleRender();
   }, [
@@ -581,51 +566,17 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
     };
   }, [updateImperativeTimeUI, scheduleRender]);
 
-  // Dedicated 60fps playback rAF loop pushing zero React re-renders.
-  useEffect(() => {
-    if (!playing || !doc) {
-      editorAudioEngine.stopScrubGrains(true);
-      updateImperativeVuUI(0);
-      return;
-    }
-    editorAudioEngine.stopScrubGrains(false);
-    void editorAudioEngine.resume();
-    let rafId = 0;
-    let lastTs = performance.now();
-
-    const tick = (now: number) => {
-      const dtMs = (now - lastTs) * (stateRef.current.shuttleRate || 1);
-      lastTs = now;
-      const inPt = doc.in_point_ms ?? 0;
-      const outPt = doc.out_point_ms ?? durationMs;
-      let nextMs = editorClock.getPlayheadMs() + dtMs;
-
-      if (loopInOut && outPt > inPt && nextMs >= outPt) {
-        nextMs = inPt;
-      } else if (nextMs >= durationMs && dtMs > 0) {
-        editorClock.setPlayheadMs(durationMs, { syncStore: true });
-        renderAtTime(durationMs);
-        useEditorStore.getState().setPlaying(false);
-        return;
-      } else if (nextMs <= 0 && dtMs < 0) {
-        editorClock.setPlayheadMs(0, { syncStore: true });
-        renderAtTime(0);
-        useEditorStore.getState().setPlaying(false);
-        return;
-      }
-
-      editorClock.setPlayheadMs(nextMs, { syncStore: false });
-      renderAtTime(nextMs);
-      const db = editorAudioEngine.getMasterLevelDB();
-      updateImperativeVuUI(((db + 60) / 60) * 100);
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(rafId);
-      updateImperativeVuUI(0);
-    };
-  }, [playing, doc, durationMs, loopInOut, renderAtTime, updateImperativeVuUI]);
+  usePreviewPlayback(
+    playing,
+    doc,
+    durationMs,
+    loopInOut,
+    renderAtTime,
+    updateImperativeVuUI,
+    stateRef,
+    statsRef,
+    rendererRef
+  );
 
   const handleReframeMouseDown = useCallback(
     (downEvt: React.MouseEvent<HTMLDivElement>, boxW: number, boxH: number) => {
@@ -762,6 +713,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
         </div>
 
         <div className="editor-preview__badge-row">
+          {playing && <span ref={statsRef} className="editor-preview__pill" aria-hidden="true" />}
           <span
             ref={skimBadgeRef}
             className={`editor-preview__pill ${!playing && toggles.skim && editorClock.getSkimMs() != null ? "" : "editor-preview__pill--hidden"}`}

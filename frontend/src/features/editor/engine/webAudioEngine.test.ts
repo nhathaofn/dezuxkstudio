@@ -438,6 +438,9 @@ describe("WebAudioEngine", () => {
     } as unknown as Response);
     expect(await engine.decodeAudioUrl("too-big-hdr", "http://localhost/big.wav")).toBeNull();
     expect(engine.hasPcmBuffer("too-big-hdr")).toBe(false);
+    const fetchCount = fetchMock.mock.calls.length;
+    await engine.decodeAudioUrl("too-big-hdr", "http://localhost/big.wav");
+    expect(fetchMock).toHaveBeenCalledTimes(fetchCount);
 
     // 60MB decoded ArrayBuffer byteLength guard
     fetchMock.mockResolvedValueOnce({
@@ -530,6 +533,16 @@ describe("WebAudioEngine", () => {
     await engine.decodeAudioUrl("m-huge-2", "http://localhost/h2.mp3");
     expect(engine.hasPcmBuffer("m-huge-2")).toBe(true);
     expect(engine.hasPcmBuffer("m-huge-1")).toBe(false);
+    bigDecodeCtx.decodeAudioData.mockImplementationOnce(
+      async () => ({ length: 10_000_000, numberOfChannels: 2 }) as AudioBuffer
+    );
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      headers: new Headers(),
+      arrayBuffer: async () => new ArrayBuffer(20),
+    } as Response);
+    expect(await engine.decodeAudioUrl("over-budget", "http://localhost/huge.mp3")).toBeNull();
+    expect(engine.hasPcmBuffer("m-huge-2")).toBe(true);
 
     engine.dispose();
   });

@@ -27,6 +27,15 @@ vars:
   WAILS_TAGS: '{{if eq OS "linux"}}webkit2_41{{end}}'
 
 tasks:
+  perf:quick:
+    cmds:
+      - python scripts/performance.py quick {{.CLI_ARGS}}
+  perf:full:
+    cmds:
+      - python scripts/performance.py full {{.CLI_ARGS}}
+  perf:soak:
+    cmds:
+      - python scripts/performance.py soak {{.CLI_ARGS}}
   default:
     cmds: [task --list]
 

@@ -8,6 +8,24 @@ describe("EditorVideoPool", () => {
     vi.restoreAllMocks();
   });
 
+  it("releases idle images and audio while keeping the active clips", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const pool = new EditorVideoPool();
+    for (let i = 0; i < 15; i++) {
+      pool.acquireAudio("a" + i, "audio" + i);
+      pool.acquireImage("i" + i, "image" + i);
+    }
+    pool.prewarmAround({ tracks: [] }, 0, () => "");
+    const img = pool.getImage("i0");
+    pool.pauseInactive(new Set(), new Set(["a0"]));
+    expect(pool.getAudio("a0")).toBeDefined();
+    expect(pool.getAudio("a1")).toBeUndefined();
+    expect(pool.getImage("i0")).toBe(img);
+    expect(pool.getImage("i1")).toBeUndefined();
+    pool.disposeAll();
+  });
+
   it("coalesces rapid seeks while vid.seeking is true and flushes latest target on seeked", () => {
     const onFrameReady = vi.fn();
     const pool = new EditorVideoPool({ onFrameReady });
@@ -232,6 +250,16 @@ describe("EditorVideoPool", () => {
     const seekHit = pool.resolveVideoDrawSource(clip, vid, 25 * 250 + 50);
     expect(seekHit).not.toBeNull();
     expect(seekHit?.width).toBe(320);
+
+    // One UHD frame fits in the per-clip byte budget. Two must evict the first.
+    seeking = false;
+    Object.defineProperty(vid, "videoWidth", { get: () => 3840, configurable: true });
+    Object.defineProperty(vid, "videoHeight", { get: () => 2160, configurable: true });
+    pool.captureFrameBucket("bmp-1", vid, 7000);
+    pool.captureFrameBucket("bmp-1", vid, 7250);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(closedBitmaps[26]).toHaveBeenCalledTimes(1);
+    expect(closedBitmaps[27]).not.toHaveBeenCalled();
 
     // disposeVideo cancels active rVFC handle and closes all remaining cached bitmaps
     const activeHandle = [...rVFCCallbacks.keys()][0];

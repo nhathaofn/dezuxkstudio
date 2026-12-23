@@ -31,7 +31,8 @@ func getFloatBuffer(capacity int) *[]float64 {
 }
 
 func putFloatBuffer(buf *[]float64) {
-	if buf == nil {
+	// Do not retain exceptional scratch buffers larger than 8 MiB per pool entry.
+	if buf == nil || cap(*buf) > 1<<20 {
 		return
 	}
 	*buf = (*buf)[:0]

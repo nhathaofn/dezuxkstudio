@@ -919,7 +919,8 @@ func renderSingleWindow(
 	durSec := float64(w.EndMs-w.StartMs) / 1000.0
 	args := []string{"-y", "-progress", "pipe:1"}
 	args = append(args, plan.InputArgs...)
-	args = append(args, "-filter_complex_script", filterPath)
+	filterArg := len(args)
+	args = append(args, "-/filter_complex", filterPath)
 	if settings.IsAudioOnly {
 		args = append(args, "-vn", "-map", "[aout]", "-t", fmtSec(durSec))
 	} else {
@@ -936,6 +937,11 @@ func renderSingleWindow(
 	totalUs := (w.EndMs - w.StartMs) * 1000
 	opts := runner.FFmpegPipeProgressOptions(runCtx, totalUs, "editor.progress.exporting", "Exporting media")
 	res, err := runner.RunWithOptions(runCtx, ffmpegPath, args, opts)
+	// Older builds reject file-valued options before opening any inputs.
+	if err != nil && res != nil && strings.Contains(res.Stderr, "Unrecognized option '/filter_complex'") {
+		args[filterArg] = "-filter_complex_script"
+		res, err = runner.RunWithOptions(runCtx, ffmpegPath, args, opts)
+	}
 	if err != nil {
 		stderrTail := ""
 		if res != nil && res.Stderr != "" {

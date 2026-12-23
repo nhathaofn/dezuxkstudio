@@ -71,7 +71,9 @@ export class ConnectionManager {
 
     let ws: WebSocket;
     try {
-      ws = new WebSocket(this.target.url, protocols);
+      const url = new URL(this.target.url);
+      url.searchParams.set("editor_delta", "2");
+      ws = new WebSocket(url.href, protocols);
     } catch {
       this.scheduleReconnect();
       return;

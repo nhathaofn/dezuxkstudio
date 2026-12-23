@@ -144,6 +144,34 @@ describe("EditorWorkspace DOM behavior", () => {
     });
   });
 
+  it("mounts only nearby timeline clips and keeps selection across scroll", () => {
+    const snapshot = buildSnapshot();
+    const tr = snapshot.document.tracks[0];
+    const source = tr.clips[0];
+    tr.clips = Array.from({ length: 1000 }, (_, i) => ({
+      ...source,
+      id: "block-" + i,
+      start_ms: i * 1000,
+      duration_ms: 1000,
+    }));
+    snapshot.record.duration_ms = 1_000_000;
+    const oldScale = useEditorStore.getState().pxPerSec;
+    useEditorStore.setState({ snapshot, pxPerSec: 100, selectedClipIds: ["block-0"] });
+    const { container, unmount } = render(<EditorWorkspace />);
+    const lanes = container.querySelector<HTMLDivElement>(".editor-lanes-scroll")!;
+    expect(lanes.querySelectorAll("[data-clip-id]").length).toBeLessThan(40);
+    expect(lanes.querySelector('[data-clip-id="block-0"]')).toBeTruthy();
+    expect(lanes.querySelector('[data-clip-id="block-500"]')).toBeNull();
+    fireEvent.scroll(lanes, { target: { scrollLeft: 50000 } });
+    expect(lanes.querySelector('[data-clip-id="block-0"]')).toBeNull();
+    expect(lanes.querySelector('[data-clip-id="block-500"]')).toBeTruthy();
+    expect(useEditorStore.getState().selectedClipIds).toEqual(["block-0"]);
+    fireEvent.scroll(lanes, { target: { scrollLeft: 0 } });
+    expect(lanes.querySelector('[data-clip-id="block-0"]')).toBeTruthy();
+    unmount();
+    useEditorStore.setState({ pxPerSec: oldScale });
+  });
+
   it("switches ContextInspector from Sequence to Clip Inspector when a clip is selected", () => {
     const { container, queryByDisplayValue, getByDisplayValue } = render(<EditorWorkspace />);
 

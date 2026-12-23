@@ -39,13 +39,13 @@ func (s *Service) submitGeminiVideo(ctx context.Context, t targetSpec, req domai
 	instance := map[string]any{"prompt": req.Prompt}
 	if in.start != nil {
 		instance["image"] = map[string]any{
-			"bytesBase64Encoded": in.start.Base64,
+			"bytesBase64Encoded": in.start.base64Text(),
 			"mimeType":           in.start.MimeType,
 		}
 	}
 	if in.end != nil {
 		instance["lastFrame"] = map[string]any{
-			"bytesBase64Encoded": in.end.Base64,
+			"bytesBase64Encoded": in.end.base64Text(),
 			"mimeType":           in.end.MimeType,
 		}
 	}
@@ -54,7 +54,7 @@ func (s *Service) submitGeminiVideo(ctx context.Context, t targetSpec, req domai
 		for i, r := range in.refs {
 			refObjs[i] = map[string]any{
 				"image": map[string]any{
-					"bytesBase64Encoded": r.Base64,
+					"bytesBase64Encoded": r.base64Text(),
 					"mimeType":           r.MimeType,
 				},
 				"referenceType": "asset",

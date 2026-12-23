@@ -1,3 +1,4 @@
+import { indexClips } from "./clipIndex";
 import type { Clip, ProjectDocument, Track } from "../../../contracts/generated";
 import { evaluateSpeedMultiplier, mapTimelineOffsetToSourceMs } from "./looks";
 
@@ -120,7 +121,7 @@ export function activeClipsAtTime(
   for (const tr of doc.tracks) {
     if (tr.kind === "video") {
       if (tr.hidden) continue;
-      for (const cl of tr.clips) {
+      for (const cl of indexClips(tr.clips).overlapping(timelineMs, timelineMs)) {
         if (timelineMs >= cl.start_ms && timelineMs < cl.start_ms + cl.duration_ms) {
           visuals.push({
             track: tr,
@@ -132,7 +133,7 @@ export function activeClipsAtTime(
       }
     } else if (tr.kind === "audio") {
       if (tr.muted || (anySolo && !tr.solo)) continue;
-      for (const cl of tr.clips) {
+      for (const cl of indexClips(tr.clips).overlapping(timelineMs, timelineMs)) {
         if (cl.muted || cl.freeze) continue;
         if (timelineMs >= cl.start_ms && timelineMs < cl.start_ms + cl.duration_ms) {
           audios.push({

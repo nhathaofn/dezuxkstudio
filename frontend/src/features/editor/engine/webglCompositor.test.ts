@@ -316,7 +316,7 @@ describe("webglCompositor", () => {
       data: new Uint8Array(2 * 2 * 2 * 4).fill(255),
     };
     const imgEl = origCreateElement("canvas");
-    renderer.render([
+    const layers: Parameters<typeof renderer.render>[0] = [
       {
         kind: "video",
         source: imgEl,
@@ -368,7 +368,8 @@ describe("webglCompositor", () => {
           },
         },
       },
-    ]);
+    ];
+    renderer.render(layers);
 
     expect(mockGL.texImage3D).toHaveBeenCalledTimes(2);
     expect(mockGL.uniform1f).toHaveBeenCalledWith(
@@ -382,6 +383,12 @@ describe("webglCompositor", () => {
     const textCanvas = createdTextCanvases[0];
     expect(textCanvas.width).toBe(1280);
     expect(textCanvas.height).toBe(720);
+    mockGL.texImage2D.mockClear();
+    renderer.render(layers);
+    expect(mockGL.texImage2D.mock.calls.some((args) => args.includes(textCanvas))).toBe(false);
+    renderer.resize(640, 360);
+    renderer.render(layers);
+    expect(mockGL.texImage2D.mock.calls.some((args) => args.includes(textCanvas))).toBe(true);
 
     renderer.dispose();
     expect(textCanvas.width).toBe(0);

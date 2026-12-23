@@ -32,7 +32,8 @@ func getROIBuffer(minBytes int) *[]byte {
 }
 
 func putROIBuffer(buf *[]byte) {
-	if buf == nil {
+	// Do not retain exceptional scratch buffers larger than 8 MiB per pool entry.
+	if buf == nil || cap(*buf) > 8<<20 {
 		return
 	}
 	roiPool.Put(buf)

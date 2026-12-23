@@ -479,6 +479,7 @@ type Phase2Repository interface {
 	GetJob(ctx context.Context, id string) (Job, error)
 	GetJobByIdempotencyKey(ctx context.Context, key string) (Job, error)
 	ListJobs(ctx context.Context, filter JobFilter) ([]Job, error)
+	QueueSnapshot(ctx context.Context, projectID, episodeID string, ids []string, limit int, final bool) (map[JobStatus]int, []Job, error)
 	ListRecoverableJobs(ctx context.Context) ([]Job, error)
 	ClaimNextQueuedJob(ctx context.Context, nowMs int64) (Job, bool, error)
 	ClaimNextPollJob(ctx context.Context, nowMs, leaseMs int64) (Job, bool, error)

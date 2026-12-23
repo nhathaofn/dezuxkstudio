@@ -1,3 +1,4 @@
+import { setRenderPressure } from "../features/editor/engine/previewQuality";
 import { Events, NativeEvents } from "../contracts/generated";
 import { useAgentCustomizationsStore } from "../features/agent/useAgentCustomizationsStore";
 import { useAgentStore } from "../features/agent/useAgentStore";
@@ -53,6 +54,8 @@ export function bootstrap(): void {
   );
   rtClient.on(Events.STUDIO_QUEUE_UPDATED, (p) => useStudioStore.getState().receiveQueueUpdated(p));
   rtClient.on(Events.STUDIO_COST_UPDATED, (p) => useStudioStore.getState().receiveCostUpdated(p));
+  rtClient.on(Events.SYSTEM_RENDER_PRESSURE, setRenderPressure);
+  rtClient.on(Events.EDITOR_DELTA, (p) => useEditorStore.getState().receiveDelta(p));
   rtClient.on(Events.EDITOR_PROJECT_UPDATED, (p) =>
     useEditorStore.getState().receiveProjectUpdated(p)
   );
@@ -86,6 +89,7 @@ export function bootstrap(): void {
     useConnectionStore.setState(status === "connected" ? { status } : { status, latencyMs: null });
     uiLog.info(`connection: ${status}`);
     if (status !== "connected") {
+      setRenderPressure(false);
       useStudioStore.getState().clearTransientState();
       useEditorStore.getState().clearTransientState();
       return;

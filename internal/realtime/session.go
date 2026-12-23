@@ -17,11 +17,13 @@ import (
 
 // session is one connected WebSocket client.
 type session struct {
-	id     string
-	hub    *Hub
-	conn   *websocket.Conn
-	ctx    context.Context
-	cancel context.CancelFunc
+	editorDelta bool
+	multiDelta  bool
+	id          string
+	hub         *Hub
+	conn        *websocket.Conn
+	ctx         context.Context
+	cancel      context.CancelFunc
 
 	sendMu sync.RWMutex
 	send   chan []byte

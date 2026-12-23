@@ -1,12 +1,33 @@
 package editor
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"testing"
 
 	"app/internal/apperr"
 )
+
+// BenchmarkCloneDocument measures one full copy, including the copy previously
+// made before ApplyOps for every undo entry.
+func BenchmarkCloneDocument(b *testing.B) {
+	for _, n := range []int{100, 1000, 5000} {
+		b.Run(fmt.Sprintf("%d_clips", n), func(b *testing.B) {
+			doc := NewEmptyDocument(1920, 1080, 30)
+			for i := 0; i < n; i++ {
+				doc.Tracks[0].Clips = append(doc.Tracks[0].Clips, Clip{
+					ID: fmt.Sprintf("c%d", i), TrackID: "v1", Kind: ClipSolid,
+					StartMs: int64(i) * 1000, DurationMs: 1000, SolidColor: "#112233",
+				})
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = CloneDocument(doc)
+			}
+		})
+	}
+}
 
 func TestValidateAndNormalize(t *testing.T) {
 	doc := NewEmptyDocument(1920, 1080, 30)

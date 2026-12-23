@@ -32,6 +32,7 @@ export interface PreviewRenderer {
   readonly mode: "webgl2" | "canvas2d";
   resize(width: number, height: number): void;
   render(layers: PreviewLayer[]): void;
+  clearLutCache?(): void;
   dispose(): void;
 }
 

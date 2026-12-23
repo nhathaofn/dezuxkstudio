@@ -316,6 +316,8 @@ func Events() []EventSpec {
 		{EventStudioBatchProgress, "Progress of a multi-item studio stage batch execution.", t[StudioBatchProgressEvent]()},
 		{EventStudioQueueUpdated, "A durable studio queue job changed status or progress.", t[StudioQueueUpdatedEvent]()},
 		{EventStudioCostUpdated, "Studio cost ledger totals updated.", t[StudioCostUpdatedEvent]()},
+		{EventRenderPressure, "Resource pressure for connected previews.", t[bool]()},
+		{EventEditorDelta, "Incremental clip changes for opted in editors.", t[EditorDeltaEvent]()},
 		{EventEditorProjectUpdated, "An /editor project changed via user edit, AI agent edit, or undo/redo.", t[EditorProjectUpdatedEvent]()},
 		{EventEditorMediaCacheReady, "Background waveform peaks, filmstrip sprite, or preview proxy completed for a media bin item.", t[EditorMediaCacheReadyEvent]()},
 	}

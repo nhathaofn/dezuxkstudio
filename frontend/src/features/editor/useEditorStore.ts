@@ -19,6 +19,7 @@ import {
   type EditorProjectCreatePayload,
   type EditorProjectSnapshot,
   type EditorProjectUpdatedEvent,
+  type EditorDeltaEvent,
   type MediaItem,
   type ProjectRecord,
 } from "../../contracts/generated";
@@ -323,6 +324,7 @@ interface EditorState {
   ensureWaveformLoaded: (projectId: string, item: MediaItem, cacheUrl?: string) => void;
   ensureAssetUrl: (assetId: string) => void;
 
+  receiveDelta: (evt: EditorDeltaEvent) => void;
   receiveProjectUpdated: (evt: EditorProjectUpdatedEvent) => void;
   receiveMediaCacheReady: (evt: EditorMediaCacheReadyEvent) => void;
   copyGrade: (grade: ColorGrade | undefined | null) => void;
@@ -492,6 +494,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
               origin: "user",
               label: item.label,
               ops: item.ops,
+              skip_self_event: true,
             })
           : await rtClient.request(item.redo ? Actions.EDITOR_REDO : Actions.EDITOR_UNDO, {
               project_id: item.projectId,
@@ -542,7 +545,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
             : {}),
         });
       }
-      if (isConflict) {
+      if (isConflict || (item.kind === "ops" && ae.code === "ERR_TIMEOUT")) {
         await get().refreshActiveProject({ preserveError: true, preservePlayback: true });
       }
       resolveItem(null);
@@ -1127,6 +1130,52 @@ export const useEditorStore = create<EditorState>((set, get) => {
         .finally(() => pendingAssetSigns.delete(clean));
     },
 
+    receiveDelta: (evt) => {
+      const state = get();
+      if (state.activeProjectId !== evt.project_id) {
+        set({ projects: [evt.record, ...state.projects.filter((p) => p.id !== evt.project_id)] });
+        return;
+      }
+      const base =
+        committedSnapshot?.record.id === evt.project_id ? committedSnapshot : state.snapshot;
+      const doc = base?.document;
+      if (doc && evt.revision <= doc.revision) return;
+      const refresh = () => void state.refreshActiveProject({ preservePlayback: true });
+      if (!doc || doc.revision !== evt.base_revision || evt.revision !== evt.base_revision + 1)
+        return refresh();
+      const tracks = doc.tracks.slice();
+      const seen = new Set<string>();
+      for (const patch of [evt, ...(evt.additional ?? [])]) {
+        const { track_id, start, remove, clips } = patch;
+        const index = tracks.findIndex((t) => t.id === track_id);
+        const track = tracks[index];
+        if (
+          !track ||
+          seen.has(track_id) ||
+          !Number.isSafeInteger(start) ||
+          !Number.isSafeInteger(remove) ||
+          start < 0 ||
+          remove < 0 ||
+          start + remove > track.clips.length ||
+          !Array.isArray(clips)
+        )
+          return refresh();
+        seen.add(track_id);
+        tracks[index] = {
+          ...track,
+          clips: track.clips.slice(0, start).concat(clips, track.clips.slice(start + remove)),
+        };
+      }
+      state.receiveProjectUpdated({
+        ...evt,
+        document: {
+          ...doc,
+          revision: evt.revision,
+          updated_at: evt.updated_at,
+          tracks,
+        },
+      });
+    },
     receiveProjectUpdated: (evt) => {
       let appliedSnap: EditorProjectSnapshot | null = null;
       const agentTimeMs =
