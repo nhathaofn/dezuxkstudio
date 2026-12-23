@@ -1,0 +1,9 @@
+=== RUN   TestDeleteRollback
+    delete_test.go:27: project lost after failed delete: open C:\Users\PC\AppData\Local\Temp\TestDeleteRollback3462996864\001\workspace\editor\rollback\project.json: The system cannot find the path specified.
+--- FAIL: TestDeleteRollback (0.08s)
+=== RUN   TestDeleteInterrupted
+    delete_test.go:50: GetFileAttributesEx C:\Users\PC\AppData\Local\Temp\TestDeleteInterrupted2854577641\001\workspace\editor\interrupted\project.json: The system cannot find the path specified.
+--- FAIL: TestDeleteInterrupted (0.06s)
+FAIL
+FAIL	app/internal/service/editor	1.815s
+FAIL

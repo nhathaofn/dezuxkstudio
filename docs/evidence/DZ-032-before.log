@@ -1,0 +1,103 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/videoPool.test.ts src/features/editor/components/usePreviewPlayback.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+ ❯ src/features/editor/engine/videoPool.test.ts (6 tests | 1 failed) 36ms
+   × prewarms the outgoing trimmed clip at its last source frame 8ms
+ ❯ src/features/editor/components/usePreviewPlayback.test.ts (1 test | 1 failed) 14ms
+   × keeps playback quality across edits and bounds the first frame after suspension 13ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/components/usePreviewPlayback.test.ts > keeps playback quality across edits and bounds the first frame after suspension
+AssertionError: expected "bound " to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st bound  call:
+
+    Array [
+      42,
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/features/editor/components/usePreviewPlayback.test.ts:16:26
+     14|  try{
+     15|  hook.rerender({revision:2})
+     16|  expect.soft(cancel).not.toHaveBeenCalled()
+       |                          ^
+     17|  raf.mock.calls.at(-1)![0](performance.now()+5000)
+     18|  expect(render.mock.calls[0][0]).toBeLessThanOrEqual(100)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/features/editor/components/usePreviewPlayback.test.ts > keeps playback quality across edits and bounds the first frame after suspension
+AssertionError: expected 5003.1981 to be less than or equal to 100
+ ❯ src/features/editor/components/usePreviewPlayback.test.ts:18:34
+     16|  expect.soft(cancel).not.toHaveBeenCalled()
+     17|  raf.mock.calls.at(-1)![0](performance.now()+5000)
+     18|  expect(render.mock.calls[0][0]).toBeLessThanOrEqual(100)
+       |                                  ^
+     19|  }finally{hook.unmount();vi.restoreAllMocks()}
+     20| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/features/editor/engine/videoPool.test.ts > prewarms the outgoing trimmed clip at its last source frame
+AssertionError: expected "seekVideo" to be called with arguments: [ 'v', Anything, 4.998, false ]
+
+Received:
+
+  1st seekVideo call:
+
+  [
+    "v",
+-   Anything,
+-   4.998,
++   <video
++     crossorigin="anonymous"
++     data-url="video"
++     playsinline=""
++     preload="auto"
++     src="video"
++   />,
++   3,
+    false,
+  ]
+
+
+Number of calls: 1
+
+ ❯ src/features/editor/engine/videoPool.test.ts:282:15
+    280|  const seek=vi.spyOn(pool,"seekVideo")
+    281|  pool.prewarmAround({tracks:[{id:"t",kind:"video",name:"v",clips:[{id:…
+    282|  expect(seek).toHaveBeenCalledWith("v",expect.anything(),4.998,false)
+       |               ^
+    283|  pool.disposeAll()
+    284|  vi.restoreAllMocks()
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 5 passed (7)
+   Start at  13:52:02
+   Duration  1.21s (environment 83%, import 11%, transform 3%, tests 3%)
+

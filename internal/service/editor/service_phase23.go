@@ -155,7 +155,7 @@ func (s *Service) AutoLevelClipsWithOrigin(ctx context.Context, p contracts.Edit
 		return contracts.EditorAutoLevelResult{}, err
 	}
 
-	unlock, err := s.lockProject(ctx, rec.ID)
+	unlock, err := s.lockRecord(ctx, &rec)
 	if err != nil {
 		return contracts.EditorAutoLevelResult{}, err
 	}
@@ -283,12 +283,12 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 		return contracts.EditorAnalyzeMediaResult{}, err
 	}
 
-	unlock, err := s.lockProject(ctx, rec.ID)
+	unlock, err := s.lockRecord(ctx, &rec)
 	if err != nil {
 		return contracts.EditorAnalyzeMediaResult{}, err
 	}
 	doc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
-	baseRevision := doc.Revision
+
 	unlock()
 	if err != nil {
 		return contracts.EditorAnalyzeMediaResult{}, err
@@ -329,6 +329,22 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 		return contracts.EditorAnalyzeMediaResult{}, err
 	}
 
+	// Provider work runs unlocked. Recheck the source before touching the cache,
+	// then map and commit against one current timeline under the same lock.
+	unlock, err = s.lockRecord(ctx, &rec)
+	if err != nil {
+		return contracts.EditorAnalyzeMediaResult{}, err
+	}
+	defer unlock()
+	curDoc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
+	if err != nil {
+		return contracts.EditorAnalyzeMediaResult{}, err
+	}
+	idx := slices.IndexFunc(curDoc.MediaBin, func(m domaineditor.MediaItem) bool { return m.ID == item.ID })
+	if idx < 0 || curDoc.MediaBin[idx].MediaPath != item.MediaPath || curDoc.MediaBin[idx].AssetID != item.AssetID || curDoc.MediaBin[idx].DurationMs != item.DurationMs {
+		return contracts.EditorAnalyzeMediaResult{}, apperr.New(apperr.CodeConflict, "media removed or replaced during analysis")
+	}
+	item = curDoc.MediaBin[idx]
 	trueVal := true
 	ops := make([]domaineditor.EditOp, 0, 8)
 	res := contracts.EditorAnalyzeMediaResult{
@@ -342,7 +358,7 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 			return contracts.EditorAnalyzeMediaResult{}, apperr.New(apperr.CodeInternal, "beat analysis returned empty output")
 		}
 		fileName := item.ID + "_beats.json"
-		if err := saveAnalysisJSON(rec.RootDir, fileName, out.Beats); err != nil {
+		if err := saveAnalysisJSON(ctx, rec.RootDir, fileName, out.Beats); err != nil {
 			return contracts.EditorAnalyzeMediaResult{}, err
 		}
 		bpm := out.Beats.BPM
@@ -356,16 +372,6 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 			BeatCount:  &cnt,
 		})
 		if p.ApplyMarkers {
-			// Refresh doc before mapping onto current timeline placements.
-			unlock, lErr := s.lockProject(ctx, rec.ID)
-			if lErr != nil {
-				return contracts.EditorAnalyzeMediaResult{}, lErr
-			}
-			curDoc, rErr := s.readProjectJSON(ctx, rec.RootDir, rec)
-			unlock()
-			if rErr != nil {
-				return contracts.EditorAnalyzeMediaResult{}, rErr
-			}
 			ops = append(ops, buildBeatMarkerOps(curDoc, item.ID, out.Beats, s.editorCfg.MaxBeatMarkersPerApply)...)
 		}
 		res.Beats = out.Beats
@@ -376,7 +382,7 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 		}
 		_ = out.Transcript.Normalize()
 		fileName := item.ID + "_transcript.json"
-		if err := saveAnalysisJSON(rec.RootDir, fileName, out.Transcript); err != nil {
+		if err := saveAnalysisJSON(ctx, rec.RootDir, fileName, out.Transcript); err != nil {
 			return contracts.EditorAnalyzeMediaResult{}, err
 		}
 		ops = append(ops, domaineditor.EditOp{
@@ -386,15 +392,6 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 			TranscriptPath:  &fileName,
 		})
 		if p.ApplyCaptions {
-			unlock, lErr := s.lockProject(ctx, rec.ID)
-			if lErr != nil {
-				return contracts.EditorAnalyzeMediaResult{}, lErr
-			}
-			curDoc, rErr := s.readProjectJSON(ctx, rec.RootDir, rec)
-			unlock()
-			if rErr != nil {
-				return contracts.EditorAnalyzeMediaResult{}, rErr
-			}
 			ops = append(ops, buildTranscriptCaptionOps(curDoc, item.ID, out.Transcript)...)
 		}
 		res.Transcript = out.Transcript
@@ -417,9 +414,9 @@ func (s *Service) AnalyzeMediaWithOrigin(ctx context.Context, p contracts.Editor
 		return contracts.EditorAnalyzeMediaResult{}, apperr.Validation(fmt.Sprintf("unsupported analysis mode %q", p.Mode))
 	}
 
-	snap, err := s.ApplyOperations(ctx, ApplyOpsParams{
+	snap, err := s.applyOperationsLocked(ctx, rec, ApplyOpsParams{
 		ProjectID:        rec.ID,
-		ExpectedRevision: baseRevision,
+		ExpectedRevision: curDoc.Revision,
 		Origin:           origin,
 		Label:            "analyze_" + res.Mode,
 		Ops:              ops,
@@ -442,7 +439,7 @@ func (s *Service) GetProjectAnalysis(ctx context.Context, projectID, mediaID str
 	if err != nil {
 		return contracts.EditorGetAnalysisResult{}, err
 	}
-	unlock, err := s.lockProject(ctx, rec.ID)
+	unlock, err := s.lockRecord(ctx, &rec)
 	if err != nil {
 		return contracts.EditorGetAnalysisResult{}, err
 	}
@@ -462,12 +459,12 @@ func (s *Service) GetProjectAnalysis(ctx context.Context, projectID, mediaID str
 		matchedTarget = true
 		entry := contracts.EditorMediaAnalysisEntry{MediaID: it.ID}
 		if it.BeatsPath != "" {
-			if beats, rErr := readAnalysisJSON[domaineditor.MediaBeatsAnalysis](rec.RootDir, it.BeatsPath); rErr == nil {
+			if beats, rErr := readAnalysisJSON[domaineditor.MediaBeatsAnalysis](ctx, rec.RootDir, it.BeatsPath); rErr == nil {
 				entry.Beats = beats
 			}
 		}
 		if it.TranscriptPath != "" {
-			if tr, rErr := readAnalysisJSON[domaineditor.MediaTranscriptAnalysis](rec.RootDir, it.TranscriptPath); rErr == nil {
+			if tr, rErr := readAnalysisJSON[domaineditor.MediaTranscriptAnalysis](ctx, rec.RootDir, it.TranscriptPath); rErr == nil {
 				entry.Transcript = tr
 			}
 		}
@@ -493,7 +490,7 @@ func (s *Service) SearchProjectMedia(ctx context.Context, projectID, query strin
 	if err != nil {
 		return contracts.EditorSearchMediaResult{}, err
 	}
-	unlock, err := s.lockProject(ctx, rec.ID)
+	unlock, err := s.lockRecord(ctx, &rec)
 	if err != nil {
 		return contracts.EditorSearchMediaResult{}, err
 	}
@@ -529,7 +526,7 @@ func (s *Service) SearchProjectMedia(ctx context.Context, projectID, query strin
 		}
 		var trMatches []contracts.EditorTranscriptMatch
 		if it.TranscriptPath != "" {
-			if tr, rErr := readAnalysisJSON[domaineditor.MediaTranscriptAnalysis](rec.RootDir, it.TranscriptPath); rErr == nil && tr != nil {
+			if tr, rErr := readAnalysisJSON[domaineditor.MediaTranscriptAnalysis](ctx, rec.RootDir, it.TranscriptPath); rErr == nil && tr != nil {
 				for _, blk := range tr.Blocks {
 					if strings.Contains(strings.ToLower(blk.Text), q) {
 						trMatches = append(trMatches, contracts.EditorTranscriptMatch{
@@ -573,7 +570,7 @@ func (s *Service) CutToBeatWithOrigin(ctx context.Context, p contracts.EditorCut
 		return ProjectSnapshot{}, err
 	}
 
-	unlock, err := s.lockProject(ctx, rec.ID)
+	unlock, err := s.lockRecord(ctx, &rec)
 	if err != nil {
 		return ProjectSnapshot{}, err
 	}
@@ -584,7 +581,7 @@ func (s *Service) CutToBeatWithOrigin(ctx context.Context, p contracts.EditorCut
 		return ProjectSnapshot{}, err
 	}
 
-	rawBeats := resolveTimelineBeatsMs(rec.RootDir, doc, strings.TrimSpace(p.AudioMediaID), strings.TrimSpace(p.AudioTrackID))
+	rawBeats := resolveTimelineBeatsMs(ctx, rec.RootDir, doc, strings.TrimSpace(p.AudioMediaID), strings.TrimSpace(p.AudioTrackID))
 	if len(rawBeats) == 0 {
 		return ProjectSnapshot{}, apperr.Validation("no beat analysis found for target audio")
 	}
@@ -1162,7 +1159,7 @@ func buildTranscriptCaptionOps(doc domaineditor.ProjectDocument, mediaID string,
 	return []domaineditor.EditOp{op}
 }
 
-func resolveTimelineBeatsMs(projectDir string, doc domaineditor.ProjectDocument, audioMediaID, audioTrackID string) []int64 {
+func resolveTimelineBeatsMs(ctx context.Context, projectDir string, doc domaineditor.ProjectDocument, audioMediaID, audioTrackID string) []int64 {
 	binByID := make(map[string]domaineditor.MediaItem, len(doc.MediaBin))
 	for _, it := range doc.MediaBin {
 		binByID[it.ID] = it
@@ -1171,7 +1168,7 @@ func resolveTimelineBeatsMs(projectDir string, doc domaineditor.ProjectDocument,
 		if it.BeatsPath == "" {
 			return nil
 		}
-		b, err := readAnalysisJSON[domaineditor.MediaBeatsAnalysis](projectDir, it.BeatsPath)
+		b, err := readAnalysisJSON[domaineditor.MediaBeatsAnalysis](ctx, projectDir, it.BeatsPath)
 		if err != nil || b == nil {
 			return nil
 		}

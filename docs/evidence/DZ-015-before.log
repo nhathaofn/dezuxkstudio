@@ -1,0 +1,6 @@
+=== RUN   TestStreamingUpload
+    media_test.go:1189: upload buffered or deadlines not refreshed
+--- FAIL: TestStreamingUpload (0.08s)
+FAIL
+FAIL	app/internal/server/handlers	1.524s
+FAIL

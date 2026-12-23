@@ -42,6 +42,7 @@ type Options struct {
 
 // Service implements the provider use cases.
 type Service struct {
+	credentialMu  sync.RWMutex
 	repo          domain.Repository
 	secrets       secrets.Store
 	client        *http.Client
@@ -268,6 +269,13 @@ func (s *Service) createCredential(ctx context.Context, providerID string, in do
 
 // UpdateCredential changes name/values; empty secrets keep the stored ones, ClearSecrets removes some.
 func (s *Service) UpdateCredential(ctx context.Context, id string, in domain.Input) (domain.Credential, error) {
+	s.credentialMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			s.credentialMu.Unlock()
+		}
+	}()
 	c, err := s.repo.GetCredential(ctx, id)
 	if err != nil {
 		return domain.Credential{}, err
@@ -316,24 +324,43 @@ func (s *Service) UpdateCredential(ctx context.Context, id string, in domain.Inp
 	if err := m.CheckComplete(in.Values, present); err != nil {
 		return domain.Credential{}, err
 	}
-	// Snapshot every secret this update touches so a failed DB write can put them back.
+	// Retain the prior version in memory until both stores have committed.
+	keys := slices.Compact(slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(in.Secrets)), clear...))))
 	previous := map[string]string{}
-	for _, k := range append(slices.Collect(maps.Keys(in.Secrets)), clear...) {
+	for _, k := range keys {
 		if v, err := s.secrets.Get(credSecretKey(id, k)); err == nil {
 			previous[k] = v
+		} else if !errors.Is(err, secrets.ErrNotFound) {
+			return domain.Credential{}, apperr.Unavailable("Could not read credential store")
 		}
 	}
-	restore := func() {
-		for _, k := range append(slices.Collect(maps.Keys(in.Secrets)), clear...) {
+	restore := func(touched []string, cause error) error {
+		failed := false
+		for _, k := range slices.Backward(touched) {
+			var err error
 			if v, ok := previous[k]; ok {
-				_ = s.secrets.Set(credSecretKey(id, k), v)
+				err = s.secrets.Set(credSecretKey(id, k), v)
 			} else {
-				_ = s.secrets.Delete(credSecretKey(id, k))
+				err = s.secrets.Delete(credSecretKey(id, k))
+			}
+			if err != nil {
+				failed = true
 			}
 		}
+		if failed {
+			return apperr.Unavailable("Credential update failed and prior secrets could not be fully restored")
+		}
+		return cause
 	}
-	if err := s.writeSecrets(id, in.Secrets); err != nil {
-		return domain.Credential{}, err
+	for i, k := range keys {
+		if v := in.Secrets[k]; v != "" {
+			err = s.secrets.Set(credSecretKey(id, k), v)
+		} else {
+			err = s.secrets.Delete(credSecretKey(id, k))
+		}
+		if err != nil {
+			return domain.Credential{}, restore(keys[:i+1], apperr.Unavailable("Could not update credential store").WithMsg("errors.provider.secret_store_unavailable", nil))
+		}
 	}
 	newHints := map[string]string{}
 	for k, v := range c.SecretHints {
@@ -344,16 +371,12 @@ func (s *Service) UpdateCredential(ctx context.Context, id string, in domain.Inp
 	for k, v := range hints(in.Secrets) {
 		newHints[k] = v
 	}
-	for _, k := range clear {
-		if in.Secrets[k] == "" {
-			_ = s.secrets.Delete(credSecretKey(id, k))
-		}
-	}
 	c.Name, c.Values, c.SecretHints = in.Name, in.Values, newHints
 	if err := s.repo.UpdateCredential(ctx, c); err != nil {
-		restore()
-		return domain.Credential{}, err
+		return domain.Credential{}, restore(keys, err)
 	}
+	locked = false
+	s.credentialMu.Unlock()
 	if len(in.Secrets) > 0 || len(clear) > 0 || !maps.Equal(c.Values, oldValues) {
 		_ = s.repo.SetCredentialHealth(ctx, id, domain.Health{}) // the old result no longer describes this key
 		s.changed()
@@ -395,16 +418,20 @@ func (s *Service) deleteSecrets(credID string, m domain.Meta) {
 
 // DeleteCredential removes a credential and its secrets.
 func (s *Service) DeleteCredential(ctx context.Context, id string) error {
+	s.credentialMu.Lock()
 	c, err := s.repo.GetCredential(ctx, id)
 	if err != nil {
+		s.credentialMu.Unlock()
 		return err
 	}
 	if err := s.repo.DeleteCredential(ctx, id); err != nil {
+		s.credentialMu.Unlock()
 		return err
 	}
 	if m, ok := domain.Lookup(c.ProviderID); ok {
 		s.deleteSecrets(id, m)
 	}
+	s.credentialMu.Unlock()
 	s.changed()
 	return nil
 }
@@ -563,6 +590,8 @@ func (s *Service) ResolveFor(ctx context.Context, c domain.Capability, providerI
 }
 
 func (s *Service) resolveCredential(m domain.Meta, c domain.Credential) (Resolved, error) {
+	s.credentialMu.RLock()
+	defer s.credentialMu.RUnlock()
 	r := Resolved{ProviderID: m.ID, CredentialID: c.ID, Values: map[string]string{}, Secrets: map[string]string{}}
 	for k, v := range c.Values {
 		r.Values[k] = v

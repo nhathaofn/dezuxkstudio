@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"app/internal/apperr"
 	"app/internal/engine"
@@ -79,6 +80,7 @@ func EditorCache(resolver EditorCacheResolver, fileGuard engine.FileGuard) http.
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 		http.ServeContent(w, r, stat.Name(), stat.ModTime(), f)
 	}
 }

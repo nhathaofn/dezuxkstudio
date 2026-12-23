@@ -186,6 +186,7 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		return contracts.EditorExportOutput{}, err
 	}
 
+	doc.Tracks = append(doc.Tracks, domaineditor.EmbeddedAudioTracks(&doc)...)
 	if err := checkReferencedFiles(ctx, o, &doc, settings.RangeStart, settings.RangeEnd, editorCfg.MaxLUTFileBytes, settings.IsAudioOnly); err != nil {
 		return contracts.EditorExportOutput{}, err
 	}
@@ -195,9 +196,10 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		return contracts.EditorExportOutput{}, err
 	}
 
-	encoderID, isHW := formatPrimaryEncoder(ctx, ffmpegPath, editorCfg.FFprobeTimeout, settings.Format, settings.EncoderReq)
-	reqAuto := settings.Format == contracts.EditorFormatMP4H264 && (settings.EncoderReq == "" || strings.EqualFold(strings.TrimSpace(settings.EncoderReq), "auto"))
-
+	encoders := exportEncoders(ctx, ffmpegPath, editorCfg.FFprobeTimeout, settings.Format, settings.EncoderReq)
+	if err := ctx.Err(); err != nil {
+		return contracts.EditorExportOutput{}, err
+	}
 	if err := os.MkdirAll(settings.OutDir, 0o755); err != nil {
 		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "create export output directory", err)
 	}
@@ -238,7 +240,11 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 			if err := os.MkdirAll(segDir, 0o755); err != nil {
 				return err
 			}
-			if err := renderSingleWindow(ctx, o, studioCfg, editorCfg, ffmpegPath, segDir, w, settings, enc, segPath); err != nil {
+			segmentCtx := progress.With(ctx, progress.Sink{Beat: func() { progress.Beat(ctx) }, Report: func(u progress.Update) {
+				u.Percent = 5 + 86*(float64(idx)+max(0, min(100, u.Percent))/100)/float64(len(windows))
+				progress.Report(ctx, u)
+			}})
+			if err := renderSingleWindow(segmentCtx, o, studioCfg, editorCfg, ffmpegPath, segDir, w, settings, enc, segPath); err != nil {
 				return err
 			}
 			segPaths = append(segPaths, segPath)
@@ -251,22 +257,22 @@ func runExport(ctx context.Context, o Options, in contracts.EditorExportInput) (
 		return concatExportSegments(ctx, studioCfg, ffmpegPath, tmpWorkDir, segPaths, partPath, settings.Format)
 	}
 
-	encoderUsed := encoderID
-	if err := renderWithEncoder(encoderID); err != nil {
-		if reqAuto && isHW && encoderID != "libx264" {
-			if o.Logger != nil {
-				o.Logger.WarnContext(ctx, "editor: hardware encoder failed, falling back to libx264", "encoder", encoderID, "error", err)
-			}
+	encoderUsed, renderErr := tryExportEncoders(ctx, encoders, func(enc string) error {
+		err := renderWithEncoder(enc)
+		if err != nil {
 			_ = os.Remove(partPath)
-			encoderUsed = "libx264"
-			if retryErr := renderWithEncoder("libx264"); retryErr != nil {
-				return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "ffmpeg export failed", retryErr)
+			if o.Logger != nil {
+				o.Logger.WarnContext(ctx, "editor: encoder failed", "encoder", enc, "error", err)
 			}
-		} else {
-			return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, fmt.Sprintf("ffmpeg export (%s) failed", encoderID), err)
 		}
+		return err
+	})
+	if renderErr != nil {
+		if ctx.Err() != nil {
+			return contracts.EditorExportOutput{}, ctx.Err()
+		}
+		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, fmt.Sprintf("ffmpeg export (%s) failed", encoderUsed), renderErr)
 	}
-
 	if settings.LoudnessLUFS != nil {
 		normPath := filepath.Join(settings.OutDir, fmt.Sprintf(".export_norm_%s%s", randomHex(6), settings.Ext))
 		defer func() { _ = os.Remove(normPath) }()
@@ -436,15 +442,10 @@ func resolveUniqueOutputPath(outDir, fileName string, overwrite bool) string {
 }
 
 func commitExportFile(partPath, outPath string, overwrite bool) error {
-	err := os.Rename(partPath, outPath)
-	if err == nil {
-		return nil
+	if !overwrite {
+		return fsutil.PublishNew(partPath, outPath)
 	}
-	if overwrite {
-		_ = os.Remove(outPath)
-		return os.Rename(partPath, outPath)
-	}
-	return err
+	return fsutil.PublishTemp(partPath, outPath)
 }
 
 func normalizeExportFormat(raw string) (contracts.EditorExportFormat, error) {
@@ -484,26 +485,53 @@ func formatContainerInfo(format contracts.EditorExportFormat) (ext, mimeType str
 	}
 }
 
-func formatPrimaryEncoder(
+func exportEncoders(
 	ctx context.Context,
 	ffmpegPath string,
 	timeout time.Duration,
 	format contracts.EditorExportFormat,
 	encoderReq string,
-) (string, bool) {
+) []string {
 	switch format {
 	case contracts.EditorFormatWebMVP9:
-		return "libvpx-vp9", false
+		return []string{"libvpx-vp9"}
 	case contracts.EditorFormatMOVProRes:
-		return "prores_ks", false
+		return []string{"prores_ks"}
 	case contracts.EditorFormatAudioMP3:
-		return "libmp3lame", false
+		return []string{"libmp3lame"}
 	case contracts.EditorFormatAudioWAV:
-		return "pcm_s16le", false
+		return []string{"pcm_s16le"}
 	default:
 		detected := DetectEncodersWithTimeout(ctx, ffmpegPath, timeout)
-		return ResolveEncoder(encoderReq, detected)
+		if req := strings.TrimSpace(encoderReq); req != "" && !strings.EqualFold(req, "auto") {
+			id, _ := ResolveEncoder(req, detected)
+			return []string{id}
+		}
+		var ids []string
+		for _, info := range detected {
+			if info.Hardware && info.Available {
+				ids = append(ids, info.ID)
+			}
+		}
+		return append(ids, "libx264")
 	}
+}
+
+func tryExportEncoders(ctx context.Context, ids []string, render func(string) error) (string, error) {
+	var err error
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return id, ctx.Err()
+		}
+		err = render(id)
+		if ctx.Err() != nil {
+			return id, ctx.Err()
+		}
+		if err == nil {
+			return id, nil
+		}
+	}
+	return ids[len(ids)-1], err
 }
 
 func applyUpscaleDimensions(w, h int, upscale contracts.EditorExportUpscale, maxDim int) (int, int, bool) {
@@ -996,6 +1024,16 @@ func concatExportSegments(
 }
 
 // buildWindowPlan constructs inputs, filter_complex script, and optional ASS content for one window.
+// Keep a decoding lead-in and preserve the residual offset for accurate trim.
+func lateSeek(cl *domaineditor.Clip) []string {
+	if cl.SourceStartMs < 10000 || cl.Reversed || cl.SpeedRamp != nil || !strings.EqualFold(filepath.Ext(cl.MediaPath), ".mp4") {
+		return nil
+	}
+	seek := (cl.SourceStartMs - 2000) / 8000 * 8000
+	cl.SourceStartMs -= seek
+	return []string{"-ss", fmtSec(float64(seek) / 1000)}
+}
+
 func buildWindowPlan(w timedWindow, settings exportSettings, assPath string, cfg config.StudioConfig) ffmpegRenderPlan {
 	return buildWindowPlanWithLUTs(w, settings, assPath, cfg, nil)
 }
@@ -1079,9 +1117,9 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 				filters = append(filters, fmt.Sprintf("[%d:v]format=rgba[%s]", inIdx, srcLbl))
 				curLbl = srcLbl
 			case domaineditor.ClipVideo:
-				inIdx := addInput(nil, cl.MediaPath)
+				inIdx := addInput(lateSeek(&cl), cl.MediaPath)
 				timedLbl := outLbl + "_tm"
-				filters = append(filters, buildClipVideoSpeedSteps(timedLbl, inIdx, cl)...)
+				filters = append(filters, buildClipVideoSpeedSteps(timedLbl, inIdx, cl, settings.FPS)...)
 				rgbaLbl := outLbl + "_rgba"
 				filters = append(filters, fmt.Sprintf("[%s]format=rgba[%s]", timedLbl, rgbaLbl))
 				curLbl = rgbaLbl
@@ -1141,9 +1179,7 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 				emitRawVisualClip,
 				&filters,
 				seqW,
-				seqH,
-				cfg,
-				nil,
+				seqH, settings.FPS,
 			)
 		}
 
@@ -1202,7 +1238,7 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 			if !hasGainKF && totalGainDB <= domaineditor.MinGainDB {
 				continue
 			}
-			inIdx := addInput(nil, cl.MediaPath)
+			inIdx := addInput(lateSeek(&cl), cl.MediaPath)
 			audClipIdx++
 			lbl := fmt.Sprintf("ac_%d", audClipIdx)
 
@@ -1216,7 +1252,7 @@ func buildWindowPlanWithLUTs(w timedWindow, settings exportSettings, assPath str
 
 			var chain strings.Builder
 			if cl.SpeedRamp != nil && len(cl.SpeedRamp.Points) > 0 {
-				const segs = 16
+				segs := rampSegments(cl.DurationMs, settings.FPS)
 				segLabels := make([]string, 0, segs)
 				srcStartSec := float64(cl.SourceStartMs) / 1000.0
 				if !cl.Reversed {

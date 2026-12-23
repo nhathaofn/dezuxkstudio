@@ -147,6 +147,7 @@ function fakeBridge(over: Partial<BridgeApi>): BridgeApi {
     GetBuildInfo: () => Promise.reject(new Error("unused")),
     SetRemoteToken: () => Promise.resolve(),
     BrowseExecutable: () => Promise.resolve(""),
+    BrowseStudioFile: () => Promise.resolve([]),
     BrowseImage: () => Promise.resolve(""),
     BrowseImages: () => Promise.resolve([]),
     BrowseMedia: () => Promise.resolve(""),

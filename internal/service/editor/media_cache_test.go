@@ -149,7 +149,7 @@ func TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation(t *testing.T) {
 	// so ResolveCacheFile's own extension/regular-file/symlink/FileGuard checks are tested directly.
 	signRaw := func(kind CacheKind, fileName string) string {
 		t.Helper()
-		tk, sErr := signer.SignTicket(cacheAssetKey(snap.Record.ID, kind, fileName), security.PurposePreview, time.Minute)
+		tk, sErr := signer.SignTicket(cacheAssetKey(snap.Record.ID, kind, fileName), security.PurposeEditorCache, time.Minute)
 		if sErr != nil {
 			t.Fatal(sErr)
 		}
@@ -333,7 +333,7 @@ func TestResolveCacheFile_AllKindsExpiredAndCrossProject(t *testing.T) {
 	// Deterministic expired ticket (ExpiresAt in the past, valid HMAC signature) -> CodeUnauthorized.
 	expClaims := security.TicketClaims{
 		AssetID:   cacheAssetKey(projA.Record.ID, CacheWaveforms, "w1.peaks.json"),
-		Purpose:   security.PurposePreview,
+		Purpose:   security.PurposeEditorCache,
 		ExpiresAt: time.Now().Unix() - 10,
 		Nonce:     "expired-nonce-01",
 	}

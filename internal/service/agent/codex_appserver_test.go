@@ -455,3 +455,50 @@ func startTestTurn(svc *Service, id string) *turn {
 	svc.mu.Unlock()
 	return tr
 }
+
+func TestParallelCodexInitialization(t *testing.T) {
+	s, _, _, _ := newTestCodexService(t)
+	dir := t.TempDir()
+	var mu sync.Mutex
+	var servers []*codexAppServer
+	s.spawnCodexAppServer = func(key, _ string, _, _ []string, _ string) (*codexAppServer, error) {
+		_, connect := startFakeCodexServer(t, func() { time.Sleep(60 * time.Millisecond) }, nil)
+		srv := connect(key)
+		mu.Lock()
+		servers = append(servers, srv)
+		mu.Unlock()
+		return srv, nil
+	}
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := s.ensureCodexAppServer(t.Context(), "fixture", dir, dir, "http://example.invalid", "fake"); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	for _, srv := range servers {
+		srv.close()
+	}
+	if len(servers) != 1 {
+		t.Errorf("started %d processes", len(servers))
+	}
+}
+
+func TestParallelACPShutdown(t *testing.T) {
+	for range 30 {
+		r, w := io.Pipe()
+		in, out := io.Pipe()
+		c := NewACPClient(out, r, nil, nil, nil, nil, nil)
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); _, _ = c.call(t.Context(), "fixture", nil) }()
+		go func() { defer wg.Done(); _ = c.Close() }()
+		wg.Wait()
+		_ = in.Close()
+		_ = w.Close()
+	}
+}

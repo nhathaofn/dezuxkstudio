@@ -1,0 +1,354 @@
+# app/internal/service/agent
+internal\service\agent\service.go:143:2: dirsMu redeclared
+	internal\service\agent\service.go:101:2: other declaration of dirsMu
+=== RUN   TestMediaServiceRegistrationAndListing
+--- PASS: TestMediaServiceRegistrationAndListing (0.02s)
+=== RUN   TestMediaServiceRealpathSymlinkGuard
+--- PASS: TestMediaServiceRealpathSymlinkGuard (0.01s)
+=== RUN   TestMediaServiceAutoPruneMissingOnListing
+--- PASS: TestMediaServiceAutoPruneMissingOnListing (0.01s)
+=== RUN   TestMediaServiceRegisterInputAndSignURL
+--- PASS: TestMediaServiceRegisterInputAndSignURL (0.02s)
+=== RUN   TestMediaServiceDynamicMediaDirAndRootRetention
+--- PASS: TestMediaServiceDynamicMediaDirAndRootRetention (0.04s)
+=== RUN   TestMediaServiceEvictionProtectsCurrentMediaDirAndStagingDir
+--- PASS: TestMediaServiceEvictionProtectsCurrentMediaDirAndStagingDir (0.02s)
+=== RUN   TestMediaServiceConcurrency
+--- PASS: TestMediaServiceConcurrency (0.09s)
+=== RUN   TestMediaServiceFailClosedFileGuardAndTTLCap
+--- PASS: TestMediaServiceFailClosedFileGuardAndTTLCap (0.02s)
+=== RUN   TestMediaServiceRegisterInputPopulatesProbeMetadata
+--- PASS: TestMediaServiceRegisterInputPopulatesProbeMetadata (0.03s)
+=== RUN   TestRevokeTrustedMediaRoot
+--- PASS: TestRevokeTrustedMediaRoot (0.03s)
+PASS
+ok  	app/internal/service/media	3.082s
+=== RUN   TestSubmitVideoJobAndPollOnceAcrossRestart
+--- PASS: TestSubmitVideoJobAndPollOnceAcrossRestart (0.02s)
+=== RUN   TestImageMaskPathAndUnsupportedRejection
+--- PASS: TestImageMaskPathAndUnsupportedRejection (0.02s)
+=== RUN   TestGenerateLipSyncProtocolsAndUsage
+--- PASS: TestGenerateLipSyncProtocolsAndUsage (0.04s)
+=== RUN   TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing
+--- PASS: TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing (0.00s)
+=== RUN   TestReferenceImageWireFormats
+--- PASS: TestReferenceImageWireFormats (0.00s)
+=== RUN   TestImageGenerationAllProtocols
+=== RUN   TestImageGenerationAllProtocols/openai-t2i
+=== RUN   TestImageGenerationAllProtocols/openai-i2i
+=== RUN   TestImageGenerationAllProtocols/custom-chat-image
+=== RUN   TestImageGenerationAllProtocols/custom-openrouter-images
+=== RUN   TestImageGenerationAllProtocols/gemini-aistudio
+=== RUN   TestImageGenerationAllProtocols/gemini-vertex-imagen-cached-token
+=== RUN   TestImageGenerationAllProtocols/ark-agent-plan
+=== RUN   TestImageGenerationAllProtocols/dashscope
+=== RUN   TestImageGenerationAllProtocols/minimax
+=== RUN   TestImageGenerationAllProtocols/kling-jwt
+=== RUN   TestImageGenerationAllProtocols/vidu
+=== RUN   TestImageGenerationAllProtocols/grok
+=== RUN   TestImageGenerationAllProtocols/agnes
+--- PASS: TestImageGenerationAllProtocols (0.09s)
+    --- PASS: TestImageGenerationAllProtocols/openai-t2i (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/openai-i2i (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/custom-chat-image (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/custom-openrouter-images (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/gemini-vertex-imagen-cached-token (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/ark-agent-plan (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/dashscope (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/minimax (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/kling-jwt (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/vidu (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/grok (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/agnes (0.01s)
+=== RUN   TestVideoGenerationAllProtocols
+=== RUN   TestVideoGenerationAllProtocols/openai-sora
+=== RUN   TestVideoGenerationAllProtocols/gemini-aistudio
+=== RUN   TestVideoGenerationAllProtocols/gemini-vertex
+=== RUN   TestVideoGenerationAllProtocols/ark
+=== RUN   TestVideoGenerationAllProtocols/dashscope
+=== RUN   TestVideoGenerationAllProtocols/minimax-v1
+=== RUN   TestVideoGenerationAllProtocols/minimax-h3
+=== RUN   TestVideoGenerationAllProtocols/kling-i2v
+=== RUN   TestVideoGenerationAllProtocols/vidu-start-end
+=== RUN   TestVideoGenerationAllProtocols/grok
+=== RUN   TestVideoGenerationAllProtocols/agnes-video
+--- PASS: TestVideoGenerationAllProtocols (0.12s)
+    --- PASS: TestVideoGenerationAllProtocols/openai-sora (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-vertex (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/ark (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/dashscope (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-v1 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-h3 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/kling-i2v (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/vidu-start-end (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/grok (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/agnes-video (0.01s)
+=== RUN   TestVideoSaveFailure
+=== RUN   TestVideoSaveFailure/empty-data
+=== RUN   TestVideoSaveFailure/empty-file
+=== RUN   TestVideoSaveFailure/blocked
+=== RUN   TestVideoSaveFailure/cancel
+--- PASS: TestVideoSaveFailure (0.01s)
+    --- PASS: TestVideoSaveFailure/empty-data (0.00s)
+    --- PASS: TestVideoSaveFailure/empty-file (0.00s)
+    --- PASS: TestVideoSaveFailure/blocked (0.00s)
+    --- PASS: TestVideoSaveFailure/cancel (0.00s)
+=== RUN   TestTTSGenerationAndPCMToWAV
+=== RUN   TestTTSGenerationAndPCMToWAV/openai-tts-mp3
+=== RUN   TestTTSGenerationAndPCMToWAV/gemini-tts-pcm-wrapped-wav
+=== RUN   TestTTSGenerationAndPCMToWAV/dashscope-tts
+=== RUN   TestTTSGenerationAndPCMToWAV/minimax-tts-hex
+--- PASS: TestTTSGenerationAndPCMToWAV (0.04s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/openai-tts-mp3 (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/gemini-tts-pcm-wrapped-wav (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/dashscope-tts (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/minimax-tts-hex (0.01s)
+=== RUN   TestSSRFMetadataBlockedAndSecurity
+--- PASS: TestSSRFMetadataBlockedAndSecurity (0.00s)
+=== RUN   TestRateLimiterCancellation
+--- PASS: TestRateLimiterCancellation (0.03s)
+=== RUN   TestVertexTokenCaching
+--- PASS: TestVertexTokenCaching (0.01s)
+=== RUN   TestNewDerivesDefaultsFromConfig
+--- PASS: TestNewDerivesDefaultsFromConfig (0.00s)
+=== RUN   TestMediaGenRedirectValidationAndHopCap
+=== RUN   TestMediaGenRedirectValidationAndHopCap/blocks_unsafe_redirect_target
+=== RUN   TestMediaGenRedirectValidationAndHopCap/enforces_10_redirect_hop_cap
+--- PASS: TestMediaGenRedirectValidationAndHopCap (0.01s)
+    --- PASS: TestMediaGenRedirectValidationAndHopCap/blocks_unsafe_redirect_target (0.00s)
+    --- PASS: TestMediaGenRedirectValidationAndHopCap/enforces_10_redirect_hop_cap (0.01s)
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly
+--- PASS: TestSharedRetryHelper_503And429AndConnectionReset (0.07s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header (0.00s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly (0.02s)
+=== RUN   TestStartStagingGCAndPruneStaging
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_expired_unleased_files_are_deleted
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_unexpired_files_are_preserved
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_expired_files_WITH_active_lease_are_strictly_protected_from_deletion
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_context_cancellation_stops_the_GC_ticker_promptly_without_goroutine_leak
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_active_generation_job_holds_lease_on_inputs_for_job_duration
+--- PASS: TestStartStagingGCAndPruneStaging (0.05s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_expired_unleased_files_are_deleted (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_unexpired_files_are_preserved (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_expired_files_WITH_active_lease_are_strictly_protected_from_deletion (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_context_cancellation_stops_the_GC_ticker_promptly_without_goroutine_leak (0.03s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_active_generation_job_holds_lease_on_inputs_for_job_duration (0.01s)
+=== RUN   TestMediaGenDynamicMediaDirAndStagingIsolation
+--- PASS: TestMediaGenDynamicMediaDirAndStagingIsolation (0.00s)
+=== RUN   TestMediaGenConcurrency
+--- PASS: TestMediaGenConcurrency (0.85s)
+=== RUN   TestStageStreamLimitsAndAssetCacheEviction
+--- PASS: TestStageStreamLimitsAndAssetCacheEviction (0.02s)
+=== RUN   TestRateLimiterGapRPMAnd429Backoff
+--- PASS: TestRateLimiterGapRPMAnd429Backoff (0.06s)
+=== RUN   TestMediaGenHardeningAuthHeadersAndGCSEscaping
+--- PASS: TestMediaGenHardeningAuthHeadersAndGCSEscaping (0.00s)
+=== RUN   TestMediaGenStageTraversalFileGuardAndStreamDownload
+--- PASS: TestMediaGenStageTraversalFileGuardAndStreamDownload (0.01s)
+=== RUN   TestLipSyncFileGuard
+--- PASS: TestLipSyncFileGuard (0.00s)
+=== RUN   TestTranscribeAudio_OpenAIAndGemini
+--- PASS: TestTranscribeAudio_OpenAIAndGemini (0.01s)
+=== RUN   TestTranscribeAudio_FileGuardAndExtensionAllowlist
+--- PASS: TestTranscribeAudio_FileGuardAndExtensionAllowlist (0.00s)
+=== RUN   TestTranscribeAudio_OpenAIWordCursorNoDuplication
+--- PASS: TestTranscribeAudio_OpenAIWordCursorNoDuplication (0.00s)
+=== RUN   TestReadReferenceImage_FileGuard
+--- PASS: TestReadReferenceImage_FileGuard (0.00s)
+=== RUN   TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON
+--- PASS: TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON (0.02s)
+=== RUN   TestGenerateTextAllProtocols
+--- PASS: TestGenerateTextAllProtocols (0.01s)
+=== RUN   TestGenerateTextRejectsMissingRequiredSchemaKeys
+--- PASS: TestGenerateTextRejectsMissingRequiredSchemaKeys (0.00s)
+=== RUN   TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout
+--- PASS: TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout (0.21s)
+PASS
+ok  	app/internal/service/mediagen	4.342s
+=== RUN   TestDeleteRollback
+--- PASS: TestDeleteRollback (0.62s)
+=== RUN   TestDeleteInterrupted
+--- PASS: TestDeleteInterrupted (0.56s)
+=== RUN   TestDeleteWorkerAndOpenFile
+    delete_test.go:112: open handle: ERR_INTERNAL: stage project deletion: rename C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile2269564473\001\workspace\editor\busy C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile2269564473\001\workspace\editor\busy.deleting-ed-9f565f3cc458: Access is denied.
+--- PASS: TestDeleteWorkerAndOpenFile (0.54s)
+=== RUN   TestCrossTrackDelta
+--- PASS: TestCrossTrackDelta (0.00s)
+=== RUN   TestBlockHistoryBranchAndEviction
+--- PASS: TestBlockHistoryBranchAndEviction (0.61s)
+=== RUN   TestDocumentCacheExternalEditAndIndexRecovery
+--- PASS: TestDocumentCacheExternalEditAndIndexRecovery (0.55s)
+=== RUN   TestRecordInterleaving
+=== RUN   TestRecordInterleaving/apply/rename-export
+=== RUN   TestRecordInterleaving/apply/delete
+=== RUN   TestRecordInterleaving/undo/rename-export
+=== RUN   TestRecordInterleaving/undo/delete
+=== RUN   TestRecordInterleaving/redo/rename-export
+=== RUN   TestRecordInterleaving/redo/delete
+=== RUN   TestRecordInterleaving/import/rename-export
+=== RUN   TestRecordInterleaving/import/delete
+--- PASS: TestRecordInterleaving (5.37s)
+    --- PASS: TestRecordInterleaving/apply/rename-export (0.53s)
+    --- PASS: TestRecordInterleaving/apply/delete (0.57s)
+    --- PASS: TestRecordInterleaving/undo/rename-export (1.22s)
+    --- PASS: TestRecordInterleaving/undo/delete (0.54s)
+    --- PASS: TestRecordInterleaving/redo/rename-export (0.72s)
+    --- PASS: TestRecordInterleaving/redo/delete (0.58s)
+    --- PASS: TestRecordInterleaving/import/rename-export (0.65s)
+    --- PASS: TestRecordInterleaving/import/delete (0.55s)
+=== RUN   TestJournalRecoveryAfterProcessExit
+    journal_test.go:46: journal 22326 bytes vs snapshot 588027
+--- PASS: TestJournalRecoveryAfterProcessExit (0.45s)
+=== RUN   TestJournalRejectsConflictsAndCorruption
+--- PASS: TestJournalRejectsConflictsAndCorruption (0.00s)
+=== RUN   TestKilledWriterRecovery
+--- PASS: TestKilledWriterRecovery (0.54s)
+=== RUN   TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking
+--- PASS: TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking (0.00s)
+=== RUN   TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume
+--- PASS: TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume (0.00s)
+=== RUN   TestDownsampleF32Peaks_Normalized
+--- PASS: TestDownsampleF32Peaks_Normalized (0.00s)
+=== RUN   TestNeedsProxyOrRemux
+--- PASS: TestNeedsProxyOrRemux (0.00s)
+=== RUN   TestSignAndResolveCacheFile
+--- PASS: TestSignAndResolveCacheFile (0.55s)
+=== RUN   TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation
+--- PASS: TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation (0.77s)
+=== RUN   TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs
+--- PASS: TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs (0.00s)
+=== RUN   TestResolveCacheFile_AllKindsExpiredAndCrossProject
+--- PASS: TestResolveCacheFile_AllKindsExpiredAndCrossProject (0.57s)
+=== RUN   TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit
+--- PASS: TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit (1.05s)
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/short_under_1s
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/one_second_floor
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/four_seconds
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/ten_seconds_3fps
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/long_video_clamped_96
+--- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename (1.26s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/short_under_1s (0.12s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/one_second_floor (0.15s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/four_seconds (0.17s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/ten_seconds_3fps (0.17s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/long_video_clamped_96 (0.14s)
+=== RUN   TestPerformanceProject
+    performance_test.go:16: performance suite only
+--- SKIP: TestPerformanceProject (0.00s)
+=== RUN   TestPerformanceWatermark
+    performance_test.go:47: performance suite only
+--- SKIP: TestPerformanceWatermark (0.00s)
+=== RUN   TestService_ImportLUT_ValidationFileGuardAndSignedURL
+--- PASS: TestService_ImportLUT_ValidationFileGuardAndSignedURL (0.51s)
+=== RUN   TestService_AnalyzeSearchAutoLevelAndCutToBeat
+--- PASS: TestService_AnalyzeSearchAutoLevelAndCutToBeat (1.51s)
+=== RUN   TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS
+--- PASS: TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS (1.09s)
+=== RUN   TestService_ImportLUT_DomainMinMaxAndAnchoredPath
+--- PASS: TestService_ImportLUT_DomainMinMaxAndAnchoredPath (0.73s)
+=== RUN   TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging
+--- PASS: TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging (1.28s)
+=== RUN   TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping
+--- PASS: TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping (3.98s)
+=== RUN   TestProjectJSONCompactAndLegacy
+--- PASS: TestProjectJSONCompactAndLegacy (0.83s)
+=== RUN   TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo
+--- PASS: TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo (6.59s)
+=== RUN   TestService_ImportMedia_FolderOneLevelAndFileGuard
+--- PASS: TestService_ImportMedia_FolderOneLevelAndFileGuard (6.57s)
+=== RUN   TestService_OpenFromStudioEpisode_AndLegacyImport
+--- PASS: TestService_OpenFromStudioEpisode_AndLegacyImport (3.19s)
+=== RUN   TestService_AnchorPath_WorkspaceDirAndFileGuard
+--- PASS: TestService_AnchorPath_WorkspaceDirAndFileGuard (1.06s)
+=== RUN   TestService_MediaCachePool_ProcessJob_FileGuard
+--- PASS: TestService_MediaCachePool_ProcessJob_FileGuard (0.72s)
+=== RUN   TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio
+--- PASS: TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio (0.70s)
+=== RUN   TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin
+--- PASS: TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin (1.20s)
+=== RUN   TestService_ConcurrencyAndRaceStress
+--- PASS: TestService_ConcurrencyAndRaceStress (2.66s)
+=== RUN   TestService_ExtractFrame
+=== RUN   TestService_ExtractFrame/MissingFFmpeg
+--- PASS: TestService_ExtractFrame (1.17s)
+    --- PASS: TestService_ExtractFrame/MissingFFmpeg (0.01s)
+=== RUN   TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy
+--- PASS: TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy (0.73s)
+PASS
+ok  	app/internal/service/editor	51.406s
+=== RUN   TestAnalyzeNode_SpecAndWhisperParser
+--- PASS: TestAnalyzeNode_SpecAndWhisperParser (0.00s)
+=== RUN   TestAnalyzeNode_AutoSTTAndVisionSceneTags
+--- PASS: TestAnalyzeNode_AutoSTTAndVisionSceneTags (0.02s)
+=== RUN   TestParseWhisperCppJSON_CrossSegmentBPE
+--- PASS: TestParseWhisperCppJSON_CrossSegmentBPE (0.00s)
+=== RUN   TestAnalyzeNode_BeatsAutoLevelWhisperSceneTagsAndGuards
+--- PASS: TestAnalyzeNode_BeatsAutoLevelWhisperSceneTagsAndGuards (1.48s)
+=== RUN   TestAnalyzeBeatsPCM_120And128BPM
+--- PASS: TestAnalyzeBeatsPCM_120And128BPM (0.17s)
+=== RUN   TestAnalyzeBeatsPCM_60sPhaseAccuracySilenceShortAndExtremeBPM
+--- PASS: TestAnalyzeBeatsPCM_60sPhaseAccuracySilenceShortAndExtremeBPM (0.96s)
+=== RUN   TestPhase2_GradeTransformSpeedTransitionsReframeAndLoudnessParsers
+--- PASS: TestPhase2_GradeTransformSpeedTransitionsReframeAndLoudnessParsers (0.00s)
+=== RUN   TestExportNodeValidateSpec
+--- PASS: TestExportNodeValidateSpec (0.00s)
+=== RUN   TestParseEncodersAndResolve
+--- PASS: TestParseEncodersAndResolve (0.00s)
+=== RUN   TestBuildWindowPlan_Features
+--- PASS: TestBuildWindowPlan_Features (0.00s)
+=== RUN   TestBuildWindowPlan_DuckingAndReverseWindowSlice
+--- PASS: TestBuildWindowPlan_DuckingAndReverseWindowSlice (0.00s)
+=== RUN   TestPlanExportWindows_BatchPartitioning
+--- PASS: TestPlanExportWindows_BatchPartitioning (0.00s)
+=== RUN   TestExportSettings_AnchoringAspectOverwriteAndUseInOutRange
+--- PASS: TestExportSettings_AnchoringAspectOverwriteAndUseInOutRange (0.00s)
+=== RUN   TestWave2Parity_ZoomMoveAudioSpeedRampXfadeGapAndColorGrade
+--- PASS: TestWave2Parity_ZoomMoveAudioSpeedRampXfadeGapAndColorGrade (0.00s)
+=== RUN   TestExportNode_LiveFFmpegIfAvailable
+--- PASS: TestExportNode_LiveFFmpegIfAvailable (0.14s)
+=== RUN   TestExportNode_Wave4FiltergraphAndASSAssertions
+--- PASS: TestExportNode_Wave4FiltergraphAndASSAssertions (0.01s)
+=== RUN   TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors
+--- PASS: TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors (0.95s)
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264
+    export_node_test.go:1013: 330 Hz amplitude 2891.4
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9
+    export_node_test.go:1013: 330 Hz amplitude 2898.9
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3
+    export_node_test.go:1013: 330 Hz amplitude 2808.5
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav
+    export_node_test.go:1013: 330 Hz amplitude 2895.3
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/FullVisualMotionASSReframe
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/AudioDuckingAnd2PassLoudnorm
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/LiveBeatDSPAndEbur128
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/MultiFormatAudioOnlyAndUpscale
+--- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix (4.79s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264 (0.37s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9 (0.54s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3 (0.12s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav (0.13s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/FullVisualMotionASSReframe (1.48s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/AudioDuckingAnd2PassLoudnorm (0.47s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/LiveBeatDSPAndEbur128 (0.15s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/MultiFormatAudioOnlyAndUpscale (1.12s)
+=== RUN   TestExportKeyframes_ExpressionsASSAndWindowSlice
+--- PASS: TestExportKeyframes_ExpressionsASSAndWindowSlice (0.00s)
+=== RUN   TestExportNode_KeyframesVideoAudioText
+--- PASS: TestExportNode_KeyframesVideoAudioText (0.86s)
+PASS
+ok  	app/internal/tools/editor	11.287s
+FAIL	app/internal/service/agent [build failed]
+FAIL	app/internal/core [build failed]
+FAIL

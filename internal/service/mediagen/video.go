@@ -243,7 +243,9 @@ func (s *Service) GenerateVideo(ctx context.Context, req domainmedia.VideoReques
 		return domainmedia.Result{}, err
 	}
 
-	res, err := s.saveOutput(ctx, domainmedia.KindVideo, norm.OutputDir, "vid", doneOut.mimeType, ".mp4", doneOut.data, target)
+	res, err := s.saveMediaOutput(ctx, domainmedia.KindVideo, norm.OutputDir, "vid", ".mp4", mediaOutput{
+		data: doneOut.data, filePath: doneOut.filePath, mimeType: doneOut.mimeType,
+	}, target)
 	if err != nil {
 		return domainmedia.Result{}, err
 	}

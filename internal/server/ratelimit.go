@@ -17,6 +17,7 @@ type ipRateLimiter struct {
 	ratePerSec float64
 	burst      float64
 	maxEntries int
+	overflow   *ipBucket
 
 	mu      sync.Mutex
 	buckets map[string]*ipBucket
@@ -38,24 +39,27 @@ func (l *ipRateLimiter) allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if now.Sub(l.lastGC) > 2*time.Minute || len(l.buckets) > l.maxEntries {
+	if now.Sub(l.lastGC) > 2*time.Minute {
 		for k, b := range l.buckets {
 			if now.Sub(b.lastSeen) > 5*time.Minute {
 				delete(l.buckets, k)
 			}
 		}
-		if len(l.buckets) > l.maxEntries {
-			// Clear oldest map if still overflowing under extreme IP churn.
-			l.buckets = make(map[string]*ipBucket)
-		}
 		l.lastGC = now
 	}
 
 	b, ok := l.buckets[ip]
-	if !ok {
+	// Bound memory without forgetting active clients under churn.
+	if !ok && len(l.buckets) >= l.maxEntries {
+		if l.overflow == nil {
+			l.overflow = &ipBucket{tokens: l.burst, lastSeen: now}
+		}
+		b = l.overflow
+	} else if !ok {
 		b = &ipBucket{tokens: l.burst, lastSeen: now}
 		l.buckets[ip] = b
-	} else {
+	}
+	{
 		elapsed := now.Sub(b.lastSeen).Seconds()
 		if elapsed > 0 {
 			b.tokens = min(l.burst, b.tokens+elapsed*l.ratePerSec)

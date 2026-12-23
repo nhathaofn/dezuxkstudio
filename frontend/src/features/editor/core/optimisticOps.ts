@@ -607,7 +607,7 @@ function applyAddClip(work: ProjectDocument, op: EditOp, idGen: IdGen): void {
       Boolean(cl.media_path || cl.asset_id || cl.media_id);
     if (shouldCreateLinkedAudio) {
       const item = findMediaItemForClip(work, cl);
-      if (item && item.has_audio === false) {
+      if (item && !item.has_audio) {
         shouldCreateLinkedAudio = false;
       }
     }
@@ -963,7 +963,7 @@ function applySplitClip(work: ProjectDocument, op: EditOp, idGen: IdGen): void {
     }
 
     const right = cloneClip(c);
-    right.id = uniqueClipId(work, "", "__opt_split_", idGen);
+    right.id = uniqueClipId(work, `${c.id}-part`, "__opt_split_", idGen);
     right.start_ms = splitMs;
     right.duration_ms = rightDur;
     if (rightLink) {
@@ -1192,7 +1192,7 @@ function applyDetachAudio(work: ProjectDocument, op: EditOp, idGen: IdGen): void
 
   if (cl.kind === "video" && !cl.muted) {
     const item = findMediaItemForClip(work, cl);
-    if (item && item.has_audio === false) return;
+    if (item && !item.has_audio) return;
     const ati = ensureUnlockedAudioTrack(work);
     if (ati < 0) return;
     const audioClip = buildLinkedAudioClip(work, work.tracks[ati].id, cl, "", idGen);

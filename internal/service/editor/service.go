@@ -1,20 +1,6 @@
 package editor
 
 import (
-	"cmp"
-	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"log/slog"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
-	"sync"
-	"time"
-
 	"app/internal/apperr"
 	"app/internal/config"
 	"app/internal/contracts"
@@ -24,11 +10,26 @@ import (
 	"app/internal/fsutil"
 	"app/internal/lookup"
 	"app/internal/progress"
-	"app/internal/runner"
 	"app/internal/security"
 	"app/internal/service/media"
 	editortools "app/internal/tools/editor"
 	"app/internal/tools/mediautil"
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"time"
 )
 
 const projectFileName = "project.json"
@@ -199,6 +200,7 @@ type Service struct {
 
 	locksMu      sync.Mutex
 	projectLocks map[string]chan struct{}
+	projectUsers map[string]int
 
 	histMu      sync.Mutex
 	history     map[string]*projectHistory
@@ -386,14 +388,48 @@ func (s *Service) lockProject(ctx context.Context, id string) (func(), error) {
 		ch = make(chan struct{}, 1)
 		s.projectLocks[id] = ch
 	}
+	if s.projectUsers == nil {
+		s.projectUsers = make(map[string]int)
+	}
+	s.projectUsers[id]++
 	s.locksMu.Unlock()
-
+	release := func() {
+		s.locksMu.Lock()
+		defer s.locksMu.Unlock()
+		s.projectUsers[id]--
+		if s.projectUsers[id] == 0 {
+			delete(s.projectLocks, id)
+			delete(s.projectUsers, id)
+		}
+	}
 	select {
 	case ch <- struct{}{}:
-		return func() { <-ch }, nil
+		return func() { <-ch; release() }, nil
 	case <-ctx.Done():
+		release()
 		return nil, apperr.From(ctx.Err())
 	}
+}
+
+// lockRecord refreshes fields that may have changed while waiting or probing media.
+func (s *Service) lockRecord(ctx context.Context, rec *domaineditor.ProjectRecord) (func(), error) {
+	unlock, err := s.lockProject(ctx, rec.ID)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := s.repo.GetProject(ctx, rec.ID)
+	if err == nil && fresh.ID != rec.ID {
+		err = domaineditor.ErrProjectNotFound(rec.ID)
+	}
+	if err == nil {
+		err = s.restoreInterruptedDelete(ctx, fresh)
+	}
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	*rec = fresh
+	return unlock, nil
 }
 
 func (s *Service) maxDim() int {
@@ -465,7 +501,7 @@ func (s *Service) CreateProject(ctx context.Context, p CreateProjectParams) (Pro
 		UpdatedAt:       now,
 	}
 
-	if err := writeProjectJSON(projRoot, doc); err != nil {
+	if err := s.writeGuardedProject(ctx, projRoot, doc); err != nil {
 		return ProjectSnapshot{}, err
 	}
 	savedRec, err := s.repo.UpsertProject(ctx, rec)
@@ -491,6 +527,9 @@ func (s *Service) GetProject(ctx context.Context, idOrSlug string) (ProjectSnaps
 	// The record may have changed while waiting for the project lock.
 	rec, err = s.repo.GetProject(ctx, rec.ID)
 	if err != nil {
+		return ProjectSnapshot{}, err
+	}
+	if err := s.restoreInterruptedDelete(ctx, rec); err != nil {
 		return ProjectSnapshot{}, err
 	}
 	doc, err := s.loadDocument(ctx, rec.RootDir, rec, nil, &rec)
@@ -534,12 +573,25 @@ func (s *Service) DeleteProject(ctx context.Context, idOrSlug string) error {
 	if err != nil {
 		return err
 	}
+	resume, err := s.cachePool.pause(ctx, rec.ID)
+	if err != nil {
+		return err
+	}
+	defer resume()
 	unlock, err := s.lockProject(ctx, rec.ID)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 
+	id := rec.ID
+	rec, err = s.repo.GetProject(ctx, id)
+	if err != nil {
+		return err
+	}
+	if id != rec.ID || filepath.Base(id) != id {
+		return domaineditor.ErrProjectNotFound(id)
+	}
 	editorRoot := s.getEditorDir()
 	cleanRoot := filepath.Clean(rec.RootDir)
 	if editorRoot == "" || !fsutil.IsSubpath(editorRoot, cleanRoot, false) {
@@ -548,12 +600,66 @@ func (s *Service) DeleteProject(ctx context.Context, idOrSlug string) error {
 	if err := s.checkFile(ctx, cleanRoot, true); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(cleanRoot); err != nil {
-		return apperr.Wrap(apperr.CodeInternal, "delete project files", err)
+	staged := cleanRoot + ".deleting-" + id
+	if err := s.checkFile(ctx, staged, true); err != nil {
+		return err
 	}
+	if err := s.restoreInterruptedDelete(ctx, rec); err != nil {
+		return err
+	}
+	if err := os.Rename(cleanRoot, staged); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "stage project deletion", err)
+	}
+	if err := s.repo.DeleteProject(ctx, id); err != nil {
+		if restoreErr := os.Rename(staged, cleanRoot); restoreErr != nil {
+			return fmt.Errorf("delete failed (%w), restore %s failed: %w", err, staged, restoreErr)
+		}
+		return err
+	}
+	q := &s.checkpoints
+	q.mu.Lock()
+	if job := q.pending[id]; job != nil {
+		delete(q.pending, id)
+		if job.timer.Stop() {
+			q.wg.Done()
+		}
+	}
+	q.mu.Unlock()
 	s.clearHistory(rec.ID)
 	s.documents.clear(cleanRoot)
-	return s.repo.DeleteProject(ctx, rec.ID)
+	if err := os.RemoveAll(staged); err != nil {
+		return apperr.Wrap(apperr.CodeInternal, "project deleted, staged files remain", err)
+	}
+	return nil
+}
+
+// A surviving index entry means deletion did not commit. Called under the project lock.
+func (s *Service) restoreInterruptedDelete(ctx context.Context, rec domaineditor.ProjectRecord) error {
+	root := filepath.Clean(rec.RootDir)
+	if _, err := os.Lstat(root); !os.IsNotExist(err) {
+		return err
+	}
+	if rec.ID == "" || filepath.Base(rec.ID) != rec.ID || !fsutil.IsSubpath(s.getEditorDir(), root, false) {
+		return nil
+	}
+	staged := root + ".deleting-" + rec.ID
+	if err := s.checkFile(ctx, staged, true); err != nil {
+		return err
+	}
+	if err := s.checkFile(ctx, root, true); err != nil {
+		return err
+	}
+	info, err := os.Lstat(staged)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return apperr.Validation("invalid staged project")
+	}
+	return os.Rename(staged, root)
 }
 
 // OpenFromStudioEpisode finds an existing editor project linked to episodeID, or creates one
@@ -666,7 +772,7 @@ func (s *Service) OpenFromStudioEpisode(ctx context.Context, episodeID string) (
 		UpdatedAt:       now,
 	}
 
-	if err := writeProjectJSON(projRoot, doc); err != nil {
+	if err := s.writeGuardedProject(ctx, projRoot, doc); err != nil {
 		return ProjectSnapshot{}, err
 	}
 	savedRec, err := s.repo.UpsertProject(ctx, rec)
@@ -952,810 +1058,6 @@ func (s *Service) buildDocFromStudioDetail(ctx context.Context, detail contracts
 	return doc, nil
 }
 
-// ApplyOperations executes atomic edits on a project with CAS revision checking, server-side Undo push,
-// atomic project.json persistence, and realtime event emission.
-func (s *Service) ApplyOperations(ctx context.Context, p ApplyOpsParams) (ProjectSnapshot, error) {
-	ctx = s.withFileGuard(ctx)
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return ProjectSnapshot{}, apperr.Validation("project_id is required")
-	}
-	if len(p.Ops) == 0 {
-		return ProjectSnapshot{}, apperr.Validation("at least one operation is required")
-	}
-	if !p.Origin.Valid() {
-		p.Origin = domaineditor.OriginUser
-	}
-
-	rec, err := s.repo.GetProject(ctx, strings.TrimSpace(p.ProjectID))
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-
-	unlock, err := s.lockProject(ctx, rec.ID)
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-	defer unlock()
-
-	var beforeBytes []byte
-	doc, err := s.loadDocument(ctx, rec.RootDir, rec, &beforeBytes, nil)
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-	if p.ExpectedRevision > 0 && doc.Revision != p.ExpectedRevision {
-		return ProjectSnapshot{}, apperr.New(apperr.CodeConflict,
-			fmt.Sprintf("project revision conflict: expected %d, actual %d", p.ExpectedRevision, doc.Revision)).
-			WithMsg("errors.editor.revision_conflict", map[string]any{"expected": p.ExpectedRevision, "actual": doc.Revision})
-	}
-
-	// Anchor relative paths against WorkspaceDir and enforce FileGuard read checks BEFORE ApplyOps/persistence.
-	ops := make([]domaineditor.EditOp, len(p.Ops))
-	for i, rawOp := range p.Ops {
-		op := rawOp
-		if op.Grade != nil && strings.TrimSpace(op.Grade.LUTPath) != "" {
-			anchored, aErr := s.anchorPath(ctx, op.Grade.LUTPath)
-			if aErr != nil {
-				return ProjectSnapshot{}, aErr
-			}
-			if cErr := s.checkFile(ctx, anchored, false); cErr != nil {
-				return ProjectSnapshot{}, cErr
-			}
-			gCopy := *op.Grade
-			gCopy.LUTPath = anchored
-			op.Grade = &gCopy
-		}
-		if op.Clip != nil {
-			cCopy := *op.Clip
-			if strings.TrimSpace(cCopy.MediaPath) != "" {
-				anchored, aErr := s.anchorPath(ctx, cCopy.MediaPath)
-				if aErr != nil {
-					return ProjectSnapshot{}, aErr
-				}
-				if cErr := s.checkFile(ctx, anchored, false); cErr != nil {
-					return ProjectSnapshot{}, cErr
-				}
-				cCopy.MediaPath = anchored
-			}
-			if cCopy.Grade != nil && strings.TrimSpace(cCopy.Grade.LUTPath) != "" {
-				anchored, aErr := s.anchorPath(ctx, cCopy.Grade.LUTPath)
-				if aErr != nil {
-					return ProjectSnapshot{}, aErr
-				}
-				if cErr := s.checkFile(ctx, anchored, false); cErr != nil {
-					return ProjectSnapshot{}, cErr
-				}
-				gCopy := *cCopy.Grade
-				gCopy.LUTPath = anchored
-				cCopy.Grade = &gCopy
-			}
-			op.Clip = &cCopy
-		}
-		if len(op.Clips) > 0 {
-			clipsCopy := make([]domaineditor.Clip, len(op.Clips))
-			for j, cl := range op.Clips {
-				if strings.TrimSpace(cl.MediaPath) != "" {
-					anchored, aErr := s.anchorPath(ctx, cl.MediaPath)
-					if aErr != nil {
-						return ProjectSnapshot{}, aErr
-					}
-					if cErr := s.checkFile(ctx, anchored, false); cErr != nil {
-						return ProjectSnapshot{}, cErr
-					}
-					cl.MediaPath = anchored
-				}
-				if cl.Grade != nil && strings.TrimSpace(cl.Grade.LUTPath) != "" {
-					anchored, aErr := s.anchorPath(ctx, cl.Grade.LUTPath)
-					if aErr != nil {
-						return ProjectSnapshot{}, aErr
-					}
-					if cErr := s.checkFile(ctx, anchored, false); cErr != nil {
-						return ProjectSnapshot{}, cErr
-					}
-					gCopy := *cl.Grade
-					gCopy.LUTPath = anchored
-					cl.Grade = &gCopy
-				}
-				clipsCopy[j] = cl
-			}
-			op.Clips = clipsCopy
-		}
-		ops[i] = op
-	}
-
-	// readProjectJSON owns this fresh document. ApplyOps edits a deep copy
-	// and replaces doc only on success, so the original is safe for undo.
-	beforeDoc := doc
-	affectedIDs, err := domaineditor.ApplyOps(&doc, ops, s.maxDim())
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-
-	now := time.Now().UnixMilli()
-	doc.Revision++
-	doc.UpdatedAt = now
-	if beforeBytes == nil {
-		beforeBytes, err = json.Marshal(beforeDoc)
-		if err != nil {
-			return ProjectSnapshot{}, apperr.Wrap(apperr.CodeInternal, "encode undo document", err)
-		}
-	}
-	afterBytes, err := s.saveEdit(ctx, rec, doc)
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-
-	rec.Width = doc.Width
-	rec.Height = doc.Height
-	rec.FPS = doc.FPS
-	rec.DurationMs = domaineditor.TotalDurationMs(doc)
-	rec.UpdatedAt = now
-	updatedRec, err := s.repo.UpsertProject(ctx, rec)
-	if err != nil {
-		return ProjectSnapshot{}, rollbackDocument(rec.RootDir, beforeDoc, err)
-	}
-
-	label := strings.TrimSpace(p.Label)
-	if label == "" {
-		label = string(ops[0].Op)
-	}
-	s.pushUndo(rec.ID, label, beforeBytes, afterBytes)
-
-	snap := s.snapshotFor(updatedRec, doc)
-	if s.emitter != nil {
-		s.emitter.EmitProjectUpdated(ProjectUpdatedNotice{
-			ProjectID:       updatedRec.ID,
-			Revision:        doc.Revision,
-			Origin:          p.Origin,
-			ExcludeClientID: p.ExcludeClientID,
-			Previous:        &beforeDoc,
-			Label:           label,
-			AffectedClipIDs: affectedIDs,
-			CanUndo:         snap.CanUndo,
-			CanRedo:         snap.CanRedo,
-			UndoLabel:       snap.UndoLabel,
-			RedoLabel:       snap.RedoLabel,
-			Document:        snap.Document,
-			Record:          snap.Record,
-			CacheURLs:       snap.CacheURLs,
-		})
-	}
-	return snap, nil
-}
-
-// Undo reverts the most recent edit operation on projectID (including AI Agent edits).
-func (s *Service) Undo(ctx context.Context, projectID string, origin domaineditor.EditOrigin) (ProjectSnapshot, error) {
-	return s.UndoWithRevision(ctx, projectID, 0, origin)
-}
-
-// Redo reapplies the most recently undone edit operation on projectID.
-func (s *Service) Redo(ctx context.Context, projectID string, origin domaineditor.EditOrigin) (ProjectSnapshot, error) {
-	return s.RedoWithRevision(ctx, projectID, 0, origin)
-}
-
-// UndoWithRevision reverts the most recent edit operation after verifying expectedRevision when > 0.
-func (s *Service) UndoWithRevision(ctx context.Context, projectID string, expectedRevision int, origin ...domaineditor.EditOrigin) (ProjectSnapshot, error) {
-	var orig domaineditor.EditOrigin
-	if len(origin) > 0 {
-		orig = origin[0]
-	}
-	return s.stepHistory(ctx, projectID, orig, expectedRevision, false)
-}
-
-// RedoWithRevision reapplies the most recently undone edit operation after verifying expectedRevision when > 0.
-func (s *Service) RedoWithRevision(ctx context.Context, projectID string, expectedRevision int, origin ...domaineditor.EditOrigin) (ProjectSnapshot, error) {
-	var orig domaineditor.EditOrigin
-	if len(origin) > 0 {
-		orig = origin[0]
-	}
-	return s.stepHistory(ctx, projectID, orig, expectedRevision, true)
-}
-
-func (s *Service) stepHistory(ctx context.Context, projectID string, origin domaineditor.EditOrigin, expectedRevision int, redo bool) (ProjectSnapshot, error) {
-	ctx = s.withFileGuard(ctx)
-	if !origin.Valid() {
-		origin = domaineditor.OriginUser
-	}
-	rec, err := s.repo.GetProject(ctx, strings.TrimSpace(projectID))
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-	unlock, err := s.lockProject(ctx, rec.ID)
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-	defer unlock()
-
-	curDoc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
-	if err != nil {
-		return ProjectSnapshot{}, err
-	}
-	if expectedRevision > 0 && curDoc.Revision != expectedRevision {
-		return ProjectSnapshot{}, apperr.New(apperr.CodeConflict,
-			fmt.Sprintf("project revision conflict: expected %d, actual %d", expectedRevision, curDoc.Revision)).
-			WithMsg("errors.editor.revision_conflict", map[string]any{"expected": expectedRevision, "actual": curDoc.Revision})
-	}
-
-	entry, ok := s.peekHistory(rec.ID, redo)
-	if !ok {
-		if redo {
-			return ProjectSnapshot{}, apperr.Validation("nothing to redo").WithMsg("errors.editor.nothing_to_redo", nil)
-		}
-		return ProjectSnapshot{}, apperr.Validation("nothing to undo").WithMsg("errors.editor.nothing_to_undo", nil)
-	}
-
-	version := entry.Before
-	if redo {
-		version = entry.After
-	}
-	targetDoc, err := version.decode()
-	if err != nil {
-		return ProjectSnapshot{}, apperr.Wrap(apperr.CodeIntegrity, "decode edit history", err)
-	}
-	curBin := curDoc.MediaBin
-	if redo && len(curBin) > 0 {
-		before, err := entry.Before.decode()
-		if err != nil {
-			return ProjectSnapshot{}, apperr.Wrap(apperr.CodeIntegrity, "decode media history", err)
-		}
-		// If this step intentionally removed MediaBin items (OpRemoveMedia), allow Redo to remove them again.
-		afterIDs := make(map[string]bool, len(targetDoc.MediaBin))
-		for _, it := range targetDoc.MediaBin {
-			afterIDs[it.ID] = true
-		}
-		removedByStep := make(map[string]bool)
-		for _, it := range before.MediaBin {
-			if !afterIDs[it.ID] {
-				removedByStep[it.ID] = true
-			}
-		}
-		if len(removedByStep) > 0 {
-			filtered := make([]domaineditor.MediaItem, 0, len(curBin))
-			for _, it := range curBin {
-				if !removedByStep[it.ID] {
-					filtered = append(filtered, it)
-				}
-			}
-			curBin = filtered
-		}
-	}
-	// Preserve any cache fields computed after the snapshot was originally captured,
-	// and retain newly imported MediaBin items missing from the historical snapshot.
-	preserveMediaCacheFields(&targetDoc, curBin)
-	if s.hasFileGuard(ctx) {
-		s.sanitizeDocumentPaths(ctx, rec.ID, &targetDoc, "")
-	}
-
-	now := time.Now().UnixMilli()
-	targetDoc.Revision = curDoc.Revision + 1
-	targetDoc.UpdatedAt = now
-	if _, err := s.saveEdit(ctx, rec, targetDoc); err != nil {
-		return ProjectSnapshot{}, err
-	}
-
-	rec.Width = targetDoc.Width
-	rec.Height = targetDoc.Height
-	rec.FPS = targetDoc.FPS
-	rec.DurationMs = domaineditor.TotalDurationMs(targetDoc)
-	rec.UpdatedAt = now
-	updatedRec, err := s.repo.UpsertProject(ctx, rec)
-	if err != nil {
-		return ProjectSnapshot{}, rollbackDocument(rec.RootDir, curDoc, err)
-	}
-
-	s.commitHistoryStep(rec.ID, redo)
-
-	snap := s.snapshotFor(updatedRec, targetDoc)
-	if s.emitter != nil {
-		s.emitter.EmitProjectUpdated(ProjectUpdatedNotice{
-			ProjectID:       updatedRec.ID,
-			Revision:        targetDoc.Revision,
-			Origin:          origin,
-			Label:           entry.Label,
-			AffectedClipIDs: diffChangedClipIDs(curDoc, targetDoc),
-			CanUndo:         snap.CanUndo,
-			CanRedo:         snap.CanRedo,
-			UndoLabel:       snap.UndoLabel,
-			RedoLabel:       snap.RedoLabel,
-			Document:        snap.Document,
-			Record:          snap.Record,
-			CacheURLs:       snap.CacheURLs,
-		})
-	}
-	return snap, nil
-}
-
-// ImportMedia imports local file paths, a 1-level directory scan, and/or Media Library asset_ids into the project's MediaBin.
-func (s *Service) ImportMedia(ctx context.Context, p ImportMediaParams) (ProjectSnapshot, []domaineditor.MediaItem, error) {
-	ctx = s.withFileGuard(ctx)
-	if strings.TrimSpace(p.ProjectID) == "" {
-		return ProjectSnapshot{}, nil, apperr.Validation("project_id is required")
-	}
-	rec, err := s.repo.GetProject(ctx, strings.TrimSpace(p.ProjectID))
-	if err != nil {
-		return ProjectSnapshot{}, nil, err
-	}
-
-	type candidate struct {
-		path    string
-		assetID string
-	}
-	var cands []candidate
-
-	for _, rawPath := range p.Paths {
-		if strings.TrimSpace(rawPath) == "" {
-			continue
-		}
-		clean, err := s.anchorPath(ctx, rawPath)
-		if err != nil {
-			return ProjectSnapshot{}, nil, err
-		}
-		if err := s.checkFile(ctx, clean, false); err != nil {
-			return ProjectSnapshot{}, nil, err
-		}
-		info, err := os.Stat(clean)
-		if err != nil {
-			return ProjectSnapshot{}, nil, apperr.Validation(fmt.Sprintf("media path not found: %s", filepath.Base(clean))).
-				WithMsg("errors.editor.media_missing", nil)
-		}
-		if info.IsDir() {
-			dirCands, err := s.scanDirOneLevel(ctx, clean)
-			if err != nil {
-				return ProjectSnapshot{}, nil, err
-			}
-			for _, dc := range dirCands {
-				cands = append(cands, candidate{path: dc})
-			}
-		} else {
-			if !isSupportedImportFile(clean) {
-				return ProjectSnapshot{}, nil, apperr.Validation(fmt.Sprintf("unsupported media file extension %q", filepath.Ext(clean))).
-					WithMsg("errors.editor.unsupported_media", nil)
-			}
-			cands = append(cands, candidate{path: clean})
-		}
-	}
-
-	if strings.TrimSpace(p.Folder) != "" {
-		folder, err := s.anchorPath(ctx, p.Folder)
-		if err != nil {
-			return ProjectSnapshot{}, nil, err
-		}
-		if err := s.checkFile(ctx, folder, false); err != nil {
-			return ProjectSnapshot{}, nil, err
-		}
-		dirCands, err := s.scanDirOneLevel(ctx, folder)
-		if err != nil {
-			return ProjectSnapshot{}, nil, err
-		}
-		for _, dc := range dirCands {
-			cands = append(cands, candidate{path: dc})
-		}
-	}
-
-	if len(p.AssetIDs) > 0 && s.media != nil {
-		for _, aid := range p.AssetIDs {
-			cleanID := strings.TrimSpace(aid)
-			if cleanID == "" {
-				continue
-			}
-			asset, err := s.media.GetAsset(ctx, cleanID)
-			if err != nil {
-				return ProjectSnapshot{}, nil, err
-			}
-			anchoredAsset, err := s.anchorPath(ctx, asset.FilePath)
-			if err != nil {
-				return ProjectSnapshot{}, nil, err
-			}
-			if err := s.checkFile(ctx, anchoredAsset, false); err != nil {
-				return ProjectSnapshot{}, nil, err
-			}
-			cands = append(cands, candidate{path: anchoredAsset, assetID: asset.ID})
-		}
-	}
-
-	if len(cands) == 0 {
-		return ProjectSnapshot{}, nil, apperr.Validation("no supported media files to import").
-			WithMsg("errors.editor.unsupported_media", nil)
-	}
-
-	// Snapshot existing MediaBin paths briefly so slow FFprobe/RegisterAsset calls do not hold project lock.
-	unlock, err := s.lockProject(ctx, rec.ID)
-	if err != nil {
-		return ProjectSnapshot{}, nil, err
-	}
-	initDoc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
-	unlock()
-	if err != nil {
-		return ProjectSnapshot{}, nil, err
-	}
-	initialExisting := make(map[string]domaineditor.MediaItem, len(initDoc.MediaBin))
-	for _, it := range initDoc.MediaBin {
-		initialExisting[filepath.Clean(it.MediaPath)] = it
-	}
-
-	ffprobeExe := s.resolveBinaryOptional(ctx, "ffprobe")
-
-	var probedItems []domaineditor.MediaItem
-	func() {
-		defer progress.KeepAlive(ctx)()
-		seenCand := make(map[string]bool, len(cands))
-		for i, c := range cands {
-			if ctx.Err() != nil {
-				return
-			}
-			if _, ok := initialExisting[c.path]; ok || seenCand[c.path] {
-				continue
-			}
-			seenCand[c.path] = true
-			progress.Report(ctx, progress.Update{
-				Percent: float64(i) * 90.0 / float64(len(cands)),
-				Message: fmt.Sprintf("Inspecting media (%d/%d)…", i+1, len(cands)),
-				Key:     "editor.progress.importing_media",
-			})
-			kind := detectMediaClipKind(c.path)
-			assetID := c.assetID
-			var meta mediautil.FFprobeResult
-			if ffprobeExe != "" && (kind == domaineditor.ClipVideo || kind == domaineditor.ClipAudio) {
-				probeCtx, cancel := context.WithTimeout(ctx, s.editorCfg.FFprobeTimeout)
-				meta, _ = mediautil.ProbeFile(probeCtx, ffprobeExe, c.path)
-				cancel()
-			}
-			if assetID == "" && s.media != nil {
-				if reg, rErr := s.media.RegisterAsset(ctx, media.RegisterAssetParams{
-					Kind:           string(kind),
-					SourceNode:     "editor.import",
-					FilePath:       c.path,
-					RegisteredRoot: filepath.Dir(c.path),
-					Width:          meta.Width,
-					Height:         meta.Height,
-					DurationSec:    meta.DurationSec,
-				}); rErr == nil && reg != nil {
-					assetID = reg.ID
-				}
-			}
-			durMs := int64(meta.DurationSec * 1000.0)
-			if durMs <= 0 && kind == domaineditor.ClipImage {
-				durMs = domaineditor.DefaultShotDurationMs
-			}
-			probedItems = append(probedItems, domaineditor.MediaItem{
-				ID:         newEditorID("m"),
-				AssetID:    assetID,
-				MediaPath:  c.path,
-				Name:       filepath.Base(c.path),
-				Kind:       kind,
-				DurationMs: durMs,
-				Width:      meta.Width,
-				Height:     meta.Height,
-				FPS:        meta.FPS,
-				HasAudio:   meta.HasAudio || kind == domaineditor.ClipAudio,
-				VideoCodec: meta.VideoCodec,
-				AudioCodec: meta.AudioCodec,
-			})
-		}
-	}()
-	if err := ctx.Err(); err != nil {
-		return ProjectSnapshot{}, nil, apperr.From(err)
-	}
-
-	unlock, err = s.lockProject(ctx, rec.ID)
-	if err != nil {
-		return ProjectSnapshot{}, nil, err
-	}
-	defer unlock()
-
-	doc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
-	if err != nil {
-		return ProjectSnapshot{}, nil, err
-	}
-	beforeDoc := domaineditor.CloneDocument(doc)
-
-	existingByPath := make(map[string]domaineditor.MediaItem, len(doc.MediaBin))
-	for _, it := range doc.MediaBin {
-		existingByPath[filepath.Clean(it.MediaPath)] = it
-	}
-	probedByPath := make(map[string]domaineditor.MediaItem, len(probedItems))
-	for _, it := range probedItems {
-		probedByPath[it.MediaPath] = it
-	}
-
-	var added []domaineditor.MediaItem
-	var newlyAdded []domaineditor.MediaItem
-	for _, c := range cands {
-		if ex, ok := existingByPath[c.path]; ok {
-			added = append(added, ex)
-			continue
-		}
-		item, ok := probedByPath[c.path]
-		if !ok {
-			continue
-		}
-		doc.MediaBin = append(doc.MediaBin, item)
-		existingByPath[c.path] = item
-		added = append(added, item)
-		newlyAdded = append(newlyAdded, item)
-	}
-
-	now := time.Now().UnixMilli()
-	doc.Revision++
-	doc.UpdatedAt = now
-	if err := writeProjectJSON(rec.RootDir, doc); err != nil {
-		return ProjectSnapshot{}, nil, err
-	}
-	rec.UpdatedAt = now
-	updatedRec, err := s.repo.UpsertProject(ctx, rec)
-	if err != nil {
-		return ProjectSnapshot{}, nil, rollbackDocument(rec.RootDir, beforeDoc, err)
-	}
-
-	s.enqueueMediaBinCache(updatedRec, newlyAdded)
-	progress.Report(ctx, progress.Update{Percent: 100, Message: "Media imported", Key: "editor.progress.complete"})
-
-	snap := s.snapshotFor(updatedRec, doc)
-	if s.emitter != nil {
-		s.emitter.EmitProjectUpdated(ProjectUpdatedNotice{
-			ProjectID:       updatedRec.ID,
-			Revision:        doc.Revision,
-			Origin:          domaineditor.OriginUser,
-			Label:           "import_media",
-			AffectedClipIDs: []string{},
-			CanUndo:         snap.CanUndo,
-			CanRedo:         snap.CanRedo,
-			UndoLabel:       snap.UndoLabel,
-			RedoLabel:       snap.RedoLabel,
-			Document:        snap.Document,
-			Record:          snap.Record,
-			CacheURLs:       snap.CacheURLs,
-		})
-	}
-	return snap, added, nil
-}
-
-// ExtractFrame extracts a JPEG frame (at timeline TimeMs) or a 3x3 contact sheet for ClipID into the project cache.
-func (s *Service) ExtractFrame(ctx context.Context, p ExtractFrameParams) (ExtractFrameResult, error) {
-	ctx = s.withFileGuard(ctx)
-	rec, err := s.repo.GetProject(ctx, strings.TrimSpace(p.ProjectID))
-	if err != nil {
-		return ExtractFrameResult{}, err
-	}
-	unlock, err := s.lockProject(ctx, rec.ID)
-	if err != nil {
-		return ExtractFrameResult{}, err
-	}
-	doc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
-	unlock()
-	if err != nil {
-		return ExtractFrameResult{}, err
-	}
-
-	ffmpegExe := s.resolveBinaryOptional(ctx, "ffmpeg")
-	if ffmpegExe == "" {
-		return ExtractFrameResult{}, apperr.Unavailable("ffmpeg binary is required to extract preview frames").
-			WithMsg("errors.studio.ffmpeg_missing", nil)
-	}
-
-	var srcPath string
-	var srcSeekMs int64
-	var clipDurMs int64
-	isContactSheet := p.ContactSheet
-
-	if strings.TrimSpace(p.ClipID) != "" {
-		for _, tr := range doc.Tracks {
-			for _, cl := range tr.Clips {
-				if cl.ID == p.ClipID {
-					srcPath = cl.MediaPath
-					clipDurMs = cl.DurationMs
-					offset := maxInt64Editor(0, p.TimeMs-cl.StartMs)
-					if offset > cl.DurationMs {
-						offset = cl.DurationMs / 2
-					}
-					srcSeekMs = cl.SourceStartMs + offset
-					if cl.Kind == domaineditor.ClipImage {
-						isContactSheet = false
-						srcSeekMs = 0
-					}
-					break
-				}
-			}
-		}
-	} else {
-		// Pick topmost visual clip visible at p.TimeMs.
-		for ti := len(doc.Tracks) - 1; ti >= 0; ti-- {
-			tr := doc.Tracks[ti]
-			if tr.Kind != domaineditor.TrackVideo || tr.Hidden {
-				continue
-			}
-			for _, cl := range tr.Clips {
-				if cl.MediaPath == "" {
-					continue
-				}
-				if p.TimeMs >= cl.StartMs && p.TimeMs <= cl.StartMs+cl.DurationMs {
-					srcPath = cl.MediaPath
-					clipDurMs = cl.DurationMs
-					if cl.Freeze || cl.Kind == domaineditor.ClipImage {
-						srcSeekMs = cl.SourceStartMs
-					} else {
-						srcSeekMs = cl.SourceStartMs + (p.TimeMs - cl.StartMs)
-					}
-					break
-				}
-			}
-			if srcPath != "" {
-				break
-			}
-		}
-	}
-
-	if strings.TrimSpace(srcPath) == "" {
-		return ExtractFrameResult{}, apperr.Validation("no visual media clip found at specified clip_id or time_ms").
-			WithMsg("errors.editor.no_visual_clip", nil)
-	}
-	cleanSrc, err := s.anchorPath(ctx, srcPath)
-	if err != nil {
-		return ExtractFrameResult{}, err
-	}
-	if err := s.checkFile(ctx, cleanSrc, false); err != nil {
-		return ExtractFrameResult{}, err
-	}
-
-	cacheDir := filepath.Join(filepath.Clean(rec.RootDir), "cache", "frames")
-	outPath := filepath.Join(cacheDir, fmt.Sprintf("frame_%s.jpg", newEditorID("f")))
-	if err := s.checkFile(ctx, outPath, true); err != nil {
-		return ExtractFrameResult{}, err
-	}
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
-		return ExtractFrameResult{}, apperr.Wrap(apperr.CodeInternal, "create frames cache dir", err)
-	}
-
-	defer progress.KeepAlive(ctx)()
-	progress.Report(ctx, progress.Update{
-		Percent: 25,
-		Message: "Extracting preview frame…",
-		Key:     "editor.progress.extracting_frame",
-	})
-
-	runCtx, cancel := context.WithTimeout(ctx, s.editorCfg.ExtractFrameTimeout)
-	defer cancel()
-
-	var args []string
-	if isContactSheet && clipDurMs > 0 {
-		durSec := float64(clipDurMs) / 1000.0
-		rate := 9.0 / durSec
-		if rate <= 0 {
-			rate = 1.0
-		}
-		vf := fmt.Sprintf("fps=%.4f,scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2:black,tile=3x3", rate)
-		args = []string{"-y", "-v", "error", "-ss", fmt.Sprintf("%.3f", float64(srcSeekMs)/1000.0), "-t", fmt.Sprintf("%.3f", durSec), "-i", cleanSrc, "-vf", vf, "-frames:v", "1", "-q:v", "4", outPath}
-	} else {
-		args = []string{"-y", "-v", "error", "-ss", fmt.Sprintf("%.3f", float64(srcSeekMs)/1000.0), "-i", cleanSrc, "-vf", "scale='min(960,iw)':-2", "-frames:v", "1", "-q:v", "4", outPath}
-	}
-
-	if _, err := runner.RunWithOptions(runCtx, ffmpegExe, args, runner.RunOptions{}); err != nil {
-		return ExtractFrameResult{}, apperr.Wrap(apperr.CodeInternal, "extract preview frame", err)
-	}
-	data, err := os.ReadFile(outPath)
-	if err != nil {
-		return ExtractFrameResult{}, apperr.Wrap(apperr.CodeInternal, "read extracted frame", err)
-	}
-	progress.Report(ctx, progress.Update{Percent: 100, Message: "Preview frame ready", Key: "editor.progress.complete"})
-	return ExtractFrameResult{
-		JPEGBytes: data,
-		FilePath:  outPath,
-		TimeMs:    p.TimeMs,
-	}, nil
-}
-
-// ExportProject invokes tool.editor_export, updates the SQLite last_export metadata, and returns the export summary.
-func (s *Service) ExportProject(ctx context.Context, p ExportProjectParams) (contracts.EditorExportOutput, error) {
-	ctx = s.withFileGuard(ctx)
-	if s.workflow == nil {
-		return contracts.EditorExportOutput{}, apperr.Unavailable("workflow service is unavailable")
-	}
-	rec, err := s.repo.GetProject(ctx, strings.TrimSpace(p.ProjectID))
-	if err != nil {
-		return contracts.EditorExportOutput{}, err
-	}
-
-	unlock, err := s.lockProject(ctx, rec.ID)
-	if err != nil {
-		return contracts.EditorExportOutput{}, err
-	}
-	doc, err := s.readProjectJSON(ctx, rec.RootDir, rec)
-	unlock()
-	if err != nil {
-		return contracts.EditorExportOutput{}, err
-	}
-
-	rawDoc, err := json.Marshal(doc)
-	if err != nil {
-		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "marshal project document", err)
-	}
-	var outDir string
-	if strings.TrimSpace(p.OutputDir) != "" {
-		anchoredDir, aErr := s.anchorPath(ctx, p.OutputDir)
-		if aErr != nil {
-			return contracts.EditorExportOutput{}, aErr
-		}
-		outDir = anchoredDir
-	} else {
-		outDir = filepath.Join(filepath.Clean(rec.RootDir), "exports")
-	}
-	if err := s.checkFile(ctx, outDir, true); err != nil {
-		return contracts.EditorExportOutput{}, err
-	}
-
-	outName := strings.TrimSpace(p.OutputName)
-	ext := exportExtForFormat(p.Format)
-	if outName == "" {
-		outName = fmt.Sprintf("%s_%s%s", rec.Slug, time.Now().Format("20060102_150405"), ext)
-	}
-
-	nodeIn := contracts.EditorExportInput{
-		ProjectJSON:    string(rawDoc),
-		OutputDir:      outDir,
-		OutputName:     outName,
-		Format:         p.Format,
-		Upscale:        p.Upscale,
-		Encoder:        p.Encoder,
-		Quality:        p.Quality,
-		Resolution:     p.Resolution,
-		FPS:            p.FPS,
-		InPointMs:      p.InPointMs,
-		OutPointMs:     p.OutPointMs,
-		UseInOutRange:  p.UseInOutRange,
-		Overwrite:      p.Overwrite,
-		LoudnessTarget: string(p.LoudnessTarget),
-		AspectRatio:    p.AspectRatio,
-		ReframeX:       p.ReframeX,
-		ReframeY:       p.ReframeY,
-	}
-	rawIn, err := json.Marshal(nodeIn)
-	if err != nil {
-		return contracts.EditorExportOutput{}, apperr.Wrap(apperr.CodeInternal, "marshal export input", err)
-	}
-	resAny, err := s.workflow.RunNode(ctx, contracts.NodeTypeEditorExport, rawIn)
-	if err != nil {
-		return contracts.EditorExportOutput{}, err
-	}
-	out, ok := resAny.(contracts.EditorExportOutput)
-	if !ok {
-		return contracts.EditorExportOutput{}, apperr.New(apperr.CodeInternal, "unexpected export node result type")
-	}
-
-	var assetID string
-	if s.media != nil {
-		assetKind, assetMIME := exportMediaMeta(p.Format, out.OutputPath)
-		if reg, rErr := s.media.RegisterAsset(ctx, media.RegisterAssetParams{
-			Kind:           assetKind,
-			SourceNode:     contracts.NodeTypeEditorExport,
-			FilePath:       out.OutputPath,
-			RegisteredRoot: filepath.Dir(out.OutputPath),
-			MIMEType:       assetMIME,
-			Width:          out.Width,
-			Height:         out.Height,
-			DurationSec:    out.DurationSec,
-		}); rErr == nil && reg != nil {
-			assetID = reg.ID
-		}
-	}
-
-	if unlock, lErr := s.lockProject(ctx, rec.ID); lErr == nil {
-		defer unlock()
-		freshRec, gErr := s.repo.GetProject(ctx, rec.ID)
-		if gErr == nil {
-			freshRec.LastExportPath = out.OutputPath
-			freshRec.LastExportAssetID = assetID
-			freshRec.UpdatedAt = time.Now().UnixMilli()
-			if _, uErr := s.repo.UpsertProject(ctx, freshRec); uErr != nil && s.log != nil {
-				s.log.WarnContext(ctx, "editor: failed to update last_export metadata", "project_id", rec.ID, "error", uErr)
-			}
-		} else if s.log != nil {
-			s.log.WarnContext(ctx, "editor: failed to re-fetch project after export", "project_id", rec.ID, "error", gErr)
-		}
-	} else if s.log != nil {
-		s.log.WarnContext(ctx, "editor: failed to lock project after export", "project_id", rec.ID, "error", lErr)
-	}
-	return out, nil
-}
-
 // DetectEncoders returns supported Windows H.264 encoders detected on the configured FFmpeg binary.
 func (s *Service) DetectEncoders(ctx context.Context) []editortools.EncoderInfo {
 	ffmpegExe := s.resolveBinaryOptional(ctx, "ffmpeg")
@@ -1781,7 +1083,7 @@ func (s *Service) applyMediaCacheResult(ctx context.Context, projectID, mediaID 
 	if err != nil {
 		return
 	}
-	unlock, err := s.lockProject(ctx, rec.ID)
+	unlock, err := s.lockRecord(ctx, &rec)
 	if err != nil {
 		return
 	}
@@ -1805,7 +1107,7 @@ func (s *Service) applyMediaCacheResult(ctx context.Context, projectID, mediaID 
 		return
 	}
 	doc.UpdatedAt = time.Now().UnixMilli()
-	if err := writeProjectJSON(rec.RootDir, doc); err != nil {
+	if err := s.writeGuardedProject(ctx, rec.RootDir, doc); err != nil {
 		return
 	}
 	urls := s.buildSignedCacheURLs(rec.ID, []domaineditor.MediaItem{updatedItem})
@@ -2091,30 +1393,35 @@ func preserveMediaCacheFields(dst *domaineditor.ProjectDocument, curBin []domain
 }
 
 func diffChangedClipIDs(a, b domaineditor.ProjectDocument) []string {
-	collect := func(doc domaineditor.ProjectDocument) map[string]string {
-		m := map[string]string{}
-		for _, tr := range doc.Tracks {
-			for _, cl := range tr.Clips {
-				raw, _ := json.Marshal(cl)
-				m[cl.ID] = string(raw)
-			}
+	previous := make(map[string]*domaineditor.Clip)
+	for _, tr := range a.Tracks {
+		for i := range tr.Clips {
+			cl := &tr.Clips[i]
+			previous[cl.ID] = cl
 		}
-		return m
 	}
-	ma := collect(a)
-	mb := collect(b)
-	seen := map[string]bool{}
 	var out []string
-	for id, vb := range mb {
-		if va, ok := ma[id]; !ok || va != vb {
-			seen[id] = true
-			out = append(out, id)
+	for _, tr := range b.Tracks {
+		for i := range tr.Clips {
+			cl := &tr.Clips[i]
+			old := previous[cl.ID]
+			delete(previous, cl.ID)
+			if old != nil {
+				if reflect.DeepEqual(old, cl) {
+					continue
+				}
+				// Preserve wire equality for omitted fields, including empty slices.
+				left, _ := json.Marshal(old)
+				right, _ := json.Marshal(cl)
+				if bytes.Equal(left, right) {
+					continue
+				}
+			}
+			out = append(out, cl.ID)
 		}
 	}
-	for id := range ma {
-		if _, ok := mb[id]; !ok && !seen[id] {
-			out = append(out, id)
-		}
+	for id := range previous {
+		out = append(out, id)
 	}
 	slices.Sort(out)
 	return out
@@ -2127,18 +1434,8 @@ func newEditorID(prefix string) string {
 }
 
 func urlQueryEscape(s string) string {
-	// Keep alphanumeric, -, _, . unescaped; percent-encode everything else cleanly without importing net/url?
-	// Actually importing net/url is standard; let's handle RFC3986 cleanly.
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
+	// Preserve the existing percent-encoded space in signed URLs.
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }
 
 func maxInt64Editor(a, b int64) int64 {
@@ -2177,4 +1474,13 @@ func exportMediaMeta(format, outPath string) (kind, mimeType string) {
 	default:
 		return "video", "video/mp4"
 	}
+}
+
+func (s *Service) writeGuardedProject(ctx context.Context, root string, doc domaineditor.ProjectDocument) error {
+	for _, name := range []string{projectFileName, journalName} {
+		if err := s.checkFile(ctx, filepath.Join(root, name), true); err != nil {
+			return err
+		}
+	}
+	return writeProjectJSON(root, doc)
 }

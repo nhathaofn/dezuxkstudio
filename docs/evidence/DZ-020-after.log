@@ -1,0 +1,56 @@
+=== RUN   TestDestructiveAndOutsideActionsRequireTrustOrApproval
+--- PASS: TestDestructiveAndOutsideActionsRequireTrustOrApproval (0.42s)
+=== RUN   TestApprovalInputHashAndCanonicalization
+--- PASS: TestApprovalInputHashAndCanonicalization (0.00s)
+=== RUN   TestApprovalAtomicStatusTransition
+--- PASS: TestApprovalAtomicStatusTransition (0.90s)
+=== RUN   TestApprovalRejectDuplicateExecution
+--- PASS: TestApprovalRejectDuplicateExecution (0.93s)
+=== RUN   TestApprovalConcurrentDoubleResolve
+--- PASS: TestApprovalConcurrentDoubleResolve (0.93s)
+=== RUN   TestApprovalContinuationDepthLimitEnforcement
+--- PASS: TestApprovalContinuationDepthLimitEnforcement (0.83s)
+=== RUN   TestApprovalAmbiguousRecovery
+--- PASS: TestApprovalAmbiguousRecovery (0.68s)
+=== RUN   TestApprovalHashMismatchInvalidation
+--- PASS: TestApprovalHashMismatchInvalidation (0.52s)
+=== RUN   TestSkipTrustedApproval_WatermarkAutoApproval
+--- PASS: TestSkipTrustedApproval_WatermarkAutoApproval (0.67s)
+=== RUN   TestSkipTrustedApproval_Invariants
+--- PASS: TestSkipTrustedApproval_Invariants (0.66s)
+=== RUN   TestSkipTrustedApproval_UntrustedTarget
+--- PASS: TestSkipTrustedApproval_UntrustedTarget (0.64s)
+=== RUN   TestSkipTrustedApproval_WorkflowRunGraph
+--- PASS: TestSkipTrustedApproval_WorkflowRunGraph (0.67s)
+=== RUN   TestApprovalReplayAndDisconnect
+--- PASS: TestApprovalReplayAndDisconnect (0.56s)
+=== RUN   TestScopedMCPAndSubagentApprovalBlocking
+--- PASS: TestScopedMCPAndSubagentApprovalBlocking (0.23s)
+=== RUN   TestApprovalStoreIsBounded
+--- PASS: TestApprovalStoreIsBounded (0.00s)
+=== RUN   TestApprovalStoreExpiresAndClearsPerProvider
+--- PASS: TestApprovalStoreExpiresAndClearsPerProvider (0.00s)
+=== RUN   TestDisconnectByUserForgets
+--- PASS: TestDisconnectByUserForgets (0.07s)
+=== RUN   TestResolveApproval
+=== RUN   TestResolveApproval/reject_returns_nil_and_consumes_without_executing
+=== RUN   TestResolveApproval/missing_and_consumed_return_CodeNotFound
+=== RUN   TestResolveApproval/preserves_existing_apperr.Error
+=== RUN   TestResolveApproval/wraps_raw_error_as_CodeUnavailable_without_leaking_details
+--- PASS: TestResolveApproval (0.08s)
+    --- PASS: TestResolveApproval/reject_returns_nil_and_consumes_without_executing (0.00s)
+    --- PASS: TestResolveApproval/missing_and_consumed_return_CodeNotFound (0.00s)
+    --- PASS: TestResolveApproval/preserves_existing_apperr.Error (0.00s)
+    --- PASS: TestResolveApproval/wraps_raw_error_as_CodeUnavailable_without_leaking_details (0.00s)
+=== RUN   TestStudioMCPTools_CRUDAndApprovalGate
+--- PASS: TestStudioMCPTools_CRUDAndApprovalGate (2.10s)
+=== RUN   TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests
+--- PASS: TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests (1.73s)
+=== RUN   TestStudioMCPCompactProjectionsAndMergeScenes
+--- PASS: TestStudioMCPCompactProjectionsAndMergeScenes (2.35s)
+=== RUN   TestOutputAfterDisconnectIsDropped
+--- PASS: TestOutputAfterDisconnectIsDropped (0.08s)
+=== RUN   TestDisconnectWaitsForTurnCleanup
+--- PASS: TestDisconnectWaitsForTurnCleanup (0.11s)
+PASS
+ok  	app/internal/service/agent	20.151s

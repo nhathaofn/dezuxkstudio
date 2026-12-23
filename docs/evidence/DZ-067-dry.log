@@ -1,0 +1,12 @@
+task: [build:frontend] npm run build
+task: [lint] go vet ./...
+task: [lint] test -z "$(gofmt -l cmd internal pkg test main.go)" || (gofmt -l cmd internal pkg test main.go; exit 1)
+task: [lint] go mod tidy -diff
+task: [lint] go run ./cmd/contractgen -check
+task: [lint:frontend] npm run lint
+task: [lint:frontend] npm run format:check
+task: Task "gotmp" is up to date
+task: [test] go test ./...
+task: [test:frontend] npm test
+task: [audit] go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+task: [audit:frontend] npm audit --audit-level=high

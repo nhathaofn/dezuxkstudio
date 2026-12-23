@@ -43,6 +43,36 @@ function makeDoc(tracks: Track[], extra: Partial<ProjectDocument> = {}): Project
 }
 
 describe("timelineMath", () => {
+  it("plays embedded audio once and respects explicit silence", () => {
+    const clip = makeClip({ media_id: "m", media_path: "tone.mp4" });
+    const video: Track = { id: "v1", name: "V", kind: "video", clips: [clip] };
+    const doc = makeDoc([video], {
+      media_bin: [
+        { id: "m", name: "tone", kind: "video", media_path: "tone.mp4", has_audio: true },
+      ],
+    });
+    const ids = () => activeClipsAtTime(doc, 100).audios.map((a) => a.clip.id);
+    expect(ids()).toEqual([clip.id]);
+    for (const extra of [{ muted: true }, { freeze: true }, { link_id: "pair" }]) {
+      video.clips = [{ ...clip, ...extra }];
+      expect(ids()).toEqual([]);
+    }
+    video.clips = [clip];
+    video.muted = true;
+    expect(ids()).toEqual([]);
+    video.muted = false;
+    doc.media_bin[0].has_audio = false;
+    expect(ids()).toEqual([]);
+    doc.media_bin[0].has_audio = true;
+    const audio: Track = { id: "a", name: "A", kind: "audio", solo: true, clips: [] };
+    doc.tracks.push(audio);
+    expect(ids()).toEqual([]);
+    audio.solo = false;
+    audio.clips = [{ ...clip, id: "detached", track_id: "a", kind: "audio" }];
+    expect(ids()).toEqual(["detached"]);
+    audio.muted = true;
+    expect(ids()).toEqual([]);
+  });
   it("converts between milliseconds and pixels safely", () => {
     expect(msToPx(2500, 80)).toBe(200);
     expect(pxToMs(200, 80)).toBe(2500);

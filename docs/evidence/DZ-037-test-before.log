@@ -1,0 +1,31 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/webglCompositor.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts (5 tests | 1 failed) 19ms
+   ❯ webglCompositor (4)
+     × uploads 3D LUT texture, renders captions via textCanvas, and zeroes textCanvas on dispose 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/engine/webglCompositor.test.ts > webglCompositor > uploads 3D LUT texture, renders captions via textCanvas, and zeroes textCanvas on dispose
+TypeError: Cannot read properties of undefined (reading 'mockClear')
+ ❯ src/features/editor/engine/webglCompositor.test.ts:400:26
+    398|     renderer.render(two);
+    399|     mockGL.texImage2D.mockClear();
+    400|     mockGL.texSubImage2D.mockClear();
+       |                          ^
+    401|     renderer.render(two);
+    402|     expect(mockGL.texImage2D).not.toHaveBeenCalled();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  14:14:57
+   Duration  944ms (environment 93%, transform 2%, tests 2%, import 2%, worker 1%)
+

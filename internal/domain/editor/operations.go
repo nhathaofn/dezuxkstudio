@@ -418,7 +418,9 @@ func insertWithOverwrite(doc *ProjectDocument, trackIdx int, newClip Clip) []str
 			// Splitting an existing clip breaks link on the newly minted right tail so V/A remain consistent.
 			right.LinkID = ""
 			right.TransitionIn = nil
+			sliceEffects(&left, ex, 0, left.DurationMs)
 			left.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, 0, left.DurationMs)
+			sliceEffects(&right, ex, newEnd-exStart, right.DurationMs)
 			right.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, newEnd-exStart, right.DurationMs)
 			updated = append(updated, left, right)
 			affected = append(affected, left.ID, right.ID)
@@ -434,6 +436,7 @@ func insertWithOverwrite(doc *ProjectDocument, trackIdx int, newClip Clip) []str
 			if !ex.Freeze && (ex.Kind == ClipVideo || ex.Kind == ClipAudio) && ex.Reversed {
 				left.SourceStartMs = SpeedRampSourceOffsetMs(ex, newStart-exStart)
 			}
+			sliceEffects(&left, ex, 0, left.DurationMs)
 			left.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, 0, left.DurationMs)
 			updated = append(updated, left)
 			affected = append(affected, left.ID)
@@ -449,6 +452,7 @@ func insertWithOverwrite(doc *ProjectDocument, trackIdx int, newClip Clip) []str
 			if !ex.Freeze && (ex.Kind == ClipVideo || ex.Kind == ClipAudio) && !ex.Reversed {
 				right.SourceStartMs = SpeedRampSourceOffsetMs(ex, trimLeft)
 			}
+			sliceEffects(&right, ex, newEnd-exStart, right.DurationMs)
 			right.Keyframes = ShiftKeyframesForTrim(ex.Keyframes, trimLeft, right.DurationMs)
 			updated = append(updated, right)
 			affected = append(affected, right.ID)
@@ -744,6 +748,7 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 			} else {
 				newSrcStart = trimClipSourceStart(cl, newStart, newDur)
 			}
+			sliceEffects(&cl, cl, newStart-oldStart, newDur)
 			if err := validateSourceBounds(cl, newSrcStart, newDur); err != nil {
 				return nil, err
 			}
@@ -777,6 +782,7 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 						return nil, apperr.Validation("linked clip start_ms cannot become negative").
 							WithMsg("errors.editor.invalid_trim", nil)
 					}
+					sliceEffects(&partner, partner, startDelta, pDur)
 					if err := validateSourceBounds(partner, pSrc, pDur); err != nil {
 						return nil, err
 					}
@@ -808,8 +814,9 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 				cl.DurationMs = newDur
 				cl.SourceStartMs = newSrcStart
 				insertWithRipple(&work, ti, cl, oldEnd, endDelta, recordAffected)
-				if trimmedStart != oldStart {
-					shiftCaptionsForClip(&work, cl.ID, trimmedStart-oldStart)
+				if trimmedStart != newStart {
+					clampCaptionsForClip(&work, cl.ID, newStart, newStart+newDur)
+					shiftCaptionsForClip(&work, cl.ID, trimmedStart-newStart)
 				}
 				clampCaptionsForClip(&work, cl.ID, cl.StartMs, cl.StartMs+cl.DurationMs)
 
@@ -822,14 +829,16 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 						pOldDur = work.Tracks[lu.trackIdx].Clips[curLci].DurationMs
 						work.Tracks[lu.trackIdx].Clips = slices.Delete(work.Tracks[lu.trackIdx].Clips, curLci, curLci+1)
 					}
+					beforeRipple := lu.clip.StartMs
 					if op.StartMs != nil && lu.clip.StartMs > pOldStart && lu.clip.DurationMs < pOldDur {
 						lu.clip.StartMs = pOldStart
 					}
 					pOldEnd := pOldStart + pOldDur
 					pEndDelta := (lu.clip.StartMs + lu.clip.DurationMs) - pOldEnd
 					insertWithRipple(&work, lu.trackIdx, lu.clip, pOldEnd, pEndDelta, recordAffected)
-					if lu.clip.StartMs != pOldStart {
-						shiftCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs-pOldStart)
+					if lu.clip.StartMs != beforeRipple {
+						clampCaptionsForClip(&work, lu.clip.ID, beforeRipple, beforeRipple+lu.clip.DurationMs)
+						shiftCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs-beforeRipple)
 					}
 					clampCaptionsForClip(&work, lu.clip.ID, lu.clip.StartMs, lu.clip.StartMs+lu.clip.DurationMs)
 				}
@@ -912,6 +921,8 @@ func ApplyOps(doc *ProjectDocument, ops []EditOp, maxDim int) ([]string, error) 
 						right.SourceStartMs = splitSrc
 					}
 				}
+				sliceEffects(&left, c, 0, leftDur)
+				sliceEffects(&right, c, leftDur, rightDur)
 				left.Keyframes, right.Keyframes = SliceKeyframesForSplit(c.Keyframes, leftDur)
 
 				work.Tracks[trackIdx].Clips[idx] = left
@@ -1850,6 +1861,8 @@ func applyRollEdit(doc *ProjectDocument, op EditOp, recordAffected func(...strin
 		newRightDur := rightOrig.DurationMs - delta
 		newRightSrc := trimClipSourceStart(rightOrig, newRightStart, newRightDur)
 
+		sliceEffects(leftPtr, leftOrig, 0, newLeftDur)
+		sliceEffects(rightPtr, rightOrig, delta, newRightDur)
 		leftPtr.DurationMs = newLeftDur
 		leftPtr.SourceStartMs = newLeftSrc
 		leftPtr.Keyframes = ShiftKeyframesForTrim(leftOrig.Keyframes, 0, newLeftDur)

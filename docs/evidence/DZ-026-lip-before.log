@@ -1,0 +1,5 @@
+--- FAIL: TestGenerateLipSyncProtocolsAndUsage (0.03s)
+    phase2_test.go:274: missing duration billed as one second
+FAIL
+FAIL	app/internal/service/mediagen	2.281s
+FAIL

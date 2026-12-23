@@ -1,3 +1,4 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -284,10 +285,11 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
     }
   };
 
+  const { run: runAction, feedback } = useActionFeedback();
   const handleSavePath = async () => {
     setProbing(true);
     try {
-      await setCustomPath(provider.id, customInput.trim());
+      if (!(await runAction(() => setCustomPath(provider.id, customInput.trim())))) return;
       setCustomDraft(null);
     } finally {
       setProbing(false);
@@ -298,7 +300,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
     setCustomDraft(null);
     setProbing(true);
     try {
-      await setCustomPath(provider.id, "");
+      if (!(await runAction(() => setCustomPath(provider.id, "")))) return;
     } finally {
       setProbing(false);
     }
@@ -327,6 +329,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
 
   return (
     <div className={`agent-provider-card${provider.active ? " agent-provider-card--active" : ""}`}>
+      {feedback}
       <div className="agent-provider-card__top">
         <div className="agent-provider-card__identity">
           <div className="agent-provider-card__title-row">

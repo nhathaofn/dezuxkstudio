@@ -1,3 +1,4 @@
+import { projectStores } from "../../app/projectStores";
 import { create } from "zustand";
 import { appConfig } from "../../config/appConfig";
 import {
@@ -24,7 +25,8 @@ import {
   type ProjectRecord,
 } from "../../contracts/generated";
 import { ActionError, rtClient, toActionError } from "../../lib/rtClient";
-import { resolveMediaHttpUrl, signMediaURL } from "../../lib/rtClient/media";
+import { SignedMediaSession } from "../../lib/hooks/useSignedMediaURL";
+import { resolveMediaHttpUrl } from "../../lib/rtClient/media";
 import { useConnectionStore } from "../connection/useConnectionStore";
 import { applyOptimisticOps } from "./core/optimisticOps";
 import type {
@@ -72,7 +74,11 @@ const pendingMutations: PendingMutation[] = [];
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let presenceTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingWaveformFetches = new Set<string>();
-const pendingAssetSigns = new Set<string>();
+const assetSessions = new Map<string, SignedMediaSession>();
+function disposeAssetSessions() {
+  for (const session of assetSessions.values()) session.dispose();
+  assetSessions.clear();
+}
 const pendingLutLoads = new Set<string>();
 
 const DEFAULT_REFRAME_GUIDE: ReframeGuideState = {
@@ -206,8 +212,16 @@ function resolveAgentFocusTimeMs(
 }
 
 function resetPerProjectUIState() {
+  sessionEpoch++;
+  pendingWaveformFetches.clear();
+  pendingLutLoads.clear();
+  disposeAssetSessions();
   editorClock.reset({ fromStore: true });
   return {
+    waveformPeaks: {},
+    signedAssetUrls: {},
+    lutCache: {},
+    lutUrls: {},
     selectedClipIds: [] as string[],
     selectedCaptionBlockId: null,
     selectedMediaId: null,
@@ -645,7 +659,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       searchSeq += 1;
       cancelPendingMutations();
       pendingWaveformFetches.clear();
-      pendingAssetSigns.clear();
+      disposeAssetSessions();
       pendingLutLoads.clear();
       committedSnapshot = null;
       editorClock.clearAllOverrides();
@@ -1109,25 +1123,24 @@ export const useEditorStore = create<EditorState>((set, get) => {
           }
         })
         .catch(() => {})
-        .finally(() => pendingWaveformFetches.delete(cacheKey));
+        .finally(() => {
+          if (epoch === sessionEpoch) pendingWaveformFetches.delete(cacheKey);
+        });
     },
 
     ensureAssetUrl: (assetId) => {
       const clean = assetId.trim();
-      if (!clean || get().signedAssetUrls[clean] || pendingAssetSigns.has(clean)) return;
-      const epoch = sessionEpoch;
-      pendingAssetSigns.add(clean);
+      if (!clean || assetSessions.has(clean)) return;
+      const session = new SignedMediaSession();
+      assetSessions.set(clean, session);
       const endpoint = useConnectionStore.getState().endpoint;
-      void signMediaURL({ asset_id: clean, purpose: "preview" }, endpoint)
-        .then((res) => {
-          if (epoch !== sessionEpoch) return;
-          const fullUrl = resolveMediaHttpUrl(res.url, endpoint);
-          set((s) => ({
-            signedAssetUrls: { ...s.signedAssetUrls, [clean]: fullUrl },
-          }));
-        })
-        .catch(() => {})
-        .finally(() => pendingAssetSigns.delete(clean));
+      session.subscribe(({ url }) => {
+        if (!url || assetSessions.get(clean) !== session) return;
+        const fullUrl = resolveMediaHttpUrl(url, endpoint);
+        if (get().signedAssetUrls[clean] !== fullUrl)
+          set((s) => ({ signedAssetUrls: { ...s.signedAssetUrls, [clean]: fullUrl } }));
+      });
+      session.configure(clean, { purpose: "preview" });
     },
 
     receiveDelta: (evt) => {
@@ -1385,7 +1398,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
           }));
         })
         .catch(() => {})
-        .finally(() => pendingLutLoads.delete(clean));
+        .finally(() => {
+          if (epoch === sessionEpoch) pendingLutLoads.delete(clean);
+        });
     },
 
     autoLevelClips: async (clipIds, targetLufs = -14) => {
@@ -1566,7 +1581,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
     resyncAfterReconnect: async () => {
       const activeId = get().activeProjectId;
       sessionEpoch += 1;
-      pendingAssetSigns.clear();
+      pendingWaveformFetches.clear();
+      disposeAssetSessions();
       pendingLutLoads.clear();
       set({ signedAssetUrls: {}, lutUrls: {} });
       const listed = await fetchProjectsInternal();
@@ -1600,3 +1616,5 @@ useEditorStore.subscribe((state, prev) => {
     editorClock.setSkimMs(state.skimMs, { fromStore: true });
   }
 });
+
+projectStores.editor = useEditorStore;

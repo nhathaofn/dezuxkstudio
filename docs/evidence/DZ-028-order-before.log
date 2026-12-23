@@ -1,0 +1,21 @@
+=== RUN   TestParseEncodersAndResolve
+--- PASS: TestParseEncodersAndResolve (0.00s)
+=== RUN   TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors
+    export_node_test.go:901: missing or misordered h264_qsv in  -hide_banner -encoders
+         -y -progress pipe:1 -/filter_complex C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export-work-3077373404\filter_complex.txt -map [vout] -map [aout] -t 1.500 -c:v h264_nvenc -preset p4 -rc vbr -cq 21 -b:v 0 -pix_fmt yuv420p -movflags +faststart -c:a aac -ar 48000 -b:a 192k C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4
+         -y -progress pipe:1 -/filter_complex C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export-work-3077373404\filter_complex.txt -map [vout] -map [aout] -t 1.500 -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -movflags +faststart -c:a aac -ar 48000 -b:a 192k C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4
+         -y -i C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4 -vn -af loudnorm=I=-14.0:TP=-1.5:LRA=11:print_format=json -f null -
+         -y -i C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4 -c:v copy -af loudnorm=I=-14.0:TP=-1.5:LRA=11:measured_I=-18.50:measured_TP=-2.00:measured_LRA=5.50:measured_thresh=-29.00:offset=4.50:linear=true -c:a aac -ar 48000 -b:a 192k -movflags +faststart C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_norm_07af4833e472.mp4
+    export_node_test.go:901: missing or misordered h264_amf in  -hide_banner -encoders
+         -y -progress pipe:1 -/filter_complex C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export-work-3077373404\filter_complex.txt -map [vout] -map [aout] -t 1.500 -c:v h264_nvenc -preset p4 -rc vbr -cq 21 -b:v 0 -pix_fmt yuv420p -movflags +faststart -c:a aac -ar 48000 -b:a 192k C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4
+         -y -progress pipe:1 -/filter_complex C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export-work-3077373404\filter_complex.txt -map [vout] -map [aout] -t 1.500 -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -movflags +faststart -c:a aac -ar 48000 -b:a 192k C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4
+         -y -i C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4 -vn -af loudnorm=I=-14.0:TP=-1.5:LRA=11:print_format=json -f null -
+         -y -i C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_20ca07825d07.mp4 -c:v copy -af loudnorm=I=-14.0:TP=-1.5:LRA=11:measured_I=-18.50:measured_TP=-2.00:measured_LRA=5.50:measured_thresh=-29.00:offset=4.50:linear=true -c:a aac -ar 48000 -b:a 192k -movflags +faststart C:\Users\PC\AppData\Local\Temp\TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors2854288398\001\ws\exports\.export_norm_07af4833e472.mp4
+--- FAIL: TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors (0.92s)
+=== RUN   TestEncoderFailedProbeRetries
+    export_node_test.go:1570: cancelled=true retry got libx264
+    export_node_test.go:1570: cancelled=false retry got libx264
+--- FAIL: TestEncoderFailedProbeRetries (0.05s)
+FAIL
+FAIL	app/internal/tools/editor	4.272s
+FAIL

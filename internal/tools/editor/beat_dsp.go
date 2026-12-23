@@ -14,6 +14,7 @@ import (
 	"app/internal/config"
 	domaineditor "app/internal/domain/editor"
 	"app/internal/proc"
+	"app/internal/resources"
 	"app/internal/safego"
 )
 
@@ -236,6 +237,11 @@ func detectBeatsFFmpeg(ctx context.Context, ffmpegPath, mediaPath string, timeou
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	release, err := resources.App.Acquire(runCtx, resources.Cost{CPU: 2, MiB: 512})
+	if err != nil {
+		return domaineditor.MediaBeatsAnalysis{}, err
+	}
+	defer release()
 	// Cap PCM analysis decode to 15 minutes so pathological inputs never exhaust memory.
 	cmd := proc.Command(context.Background(), ffmpegPath,
 		"-v", "error",

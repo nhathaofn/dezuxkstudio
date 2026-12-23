@@ -1,0 +1,67 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/EditorWorkspace.dom.test.tsx -t profiles clock
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+stdout | src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+static { inspector: 30, gizmo: 30 } { inspector: 45.36119999999528, gizmo: 0.747899999999845 }
+keyframed { inspector: 30, gizmo: 30 } { inspector: 38.15639999999189, gizmo: 0.41430000000104883 }
+paused { inspector: 30, gizmo: 30 } { inspector: 34.47279999999091, gizmo: 1.825500000000602 }
+disabled { inspector: 30, gizmo: 30 } { inspector: 31.237199999997074, gizmo: 0.4143000000003667 }
+no-selection { inspector: 0, gizmo: 30 } { inspector: 0, gizmo: 0.19049999999924694 }
+
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx (17 tests | 1 failed | 16 skipped) 266ms
+   ❯ EditorWorkspace DOM behavior (17)
+     × profiles clock subscriptions during playback and paused edits 265ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+AssertionError: expected 30 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 30
+
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx:136:60
+    134|         act(() => editorClock.setPlayheadMs(n * 40, { fromStore: true …
+    135|       console.log(mode, counts, ms);
+    136|       if (mode === "static") expect.soft(counts.inspector).toBe(0);
+       |                                                            ^
+    137|       if (mode === "keyframed") expect.soft(counts.inspector).toBeGrea…
+    138|       if (mode === "paused") expect.soft(counts.gizmo).toBeGreaterThan…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+AssertionError: expected 30 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 30
+
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx:139:38
+    137|       if (mode === "keyframed") expect.soft(counts.inspector).toBeGrea…
+    138|       if (mode === "paused") expect.soft(counts.gizmo).toBeGreaterThan…
+    139|       else expect.soft(counts.gizmo).toBe(0);
+       |                                      ^
+    140|       view.unmount();
+    141|     }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 16 skipped (17)
+   Start at  14:20:42
+   Duration  1.96s (environment 46%, import 29%, tests 15%, transform 10%)
+

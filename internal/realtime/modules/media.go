@@ -34,7 +34,7 @@ func (m Media) Register(r *realtime.Registry) {
 
 	realtime.Handle(r, contracts.ActionMediaSignURL,
 		func(ctx context.Context, _ *realtime.Request, p contracts.MediaSignURLPayload) (contracts.MediaSignedURLResult, error) {
-			return m.Service.SignAssetURL(ctx, p)
+			return m.Service.SignAssetURL(engine.WithFileGuard(ctx, m.FileGuard), p)
 		})
 
 	realtime.Handle(r, contracts.ActionMediaRegisterInput,

@@ -284,3 +284,17 @@ func TestAgentModule_ResolveApprovalForwardsErrors(t *testing.T) {
 		t.Fatalf("expected ERR_NOT_FOUND on reject of missing approval, got %v", err)
 	}
 }
+
+func TestAgentHostControlMatrix(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		svc, _ := newTestAgentService(t)
+		reg := realtime.NewRegistry(contracts.ActionNames())
+		modules.Agent{Service: svc, LockHostAdmin: locked}.Register(reg)
+		for action, payload := range map[string]string{contracts.ActionAgentLoginCancel: `{"id":"claude"}`, contracts.ActionAgentDisconnect: `{}`} {
+			_, err := mustCall(t, reg, action, payload)
+			if (err != nil) != locked {
+				t.Errorf("locked=%v action=%s error=%v", locked, action, err)
+			}
+		}
+	}
+}

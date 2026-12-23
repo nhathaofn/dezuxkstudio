@@ -1,0 +1,12 @@
+=== RUN   TestACPProcessTree
+=== RUN   TestACPProcessTree/exit
+    acp_process_windows_test.go:88: fixture child still running: 258 <nil>
+=== RUN   TestACPProcessTree/cancel
+=== RUN   TestACPProcessTree/close
+--- FAIL: TestACPProcessTree (2.44s)
+    --- FAIL: TestACPProcessTree/exit (2.17s)
+    --- PASS: TestACPProcessTree/cancel (0.14s)
+    --- PASS: TestACPProcessTree/close (0.13s)
+FAIL
+FAIL	app/internal/service/agent	4.228s
+FAIL

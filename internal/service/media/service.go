@@ -63,6 +63,7 @@ type Service struct {
 	stagingDir   string
 	mediaRoots   []string
 	allowedRoots []string
+	trustedRoots []string
 	onChanged    func()
 	probeFunc    func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error)
 	log          *slog.Logger
@@ -271,11 +272,11 @@ func (s *Service) isRootAuthorized(realRoot string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if len(s.allowedRoots) == 0 {
+	if len(s.allowedRoots)+len(s.trustedRoots) == 0 {
 		return false
 	}
 
-	for _, allowed := range s.allowedRoots {
+	for _, allowed := range s.currentRootsLocked() {
 		if fsutil.IsSubpath(allowed, realRoot, false) {
 			return true
 		}
@@ -289,7 +290,7 @@ func (s *Service) matchingAuthorizedRoot(realTarget string) string {
 	defer s.mu.RUnlock()
 
 	best := ""
-	for _, allowed := range s.allowedRoots {
+	for _, allowed := range s.currentRootsLocked() {
 		if fsutil.IsSubpath(allowed, realTarget, false) && len(allowed) > len(best) {
 			best = allowed
 		}
@@ -303,7 +304,7 @@ func (s *Service) IsPathAuthorized(target string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if len(s.allowedRoots) == 0 {
+	if len(s.allowedRoots)+len(s.trustedRoots) == 0 {
 		return false
 	}
 
@@ -313,7 +314,7 @@ func (s *Service) IsPathAuthorized(target string) bool {
 		cleanTarget = realTarget
 	}
 
-	for _, allowed := range s.allowedRoots {
+	for _, allowed := range s.currentRootsLocked() {
 		if fsutil.IsSubpath(allowed, cleanTarget, false) {
 			return true
 		}
@@ -653,6 +654,19 @@ func (s *Service) SignAssetURL(ctx context.Context, p contracts.MediaSignURLPayl
 		return contracts.MediaSignedURLResult{}, apperr.NotFound("media asset not found").WithDetails(map[string]any{"id": p.AssetID})
 	}
 
+	if err := engine.CheckFile(ctx, asset.FilePath, false); err != nil {
+		return contracts.MediaSignedURLResult{}, err
+	}
+	realTarget, root, err := evalSubpath(asset.FilePath, asset.RegisteredRoot)
+	if err != nil {
+		return contracts.MediaSignedURLResult{}, err
+	}
+	if !s.isRootAuthorized(root) {
+		return contracts.MediaSignedURLResult{}, apperr.New(apperr.CodeUnauthorized, "asset registered root is not authorized")
+	}
+	if err := engine.CheckFile(ctx, realTarget, false); err != nil {
+		return contracts.MediaSignedURLResult{}, err
+	}
 	purpose := p.Purpose
 	if purpose == "" {
 		purpose = security.PurposePreview
@@ -738,7 +752,14 @@ func (s *Service) ResolveAsset(ctx context.Context, assetID string) (filePath st
 	if asset == nil {
 		return "", "", apperr.NotFound("media asset not found").WithDetails(map[string]any{"id": assetID})
 	}
-	return asset.FilePath, asset.RegisteredRoot, nil
+	realTarget, root, err := evalSubpath(asset.FilePath, asset.RegisteredRoot)
+	if err != nil {
+		return "", "", err
+	}
+	if !s.isRootAuthorized(root) {
+		return "", "", apperr.New(apperr.CodeUnauthorized, "asset registered root is not authorized")
+	}
+	return realTarget, root, nil
 }
 
 // GetAsset returns a single media asset item by ID.
@@ -905,4 +926,23 @@ func toContract(r domainmedia.AssetRecord) contracts.MediaAssetItem {
 		CreatedAt:      r.CreatedAt,
 		LastVerifiedAt: r.LastVerifiedAt,
 	}
+}
+
+// SetTrustedRoots replaces only user grants; workspace and media roots have separate lifetimes.
+func (s *Service) SetTrustedRoots(dirs []string) {
+	var roots []string
+	for _, dir := range dirs {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			roots = append(roots, real)
+		}
+	}
+	s.mu.Lock()
+	s.trustedRoots = roots
+	s.mu.Unlock()
+}
+func (s *Service) currentRootsLocked() []string {
+	return append(s.allowedRoots[:len(s.allowedRoots):len(s.allowedRoots)], s.trustedRoots...)
 }

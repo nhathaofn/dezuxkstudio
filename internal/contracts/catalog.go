@@ -338,6 +338,7 @@ func Bridge() []BridgeMethod {
 		{Name: "GetBuildInfo", Summary: "Returns build metadata.", Result: t[BuildInfo]()},
 		{Name: "SetRemoteToken", Summary: "Client mode: stores the remote token in the OS credential store.", Params: []reflect.Type{t[string]()}},
 		{Name: "BrowseExecutable", Summary: "Opens a native file picker to select an executable file.", Params: []reflect.Type{t[string]()}, Result: t[string]()},
+		{Name: "BrowseStudioFile", Summary: "Returns a user-selected Studio image or script as a filename and base64 data.", Params: []reflect.Type{t[string]()}, Result: t[[]string]()},
 		{Name: "BrowseImage", Summary: "Opens a native file picker to select an image file.", Params: []reflect.Type{t[string]()}, Result: t[string]()},
 		{Name: "BrowseImages", Summary: "Opens a native file picker to select multiple image files.", Params: []reflect.Type{t[string]()}, Result: t[[]string]()},
 		{Name: "BrowseMedia", Summary: "Opens a native file picker to select a media file (video, audio, or image).", Params: []reflect.Type{t[string]()}, Result: t[string]()},

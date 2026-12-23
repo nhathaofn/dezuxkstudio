@@ -13,11 +13,18 @@ export const StatusIndicator: React.FC = () => {
   useEffect(() => {
     if (status !== "connected") return;
     let alive = true;
-    const probe = () =>
-      rtClient
+    let pending = false;
+    const probe = () => {
+      if (pending) return;
+      pending = true;
+      void rtClient
         .ping()
         .then((ms) => alive && setLatency(ms))
-        .catch(() => alive && setLatency(null));
+        .catch(() => alive && setLatency(null))
+        .finally(() => {
+          pending = false;
+        });
+    };
     probe();
     const timer = setInterval(probe, appConfig.latencyProbeIntervalMs);
     return () => {

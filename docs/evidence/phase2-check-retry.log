@@ -1,0 +1,93 @@
+task: [build:frontend] npm run build
+
+> dezuxkstudio-client@0.1.0 build
+> npm run typecheck && vite build
+
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 2346 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                               0.78 kB │ gzip:   0.43 kB
+dist/assets/Switch-DrnoqaMm.css               0.87 kB │ gzip:   0.40 kB
+dist/assets/SettingsView-DFJrcODM.css        16.30 kB │ gzip:   3.06 kB
+dist/assets/StudioView-B7gsPQYt.css          30.82 kB │ gzip:   4.32 kB
+dist/assets/EditorView-DBP-7-6O.css          51.99 kB │ gzip:   7.52 kB
+dist/assets/index-nKicpSXw.css              106.35 kB │ gzip:  15.90 kB
+dist/assets/plus-zErQHIPn.js                  0.18 kB │ gzip:   0.17 kB
+dist/assets/arrow-down-BboTnTtp.js            0.19 kB │ gzip:   0.18 kB
+dist/assets/arrow-left-DUVrev9u.js            0.19 kB │ gzip:   0.18 kB
+dist/assets/arrow-right-BZaJhi5u.js           0.19 kB │ gzip:   0.18 kB
+dist/assets/loader-circle-CB_P235N.js         0.19 kB │ gzip:   0.18 kB
+dist/assets/Badge-4gCi2xjF.js                 0.21 kB │ gzip:   0.18 kB
+dist/assets/pause-DTme10mc.js                 0.24 kB │ gzip:   0.18 kB
+dist/assets/copy-DODeF2AY.js                  0.26 kB │ gzip:   0.23 kB
+dist/assets/video-D3DPUGsX.js                 0.28 kB │ gzip:   0.24 kB
+dist/assets/external-link-CRbIrp6F.js         0.28 kB │ gzip:   0.22 kB
+dist/assets/eye-DrLpziGd.js                   0.28 kB │ gzip:   0.22 kB
+dist/assets/Switch-BmJXZB-J.js                0.29 kB │ gzip:   0.23 kB
+dist/assets/circle-alert-gAh9mcic.js          0.30 kB │ gzip:   0.22 kB
+dist/assets/wrench-Ss_rCqRd.js                0.33 kB │ gzip:   0.26 kB
+dist/assets/circle-check-SltsBXLq.js          0.33 kB │ gzip:   0.25 kB
+dist/assets/refresh-cw-Bndhr4J0.js            0.35 kB │ gzip:   0.25 kB
+dist/assets/layout-grid-DWAiG4DF.js           0.37 kB │ gzip:   0.22 kB
+dist/assets/speech-CoPmTrw6.js                0.39 kB │ gzip:   0.29 kB
+dist/assets/play-B1QrTRJt.js                  0.42 kB │ gzip:   0.28 kB
+dist/assets/square-Bs7MxAth.js                0.44 kB │ gzip:   0.31 kB
+dist/assets/file-headphone-COee-7Sp.js        0.46 kB │ gzip:   0.30 kB
+dist/assets/layers-ignpEsML.js                0.47 kB │ gzip:   0.27 kB
+dist/assets/rotate-ccw-BU-KF2NJ.js            0.49 kB │ gzip:   0.32 kB
+dist/assets/pencil-BLJxVGf1.js                0.52 kB │ gzip:   0.32 kB
+dist/assets/trash-505atbK3.js                 0.52 kB │ gzip:   0.32 kB
+dist/assets/rolldown-runtime-Dl_DZoUm.js      0.59 kB │ gzip:   0.35 kB
+dist/assets/message-square-D5Hurs1G.js        0.59 kB │ gzip:   0.36 kB
+dist/assets/useFlash-Dd8KD8Nt.js              0.62 kB │ gzip:   0.33 kB
+dist/assets/cpu-BDA0LUgP.js                   0.67 kB │ gzip:   0.31 kB
+dist/assets/SegmentedControl-Bll96wIV.js      0.70 kB │ gzip:   0.43 kB
+dist/assets/eye-off-DLtkKv8i.js               0.74 kB │ gzip:   0.38 kB
+dist/assets/shield-alert-Bq1Bg3dY.js          0.89 kB │ gzip:   0.48 kB
+dist/assets/wand-sparkles-BH2pHZFR.js         1.28 kB │ gzip:   0.56 kB
+dist/assets/filePicker-CPJjHb6l.js            1.48 kB │ gzip:   0.64 kB
+dist/assets/MediaImagePicker-DotYgStJ.js      1.61 kB │ gzip:   0.75 kB
+dist/assets/MediaModelSelect-BGG8wSZi.js      2.83 kB │ gzip:   1.26 kB
+dist/assets/SystemCard-DlxYg_iz.js            2.93 kB │ gzip:   1.22 kB
+dist/assets/MediaDropZone-Dv9WTzkt.js         3.07 kB │ gzip:   1.55 kB
+dist/assets/TTSGenView-l9k7op7B.js            4.30 kB │ gzip:   1.48 kB
+dist/assets/ImageGenView-CEKj8DMz.js          4.42 kB │ gzip:   1.61 kB
+dist/assets/VirtualList-DRN9TmEy.js           5.40 kB │ gzip:   2.32 kB
+dist/assets/VideoGenView-DDZwHeI0.js          6.52 kB │ gzip:   2.19 kB
+dist/assets/MediaLibraryDrawer-B0WcyeiB.js    7.25 kB │ gzip:   2.44 kB
+dist/assets/OverviewView-DSgha8gb.js          7.87 kB │ gzip:   1.58 kB
+dist/assets/useMediaGenStores-CIb1HfVZ.js     9.13 kB │ gzip:   2.88 kB
+dist/assets/MediaOutputNode-Bjkm8WYM.js      14.42 kB │ gzip:   4.68 kB
+dist/assets/WatermarkView-BzWMS0lI.js        34.60 kB │ gzip:   9.06 kB
+dist/assets/SettingsView-vMoqkglU.js         66.62 kB │ gzip:  17.98 kB
+dist/assets/StudioView-dmePCQvx.js          111.84 kB │ gzip:  26.79 kB
+dist/assets/index-CYEqM8DD.js               128.43 kB │ gzip:  37.63 kB
+dist/assets/AgentDrawer-DrBaEdWS.js         129.09 kB │ gzip:  38.31 kB
+dist/assets/react-runtime-7AYrdxRZ.js       139.13 kB │ gzip:  45.00 kB
+dist/assets/EditorView-Dia1-YPg.js          234.89 kB │ gzip:  60.72 kB
+dist/assets/ErrorText-CC0qzjYJ.js           403.01 kB │ gzip: 114.37 kB
+
+✓ built in 443ms
+task: [lint] go vet ./...
+task: [lint] test -z "$(gofmt -l cmd internal pkg test main.go)" || (gofmt -l cmd internal pkg test main.go; exit 1)
+task: [lint] go mod tidy -diff
+task: [lint] go run ./cmd/contractgen -check
+task: [lint:frontend] npm run lint
+
+> dezuxkstudio-client@0.1.0 lint
+> eslint . --max-warnings 0 && node scripts/check-styles.mjs
+
+
+D:\nhathao\project\dezuxkstudio\frontend\src\components\ui\VirtualList.tsx
+  299:20  warning  The ref value 'observedRows.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'observedRows.current' to a variable inside the effect, and use that variable in the cleanup function  react-hooks/exhaustive-deps
+
+✖ 1 problem (0 errors, 1 warning)
+
+ESLint found too many warnings (maximum: 0).
+task: Failed to run task "check": task: Failed to run task "lint": task: Failed to run task "lint:frontend": exit status 1

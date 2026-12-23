@@ -1254,7 +1254,7 @@ export const vi: Record<MessageKey, string> = {
   "studio.stage.script": "1. Kịch bản",
   "studio.stage.assets": "2. Tham chiếu",
   "studio.stage.storyboard": "3. Storyboard",
-  "studio.stage.video": "4. Video Shots",
+  "studio.stage.video": "4. Cảnh quay video",
   "studio.stage.export": "5. Xuất phim",
 
   "studio.modal.newProject": "Tạo dự án mới",

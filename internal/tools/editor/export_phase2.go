@@ -793,15 +793,19 @@ func appendReframeFilter(filters []string, inLabel, outLabel string, seqW, seqH,
 	return filters
 }
 
+func rampSegments(ms int64, fps float64) int {
+	return min(16, max(1, int(float64(ms)*fps/1000)))
+}
+
 // buildClipVideoSpeedSteps builds ONLY temporal video filtering (trim/freeze/reverse/speed/SpeedRamp)
 // before color grade, crop, scalePad, transform, opacity, and fades.
-func buildClipVideoSpeedSteps(outLabel string, inIdx int, cl domaineditor.Clip) []string {
+func buildClipVideoSpeedSteps(outLabel string, inIdx int, cl domaineditor.Clip, fps float64) []string {
 	durMs := cl.DurationMs
 	durSec := float64(durMs) / 1000.0
 	srcStartSec := float64(cl.SourceStartMs) / 1000.0
 
 	if cl.SpeedRamp != nil && len(cl.SpeedRamp.Points) > 0 && !cl.Freeze {
-		const segs = 16
+		segs := rampSegments(durMs, fps)
 		var steps []string
 		segLabels := make([]string, 0, segs)
 
@@ -864,7 +868,7 @@ func buildClipVideoSpeedSteps(outLabel string, inIdx int, cl domaineditor.Clip) 
 
 	if cl.Freeze {
 		return []string{
-			fmt.Sprintf("[%d:v]trim=start=%s,select=eq(n\\,0),setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s[%s]",
+			fmt.Sprintf("[%d:v]trim=start=%s,trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=%s,trim=duration=%s[%s]",
 				inIdx, fmtSec(srcStartSec), fmtSec(durSec), fmtSec(durSec), outLabel),
 		}
 	}
@@ -909,10 +913,9 @@ func appendTrackVideoWithTransitions(
 	emitRawClip func(cl domaineditor.Clip, lbl string, outW, outH int) (posX, posY float64, ok bool),
 	filters *[]string,
 	seqW, seqH int,
-	cfg config.StudioConfig,
-	_ *contracts.EditorExportInput,
+	fps float64,
 ) string {
-	_ = cfg
+	frameMs := 1000 / max(1.0, fps)
 	curBase := prevBaseLabel
 	if len(clips) == 0 {
 		return curBase
@@ -938,6 +941,21 @@ func appendTrackVideoWithTransitions(
 		return curBase
 	}
 
+	intro := func(rc renderedClip) string {
+		preFilter := fmt.Sprintf("[%s]", rc.label)
+		if float64(rc.clip.DurationMs) > frameMs && rc.clip.TransitionIn != nil && rc.clip.TransitionIn.DurationMs > 0 {
+			td := clampF(float64(rc.clip.TransitionIn.DurationMs)/1000.0, 0.05, float64(rc.clip.DurationMs)/1000.0)
+			switch rc.clip.TransitionIn.Kind {
+			case domaineditor.TransitionDipBlack:
+				preFilter += fmt.Sprintf("fade=t=in:st=0:d=%.3f:color=black,", td)
+			case domaineditor.TransitionDipWhite:
+				preFilter += fmt.Sprintf("fade=t=in:st=0:d=%.3f:color=white,", td)
+			default:
+				preFilter += fmt.Sprintf("fade=t=in:st=0:d=%.3f:alpha=1,", td)
+			}
+		}
+		return preFilter
+	}
 	// Group contiguous touching clips (or <=50ms snap gap) linked by TransitionIn into an xfade sequence.
 	idx := 0
 	groupNum := 0
@@ -950,7 +968,7 @@ func appendTrackVideoWithTransitions(
 		for j < len(rendered) {
 			nxt := rendered[j]
 			gap := nxt.clip.StartMs - lastEnd
-			if nxt.clip.TransitionIn != nil && gap >= -1 && gap <= 50 {
+			if nxt.clip.TransitionIn != nil && nxt.clip.TransitionIn.DurationMs > 0 && float64(nxt.clip.DurationMs) > frameMs && gap >= -1 && gap <= 50 {
 				group = append(group, nxt)
 				lastEnd = nxt.clip.StartMs + nxt.clip.DurationMs
 				j++
@@ -964,18 +982,7 @@ func appendTrackVideoWithTransitions(
 			startSec := float64(rc.clip.StartMs) / 1000.0
 			endSec := float64(rc.clip.StartMs+rc.clip.DurationMs) / 1000.0
 			shifted := rc.label + "_ts"
-			preFilter := fmt.Sprintf("[%s]", rc.label)
-			if rc.clip.TransitionIn != nil && rc.clip.TransitionIn.DurationMs > 0 {
-				td := clampF(float64(rc.clip.TransitionIn.DurationMs)/1000.0, 0.05, float64(rc.clip.DurationMs)/1000.0)
-				switch rc.clip.TransitionIn.Kind {
-				case domaineditor.TransitionDipBlack:
-					preFilter += fmt.Sprintf("fade=t=in:st=0:d=%.3f:color=black,", td)
-				case domaineditor.TransitionDipWhite:
-					preFilter += fmt.Sprintf("fade=t=in:st=0:d=%.3f:color=white,", td)
-				default:
-					preFilter += fmt.Sprintf("fade=t=in:st=0:d=%.3f:alpha=1,", td)
-				}
-			}
+			preFilter := intro(rc)
 			*filters = append(*filters, fmt.Sprintf("%ssetpts=PTS-STARTPTS+%s/TB[%s]", preFilter, fmtSec(startSec), shifted))
 			ox, oy := overlayXYExpr(seqW, seqH, rc.posX, rc.posY)
 			nextBase := fmt.Sprintf("%s_ov_%d", trackPrefix, groupNum)
@@ -987,6 +994,22 @@ func appendTrackVideoWithTransitions(
 		}
 
 		// Multi-clip xfade chain preserving exact start & end timing (including small gaps > 1ms).
+		// Apply each translation on its own transparent canvas before blending.
+		for i, rc := range group {
+			prefix := "[" + rc.label + "]"
+			if i == 0 {
+				prefix = intro(rc)
+			}
+			dx := int(math.Round(rc.posX * float64(seqW) * 0.5))
+			dy := int(math.Round(rc.posY * float64(seqH) * 0.5))
+			if dx != 0 || dy != 0 {
+				prefix += fmt.Sprintf("format=rgba,pad=%d:%d:%d:%d:black@0,crop=%d:%d:%d:%d,", seqW+max(dx, -dx), seqH+max(dy, -dy), max(0, dx), max(0, dy), seqW, seqH, max(0, -dx), max(0, -dy))
+			}
+			if strings.HasSuffix(prefix, ",") {
+				group[i].label = rc.label + "_placed"
+				*filters = append(*filters, prefix+"null["+group[i].label+"]")
+			}
+		}
 		chainLbl := group[0].label
 		chainStartMs := group[0].clip.StartMs
 		prevClipEndMs := group[0].clip.StartMs + group[0].clip.DurationMs
@@ -999,7 +1022,7 @@ func appendTrackVideoWithTransitions(
 			if gapMs > 1 {
 				gapSec = float64(gapMs) / 1000.0
 			}
-			tDurSec := clampF(float64(trSpec.DurationMs)/1000.0, 0.05, minF(chainDurSec, float64(nextRC.clip.DurationMs)/1000.0)*0.8)
+			tDurSec := min(max(0.05, float64(trSpec.DurationMs)/1000), max(frameMs/1000, min(chainDurSec, float64(nextRC.clip.DurationMs)/1000)*0.8))
 			paddedPrev := fmt.Sprintf("%s_pad%d", nextRC.label, k)
 			*filters = append(*filters, fmt.Sprintf("[%s]tpad=stop_mode=clone:stop_duration=%.3f[%s]", chainLbl, tDurSec+gapSec, paddedPrev))
 			xfName := mapFFmpegXfadeTransition(trSpec.Kind)
@@ -1016,7 +1039,7 @@ func appendTrackVideoWithTransitions(
 		endSec := startSec + chainDurSec
 		shifted := chainLbl + "_ts"
 		*filters = append(*filters, fmt.Sprintf("[%s]setpts=PTS-STARTPTS+%s/TB[%s]", chainLbl, fmtSec(startSec), shifted))
-		ox, oy := overlayXYExpr(seqW, seqH, group[0].posX, group[0].posY)
+		ox, oy := "0", "0"
 		nextBase := fmt.Sprintf("%s_ov_%d", trackPrefix, groupNum)
 		*filters = append(*filters, fmt.Sprintf("[%s][%s]overlay=%s:%s:enable='between(t,%s,%s)':eof_action=pass[%s]",
 			curBase, shifted, ox, oy, fmtSec(startSec), fmtSec(endSec), nextBase))
@@ -1078,11 +1101,4 @@ func clampF(v, lo, hi float64) float64 {
 		return hi
 	}
 	return v
-}
-
-func minF(a, b float64) float64 {
-	if a < b {
-		return a
-	}
-	return b
 }

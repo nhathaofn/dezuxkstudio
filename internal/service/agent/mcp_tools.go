@@ -279,7 +279,7 @@ func (s *Service) buildToolset() *mcpToolset {
 
 func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 	// Every provider already receives the full profile as its system prompt. MCP clients may copy server
-	// instructions into each tool's description (Codex does: 16 tools × ~9k characters ≈ 38k tokens), so
+	// instructions into each tool's description (Codex does: 16 tools Ã— ~9k characters â‰ˆ 38k tokens), so
 	// the server only states a one-line reminder.
 	server := &mcpToolset{
 		server: mcp.NewServer(&mcp.Implementation{Name: mcpServerName, Version: s.appVersion}, &mcp.ServerOptions{
@@ -374,7 +374,7 @@ func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 				parts = append(parts, p.summary(spec))
 				requiresApproval = requiresApproval || len(p.Destructive) > 0 || isPaidWorkflowNode(g.Nodes[i].Type, p.Input)
 			}
-			summary := fmt.Sprintf("Workflow (%d steps): %s", len(g.Nodes), strings.Join(parts, " → "))
+			summary := fmt.Sprintf("Workflow (%d steps): %s", len(g.Nodes), strings.Join(parts, " â†’ "))
 			run := func(execCtx context.Context) (any, error) {
 				defer func() {
 					for i, p := range prepared {
@@ -525,14 +525,14 @@ func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 
 	addMCPTool(server, "workspace_read_document",
 		"Extract paged plain text from .docx, .odt, .rtf, or .pdf documents (offset_chars/limit_chars).",
-		func(_ context.Context, in readDocumentToolInput) (*mcp.CallToolResult, any, error) {
-			return s.handleWorkspaceReadDocument(in)
+		func(ctx context.Context, in readDocumentToolInput) (*mcp.CallToolResult, any, error) {
+			return s.handleWorkspaceReadDocument(ctx, in)
 		})
 
 	addMCPTool(server, "workspace_search_text",
 		"Search for text across readable files in a folder and its subfolders.",
-		func(_ context.Context, in searchTextToolInput) (*mcp.CallToolResult, any, error) {
-			return s.handleWorkspaceSearchText(in)
+		func(ctx context.Context, in searchTextToolInput) (*mcp.CallToolResult, any, error) {
+			return s.handleWorkspaceSearchText(ctx, in)
 		})
 
 	addMCPTool(server, "workspace_write_file",
@@ -1043,27 +1043,6 @@ func (s *Service) queueApprovalRecord(ctx context.Context, tool, nodeType string
 		CreatedAt:  now.UTC().Format(time.RFC3339),
 	}
 
-	if s.approvalRepo != nil {
-		record := &domainagent.ApprovalRecord{
-			ID:                appID,
-			ConversationID:    convID,
-			ToolName:          tool,
-			NodeType:          nodeType,
-			InputJSON:         string(canonJSON),
-			InputHash:         inputHash,
-			Status:            contracts.ApprovalStatusPending,
-			Decision:          "",
-			ResultJSON:        "",
-			ErrorText:         "",
-			ContinuationDepth: depth,
-			CreatedAt:         now.UnixMilli(),
-			UpdatedAt:         now.UnixMilli(),
-		}
-		if insErr := s.approvalRepo.InsertApproval(ctx, record); insErr != nil {
-			return req, fmt.Errorf("agent: failed to persist approval: %w", insErr)
-		}
-	}
-
 	item := pendingApproval{
 		id:                appID,
 		conversationID:    convID,
@@ -1083,6 +1062,28 @@ func (s *Service) queueApprovalRecord(ctx context.Context, tool, nodeType string
 		max := strconv.Itoa(s.limits.MaxPendingApprovals)
 		return req, localize(fmt.Errorf("too many actions are waiting for approval (%s); ask the user to approve or reject them first", max),
 			msgTooManyApprovals, map[string]string{"max": max})
+	}
+
+	if s.approvalRepo != nil {
+		record := &domainagent.ApprovalRecord{
+			ID:                appID,
+			ConversationID:    convID,
+			ToolName:          tool,
+			NodeType:          nodeType,
+			InputJSON:         string(canonJSON),
+			InputHash:         inputHash,
+			Status:            contracts.ApprovalStatusPending,
+			Decision:          "",
+			ResultJSON:        "",
+			ErrorText:         "",
+			ContinuationDepth: depth,
+			CreatedAt:         now.UnixMilli(),
+			UpdatedAt:         now.UnixMilli(),
+		}
+		if insErr := s.approvalRepo.InsertApproval(ctx, record); insErr != nil {
+			s.approvals.consume(appID)
+			return req, fmt.Errorf("agent: failed to persist approval: %w", insErr)
+		}
 	}
 
 	s.emitApprovals()

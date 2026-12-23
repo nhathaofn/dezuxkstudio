@@ -16,7 +16,11 @@ const out = await build({
 const video = process.argv[3] ? (await readFile(process.argv[3])).toString("base64") : "";
 await writeFile(
   process.argv[2],
-  `window.testVideo="${video}";` + [out].flat()[0].output[0].code + "\n(" + run.toString() + ")();"
+  `window.layerProbe=${JSON.stringify(process.env.DZX_LAYER_PROBE || "")};window.testVideo="${video}";` +
+    [out].flat()[0].output[0].code +
+    "\n(" +
+    run.toString() +
+    ")();"
 );
 
 function run() {
@@ -54,6 +58,28 @@ function run() {
           },
         },
       ];
+      const uploads = { calls: 0, bytes: 0 };
+      if (window.layerProbe) {
+        if (window.layerProbe === "multi") {
+          const extra = structuredClone(layers[1]);
+          extra.caption.block.id = "extra";
+          extra.caption.block.text = "Dòng phụ đề thứ hai";
+          extra.caption.style.pos_y = 0.25;
+          layers.push(extra);
+        }
+        for (const name of ["texImage2D", "texSubImage2D"]) {
+          const upload = gl[name].bind(gl);
+          gl[name] = (...args) => {
+            const source = args[args.length - 1];
+            if (source instanceof HTMLCanvasElement || source instanceof HTMLVideoElement) {
+              uploads.calls++;
+              uploads.bytes +=
+                4 * (source.videoWidth || source.width) * (source.videoHeight || source.height);
+            }
+            return upload(...args);
+          };
+        }
+      }
       let video;
       if (window.testVideo) {
         video = document.createElement("video");
@@ -92,9 +118,30 @@ function run() {
       const quality = video?.getVideoPlaybackQuality();
       if (video && (!quality.totalVideoFrames || video.error)) throw Error("Decode failed");
       video?.pause();
+      let probe;
+      if (window.layerProbe) {
+        const { calls, bytes } = uploads;
+        ctx.fillStyle = "#4e596b";
+        ctx.fillRect(0, 0, 1920, 1080);
+        layers[0].source = src;
+        renderer.render(layers);
+        const pixels = new Uint8Array(width * height * 4);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        if (gl.getError() !== gl.NO_ERROR) throw Error("pixel read failed");
+        let hash = 2166136261;
+        for (const value of pixels) hash = Math.imul(hash ^ value, 16777619);
+        probe = {
+          mode: window.layerProbe,
+          calls,
+          bytes,
+          frameChecksum: hash >>> 0,
+          attrs: gl.getContextAttributes(),
+        };
+      }
       renderer.dispose();
       finish({
         gpu,
+        probe,
         width,
         height,
         videoFrames: quality?.totalVideoFrames,

@@ -1,0 +1,12 @@
+=== RUN   TestWriteAtomicReplacesContent
+--- PASS: TestWriteAtomicReplacesContent (0.01s)
+=== RUN   TestWriteAtomicKeepsOldFileOnFailure
+--- PASS: TestWriteAtomicKeepsOldFileOnFailure (0.01s)
+=== RUN   TestIsSubpath
+--- PASS: TestIsSubpath (0.00s)
+=== RUN   TestResolveSubpath
+--- PASS: TestResolveSubpath (0.01s)
+=== RUN   TestEmptySubpaths
+--- PASS: TestEmptySubpaths (0.00s)
+PASS
+ok  	app/internal/fsutil	2.356s

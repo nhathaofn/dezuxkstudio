@@ -550,6 +550,7 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio mask edit input: %w", err)
 		}
+		p.Approved = true
 		res, err := ext.ApplyMaskEdit(guardedCtx, p)
 		return res, true, err
 	case "studio_project_update":
@@ -610,6 +611,7 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio queue control input: %w", err)
 		}
+		p.Approved = true
 		res, err := p2.ControlQueue(guardedCtx, p)
 		return res, true, err
 	case "studio_qc_review":
@@ -621,6 +623,7 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio QC review input: %w", err)
 		}
+		p.Approved = true
 		res, err := p2.RunQCReview(guardedCtx, p)
 		return res, true, err
 	case "studio_project_create":
@@ -761,4 +764,24 @@ func (s *Service) emitApprovals() {
 	if s.onApprovalsChanged != nil {
 		s.onApprovalsChanged(s.ListApprovals())
 	}
+}
+
+// Reject pending records from the departing provider before discarding local callbacks.
+func (s *Service) clearSessionApprovals(id domainagent.ProviderID) bool {
+	if s.approvalRepo != nil {
+		s.approvals.mu.Lock()
+		var ids []string
+		for key, item := range s.approvals.items {
+			if item.providerID == id {
+				ids = append(ids, key)
+			}
+		}
+		s.approvals.mu.Unlock()
+		for _, key := range ids {
+			if _, err := s.approvalRepo.UpdateApprovalStatus(context.Background(), key, contracts.ApprovalStatusPending, contracts.ApprovalStatusRejected, "disconnect", "", ""); err != nil {
+				s.log.Error("agent: failed to dismiss session approval", "id", key, "error", err)
+			}
+		}
+	}
+	return s.approvals.clearProvider(id)
 }

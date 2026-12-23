@@ -463,6 +463,8 @@ export interface BinaryListResult {
 }
 
 export interface BinaryProgress {
+  finished?: boolean;
+  failed?: boolean;
   id: BinaryID;
   total_bytes: number;
   downloaded_bytes: number;
@@ -3377,6 +3379,8 @@ export interface BridgeApi {
   SetRemoteToken(arg1: string): Promise<void>;
   /** Opens a native file picker to select an executable file. */
   BrowseExecutable(arg1: string): Promise<string>;
+  /** Returns a user-selected Studio image or script as a filename and base64 data. */
+  BrowseStudioFile(arg1: string): Promise<string[]>;
   /** Opens a native file picker to select an image file. */
   BrowseImage(arg1: string): Promise<string>;
   /** Opens a native file picker to select multiple image files. */

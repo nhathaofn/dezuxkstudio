@@ -1,3 +1,4 @@
+import { projectStores } from "../../app/projectStores";
 import { create } from "zustand";
 import { createProjectSlice } from "./projectSlice";
 import { createQueueSlice } from "./queueSlice";
@@ -58,3 +59,5 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   ...createQueueSlice(set, get),
   ...createVersionsSlice(set, get),
 }));
+
+projectStores.studio = useStudioStore;

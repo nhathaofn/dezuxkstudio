@@ -1,0 +1,18 @@
+--- FAIL: TestLimiterCapacity (0.00s)
+    limiter_capacity_test.go:12: lost rate limit
+FAIL
+FAIL	app/internal/server	2.608s
+--- FAIL: TestPlaybackHeaders (0.00s)
+    middleware_test.go:152: OPTIONS Allow-Methods
+    middleware_test.go:152: OPTIONS Allow-Headers
+    middleware_test.go:152: OPTIONS Expose-Headers
+    middleware_test.go:152: HEAD Allow-Methods
+    middleware_test.go:152: HEAD Allow-Headers
+    middleware_test.go:152: HEAD Expose-Headers
+    middleware_test.go:161: time=2026-12-23T14:30:05.887+07:00 level=INFO msg="http request" method=GET uri=/ status=206 duration=0s
+        time=2026-12-23T14:30:05.887+07:00 level=INFO msg="http request" method=GET uri=/ status=416 duration=0s
+        
+FAIL
+FAIL	app/internal/server/middleware	1.745s
+ok  	app/internal/logger	1.017s
+FAIL

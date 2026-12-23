@@ -1,0 +1,13 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/media/useMediaLibraryStore.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  14:42:48
+   Duration  183ms (import 44%, transform 39%, worker 9%, tests 8%)
+

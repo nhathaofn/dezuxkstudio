@@ -23,6 +23,12 @@ interface MediaLibraryState {
   deleteAsset: (id: string, deleteFile?: boolean) => Promise<void>;
 }
 
+let generation = 0;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+function cancelPending() {
+  generation++;
+  clearTimeout(searchTimer);
+}
 export const useMediaLibraryStore = create<MediaLibraryState>((set, get) => ({
   drawerOpen: false,
   assets: [],
@@ -38,10 +44,17 @@ export const useMediaLibraryStore = create<MediaLibraryState>((set, get) => ({
     void get().fetchAssets();
   },
 
-  closeDrawer: () => set({ drawerOpen: false }),
+  closeDrawer: () => {
+    cancelPending();
+    set({ drawerOpen: false, loading: false });
+  },
 
   toggleDrawer: () => {
     const next = !get().drawerOpen;
+    if (!next) {
+      get().closeDrawer();
+      return;
+    }
     set({ drawerOpen: next });
     if (next) {
       void get().fetchAssets();
@@ -54,8 +67,9 @@ export const useMediaLibraryStore = create<MediaLibraryState>((set, get) => ({
   },
 
   setSearchQuery: (searchQuery) => {
+    cancelPending();
     set({ searchQuery });
-    void get().fetchAssets();
+    searchTimer = setTimeout(() => void get().fetchAssets(), 200);
   },
 
   receiveAssetsChanged: () => {
@@ -65,6 +79,8 @@ export const useMediaLibraryStore = create<MediaLibraryState>((set, get) => ({
   },
 
   fetchAssets: async () => {
+    cancelPending();
+    const request = generation;
     set({ loading: true, error: null });
     try {
       const { kindFilter, searchQuery } = get();
@@ -72,9 +88,10 @@ export const useMediaLibraryStore = create<MediaLibraryState>((set, get) => ({
         kind: kindFilter || undefined,
         search: searchQuery.trim() || undefined,
       });
+      if (request !== generation) return;
       set({ assets: res.assets || [], total: res.total || 0, loading: false });
     } catch (err) {
-      set({ error: toActionError(err), loading: false });
+      if (request === generation) set({ error: toActionError(err), loading: false });
     }
   },
 

@@ -50,6 +50,12 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 	now := time.Now().UnixMilli()
 	runCtx, untrack := s.trackActiveJob(s.withWorkerGuard(ctx), j)
 	defer untrack()
+	if runCtx.Err() != nil {
+		return
+	}
+	if project, err := s.repo.GetProject(runCtx, j.ProjectID); err != nil || project.ID != j.ProjectID {
+		return
+	}
 
 	runCtx = domainmedia.ContextWithUsageMeta(runCtx, domainmedia.UsageMeta{
 		ProjectID:    j.ProjectID,
@@ -219,6 +225,10 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 			s.failJob(ctx, j, err)
 			return
 		}
+		// Legacy persisted requests used an unsupported mode.
+		if qReq.Input.Mode == "auto" {
+			qReq.Input.Mode = "delogo"
+		}
 		var out contracts.VideoWatermarkRemoveOutput
 		if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeVideoWMRemove, qReq.Input, &out) {
 			return
@@ -227,7 +237,8 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
 		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, regID, out.Path, contracts.NodeTypeVideoWMRemove, "", "", costUSD)
 		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, regID, "queue_video_wm_done"); aerr != nil {
-			s.log.WarnContext(ctx, "studio: failed to apply video_wm_remove output to shot", "job_id", j.ID, "shot_id", j.ShotID, "error", aerr)
+			s.failJob(ctx, j, aerr)
+			return
 		}
 		s.succeedJob(ctx, j, out.Path)
 
@@ -391,6 +402,12 @@ func (s *Service) executePollJob(ctx context.Context, j domainstudio.Job) {
 	}
 	runCtx, untrack := s.trackActiveJob(s.withWorkerGuard(ctx), j)
 	defer untrack()
+	if runCtx.Err() != nil {
+		return
+	}
+	if project, err := s.repo.GetProject(runCtx, j.ProjectID); err != nil || project.ID != j.ProjectID {
+		return
+	}
 
 	runCtx = domainmedia.ContextWithUsageMeta(runCtx, domainmedia.UsageMeta{
 		ProjectID:    j.ProjectID,

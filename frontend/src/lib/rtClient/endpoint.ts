@@ -17,6 +17,7 @@ export interface Endpoint {
 
 /** Injected environment, so resolution is testable without a browser. */
 export interface EndpointEnv {
+  signal?: AbortSignal;
   bridge: BridgeApi | null;
   location: Pick<Location, "search" | "protocol" | "host">;
   storage: Pick<Storage, "getItem"> | null;
@@ -53,13 +54,28 @@ const browserEndpoint = (
  * Asks the bridge until the core is ready. Each call waits up to desktop.ready_timeout; a
  * "still starting" answer is retried (slow first start), any other error is final.
  */
-async function connectionInfoWhenReady(bridge: BridgeApi) {
+async function connectionInfoWhenReady(bridge: BridgeApi, signal?: AbortSignal) {
+  let retryMs = 100;
   for (;;) {
     try {
+      signal?.throwIfAborted();
       return await bridge.GetConnectionInfo();
     } catch (err) {
       const e = toActionError(err);
       if (e.details?.starting !== true) throw e;
+      signal?.throwIfAborted();
+      await new Promise<void>((resolve, reject) => {
+        const cancel = () => {
+          clearTimeout(timer);
+          reject(signal?.reason);
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", cancel);
+          resolve();
+        }, retryMs);
+        signal?.addEventListener("abort", cancel, { once: true });
+      });
+      retryMs = Math.min(2000, retryMs * 2);
     }
   }
 }
@@ -72,7 +88,7 @@ async function connectionInfoWhenReady(bridge: BridgeApi) {
 export async function resolveEndpoint(env: EndpointEnv): Promise<Endpoint | null> {
   if (env.bridge) {
     try {
-      const info = await connectionInfoWhenReady(env.bridge);
+      const info = await connectionInfoWhenReady(env.bridge, env.signal);
       return {
         url: info.ws_url,
         token: info.token,

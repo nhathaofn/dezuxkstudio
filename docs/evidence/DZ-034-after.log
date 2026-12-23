@@ -1,0 +1,15 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/studio src/components/ui/VirtualList
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ Test Files  7 passed (7)
+      Tests  41 passed (41)
+   Start at  13:56:32
+   Duration  2.60s (environment 45%, import 36%, tests 10%, transform 8%, worker 1%)
+

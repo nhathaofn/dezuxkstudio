@@ -13,6 +13,9 @@ import (
 // renameWithRetry retries os.Rename briefly on Windows when Defender or Search Indexer
 // holds a transient sharing/access lock on the target or temp file.
 func renameWithRetry(oldPath, newPath string) error {
+	return retryMove(func() error { return os.Rename(oldPath, newPath) })
+}
+func retryMove(move func() error) error {
 	backoffs := []time.Duration{
 		15 * time.Millisecond,
 		30 * time.Millisecond,
@@ -22,7 +25,7 @@ func renameWithRetry(oldPath, newPath string) error {
 	}
 	var err error
 	for i := 0; i <= len(backoffs); i++ {
-		err = os.Rename(oldPath, newPath)
+		err = move()
 		if err == nil {
 			return nil
 		}
@@ -34,4 +37,17 @@ func renameWithRetry(oldPath, newPath string) error {
 		}
 	}
 	return err
+}
+
+// PublishNew moves a temporary file only if the destination is absent.
+func PublishNew(src, dst string) error {
+	a, e := windows.UTF16PtrFromString(src)
+	if e != nil {
+		return e
+	}
+	b, e := windows.UTF16PtrFromString(dst)
+	if e != nil {
+		return e
+	}
+	return retryMove(func() error { return windows.MoveFile(a, b) })
 }

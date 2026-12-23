@@ -1,0 +1,5 @@
+--- FAIL: TestCatalogAfterClose (0.00s)
+    timeouts_test.go:211: started during shutdown
+FAIL
+FAIL	app/internal/service/agent	4.363s
+FAIL

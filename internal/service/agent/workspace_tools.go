@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -383,7 +384,10 @@ func (s *Service) handleWorkspaceEditFile(in editFileToolInput) (*mcp.CallToolRe
 	return mcpJSON(map[string]any{"ok": true, "path": target, "mode": mode, "bytes": len(updated), "total_lines": totalLines})
 }
 
-func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallToolResult, any, error) {
+func (s *Service) handleWorkspaceSearchText(ctx context.Context, in searchTextToolInput) (*mcp.CallToolResult, any, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, nil, e
+	}
 	if strings.TrimSpace(in.Query) == "" {
 		return mcpError("query cannot be empty")
 	}
@@ -415,6 +419,9 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 	filesSearched := 0
 
 	walkErr := filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
 		if err != nil {
 			return nil
 		}
@@ -450,8 +457,16 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 		if infoErr != nil || info.Size() > maxPagedFileBytes {
 			return nil
 		}
-		b, readErr := os.ReadFile(resolvedEntry)
-		if readErr != nil || !utf8.Valid(b) || strings.ContainsRune(string(b), 0) {
+		f, readErr := os.Open(resolvedEntry)
+		if readErr != nil {
+			return nil
+		}
+		defer f.Close()
+		b, readErr := io.ReadAll(io.LimitReader(searchReader{ctx, f}, maxPagedFileBytes+1))
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		if readErr != nil || len(b) > maxPagedFileBytes || !utf8.Valid(b) || strings.ContainsRune(string(b), 0) {
 			return nil
 		}
 		content := string(b)
@@ -462,8 +477,12 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 		}
 		rel = filepath.ToSlash(rel)
 
-		lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
-		for idx, line := range lines {
+		idx := -1
+		for line := range strings.SplitSeq(content, "\n") {
+			idx++
+			if e := ctx.Err(); e != nil {
+				return e
+			}
 			haystack := line
 			if !in.CaseSensitive {
 				haystack = strings.ToLower(haystack)
@@ -501,12 +520,12 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 	})
 }
 
-func (s *Service) handleWorkspaceReadDocument(in readDocumentToolInput) (*mcp.CallToolResult, any, error) {
+func (s *Service) handleWorkspaceReadDocument(ctx context.Context, in readDocumentToolInput) (*mcp.CallToolResult, any, error) {
 	target, err := s.policy.ValidateDocumentRead(in.Path)
 	if err != nil {
 		return mcpError(err.Error())
 	}
-	format, fullText, sourceTruncated, err := docparse.ExtractTextBounded(target, docparse.MaxDocumentRunes)
+	format, fullText, sourceTruncated, err := docparse.ExtractTextBoundedContext(ctx, target, docparse.MaxDocumentRunes)
 	if err != nil {
 		return mcpError(err.Error())
 	}
@@ -547,4 +566,16 @@ func (s *Service) handleWorkspaceReadDocument(in readDocumentToolInput) (*mcp.Ca
 		"next_offset":      end,
 		"content":          string(runes[offset:end]),
 	})
+}
+
+type searchReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r searchReader) Read(buf []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.src.Read(buf[:min(len(buf), 32768)])
 }

@@ -273,3 +273,37 @@ describe("EditorVideoPool", () => {
     pool.disposeAll();
   });
 });
+
+it("prewarms the outgoing trimmed clip at its last source frame", () => {
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  const pool = new EditorVideoPool();
+  const seek = vi.spyOn(pool, "seekVideo");
+  pool.prewarmAround(
+    {
+      tracks: [
+        {
+          id: "t",
+          kind: "video",
+          name: "v",
+          clips: [
+            {
+              id: "v",
+              track_id: "t",
+              name: "v",
+              kind: "video",
+              start_ms: 0,
+              duration_ms: 1000,
+              source_start_ms: 3000,
+              speed: 2,
+            },
+          ],
+        },
+      ],
+    },
+    1100,
+    () => "video"
+  );
+  expect(seek).toHaveBeenCalledWith("v", expect.anything(), 4.998, false);
+  pool.disposeAll();
+  vi.restoreAllMocks();
+});

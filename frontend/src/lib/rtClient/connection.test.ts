@@ -40,6 +40,32 @@ describe("ConnectionManager half-open detection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("cleans pending timers when a socket closes during send over 100 reconnects", async () => {
+    const { RealtimeClient } = await import("./client");
+    const client = new RealtimeClient();
+    for (let i = 0; i < 100; i++) {
+      client.connect({
+        url: "ws://h/ws",
+        token: "",
+        mode: "browser",
+        actionTimeoutMs: 1000,
+        longActionTimeoutMs: 2000,
+        pingIntervalMs: 1000,
+        checkUpdatesOnStartup: false,
+        source: "manual",
+      });
+      const socket = FakeSocket.instances[i];
+      socket.open();
+      socket.send = () => {
+        throw new Error("socket closing");
+      };
+      await expect(client.ping()).rejects.toBeDefined();
+      expect(vi.getTimerCount()).toBe(1);
+      client.disconnect();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+
   const { checkIntervalMs, idleMs, timeoutMs } = appConfig.liveness;
 
   it("pings a silent server, then drops the socket and reconnects when nothing answers", () => {

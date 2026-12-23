@@ -1,0 +1,75 @@
+task: [perf:quick] python scripts/performance.py quick 
+C:\Users\PC\AppData\Local\DezuxkStudio\performance\20261223-150211-8ifx1qrn
+TestPerformanceProject 1000
+TestPerformanceWatermark watermark
+TestKilledWriterRecovery recovery
+TestCrossTrackDelta delta
+TestMultiTrackNegotiation negotiation
+TestEditorWebSocketRoundTrip websocket
+TestExportNode_LiveFFmpegIfAvailable export
+WebView2
+{
+  "version": 3,
+  "mode": "quick",
+  "seconds": 15,
+  "host": "admin",
+  "metrics": {
+    "libx264.roundtrip_s": 0.2875229000001127,
+    "1000.test_s": 0.06,
+    "1000.open_ms": 7.8959,
+    "1000.save_ms": 4.8017,
+    "watermark.test_s": 0.67,
+    "watermark.detect_ms": 131.2487,
+    "recovery.test_s": 0.1,
+    "delta.test_s": 0.0,
+    "negotiation.test_s": 0.01,
+    "websocket.test_s": 0.59,
+    "export.test_s": 0.12,
+    "100.timeline500_ms": 0.188,
+    "1000.timeline500_ms": 0.17,
+    "5000.timeline500_ms": 0.198,
+    "10000.timeline500_ms": 0.176,
+    "1920.fps": 99.98924020474354,
+    "1920.p95ms": 10.199999999999818,
+    "1920.PeakDedicatedMiB": 197.23,
+    "1920.dropPercent": 0.22075055187637968,
+    "1920.cpuPeak": 66,
+    "1920.ramPeak": 47.7,
+    "1920.gpuPeak": 22.97,
+    "1920.privateMiBPeak": 516.16
+  },
+  "commit": "12294a06b5dc687906b315e0ca9d3aaea4d53f15",
+  "dirty": true,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "baseline": "C:\\Users\\PC\\AppData\\Local\\DezuxkStudio\\performance\\v3-quick-15.json",
+  "first_run": false,
+  "missing_current": [],
+  "missing_baseline": [],
+  "changes_mib": {},
+  "changes_percent": {
+    "libx264.roundtrip_s": -2.02,
+    "1000.test_s": 0.0,
+    "1000.open_ms": 7.54,
+    "1000.save_ms": -11.97,
+    "watermark.test_s": -2.9,
+    "watermark.detect_ms": -1.14,
+    "recovery.test_s": -9.09,
+    "negotiation.test_s": 0.0,
+    "websocket.test_s": -1.67,
+    "export.test_s": 0.0,
+    "100.timeline500_ms": 29.66,
+    "1000.timeline500_ms": 4.94,
+    "5000.timeline500_ms": 0.51,
+    "10000.timeline500_ms": -29.6,
+    "1920.fps": -0.0,
+    "1920.p95ms": -0.0,
+    "1920.PeakDedicatedMiB": -41.61,
+    "1920.cpuPeak": 371.43,
+    "1920.ramPeak": 8.16,
+    "1920.gpuPeak": -23.0,
+    "1920.privateMiBPeak": -10.75
+  },
+  "warnings": [
+    "100.timeline500_ms: +29.7%"
+  ]
+}

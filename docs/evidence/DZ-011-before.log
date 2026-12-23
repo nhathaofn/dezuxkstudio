@@ -1,0 +1,14 @@
+=== RUN   TestNonceCapacityPreservesLiveClaims
+    ticket_test.go:254: forgot live claim
+    ticket_test.go:257: accepted ticket at capacity
+--- FAIL: TestNonceCapacityPreservesLiveClaims (0.00s)
+FAIL
+FAIL	app/internal/security	1.378s
+=== RUN   TestDownloadProbeAndInvalidRange
+    media_test.go:1155: GET bytes=40-50: got 403 want 416
+    media_test.go:1155: GET bytes=0-2: got 403 want 206
+    media_test.go:1156: wrong range contents
+--- FAIL: TestDownloadProbeAndInvalidRange (0.01s)
+FAIL
+FAIL	app/internal/server/handlers	0.835s
+FAIL

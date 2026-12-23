@@ -1,0 +1,6 @@
+=== RUN   TestCredentialSecondWriteRollback
+    service_test.go:601: access_key not restored
+--- FAIL: TestCredentialSecondWriteRollback (0.06s)
+FAIL
+FAIL	app/internal/service/provider	1.409s
+FAIL

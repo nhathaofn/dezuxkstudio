@@ -143,3 +143,21 @@ func TestRequestLoggerRedactsTicketAndToken(t *testing.T) {
 		t.Fatalf("logger did not contain token=[REDACTED]: %s", logged)
 	}
 }
+func TestPlaybackHeaders(t *testing.T) {
+	h := CORS([]string{"wails://wails"})(ok)
+	for _, method := range []string{"OPTIONS", "HEAD"} {
+		w := serve(h, method, "wails://wails", "", "")
+		for k, v := range map[string]string{"Allow-Methods": "HEAD", "Allow-Headers": "Range", "Expose-Headers": "Content-Range"} {
+			if !strings.Contains(w.Header().Get("Access-Control-"+k), v) {
+				t.Error(method, k)
+			}
+		}
+	}
+	var logs strings.Builder
+	for _, code := range []int{206, 416} {
+		RequestLogger(slog.New(slog.NewTextHandler(&logs, nil)))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) })).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+	}
+	if strings.Contains(logs.String(), "status=206") || !strings.Contains(logs.String(), "status=416") {
+		t.Error(logs.String())
+	}
+}

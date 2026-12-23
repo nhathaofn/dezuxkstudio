@@ -1,0 +1,12 @@
+=== RUN   TestRealFilterPathsAndSource
+    export_node_test.go:1509: ERR_VALIDATION: unsupported aspect_ratio "source"
+    export_node_test.go:1539: normal MD5=86e39757e165418dad7c8005da17ed83
+        
+    export_node_test.go:1539: Thử nghiệm MD5=86e39757e165418dad7c8005da17ed83
+        
+    export_node_test.go:1539: O'Brien, [1];a=b MD5=86e39757e165418dad7c8005da17ed83
+        
+--- FAIL: TestRealFilterPathsAndSource (0.29s)
+FAIL
+FAIL	app/internal/tools/editor	2.489s
+FAIL

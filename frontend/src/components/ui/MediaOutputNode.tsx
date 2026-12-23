@@ -445,7 +445,13 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
 
   // Resolve object URL for source media (for comparison) when needed (async download)
   useEffect(() => {
-    if (explicitSourceUrl || !sourcePath || typeof URL.createObjectURL !== "function") {
+    if (
+      !isComparing ||
+      kind !== "image" ||
+      explicitSourceUrl ||
+      !sourcePath ||
+      typeof URL.createObjectURL !== "function"
+    ) {
       return;
     }
 
@@ -473,7 +479,7 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
       }
       setResolvedSourceUrl(null);
     };
-  }, [sourcePath, explicitSourceUrl]);
+  }, [sourcePath, explicitSourceUrl, isComparing, kind]);
 
   const activeOutputUrl = explicitOutputUrl || resolvedOutputUrl;
   const activeSourceUrl = explicitSourceUrl || resolvedSourceUrl;

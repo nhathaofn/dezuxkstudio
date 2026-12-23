@@ -25,8 +25,13 @@ export function createQueueSlice(
   | "receiveQueueUpdated"
   | "receiveCostUpdated"
 > {
+  let queueSeq = 0,
+    costSeq = 0;
+  const matches = (pid: string, ep?: string) =>
+    pid === get().activeProjectId && (!ep || ep === get().activeEpisodeId);
   return {
     receiveQueueUpdated: (evt) => {
+      if (!matches(evt.project_id, evt.episode_id || evt.job?.episode_id)) return;
       if (evt.project_id === get().activeProjectId && evt.job) {
         set((s) => {
           const idx = s.jobs.findIndex((j) => j.id === evt.job!.id);
@@ -42,7 +47,7 @@ export function createQueueSlice(
     },
 
     receiveCostUpdated: (evt) => {
-      if (evt.project_id === get().activeProjectId) {
+      if (matches(evt.project_id, evt.episode_id)) {
         void get().fetchCostSummary(evt.project_id, evt.episode_id);
       }
     },
@@ -94,12 +99,13 @@ export function createQueueSlice(
     },
 
     fetchQueue: async (projectId, episodeId) => {
+      const seq = ++queueSeq;
       try {
         const res = await rtClient.request(Actions.STUDIO_QUEUE_LIST, {
           project_id: projectId,
           episode_id: episodeId,
         });
-        set({ jobs: res.jobs ?? [] });
+        if (seq === queueSeq && matches(projectId, episodeId)) set({ jobs: res.jobs ?? [] });
       } catch (err) {
         set({ error: toActionError(err) });
       }
@@ -117,7 +123,7 @@ export function createQueueSlice(
               ? payload.asset_ids.length
               : undefined;
         const preflight = await get().runBatchPreflight(payload.stage, payload.model, itemCount);
-        if (!preflight) {
+        if (!preflight || epId !== get().activeEpisodeId) {
           return false;
         }
         set({
@@ -137,6 +143,7 @@ export function createQueueSlice(
           episode_id: epId,
           approved: payload.approved ?? true,
         });
+        if (epId !== get().activeEpisodeId) return true;
         const incoming = res.jobs ?? [];
         const summary = res.summary ?? "";
         set((s) => ({
@@ -165,12 +172,14 @@ export function createQueueSlice(
     },
 
     fetchCostSummary: async (projectId, episodeId, opts) => {
+      const seq = ++costSeq;
       try {
         const sum = await rtClient.request(Actions.STUDIO_COST_SUMMARY, {
           project_id: projectId,
           episode_id: episodeId,
         });
-        set({ costSummary: normalizeCostSummary(sum) });
+        if (seq === costSeq && matches(projectId, episodeId))
+          set({ costSummary: normalizeCostSummary(sum) });
       } catch (err) {
         if (opts?.quiet === false) {
           set({ error: toActionError(err) });

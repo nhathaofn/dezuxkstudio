@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { ProjectDocument } from "../../../contracts/generated";
 import type { PreviewRenderer } from "../engine/previewRenderer";
 import { PreviewQuality } from "../engine/previewQuality";
@@ -16,9 +16,15 @@ export function usePreviewPlayback(
   statsRef: RefObject<HTMLSpanElement>,
   rendererRef: RefObject<PreviewRenderer | null>
 ) {
+  const latest = useRef({ doc, durationMs, loopInOut });
+  useLayoutEffect(() => {
+    latest.current = { doc, durationMs, loopInOut };
+  }, [doc, durationMs, loopInOut]);
+  const width = doc?.width,
+    height = doc?.height;
   // Dedicated 60fps playback rAF loop pushing zero React re-renders.
   useEffect(() => {
-    if (!playing || !doc) {
+    if (!playing || !width || !height) {
       editorAudioEngine.stopScrubGrains(true);
       updateImperativeVuUI(0);
       return;
@@ -29,12 +35,14 @@ export function usePreviewPlayback(
     let lastTs = performance.now();
     const quality = new PreviewQuality();
     const stats = statsRef.current;
-    rendererRef.current?.resize(doc.width, doc.height);
+    rendererRef.current?.resize(width, height);
     let sampleStart = lastTs;
     const costs: number[] = [];
 
     const tick = (now: number) => {
-      const dtMs = (now - lastTs) * (stateRef.current.shuttleRate || 1);
+      const { doc, durationMs, loopInOut } = latest.current;
+      if (!doc) return;
+      const dtMs = Math.min(100, Math.max(0, now - lastTs)) * (stateRef.current.shuttleRate || 1);
       lastTs = now;
       const inPt = doc.in_point_ms ?? 0;
       const outPt = doc.out_point_ms ?? durationMs;
@@ -88,15 +96,5 @@ export function usePreviewPlayback(
       cancelAnimationFrame(rafId);
       updateImperativeVuUI(0);
     };
-  }, [
-    playing,
-    doc,
-    durationMs,
-    loopInOut,
-    renderAtTime,
-    updateImperativeVuUI,
-    stateRef,
-    statsRef,
-    rendererRef,
-  ]);
+  }, [playing, width, height, renderAtTime, updateImperativeVuUI, stateRef, statsRef, rendererRef]);
 }

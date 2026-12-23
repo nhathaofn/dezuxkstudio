@@ -54,6 +54,7 @@ export const PreviewCanvasGizmo: React.FC<PreviewCanvasGizmoProps> = ({
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    if (!enabled || playing || selectedClipIds.length !== 1) return;
     const bump = () => setTick((n) => (n + 1) % 1_000_000);
     const unsubTime = editorClock.subscribeTime(bump);
     const unsubOv = editorClock.subscribeOverrides(bump);
@@ -61,7 +62,7 @@ export const PreviewCanvasGizmo: React.FC<PreviewCanvasGizmoProps> = ({
       unsubTime();
       unsubOv();
     };
-  }, []);
+  }, [enabled, playing, selectedClipIds.length]);
 
   useEffect(() => () => cleanupRef.current?.(), []);
 
@@ -382,7 +383,7 @@ export const PreviewCanvasGizmo: React.FC<PreviewCanvasGizmoProps> = ({
     const cleanup = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
-      if (cleanupRef.current === cleanup) cleanupRef.current = null;
+      cleanupRef.current = null;
       setDraggingMode(null);
       setSnapState({ x: false, y: false });
     };
@@ -407,7 +408,10 @@ export const PreviewCanvasGizmo: React.FC<PreviewCanvasGizmoProps> = ({
       void applyOps([patch], label).finally(() => editorClock.setClipOverride(baseClip.id, null));
     };
 
-    cleanupRef.current = cleanup;
+    cleanupRef.current = () => {
+      cleanup();
+      editorClock.setClipOverride(baseClip.id, null);
+    };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
   };

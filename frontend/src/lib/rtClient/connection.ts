@@ -58,8 +58,12 @@ export class ConnectionManager {
 
   send(data: string): boolean {
     if (this.ws?.readyState !== WebSocket.OPEN) return false;
-    this.ws.send(data);
-    return true;
+    try {
+      this.ws.send(data);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private open(): void {

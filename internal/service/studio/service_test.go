@@ -568,3 +568,81 @@ func TestStudioService_SyncWorkspaceSecurityAndPreflightPropagation(t *testing.T
 		t.Fatal("security violation: newly imported disk project had AutoApproveBatches=true")
 	}
 }
+
+func TestEpisodeAssetPreservationAndCleanVideo(t *testing.T) {
+	ctx := t.Context()
+	svc, db, _, _, _, _ := setupStudioServiceTest(t)
+	repo := sqlite.NewStudioRepository(db)
+	p, err := svc.CreateProject(ctx, contracts.StudioProjectCreatePayload{Title: "Two episodes", Genre: domainstudio.GenreDrama, ProductionMode: domainstudio.ModeStoryboardI2V, AspectRatio: "16:9", AutoApproveBatches: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := p.ActiveEpisode.Episode.ID
+	extract := func(id string) {
+		script := "Minh in the rain"
+		if _, err := svc.SaveScript(ctx, contracts.StudioEpisodeSaveScriptPayload{EpisodeID: id, RawScript: &script}); err != nil {
+			t.Fatal(err)
+		}
+		for _, stage := range []contracts.StudioRunStageAction{contracts.StudioStageScriptNormalize, contracts.StudioStageExtractAssets} {
+			if _, err := svc.RunStage(ctx, contracts.StudioEpisodeRunStagePayload{EpisodeID: id, Stage: stage}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	extract(first)
+	assets, err := repo.ListAssets(ctx, p.Project.ID)
+	if err != nil || len(assets) != 1 {
+		t.Fatal(err, assets)
+	}
+	shared := assets[0]
+	private := shared
+	private.ID = ""
+	private.CodeTag = "@First"
+	private.Name = "First"
+	private.PrimaryPath = filepath.Join(p.Project.RootDir, "first.png")
+	private, err = repo.UpsertAsset(ctx, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.CreateEpisode(ctx, contracts.StudioEpisodeCreatePayload{ProjectID: p.Project.ID, Code: "ep02"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := second.Episode.ID
+	extract(id)
+	extract(id)
+	for _, ep := range []string{first, id} {
+		d, err := svc.GetEpisode(ctx, ep)
+		if err != nil || len(d.Assets) != 2 {
+			t.Errorf("episode %s lost assets: %v %v", ep, d.Assets, err)
+		}
+	}
+	for _, want := range []domainstudio.AssetEntry{private, shared} {
+		got, err := repo.GetAsset(ctx, want.ID)
+		if err != nil || got.PrimaryPath != want.PrimaryPath {
+			t.Errorf("asset %s changed: %v", want.CodeTag, err)
+		}
+	}
+	if _, err := svc.RunStage(ctx, contracts.StudioEpisodeRunStagePayload{EpisodeID: id, Stage: contracts.StudioStageAuthorShots}); err != nil {
+		t.Fatal(err)
+	}
+	shots, err := repo.ListShots(ctx, id)
+	if err != nil || len(shots) == 0 {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.Project.RootDir, "clean.mp4")
+	if err := os.WriteFile(path, []byte("clean"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := repo.CreateMediaVersion(ctx, domainstudio.MediaVersion{ProjectID: p.Project.ID, EpisodeID: id, TargetKind: domainstudio.TargetCleanVideo, TargetID: shots[0].ID, MediaPath: path, MediaAssetID: "clean-id", SourceNode: "tool.video_watermark_remove"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SelectVersion(ctx, contracts.StudioVersionSelectPayload{VersionID: v.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.GetEpisode(ctx, id)
+	if err != nil || len(got.Shots) == 0 || got.Shots[0].VideoPath != path || got.Shots[0].VideoAssetID != "clean-id" {
+		t.Fatalf("clean version not applied: %v", err)
+	}
+}

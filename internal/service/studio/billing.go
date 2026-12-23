@@ -41,7 +41,7 @@ func (s *Service) HandleMediaUsage(ctx context.Context, ev domainmedia.UsageEven
 	}
 	actual := ev.ActualUSD
 	est := ev.EstimatedUSD
-	if actual == 0 {
+	if actual == 0 && !(ev.Capability == string(domainprovider.CapabilityLipSync) && unit == "second" && ev.OutputUnits <= 0) {
 		if price, ok, err := s.repo.ResolveUnitPrice(ctx, ev.ProviderID, ev.ModelID, ev.Capability, unit); err == nil && ok {
 			units := ev.OutputUnits
 			if ev.Capability == string(domainprovider.CapabilityLLM) {
@@ -82,15 +82,6 @@ func (s *Service) HandleMediaUsage(ctx context.Context, ev domainmedia.UsageEven
 	if err != nil {
 		s.log.WarnContext(ctx, "studio: failed to record cost ledger entry", "error", err)
 		return
-	}
-
-	if ev.JobID != "" && actual > 0 {
-		if job, jerr := s.repo.GetJob(ctx, ev.JobID); jerr == nil {
-			job.ActualUSD = actual
-			if _, uerr := s.repo.UpdateJob(ctx, job); uerr != nil {
-				s.log.WarnContext(ctx, "studio: failed to update job actual cost", "id", ev.JobID, "error", uerr)
-			}
-		}
 	}
 
 	if ev.ProjectID != "" {

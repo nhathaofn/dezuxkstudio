@@ -161,7 +161,11 @@ export class WebAudioEngine {
   }
 
   /** Fetches and decodes audio PCM into a bounded LRU cache (max 8 entries, 60MB cap) for glitch-free scrub grains. */
-  async decodeAudioUrl(mediaKey: string, url: string): Promise<AudioBuffer | null> {
+  async decodeAudioUrl(
+    mediaKey: string,
+    url: string,
+    durationMs?: number
+  ): Promise<AudioBuffer | null> {
     if (!mediaKey || !url || typeof fetch !== "function") return null;
     const cached = this.pcmBuffers.get(mediaKey);
     if (cached) {
@@ -176,6 +180,14 @@ export class WebAudioEngine {
 
     const ctx = this.ensureContext();
     if (!ctx || typeof ctx.decodeAudioData !== "function") return null;
+    // AudioContext resamples decoded MP3 to its own sample rate (float32 stereo).
+    if (
+      durationMs !== undefined &&
+      (!Number.isFinite(durationMs) ||
+        durationMs <= 0 ||
+        (durationMs / 1000) * (ctx.sampleRate || 48000) * 2 * 4 > MAX_PCM_BYTES)
+    )
+      return null;
 
     const ac = new AbortController();
     this.pendingDecodes.set(mediaKey, ac);

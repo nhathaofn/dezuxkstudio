@@ -2,10 +2,15 @@ package httpclient
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -306,6 +311,93 @@ func TestWithRedirectGuardCrossOriginStripsAuthAndBlocksLocal(t *testing.T) {
 		badReq, _ := http.NewRequest(http.MethodGet, localTarget, nil)
 		if err := c.CheckRedirect(badReq, []*http.Request{origReq}); err == nil {
 			t.Fatalf("expected cross-origin redirect to %s to be blocked", localTarget)
+		}
+	}
+}
+
+func TestCrossOriginNumericHostPolicy(t *testing.T) {
+	for _, host := range []string{"127.1", "2130706433", "0177.0.0.1", "0x7f000001"} {
+		if !isLocalOrPrivateRedirectHost(host) {
+			t.Errorf("ambiguous numeric host accepted: %s", host)
+		}
+	}
+}
+
+func TestDestinationMatrix(t *testing.T) {
+	for _, proxied := range []bool{true, false} {
+		for _, tc := range []struct {
+			ip              string
+			redirect, allow bool
+		}{
+			{"127.0.0.1", false, true}, {"10.0.0.1", false, true}, {"127.0.0.1", true, false}, {"10.0.0.1", true, false},
+			{"::ffff:10.0.0.1", true, false}, {"169.254.1.1", true, false}, {"203.0.113.1", true, true},
+		} {
+			req, _ := http.NewRequest("GET", "https://destination.example/", nil)
+			if tc.redirect {
+				orig, _ := http.NewRequest("GET", "https://source.example/", nil)
+				if err := WithRedirectGuard(nil, nil).CheckRedirect(req, []*http.Request{orig}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := checkedProxy(func(*http.Request) (*url.URL, error) {
+				if proxied {
+					return url.Parse("http://proxy.example:8080")
+				}
+				return nil, nil
+			}, func(context.Context, string, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr(tc.ip)}, nil
+			})
+			_, err := check(req)
+			if (err == nil) != tc.allow {
+				t.Errorf("proxy=%v destination=%+v err=%v", proxied, tc, err)
+			}
+			if !proxied && tc.redirect && controlDestination(req.Context(), "tcp", "127.0.0.1:443", nil) == nil {
+				t.Error("unexpected local redirect dial")
+			}
+		}
+	}
+}
+
+func TestNegotiated(t *testing.T) {
+	for _, h2 := range []bool{false, true} {
+		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+		srv.EnableHTTP2 = h2
+		srv.StartTLS()
+		defer srv.Close()
+		c := New(config.Default(config.ModeDesktop).Network)
+		pool := x509.NewCertPool()
+		pool.AddCert(srv.Certificate())
+		tr := c.Transport.(*http.Transport)
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool}
+		res, e := c.Get(srv.URL)
+		if e != nil {
+			t.Fatal(e)
+		}
+		res.Body.Close()
+		if (res.ProtoMajor == 2) != h2 {
+			t.Error(res.Proto, h2)
+		}
+	}
+}
+func TestStalledTLS(t *testing.T) {
+	l, e := net.Listen("tcp", "127.0.0.1:0")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer l.Close()
+	c := New(config.Default(config.ModeDesktop).Network)
+	tr := c.Transport.(*http.Transport)
+	if tr.TLSHandshakeTimeout <= 0 || tr.ExpectContinueTimeout <= 0 {
+		t.Error("unbounded transport")
+	}
+	tr.TLSHandshakeTimeout = 100 * time.Millisecond
+	for _, d := range []time.Duration{time.Second, 20 * time.Millisecond} {
+		ctx, cancel := context.WithTimeout(context.Background(), d)
+		req, _ := http.NewRequestWithContext(ctx, "GET", "https://"+l.Addr().String(), nil)
+		_, e = c.Do(req)
+		cancel()
+		if e == nil || (d == time.Second) == errors.Is(e, context.DeadlineExceeded) {
+			t.Errorf("timeout %s: %v", d, e)
 		}
 	}
 }

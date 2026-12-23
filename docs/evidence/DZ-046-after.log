@@ -1,0 +1,3 @@
+ok  	app/internal/server	3.038s
+ok  	app/internal/server/middleware	0.923s
+ok  	app/internal/logger	2.423s

@@ -1,3 +1,4 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -42,6 +43,7 @@ export const SettingsView: React.FC = () => {
   const language = usePreferencesStore((s) => s.prefs.language);
   const workspaceRootPref = usePreferencesStore((s) => s.prefs.workspace_root);
   const update = usePreferencesStore((s) => s.update);
+  const { run: runAction, feedback } = useActionFeedback();
   const prefError = usePreferencesStore((s) => s.error);
   const sysMode = useSystemStore((s) => s.info?.mode);
   const activeWorkspaceRoot = useSystemStore((s) => s.info?.paths?.workspace_root ?? "");
@@ -139,6 +141,7 @@ export const SettingsView: React.FC = () => {
 
       {/* Tab Content */}
       <div className="settings-content">
+        {feedback}
         {effectiveTab === "general" && (
           <div className="scrollable-pane">
             <div className="settings-general-grid">
@@ -155,7 +158,9 @@ export const SettingsView: React.FC = () => {
                       size="sm"
                       ariaLabel={t("settings.theme.title")}
                       value={theme}
-                      onChange={(nextTheme) => void update({ theme: nextTheme as Theme })}
+                      onChange={(nextTheme) =>
+                        void runAction(() => update({ theme: nextTheme as Theme }))
+                      }
                       options={ThemeValues.map((themeOption) => {
                         const Icon =
                           themeOption === "light" ? Sun : themeOption === "dark" ? Moon : Monitor;
@@ -178,7 +183,9 @@ export const SettingsView: React.FC = () => {
                       size="sm"
                       ariaLabel={t("settings.language.title")}
                       value={language}
-                      onChange={(nextLang) => void update({ language: nextLang as Language })}
+                      onChange={(nextLang) =>
+                        void runAction(() => update({ language: nextLang as Language }))
+                      }
                       options={LanguageValues.map((langOption) => ({
                         value: langOption as Language,
                         icon: <Globe size={13} />,

@@ -72,6 +72,7 @@ type Hub struct {
 	registry *Registry
 	events   map[string]bool
 	sem      chan struct{}
+	admitted chan struct{}
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -98,6 +99,7 @@ func New(o Options) (*Hub, error) {
 		registry: NewRegistry(o.DeclaredActions),
 		events:   events,
 		sem:      make(chan struct{}, o.MaxConcurrentActions),
+		admitted: make(chan struct{}, max(64, 4*o.MaxConcurrentActions)),
 		ctx:      ctx,
 		cancel:   cancel,
 		sessions: map[*session]struct{}{},

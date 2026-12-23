@@ -6,6 +6,7 @@ import (
 	"context"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -22,8 +23,9 @@ type Manager struct {
 	waiters  []*request
 }
 type request struct {
-	cost  Cost
-	ready chan struct{}
+	cost     Cost
+	ready    chan struct{}
+	bypasses int
 }
 
 func New(budget Cost) *Manager {
@@ -37,16 +39,31 @@ func (m *Manager) Usage() Cost  { m.mu.Lock(); defer m.mu.Unlock(); return m.use
 
 func (m *Manager) dispatch() {
 	for len(m.waiters) > 0 {
-		w := m.waiters[0]
-		c := w.cost
 		if m.pressure && m.used != (Cost{}) {
 			return
 		}
-		if m.used.CPU+c.CPU > m.budget.CPU || m.used.MiB+c.MiB > m.budget.MiB || m.used.GPU+c.GPU > m.budget.GPU {
+		// Permit independent work, but reserve the next available capacity for
+		// a request once it has yielded one CPU-sized batch.
+		i := 0
+		for ; i < len(m.waiters); i++ {
+			candidate := m.waiters[i]
+			c := candidate.cost
+			if m.used.CPU+c.CPU <= m.budget.CPU && m.used.MiB+c.MiB <= m.budget.MiB && m.used.GPU+c.GPU <= m.budget.GPU {
+				break
+			}
+			if candidate.bypasses >= m.budget.CPU {
+				return
+			}
+		}
+		if i == len(m.waiters) {
 			return
 		}
-		m.waiters[0] = nil
-		m.waiters = m.waiters[1:]
+		for _, skipped := range m.waiters[:i] {
+			skipped.bypasses++
+		}
+		w := m.waiters[i]
+		c := w.cost
+		m.waiters = slices.Delete(m.waiters, i, i+1)
 		m.used.CPU += c.CPU
 		m.used.MiB += c.MiB
 		m.used.GPU += c.GPU

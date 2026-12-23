@@ -235,8 +235,44 @@ export class Canvas2DFallbackRenderer implements PreviewRenderer {
   }
 
   dispose(): void {
+    this.canvas.width = 0;
+    this.canvas.height = 0;
     this.ctx = null;
   }
+}
+
+// Draw the outgoing clip in its own geometry and colour space. The incoming
+// shader then reveals it through alpha or the uncovered part of a wipe.
+function transitionLayers(layers: PreviewLayer[]): PreviewLayer[] {
+  if (!layers.some((l) => l.transition?.fromTransform)) return layers;
+  return layers.flatMap((layer): PreviewLayer[] => {
+    const t = layer.transition;
+    if (!t?.fromTransform || !t.fromSource || !t.fromWidth || !t.fromHeight) return [layer];
+    const p = Math.min(1, Math.max(0, t.progress));
+    const outgoing: PreviewLayer = {
+      kind: "video",
+      source: t.fromSource,
+      sourceWidth: t.fromWidth,
+      sourceHeight: t.fromHeight,
+      transform: t.fromTransform,
+      grade: t.fromGrade,
+      lut3D: t.fromLut3D,
+      opacity: layer.opacity,
+    };
+    if (t.kind === "dissolve")
+      return [outgoing, { ...layer, transition: undefined, opacity: layer.opacity * p }];
+    if (t.kind === "dip_black" || t.kind === "dip_white") {
+      const solid: PreviewLayer = {
+        kind: "solid",
+        solidColor: t.kind === "dip_white" ? "#ffffff" : "#000000",
+        opacity: layer.opacity,
+      };
+      return p < 0.5
+        ? [outgoing, { ...solid, opacity: layer.opacity * p * 2 }]
+        : [solid, { ...layer, transition: undefined, opacity: layer.opacity * (p * 2 - 1) }];
+    }
+    return [outgoing, { ...layer, transition: { ...t, fromSource: null } }];
+  });
 }
 
 const VERT_SRC = `#version 300 es
@@ -258,7 +294,7 @@ void main() {
   vec2 finalPos = vec2(rotPos.x / max(0.001, u_aspect), rotPos.y) + vec2(u_posOffset.x, -u_posOffset.y);
   gl_Position = vec4(finalPos, 0.0, 1.0);
   v_uv = a_uv;
-  v_screenUv = a_pos * 0.5 + 0.5;
+  v_screenUv = finalPos * 0.5 + 0.5;
 }`;
 
 const FRAG_SRC = `#version 300 es
@@ -337,9 +373,9 @@ void main() {
       vec3 dip = p < 0.5 ? mix(fromCol.rgb, vec3(1.0), p * 2.0) : mix(vec3(1.0), cur.rgb, (p - 0.5) * 2.0);
       cur = vec4(dip, cur.a);
     } else if (u_transKind == 4) {
-      cur = v_screenUv.x >= (1.0 - p) ? cur : fromCol;
+      if(v_screenUv.x < (1.0 - p)) { if(u_hasFromTex == 0) discard; cur = fromCol; }
     } else if (u_transKind == 5) {
-      cur = v_screenUv.x <= p ? cur : fromCol;
+      if(v_screenUv.x > p) { if(u_hasFromTex == 0) discard; cur = fromCol; }
     }
   }
   outColor = vec4(cur.rgb, cur.a * u_opacity);
@@ -377,8 +413,19 @@ export class WebGL2Renderer implements PreviewRenderer {
   private dummyLutTex: WebGLTexture | null = null;
   private lutTextures = new Map<ParsedCubeLUT, WebGLTexture>();
   private textCanvas: HTMLCanvasElement | null = null;
-  private lastTextKey = "";
-  private textTex: WebGLTexture | null = null;
+  private overlays: { key: string; texture: WebGLTexture; width: number; height: number }[] = [];
+  private clearOverlays(keep = 0) {
+    for (const slot of this.overlays.splice(keep))
+      if (!this.contextLost) this.gl.deleteTexture(slot.texture);
+  }
+  private lastVideo: HTMLVideoElement | null = null;
+  private frameHandle: number | null = null;
+  private uploadedAt = 0;
+  private forgetVideo() {
+    if (this.frameHandle !== null) this.lastVideo?.cancelVideoFrameCallback?.(this.frameHandle);
+    this.lastVideo = null;
+    this.frameHandle = null;
+  }
   private texW = 0;
   private texH = 0;
   private fromTexW = 0;
@@ -516,12 +563,12 @@ export class WebGL2Renderer implements PreviewRenderer {
       gl.UNSIGNED_BYTE,
       new Uint8Array([0, 0, 0, 255])
     );
+    this.forgetVideo();
     this.texW = 0;
     this.texH = 0;
     this.fromTexW = 1;
     this.fromTexH = 1;
-    this.textTex = null;
-    this.lastTextKey = "";
+    this.overlays = [];
 
     if (gl.TEXTURE_3D && typeof gl.texImage3D === "function") {
       this.dummyLutTex = gl.createTexture();
@@ -758,7 +805,8 @@ export class WebGL2Renderer implements PreviewRenderer {
     gl.uniform1i(this.uFromTex, 1);
     gl.uniform1i(this.uLutTex, 2);
 
-    for (const layer of layers) {
+    let overlayIndex = 0;
+    for (const layer of transitionLayers(layers)) {
       const opacity = Math.max(0, Math.min(1, layer.opacity));
       if (opacity <= 0.001) continue;
 
@@ -781,54 +829,56 @@ export class WebGL2Renderer implements PreviewRenderer {
         if (!this.textCanvas) {
           this.textCanvas = document.createElement("canvas");
         }
-        const sizeChanged =
-          this.textCanvas.width !== this.width || this.textCanvas.height !== this.height;
-        if (sizeChanged) {
-          this.textCanvas.width = this.width;
-          this.textCanvas.height = this.height;
-        }
-        const nextTextKey =
-          layer.kind === "caption" && layer.caption
-            ? `cap:${this.width}x${this.height}:${layer.caption.block.id}:${layer.caption.block.text}:${layer.caption.activeWordIndex}:${JSON.stringify(layer.caption.style)}`
-            : `txt:${this.width}x${this.height}:${JSON.stringify(layer.textStyle)}`;
-        const redraw = sizeChanged || nextTextKey !== this.lastTextKey;
-        if (redraw) {
-          const tctx = this.textCanvas.getContext("2d");
-          if (!tctx) continue;
-          tctx.clearRect(0, 0, this.width, this.height);
-          if (layer.kind === "caption" && layer.caption) {
-            drawCaptionLayer2D(tctx, this.width, this.height, layer.caption, 1);
-          } else if (layer.textStyle) {
-            drawTextLayer2D(tctx, this.width, this.height, layer.textStyle, 1);
-          }
-          this.lastTextKey = nextTextKey;
-        }
+        const cap = layer.kind === "caption" ? layer.caption : null;
+        const h = this.height;
+        const key = JSON.stringify([this.width, this.height, cap ?? layer.textStyle]);
+        const index = Math.min(overlayIndex++, 3);
+        let slot = this.overlays[index];
         gl.uniform1i(this.uIsSolid, 0);
         gl.uniform2f(this.uFitScale, 1, 1);
         gl.uniform1f(this.uOpacity, opacity);
         gl.uniform1i(this.uTransKind, 0);
         gl.uniform1i(this.uHasFromTex, 0);
         this.applyUniformDefaults(gl);
+
         gl.activeTexture(gl.TEXTURE0);
-        // Separate texture so drawing video underneath does not invalidate a static overlay.
-        if (!this.textTex) {
-          this.textTex = gl.createTexture();
-          if (!this.textTex) continue;
-          gl.bindTexture(gl.TEXTURE_2D, this.textTex);
+        if (!slot) {
+          const texture = gl.createTexture();
+          if (!texture) continue;
+          slot = { texture, key: "", width: 0, height: 0 };
+          this.overlays[index] = slot;
+          gl.bindTexture(gl.TEXTURE_2D, texture);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
-        } else {
-          gl.bindTexture(gl.TEXTURE_2D, this.textTex);
-          if (redraw) {
-            if (!sizeChanged && typeof gl.texSubImage2D === "function") {
-              gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
-            } else {
-              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textCanvas);
-            }
+        } else gl.bindTexture(gl.TEXTURE_2D, slot.texture);
+        if (slot.key !== key) {
+          const canvas = this.textCanvas;
+          if (canvas.width !== this.width) canvas.width = this.width;
+          if (canvas.height !== h) canvas.height = h;
+          const tctx = canvas.getContext("2d");
+          if (!tctx) continue;
+          tctx.clearRect(0, 0, this.width, h);
+          if (cap) {
+            tctx.save();
+
+            drawCaptionLayer2D(tctx, this.width, this.height, cap, 1);
+            tctx.restore();
+          } else if (layer.textStyle)
+            drawTextLayer2D(tctx, this.width, this.height, layer.textStyle, 1);
+          if (
+            slot.width === this.width &&
+            slot.height === h &&
+            typeof gl.texSubImage2D === "function"
+          ) {
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+          } else {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+            slot.width = this.width;
+            slot.height = h;
           }
+          slot.key = key;
         }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (layer.source && layer.sourceWidth && layer.sourceHeight) {
@@ -842,6 +892,35 @@ export class WebGL2Renderer implements PreviewRenderer {
         );
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.tex);
+        const video = layer.source instanceof HTMLVideoElement ? layer.source : null;
+        // Only retain a playing frame until the decoder signals new pixels.
+        // Quality counters can stay unchanged across multiple presented frames.
+        if (this.lastVideo !== video || video?.paused || video?.seeking) this.forgetVideo();
+        if (
+          video &&
+          this.frameHandle !== null &&
+          Math.abs(video.currentTime - this.uploadedAt) < 0.04 &&
+          this.texW === layer.sourceWidth &&
+          this.texH === layer.sourceHeight
+        ) {
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          continue;
+        }
+        if (
+          video &&
+          !video.paused &&
+          !video.seeking &&
+          typeof video.requestVideoFrameCallback === "function"
+        ) {
+          this.lastVideo = video;
+          this.uploadedAt = video.currentTime;
+          if (this.frameHandle === null) {
+            const handle = video.requestVideoFrameCallback(() => {
+              if (this.lastVideo === video && this.frameHandle === handle) this.frameHandle = null;
+            });
+            this.frameHandle = handle;
+          }
+        }
         if (
           this.texW === layer.sourceWidth &&
           this.texH === layer.sourceHeight &&
@@ -856,10 +935,14 @@ export class WebGL2Renderer implements PreviewRenderer {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     }
+    if (!layers.some((l) => l.source === this.lastVideo)) this.forgetVideo();
+    this.clearOverlays(overlayIndex);
     gl.bindVertexArray(null);
   }
 
   dispose(): void {
+    this.canvas.width = 0;
+    this.canvas.height = 0;
     this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
     this.canvas.removeEventListener("webglcontextrestored", this.onContextRestored);
     if (this.textCanvas) {
@@ -872,10 +955,7 @@ export class WebGL2Renderer implements PreviewRenderer {
       gl.deleteTexture(this.tex);
       this.tex = null;
     }
-    if (this.textTex) {
-      gl.deleteTexture(this.textTex);
-      this.textTex = null;
-    }
+    this.clearOverlays();
     if (this.fromTex) {
       gl.deleteTexture(this.fromTex);
       this.fromTex = null;
@@ -900,7 +980,8 @@ export class WebGL2Renderer implements PreviewRenderer {
       gl.deleteProgram(this.program);
       this.program = null;
     }
-    this.lastTextKey = "";
+
+    this.forgetVideo();
     this.texW = 0;
     this.texH = 0;
     this.fromTexW = 0;
@@ -941,6 +1022,7 @@ export function createPreviewRenderer(
       const gl = canvas.getContext("webgl2", {
         alpha: false,
         antialias: true,
+        depth: false,
         preserveDrawingBuffer: false,
       });
       if (gl && typeof gl.createProgram === "function") {

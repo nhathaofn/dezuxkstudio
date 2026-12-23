@@ -21,8 +21,10 @@ import (
 	"app/internal/config"
 	domainmedia "app/internal/domain/mediagen"
 	domainprovider "app/internal/domain/provider"
+	"app/internal/engine"
 	"app/internal/httpclient"
 	"app/internal/logger"
+	"path/filepath"
 )
 
 func (s *Service) requestTimeoutCtx(ctx context.Context, isVideo bool) (context.Context, context.CancelFunc) {
@@ -532,7 +534,7 @@ func execHTTPWithRetryObserver(ctx context.Context, client *http.Client, req *ht
 	return lastRaw, lastCT, lastStatus, nil
 }
 
-func execHTTPToFileWithRetryObserver(ctx context.Context, client *http.Client, req *http.Request, maxBytes int64, cfg RetryConfig, onRateLimit func(time.Duration)) (string, string, int, int64, []byte, error) {
+func execHTTPToFileWithRetryObserver(ctx context.Context, tempDir string, client *http.Client, req *http.Request, maxBytes int64, cfg RetryConfig, onRateLimit func(time.Duration)) (string, string, int, int64, []byte, error) {
 	const maxErrBodyBytes = 64 * 1024
 	var lastStatus int
 	var lastCT string
@@ -564,7 +566,10 @@ func execHTTPToFileWithRetryObserver(ctx context.Context, client *http.Client, r
 			return "", false, nil
 		}
 
-		f, err := os.CreateTemp("", "mediagen-dl-*")
+		f, err := os.CreateTemp(tempDir, "mediagen-dl-*")
+		if err != nil && tempDir != "" {
+			f, err = os.CreateTemp("", "mediagen-dl-*")
+		}
 		if err != nil {
 			return "", false, apperr.Wrap(apperr.CodeUnavailable, "Failed creating temporary download file", err)
 		}
@@ -630,7 +635,12 @@ func (s *Service) execHTTPWithRetry(req *http.Request, maxBytes int64, cfg Retry
 }
 
 func (s *Service) execHTTPToFile(req *http.Request, maxBytes int64) (string, string, int, int64, []byte, error) {
-	return execHTTPToFileWithRetryObserver(req.Context(), s.httpClient, req, maxBytes, s.retryConfig(), s.rateLimitObserver(req.Context()))
+	// Prefer the authorized media volume so publishing does not copy across drives.
+	dir := s.getMediaDir()
+	if !filepath.IsAbs(dir) || engine.CheckFile(req.Context(), dir, true) != nil {
+		dir = ""
+	}
+	return execHTTPToFileWithRetryObserver(req.Context(), dir, s.httpClient, req, maxBytes, s.retryConfig(), s.rateLimitObserver(req.Context()))
 }
 
 func mapAPIError(status int, body []byte) error {

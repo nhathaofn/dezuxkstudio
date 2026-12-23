@@ -210,7 +210,7 @@ describe("applyOptimisticOps", () => {
     expect(rolledLeft.tracks[0].clips[1].source_start_ms).toBe(0);
   });
 
-  it("splits clips with __opt_split_ temp id and slices keyframes", () => {
+  it("splits clips with the server part id and slices keyframes", () => {
     const doc = makeDoc();
     const split = applyOptimisticOps(doc, [
       { op: "split_clip", clip_id: "c1", split_time_ms: 1500, keep_linked: true },
@@ -218,7 +218,7 @@ describe("applyOptimisticOps", () => {
     const vClips = split.tracks[0].clips;
     expect(vClips[0].id).toBe("c1");
     expect(vClips[0].duration_ms).toBe(1500);
-    expect(vClips[1].id).toMatch(/^__opt_split_/);
+    expect(vClips[1].id).toBe("c1-part");
     expect(vClips[1].start_ms).toBe(1500);
     expect(vClips[1].duration_ms).toBe(1500);
     expect(vClips[1].source_start_ms).toBe(2500);
@@ -335,4 +335,22 @@ describe("applyOptimisticOps", () => {
     expect(cleaned.in_point_ms).toBeUndefined();
     expect(cleaned.out_point_ms).toBeUndefined();
   });
+});
+
+it("addresses a split part in the next edit with the same id as Go", () => {
+  const doc = makeDoc();
+  const result = applyOptimisticOps(doc, [
+    { op: "split_clip", clip_id: "c1", split_time_ms: 1500, keep_linked: true },
+    { op: "delete_clips", clip_id: "c1-part", keep_linked: true },
+  ]);
+  expect(result.tracks[0].clips.map((c) => c.id)).toEqual(["c1", "c2"]);
+});
+it("treats omitted has_audio as false like Go omitempty", () => {
+  const doc = makeDoc();
+  delete doc.media_bin[0].has_audio;
+  doc.tracks[1].clips = [];
+  const cl = doc.tracks[0].clips[0];
+  delete cl.link_id;
+  const result = applyOptimisticOps(doc, [{ op: "detach_audio", clip_id: "c1" }]);
+  expect(result.tracks[1].clips).toHaveLength(0);
 });

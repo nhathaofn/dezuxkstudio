@@ -15,6 +15,8 @@ func (s *Service) ListAllowedDirs(ctx context.Context) ([]string, error) {
 
 // AddAllowedDir validates and persists a user-approved working folder for the agent.
 func (s *Service) AddAllowedDir(ctx context.Context, dir string) ([]string, error) {
+	s.grantsMu.Lock()
+	defer s.grantsMu.Unlock()
 	validated, err := s.policy.ValidateAllowedDirCandidate(dir)
 	if err != nil {
 		return nil, apperr.Validation(err.Error())
@@ -27,11 +29,16 @@ func (s *Service) AddAllowedDir(ctx context.Context, dir string) ([]string, erro
 		return nil, err
 	}
 	s.policy.SetAllowedDirs(dirs)
+	if s.onAllowedDirs != nil {
+		s.onAllowedDirs(dirs)
+	}
 	return dirs, nil
 }
 
 // RemoveAllowedDir revokes a user-approved working folder.
 func (s *Service) RemoveAllowedDir(ctx context.Context, dir string) ([]string, error) {
+	s.grantsMu.Lock()
+	defer s.grantsMu.Unlock()
 	if err := s.repo.RemoveAllowedDir(ctx, dir); err != nil {
 		return nil, err
 	}
@@ -40,6 +47,9 @@ func (s *Service) RemoveAllowedDir(ctx context.Context, dir string) ([]string, e
 		return nil, err
 	}
 	s.policy.SetAllowedDirs(dirs)
+	if s.onAllowedDirs != nil {
+		s.onAllowedDirs(dirs)
+	}
 	return dirs, nil
 }
 

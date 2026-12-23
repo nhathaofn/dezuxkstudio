@@ -1,0 +1,11 @@
+=== RUN   TestMediaServiceFailClosedFileGuardAndTTLCap
+    service_test.go:629: guard rejected file but signing returned <nil>
+--- FAIL: TestMediaServiceFailClosedFileGuardAndTTLCap (0.02s)
+FAIL
+FAIL	app/internal/service/media	1.666s
+=== RUN   TestLipSyncFileGuard
+    service_test.go:1648: expected denial before I/O, got ERR_NOT_FOUND: Cannot access lip-sync input file: GetFileAttributesEx C:\Users\PC\AppData\Local\Temp\TestLipSyncFileGuard847582900\001\video.mp4: The system cannot find the file specified.
+--- FAIL: TestLipSyncFileGuard (0.00s)
+FAIL
+FAIL	app/internal/service/mediagen	1.930s
+FAIL

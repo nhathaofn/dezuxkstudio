@@ -1,0 +1,6 @@
+=== RUN   TestCPUProgressWithBusyGPU
+    manager_test.go:97: context deadline exceeded
+--- FAIL: TestCPUProgressWithBusyGPU (0.20s)
+FAIL
+FAIL	app/internal/resources	1.775s
+FAIL

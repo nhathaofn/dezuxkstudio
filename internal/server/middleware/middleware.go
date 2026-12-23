@@ -77,7 +77,11 @@ func RequestLogger(log *slog.Logger) Middleware {
 			}
 			sanitizedURI := SanitizeURI(uri)
 
-			log.Info("http request",
+			write := log.Info
+			if rec.status == http.StatusPartialContent && r.Method == http.MethodGet {
+				write = log.Debug
+			}
+			write("http request",
 				"method", r.Method,
 				"uri", sanitizedURI,
 				"status", rec.status,
@@ -103,9 +107,9 @@ func CORS(allowed []string) Middleware {
 				}
 				h := w.Header()
 				h.Set("Access-Control-Allow-Origin", origin)
-				h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-				h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-				h.Set("Access-Control-Expose-Headers", "Content-Disposition")
+				h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+				h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Range, If-Range")
+				h.Set("Access-Control-Expose-Headers", "Content-Disposition, Content-Range, Accept-Ranges, Content-Length")
 			}
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

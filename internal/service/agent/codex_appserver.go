@@ -45,14 +45,16 @@ type codexAppServer struct {
 	stop   func() // kills the process (nil for in-memory test connections)
 	nextID atomic.Int64
 
-	writeMu sync.Mutex
-	mu      sync.Mutex
-	pending map[int64]chan codexRPCResult
-	onEvent func(method string, params json.RawMessage) // the active turn's notification handler
-	threads map[string]bool                             // threads loaded in this process
-	done    chan struct{}
-	exitErr error
-	stderr  strings.Builder
+	readers  sync.WaitGroup
+	stopOnce sync.Once
+	writeMu  sync.Mutex
+	mu       sync.Mutex
+	pending  map[int64]chan codexRPCResult
+	onEvent  func(method string, params json.RawMessage) // the active turn's notification handler
+	threads  map[string]bool                             // threads loaded in this process
+	done     chan struct{}
+	exitErr  error
+	stderr   strings.Builder
 }
 
 func newCodexAppServerConn(key string, stdin io.WriteCloser, stdout, stderr io.Reader, stop func()) *codexAppServer {
@@ -65,7 +67,9 @@ func newCodexAppServerConn(key string, stdin io.WriteCloser, stdout, stderr io.R
 		done:    make(chan struct{}),
 	}
 	if stderr != nil {
+		c.readers.Add(1)
 		safego.Go("agent.codex.appserver.stderr", func() {
+			defer c.readers.Done()
 			sc := bufio.NewScanner(stderr)
 			sc.Buffer(make([]byte, 4096), 256*1024)
 			for sc.Scan() {
@@ -78,7 +82,8 @@ func newCodexAppServerConn(key string, stdin io.WriteCloser, stdout, stderr io.R
 			}
 		})
 	}
-	safego.Go("agent.codex.appserver.stdout", func() { c.readLoop(stdout) })
+	c.readers.Add(1)
+	safego.Go("agent.codex.appserver.stdout", func() { defer c.readers.Done(); c.readLoop(stdout) })
 	return c
 }
 
@@ -93,18 +98,25 @@ func startCodexAppServer(key, executable string, args, env []string, workDir str
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		return nil, err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
 		return nil, err
 	}
 	if err := proc.Start(cmd); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		_ = stderr.Close()
 		return nil, err
 	}
 	c := newCodexAppServerConn(key, stdin, stdout, stderr, func() { proc.KillTree(cmd) })
 	safego.Go("agent.codex.appserver.wait", func() {
 		defer proc.Release(cmd)
+		c.readers.Wait()
 		c.markExited(waitErr(cmd))
 	})
 	return c, nil
@@ -162,7 +174,7 @@ func (c *codexAppServer) alive() bool {
 
 func (c *codexAppServer) close() {
 	if c.stop != nil {
-		c.stop()
+		c.stopOnce.Do(c.stop)
 	}
 	_ = c.stdin.Close()
 	c.markExited(errors.New("codex app-server closed"))
@@ -291,6 +303,8 @@ func (c *codexAppServer) setHandler(h func(method string, params json.RawMessage
 // ensureCodexAppServer returns a running, initialized app-server for this executable/profile/MCP endpoint,
 // restarting it when any of them changed or the process died.
 func (s *Service) ensureCodexAppServer(ctx context.Context, executable, profileRoot, workspaceDir, mcpURL, mcpToken string) (*codexAppServer, error) {
+	s.codexInitMu.Lock()
+	defer s.codexInitMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -358,6 +372,8 @@ func (s *Service) ensureCodexAppServer(ctx context.Context, executable, profileR
 // closeCodexAppServer stops the running app-server (sign-out, path change, disconnect, shutdown) so the
 // next turn starts a fresh process with the current credentials.
 func (s *Service) closeCodexAppServer() {
+	s.codexInitMu.Lock()
+	defer s.codexInitMu.Unlock()
 	s.mu.Lock()
 	srv := s.codexServer
 	s.codexServer = nil
@@ -636,6 +652,7 @@ func (s *Service) runCodexAppServerTurn(ctx context.Context, srv *codexAppServer
 	}
 	if err := srv.call(ctx, "turn/start", params, &started); err != nil {
 		if ctx.Err() != nil {
+			srv.close()
 			return ctx.Err()
 		}
 		return classifyProviderError(err)
@@ -658,6 +675,7 @@ func (s *Service) runCodexAppServerTurn(ctx context.Context, srv *codexAppServer
 		select {
 		case <-st.completed:
 		case <-stopCtx.Done():
+			srv.close()
 		}
 		cancel()
 	}

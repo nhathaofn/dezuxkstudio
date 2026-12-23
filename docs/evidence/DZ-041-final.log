@@ -1,0 +1,16 @@
+=== RUN   TestMediaRepoRegisterAndGet
+--- PASS: TestMediaRepoRegisterAndGet (0.06s)
+=== RUN   TestMediaRepoGetMissing
+--- PASS: TestMediaRepoGetMissing (0.05s)
+=== RUN   TestMediaRepoListAndFilter
+--- PASS: TestMediaRepoListAndFilter (0.05s)
+=== RUN   TestMediaRepoDeleteAndPrune
+--- PASS: TestMediaRepoDeleteAndPrune (0.06s)
+=== RUN   TestMediaRepoUpdateLastVerified
+--- PASS: TestMediaRepoUpdateLastVerified (0.06s)
+=== RUN   TestLedgerScale
+    query_perf_test.go:21: 1000 rows 0s {  USD 500 500 1000 map[v:750] map[p0:250 p1:500]}
+    query_perf_test.go:21: 100000 rows 26.4254ms {  USD 50000 50000 100000 map[v:75000] map[p0:25000 p1:50000]}
+--- PASS: TestLedgerScale (3.21s)
+PASS
+ok  	app/internal/storage/sqlite	5.933s

@@ -52,6 +52,7 @@ function getValidInspectorTabs(kind: Clip["kind"]): InspectorTab[] {
   }
 }
 
+const ignoreClock = () => () => {};
 const subscribeClockTime = (cb: () => void) => editorClock.subscribeTime(cb);
 const getClockPlayheadMs = () => editorClock.getPlayheadMs();
 
@@ -73,11 +74,7 @@ export const SingleClipInspector: React.FC<SingleClipInspectorProps> = ({ clip, 
   const autoLevelClips = useEditorStore((s) => s.autoLevelClips);
   const applyOps = useEditorStore((s) => s.applyOps);
 
-  const playheadMs = useSyncExternalStore(
-    subscribeClockTime,
-    getClockPlayheadMs,
-    getClockPlayheadMs
-  );
+  const playing = useEditorStore((s) => s.playing);
 
   const [lutDraftState, setLutDraftState] = useState<{ clipId: string; text: string }>({
     clipId: "",
@@ -103,6 +100,12 @@ export const SingleClipInspector: React.FC<SingleClipInspectorProps> = ({ clip, 
     clip.kind === "video" &&
     (Boolean(clip.link_id) || (!clip.muted && mediaItem?.has_audio !== false));
 
+  const live = !playing || clip.keyframes?.length || linkedAudioClip?.keyframes?.length;
+  const playheadMs = useSyncExternalStore(
+    live ? subscribeClockTime : ignoreClock,
+    getClockPlayheadMs,
+    getClockPlayheadMs
+  );
   const clipTimeMs = Math.max(
     0,
     Math.min(clip.duration_ms, Math.round(playheadMs - clip.start_ms))

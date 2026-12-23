@@ -288,11 +288,13 @@ func buildDubMuxArgs(
 		}
 		if vInfo.HasAudio && (duckOriginal || in.OriginalVolume > 0) {
 			args = append(args, "-map", "[aout]")
-		} else {
+		} else if len(aFilters) > 0 {
 			args = append(args, "-map", dubLabel)
+		} else {
+			args = append(args, "-map", "1:a:0")
 		}
 	} else {
-		args = append(args, "-map", "0:v", "-map", "1:a", "-c:v", "copy")
+		args = append(args, "-map", "0:v", "-map", "1:a:0", "-c:v", "copy")
 	}
 
 	args = append(args, "-c:a", cfg.FFmpegAudioCodec, "-b:a", cfg.FFmpegAudioBitrate, "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", outPath)

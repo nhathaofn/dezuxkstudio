@@ -1,0 +1,344 @@
+=== RUN   TestNewBlocksLinkLocalDial
+--- PASS: TestNewBlocksLinkLocalDial (0.01s)
+=== RUN   TestWithRedirectGuardNilBase
+--- PASS: TestWithRedirectGuardNilBase (0.00s)
+=== RUN   TestWithRedirectGuardBlocksValidationTargetAndClonesBase
+--- PASS: TestWithRedirectGuardBlocksValidationTargetAndClonesBase (0.00s)
+=== RUN   TestWithRedirectGuardPrevChaining
+--- PASS: TestWithRedirectGuardPrevChaining (0.00s)
+=== RUN   TestWithRedirectGuardTenHopCap
+=== RUN   TestWithRedirectGuardTenHopCap/nil-prev
+=== RUN   TestWithRedirectGuardTenHopCap/permissive-prev
+--- PASS: TestWithRedirectGuardTenHopCap (0.02s)
+    --- PASS: TestWithRedirectGuardTenHopCap/nil-prev (0.01s)
+    --- PASS: TestWithRedirectGuardTenHopCap/permissive-prev (0.01s)
+=== RUN   TestWithRedirectGuardCrossOriginStripsAuthAndBlocksLocal
+--- PASS: TestWithRedirectGuardCrossOriginStripsAuthAndBlocksLocal (0.00s)
+=== RUN   TestCrossOriginNumericHostPolicy
+--- PASS: TestCrossOriginNumericHostPolicy (0.00s)
+=== RUN   TestDestinationMatrix
+--- PASS: TestDestinationMatrix (0.00s)
+PASS
+ok  	app/internal/httpclient	3.090s
+=== RUN   TestSubmitVideoJobAndPollOnceAcrossRestart
+--- PASS: TestSubmitVideoJobAndPollOnceAcrossRestart (0.03s)
+=== RUN   TestImageMaskPathAndUnsupportedRejection
+--- PASS: TestImageMaskPathAndUnsupportedRejection (0.02s)
+=== RUN   TestGenerateLipSyncProtocolsAndUsage
+--- PASS: TestGenerateLipSyncProtocolsAndUsage (0.04s)
+=== RUN   TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing
+--- PASS: TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing (0.00s)
+=== RUN   TestReferenceImageWireFormats
+--- PASS: TestReferenceImageWireFormats (0.00s)
+=== RUN   TestImageGenerationAllProtocols
+=== RUN   TestImageGenerationAllProtocols/openai-t2i
+=== RUN   TestImageGenerationAllProtocols/openai-i2i
+=== RUN   TestImageGenerationAllProtocols/custom-chat-image
+=== RUN   TestImageGenerationAllProtocols/custom-openrouter-images
+=== RUN   TestImageGenerationAllProtocols/gemini-aistudio
+=== RUN   TestImageGenerationAllProtocols/gemini-vertex-imagen-cached-token
+=== RUN   TestImageGenerationAllProtocols/ark-agent-plan
+=== RUN   TestImageGenerationAllProtocols/dashscope
+=== RUN   TestImageGenerationAllProtocols/minimax
+=== RUN   TestImageGenerationAllProtocols/kling-jwt
+=== RUN   TestImageGenerationAllProtocols/vidu
+=== RUN   TestImageGenerationAllProtocols/grok
+=== RUN   TestImageGenerationAllProtocols/agnes
+--- PASS: TestImageGenerationAllProtocols (0.08s)
+    --- PASS: TestImageGenerationAllProtocols/openai-t2i (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/openai-i2i (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/custom-chat-image (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/custom-openrouter-images (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/gemini-vertex-imagen-cached-token (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/ark-agent-plan (0.00s)
+    --- PASS: TestImageGenerationAllProtocols/dashscope (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/minimax (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/kling-jwt (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/vidu (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/grok (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/agnes (0.01s)
+=== RUN   TestVideoGenerationAllProtocols
+=== RUN   TestVideoGenerationAllProtocols/openai-sora
+=== RUN   TestVideoGenerationAllProtocols/gemini-aistudio
+=== RUN   TestVideoGenerationAllProtocols/gemini-vertex
+=== RUN   TestVideoGenerationAllProtocols/ark
+=== RUN   TestVideoGenerationAllProtocols/dashscope
+=== RUN   TestVideoGenerationAllProtocols/minimax-v1
+=== RUN   TestVideoGenerationAllProtocols/minimax-h3
+=== RUN   TestVideoGenerationAllProtocols/kling-i2v
+=== RUN   TestVideoGenerationAllProtocols/vidu-start-end
+=== RUN   TestVideoGenerationAllProtocols/grok
+=== RUN   TestVideoGenerationAllProtocols/agnes-video
+--- PASS: TestVideoGenerationAllProtocols (0.11s)
+    --- PASS: TestVideoGenerationAllProtocols/openai-sora (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-vertex (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/ark (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/dashscope (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-v1 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-h3 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/kling-i2v (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/vidu-start-end (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/grok (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/agnes-video (0.01s)
+=== RUN   TestVideoSaveFailure
+=== RUN   TestVideoSaveFailure/empty-data
+=== RUN   TestVideoSaveFailure/empty-file
+=== RUN   TestVideoSaveFailure/blocked
+=== RUN   TestVideoSaveFailure/cancel
+--- PASS: TestVideoSaveFailure (0.01s)
+    --- PASS: TestVideoSaveFailure/empty-data (0.00s)
+    --- PASS: TestVideoSaveFailure/empty-file (0.00s)
+    --- PASS: TestVideoSaveFailure/blocked (0.00s)
+    --- PASS: TestVideoSaveFailure/cancel (0.00s)
+=== RUN   TestTTSGenerationAndPCMToWAV
+=== RUN   TestTTSGenerationAndPCMToWAV/openai-tts-mp3
+=== RUN   TestTTSGenerationAndPCMToWAV/gemini-tts-pcm-wrapped-wav
+=== RUN   TestTTSGenerationAndPCMToWAV/dashscope-tts
+=== RUN   TestTTSGenerationAndPCMToWAV/minimax-tts-hex
+--- PASS: TestTTSGenerationAndPCMToWAV (0.04s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/openai-tts-mp3 (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/gemini-tts-pcm-wrapped-wav (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/dashscope-tts (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/minimax-tts-hex (0.01s)
+=== RUN   TestSSRFMetadataBlockedAndSecurity
+--- PASS: TestSSRFMetadataBlockedAndSecurity (0.00s)
+=== RUN   TestRateLimiterCancellation
+--- PASS: TestRateLimiterCancellation (0.03s)
+=== RUN   TestVertexTokenCaching
+--- PASS: TestVertexTokenCaching (0.01s)
+=== RUN   TestNewDerivesDefaultsFromConfig
+--- PASS: TestNewDerivesDefaultsFromConfig (0.00s)
+=== RUN   TestMediaGenRedirectValidationAndHopCap
+=== RUN   TestMediaGenRedirectValidationAndHopCap/blocks_unsafe_redirect_target
+=== RUN   TestMediaGenRedirectValidationAndHopCap/enforces_10_redirect_hop_cap
+--- PASS: TestMediaGenRedirectValidationAndHopCap (0.01s)
+    --- PASS: TestMediaGenRedirectValidationAndHopCap/blocks_unsafe_redirect_target (0.00s)
+    --- PASS: TestMediaGenRedirectValidationAndHopCap/enforces_10_redirect_hop_cap (0.00s)
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly
+--- PASS: TestSharedRetryHelper_503And429AndConnectionReset (0.07s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header (0.00s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly (0.02s)
+=== RUN   TestStartStagingGCAndPruneStaging
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_expired_unleased_files_are_deleted
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_unexpired_files_are_preserved
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_expired_files_WITH_active_lease_are_strictly_protected_from_deletion
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_context_cancellation_stops_the_GC_ticker_promptly_without_goroutine_leak
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_active_generation_job_holds_lease_on_inputs_for_job_duration
+--- PASS: TestStartStagingGCAndPruneStaging (0.05s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_expired_unleased_files_are_deleted (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_unexpired_files_are_preserved (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_expired_files_WITH_active_lease_are_strictly_protected_from_deletion (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_context_cancellation_stops_the_GC_ticker_promptly_without_goroutine_leak (0.03s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_active_generation_job_holds_lease_on_inputs_for_job_duration (0.01s)
+=== RUN   TestMediaGenDynamicMediaDirAndStagingIsolation
+--- PASS: TestMediaGenDynamicMediaDirAndStagingIsolation (0.00s)
+=== RUN   TestMediaGenConcurrency
+--- PASS: TestMediaGenConcurrency (0.95s)
+=== RUN   TestStageStreamLimitsAndAssetCacheEviction
+--- PASS: TestStageStreamLimitsAndAssetCacheEviction (0.02s)
+=== RUN   TestRateLimiterGapRPMAnd429Backoff
+--- PASS: TestRateLimiterGapRPMAnd429Backoff (0.06s)
+=== RUN   TestMediaGenHardeningAuthHeadersAndGCSEscaping
+--- PASS: TestMediaGenHardeningAuthHeadersAndGCSEscaping (0.00s)
+=== RUN   TestMediaGenStageTraversalFileGuardAndStreamDownload
+--- PASS: TestMediaGenStageTraversalFileGuardAndStreamDownload (0.03s)
+=== RUN   TestTranscribeAudio_OpenAIAndGemini
+--- PASS: TestTranscribeAudio_OpenAIAndGemini (0.01s)
+=== RUN   TestTranscribeAudio_FileGuardAndExtensionAllowlist
+--- PASS: TestTranscribeAudio_FileGuardAndExtensionAllowlist (0.00s)
+=== RUN   TestTranscribeAudio_OpenAIWordCursorNoDuplication
+--- PASS: TestTranscribeAudio_OpenAIWordCursorNoDuplication (0.01s)
+=== RUN   TestReadReferenceImage_FileGuard
+--- PASS: TestReadReferenceImage_FileGuard (0.00s)
+=== RUN   TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON
+--- PASS: TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON (0.03s)
+=== RUN   TestGenerateTextAllProtocols
+--- PASS: TestGenerateTextAllProtocols (0.01s)
+=== RUN   TestGenerateTextRejectsMissingRequiredSchemaKeys
+--- PASS: TestGenerateTextRejectsMissingRequiredSchemaKeys (0.00s)
+=== RUN   TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout
+--- PASS: TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout (0.21s)
+PASS
+ok  	app/internal/service/mediagen	6.101s
+=== RUN   TestRedactMasksCredentialsAndTruncatesRunes
+--- PASS: TestRedactMasksCredentialsAndTruncatesRunes (0.00s)
+=== RUN   TestValidateBaseURLHardening
+--- PASS: TestValidateBaseURLHardening (0.00s)
+=== RUN   TestVertexTokenRejectsUnsafeTokenURI
+--- PASS: TestVertexTokenRejectsUnsafeTokenURI (0.70s)
+=== RUN   TestProbeBlocksMetadataRedirect
+--- PASS: TestProbeBlocksMetadataRedirect (0.50s)
+=== RUN   TestInferGeminiEndpoint
+--- PASS: TestInferGeminiEndpoint (0.00s)
+=== RUN   TestProbeViduRejects2xx
+--- PASS: TestProbeViduRejects2xx (0.55s)
+=== RUN   TestEnsureOpenAIBaseMatchesArcReel
+--- PASS: TestEnsureOpenAIBaseMatchesArcReel (0.00s)
+=== RUN   TestAutoCheckListsModelsAtTheSameURLAsTheTest
+--- PASS: TestAutoCheckListsModelsAtTheSameURLAsTheTest (0.65s)
+=== RUN   TestAutoCheckReportsModelListFailure
+--- PASS: TestAutoCheckReportsModelListFailure (0.76s)
+=== RUN   TestAutoCheckOnCreateDiscoversModels
+--- PASS: TestAutoCheckOnCreateDiscoversModels (0.56s)
+=== RUN   TestAutoCheckReportsCheckingWhileInFlight
+--- PASS: TestAutoCheckReportsCheckingWhileInFlight (0.56s)
+=== RUN   TestAutoCheckDeadKeyAddsNothing
+--- PASS: TestAutoCheckDeadKeyAddsNothing (0.68s)
+=== RUN   TestAutoCheckUpdateCredential
+--- PASS: TestAutoCheckUpdateCredential (0.87s)
+=== RUN   TestAutoCheckActivateMergesNewKeyModels
+--- PASS: TestAutoCheckActivateMergesNewKeyModels (0.84s)
+=== RUN   TestAutoCheckNonDiscoverableOnlyTests
+--- PASS: TestAutoCheckNonDiscoverableOnlyTests (0.72s)
+=== RUN   TestAutoCheckCustomProvider
+--- PASS: TestAutoCheckCustomProvider (0.63s)
+=== RUN   TestAutoCheckRerunsExactlyOnce
+--- PASS: TestAutoCheckRerunsExactlyOnce (0.76s)
+=== RUN   TestAutoCheckOffMakesNoRequest
+--- PASS: TestAutoCheckOffMakesNoRequest (0.60s)
+=== RUN   TestAutoCheckCloseCancelsInFlight
+--- PASS: TestAutoCheckCloseCancelsInFlight (0.90s)
+=== RUN   TestCheckAllRefreshesActiveOnly
+--- PASS: TestCheckAllRefreshesActiveOnly (0.93s)
+=== RUN   TestAutoCheckUpdateCustomRechecks
+--- PASS: TestAutoCheckUpdateCustomRechecks (2.33s)
+=== RUN   TestCheckAllRecordsHealthAndResetsOnKeyChange
+--- PASS: TestCheckAllRecordsHealthAndResetsOnKeyChange (4.84s)
+=== RUN   TestCheckAllStopsOnCancel
+--- PASS: TestCheckAllStopsOnCancel (10.67s)
+=== RUN   TestSetModelsBuiltin
+--- PASS: TestSetModelsBuiltin (7.08s)
+=== RUN   TestSetModelsCustom
+--- PASS: TestSetModelsCustom (5.24s)
+=== RUN   TestDiscoverBuiltinModelsOpenAI
+--- PASS: TestDiscoverBuiltinModelsOpenAI (1.96s)
+=== RUN   TestDiscoverBuiltinModelsOnlyOfferedCapabilities
+--- PASS: TestDiscoverBuiltinModelsOnlyOfferedCapabilities (0.94s)
+=== RUN   TestDiscoverBuiltinModelsNoDiscovery
+--- PASS: TestDiscoverBuiltinModelsNoDiscovery (1.58s)
+=== RUN   TestDiscoverBuiltinModelsAuthFailure
+--- PASS: TestDiscoverBuiltinModelsAuthFailure (1.64s)
+=== RUN   TestDiscoverModelsForCustom
+--- PASS: TestDiscoverModelsForCustom (3.04s)
+=== RUN   TestSettingsAndLimits
+--- PASS: TestSettingsAndLimits (0.48s)
+=== RUN   TestDefaultsCandidates
+--- PASS: TestDefaultsCandidates (0.65s)
+=== RUN   TestDefaultsAutoOrder
+--- PASS: TestDefaultsAutoOrder (9.78s)
+=== RUN   TestDefaultsChosenUnavailableFallsBackToAuto
+--- PASS: TestDefaultsChosenUnavailableFallsBackToAuto (5.07s)
+=== RUN   TestSetDefault
+--- PASS: TestSetDefault (0.56s)
+=== RUN   TestSetDefaultModelIdWithSlash
+--- PASS: TestSetDefaultModelIdWithSlash (0.93s)
+=== RUN   TestResolveModel
+--- PASS: TestResolveModel (0.94s)
+=== RUN   TestModelOptions
+--- PASS: TestModelOptions (2.00s)
+=== RUN   TestProviderMsgKeysExistInFrontend
+--- PASS: TestProviderMsgKeysExistInFrontend (9.68s)
+=== RUN   TestAgentSetupBuiltinActivatesAndTests
+--- PASS: TestAgentSetupBuiltinActivatesAndTests (1.65s)
+=== RUN   TestAgentSetupCustomDiscoversAndSets
+--- PASS: TestAgentSetupCustomDiscoversAndSets (0.51s)
+=== RUN   TestAgentSetupCustomDiscoveryFailureSavesNothing
+--- PASS: TestAgentSetupCustomDiscoveryFailureSavesNothing (1.75s)
+=== RUN   TestAgentOverviewMasksSecrets
+--- PASS: TestAgentOverviewMasksSecrets (1.33s)
+=== RUN   TestAgentTestDeleteDescribeDispatch
+--- PASS: TestAgentTestDeleteDescribeDispatch (0.81s)
+=== RUN   TestSavedOptionsLabelsAndFilter
+--- PASS: TestSavedOptionsLabelsAndFilter (0.66s)
+=== RUN   TestProbeLatencyMeasurement
+--- PASS: TestProbeLatencyMeasurement (0.45s)
+=== RUN   TestProbeOpenAI
+--- PASS: TestProbeOpenAI (0.60s)
+=== RUN   TestProbeOpenAIAuthFailedDoesNotLeakKey
+--- PASS: TestProbeOpenAIAuthFailedDoesNotLeakKey (0.48s)
+=== RUN   TestProbeRateLimited
+--- PASS: TestProbeRateLimited (1.95s)
+=== RUN   TestProbeNotFoundAndHTTPError
+--- PASS: TestProbeNotFoundAndHTTPError (1.02s)
+=== RUN   TestProbeNetworkError
+--- PASS: TestProbeNetworkError (0.46s)
+=== RUN   TestProbeTimeout
+--- PASS: TestProbeTimeout (0.74s)
+=== RUN   TestProbeCancelled
+--- PASS: TestProbeCancelled (0.89s)
+=== RUN   TestProbeAnthropic
+--- PASS: TestProbeAnthropic (1.16s)
+=== RUN   TestProbeAnthropicBearerRetry
+--- PASS: TestProbeAnthropicBearerRetry (0.62s)
+=== RUN   TestProbeKlingAKSK
+--- PASS: TestProbeKlingAKSK (0.44s)
+=== RUN   TestProbeKlingAPIKeyUsedAsBearer
+--- PASS: TestProbeKlingAPIKeyUsedAsBearer (5.73s)
+=== RUN   TestKlingJWTRequiresBothKeys
+--- PASS: TestKlingJWTRequiresBothKeys (0.00s)
+=== RUN   TestProbeVidu
+--- PASS: TestProbeVidu (2.51s)
+=== RUN   TestProbeArk
+--- PASS: TestProbeArk (0.87s)
+=== RUN   TestProbeDashScope
+--- PASS: TestProbeDashScope (7.97s)
+=== RUN   TestProbeMiniMax
+--- PASS: TestProbeMiniMax (0.70s)
+=== RUN   TestProbeGeminiAIStudio
+--- PASS: TestProbeGeminiAIStudio (2.94s)
+=== RUN   TestProbeGeminiVertex
+--- PASS: TestProbeGeminiVertex (0.84s)
+=== RUN   TestVertexCredentialsValidatedOnCreate
+--- PASS: TestVertexCredentialsValidatedOnCreate (6.79s)
+=== RUN   TestProbeVertexBadPrivateKey
+--- PASS: TestProbeVertexBadPrivateKey (2.26s)
+=== RUN   TestCustomDiscoveryOpenAIAddsV1
+--- PASS: TestCustomDiscoveryOpenAIAddsV1 (1.21s)
+=== RUN   TestInferOpenAIEndpoint
+--- PASS: TestInferOpenAIEndpoint (0.00s)
+=== RUN   TestDiscoverModelsFormats
+--- PASS: TestDiscoverModelsFormats (2.27s)
+=== RUN   TestDiscoverModelsErrors
+--- PASS: TestDiscoverModelsErrors (3.99s)
+=== RUN   TestDiscoverModelsUsesStoredKey
+--- PASS: TestDiscoverModelsUsesStoredKey (0.62s)
+=== RUN   TestOutcomesListIsComplete
+--- PASS: TestOutcomesListIsComplete (0.00s)
+=== RUN   TestCreateCredentialStoresSecretAndMasksHints
+--- PASS: TestCreateCredentialStoresSecretAndMasksHints (2.61s)
+=== RUN   TestCreateCredentialValidation
+--- PASS: TestCreateCredentialValidation (1.63s)
+=== RUN   TestKlingCredentialGroups
+--- PASS: TestKlingCredentialGroups (1.23s)
+=== RUN   TestUpdateCredentialKeepsAndClearsSecrets
+--- PASS: TestUpdateCredentialKeepsAndClearsSecrets (15.54s)
+=== RUN   TestKlingGroupSwitchAndSpan
+--- PASS: TestKlingGroupSwitchAndSpan (3.80s)
+=== RUN   TestDeleteCredentialRemovesSecretsAndPromotes
+--- PASS: TestDeleteCredentialRemovesSecretsAndPromotes (3.66s)
+=== RUN   TestActivateCredential
+--- PASS: TestActivateCredential (1.76s)
+=== RUN   TestResolve
+--- PASS: TestResolve (2.26s)
+=== RUN   TestResolveFor
+--- PASS: TestResolveFor (1.36s)
+=== RUN   TestCustomProviderLifecycle
+--- PASS: TestCustomProviderLifecycle (1.12s)
+=== RUN   TestListBatchAndUpdateCustomRollback
+--- PASS: TestListBatchAndUpdateCustomRollback (1.18s)
+=== RUN   TestNewRejectsIncompleteOptions
+--- PASS: TestNewRejectsIncompleteOptions (0.00s)
+=== RUN   TestCredentialSecondWriteRollback
+--- PASS: TestCredentialSecondWriteRollback (1.26s)
+PASS
+ok  	app/internal/service/provider	184.022s

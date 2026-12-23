@@ -57,6 +57,10 @@ func (r *Registry) Run(ctx context.Context, nodeType string, input json.RawMessa
 	if !ok {
 		return nil, Invalid(fmt.Sprintf("Unknown node type %q.", nodeType))
 	}
+	return runValidated(ctx, n, input)
+}
+
+func runValidated(ctx context.Context, n Node, input json.RawMessage) (any, error) {
 	if err := ValidateNodeInput(n.Spec(), input); err != nil {
 		return nil, err
 	}

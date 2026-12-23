@@ -182,7 +182,7 @@ func (s *Service) enqueueShotVideoWatermark(ctx context.Context, proj domainstud
 		payload := queuedVideoWatermarkJobRequest{
 			Input: contracts.VideoWatermarkRemoveInput{
 				VideoPath: engine.InputRef(sh.VideoPath, engine.MediaVideo),
-				Mode:      "auto",
+				Mode:      "delogo",
 				OutputDir: outDir,
 			},
 		}

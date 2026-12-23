@@ -76,15 +76,13 @@ func DetectEncodersWithTimeout(ctx context.Context, ffmpegPath string, timeout t
 	var stdout string
 	if key != "" {
 		res, err := runner.RunWithOptions(probeCtx, key, []string{"-hide_banner", "-encoders"}, runner.RunOptions{})
-		if err == nil && res != nil {
-			stdout = res.Stdout
-		} else if res != nil && res.Stdout != "" {
+		if err == nil && res != nil && probeCtx.Err() == nil {
 			stdout = res.Stdout
 		}
 	}
 
 	infos := ParseEncodersOutput(stdout)
-	if cacheable {
+	if cacheable && strings.TrimSpace(stdout) != "" {
 		encoderCacheMu.Lock()
 		copied := make([]EncoderInfo, len(infos))
 		copy(copied, infos)

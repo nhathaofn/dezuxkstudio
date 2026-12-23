@@ -1,0 +1,5 @@
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+
+src/features/editor/components/usePreviewPlayback.test.ts(41,20): error TS2550: Property 'at' does not exist on type '[callback: FrameRequestCallback][]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2022' or later.

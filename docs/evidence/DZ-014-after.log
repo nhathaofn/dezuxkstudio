@@ -1,0 +1,10 @@
+=== RUN   TestRedactChatMessages
+--- PASS: TestRedactChatMessages (0.46s)
+PASS
+ok  	app/internal/storage/sqlite	4.436s
+=== RUN   TestResolveSeparatesDirectoriesAndHonoursOverrides
+--- PASS: TestResolveSeparatesDirectoriesAndHonoursOverrides (0.01s)
+=== RUN   TestPrivateDirectoryACL
+--- PASS: TestPrivateDirectoryACL (0.01s)
+PASS
+ok  	app/internal/paths	1.814s

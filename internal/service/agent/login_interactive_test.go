@@ -208,3 +208,28 @@ func TestFailedLoginReportsTheCLIsLastLine(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestSubmitCodeDuringStdinSetup(t *testing.T) {
+	id := domainagent.ProviderClaude
+	sess := &loginSession{}
+	s := &Service{logins: map[domainagent.ProviderID]*loginSession{id: sess}}
+	f, err := os.CreateTemp(t.TempDir(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for range 100 {
+			sess.mu.Lock()
+			sess.stdin = f
+			sess.mu.Unlock()
+		}
+	}()
+	for range 100 {
+		_ = s.SubmitLoginCode(t.Context(), id, "fixture")
+	}
+	wg.Wait()
+}

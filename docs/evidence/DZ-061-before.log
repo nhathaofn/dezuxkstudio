@@ -1,0 +1,9 @@
+--- FAIL: TestListPathSnapshot (0.00s)
+    list_test.go:30: <nil> 4 4 0
+FAIL
+FAIL	app/internal/service/binaries	3.129s
+--- FAIL: TestListPathSnapshot (0.23s)
+    list_test.go:36: <nil> 3 3 0
+FAIL
+FAIL	app/internal/service/agent	1.845s
+FAIL

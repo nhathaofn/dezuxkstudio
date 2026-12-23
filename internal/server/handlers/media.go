@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"log/slog"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -91,8 +93,6 @@ const (
 	// MediaStagingSubdir holds HTTP-uploaded inputs and their sibling outputs under MediaDir.
 	MediaStagingSubdir = "staging"
 
-	// maxMultipartMemory bounds in-memory multipart form buffering before Go spills upload parts to temp files.
-	maxMultipartMemory = 8 << 20
 	// maxFilenameRunes bounds sanitized upload stem length so Windows MAX_PATH limits are never exceeded in staging subdirs.
 	maxFilenameRunes = 80
 )
@@ -171,27 +171,34 @@ func MediaUpload(mediaDir string, maxBytes int64) http.Handler {
 			return
 		}
 
-		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
-		if err := r.ParseMultipartForm(maxMultipartMemory); err != nil {
-			var maxErr *http.MaxBytesError
-			if errors.As(err, &maxErr) {
-				writeError(w, http.StatusRequestEntityTooLarge, apperr.Validation("uploaded file exceeds maximum size"))
+		if r.ContentLength > maxBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, apperr.Validation("uploaded file exceeds maximum size"))
+			return
+		}
+		ctl := http.NewResponseController(w)
+		body := &uploadBody{ReadCloser: r.Body, ctl: ctl, ctx: r.Context()}
+		r.Body = http.MaxBytesReader(w, body, maxBytes)
+		reader, err := r.MultipartReader()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, apperr.Validation("invalid multipart upload"))
+			return
+		}
+		var src *multipart.Part
+		for {
+			src, err = reader.NextPart()
+			if err != nil {
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					writeError(w, http.StatusRequestEntityTooLarge, apperr.Validation("uploaded file exceeds maximum size"))
+					return
+				}
+				writeError(w, http.StatusBadRequest, apperr.Validation("missing 'file' form field"))
 				return
 			}
-			writeError(w, http.StatusBadRequest, apperr.New(apperr.CodeBadRequest, "invalid multipart upload"))
-			return
+			if src.FormName() == "file" && src.FileName() != "" {
+				break
+			}
 		}
-		if r.MultipartForm != nil {
-			defer func() { _ = r.MultipartForm.RemoveAll() }()
-		}
-
-		src, hdr, err := r.FormFile("file")
-		if err != nil {
-			writeError(w, http.StatusBadRequest, apperr.Validation("missing 'file' form field"))
-			return
-		}
-		defer func() { _ = src.Close() }()
-
 		var sniff [512]byte
 		n, err := io.ReadFull(src, sniff[:])
 		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -208,15 +215,23 @@ func MediaUpload(mediaDir string, maxBytes int64) http.Handler {
 			return
 		}
 
-		userExt := normalizedUploadExt(hdr.Filename)
+		userExt := normalizedUploadExt(src.FileName())
 		mimeType, canonicalExt, ok := sniffUploadMedia(sniff[:n], userExt)
 		if !ok {
 			writeError(w, http.StatusUnsupportedMediaType, apperr.Validation("unsupported media type: only PNG, JPEG, WebP, MP4, MOV, M4V, WebM, MKV, AVI, MXF, MP3, WAV, M4A, AAC, OGG, Opus, and FLAC files are supported"))
 			return
 		}
 
-		safeName := sanitizeMediaFilename(hdr.Filename, mimeType, canonicalExt)
+		safeName := sanitizeMediaFilename(src.FileName(), mimeType, canonicalExt)
+		uploadsMu.Lock()
 		destDir, destPath, err := allocateStagingPath(mediaDir, safeName)
+		if err == nil {
+			uploads[filepath.Base(destDir)] = true
+		}
+		uploadsMu.Unlock()
+		if err == nil {
+			defer func() { uploadsMu.Lock(); delete(uploads, filepath.Base(destDir)); uploadsMu.Unlock() }()
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, apperr.Wrap(apperr.CodeInternal, "failed to prepare staging directory", err))
 			return
@@ -226,7 +241,19 @@ func MediaUpload(mediaDir string, maxBytes int64) http.Handler {
 		writeErr := fsutil.WriteAtomic(destPath, 0o600, func(dst io.Writer) error {
 			var cerr error
 			written, cerr = io.Copy(dst, io.MultiReader(bytes.NewReader(sniff[:n]), src))
-			return cerr
+			if cerr != nil {
+				return cerr
+			}
+			// Check the remaining form against the same byte limit before committing.
+			for {
+				_, err := reader.NextPart()
+				if err == io.EOF {
+					return r.Context().Err()
+				}
+				if err != nil {
+					return err
+				}
+			}
 		})
 		if writeErr != nil {
 			_ = os.RemoveAll(destDir)
@@ -305,11 +332,11 @@ func MediaDownload(mediaDir string, opts ...MediaDownloadOption) http.Handler {
 					writeError(w, http.StatusBadRequest, apperr.Validation("invalid purpose; must be 'preview' or 'download'"))
 					return
 				}
-				claims, err = cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, purposeParam)
+				claims, err = cfg.ticketSigner.VerifyTicket(ticketStr, assetID, purposeParam)
 			} else {
-				claims, err = cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, security.PurposePreview)
+				claims, err = cfg.ticketSigner.VerifyTicket(ticketStr, assetID, security.PurposePreview)
 				if errors.Is(err, security.ErrPurposeMismatch) {
-					claims, err = cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, security.PurposeDownload)
+					claims, err = cfg.ticketSigner.VerifyTicket(ticketStr, assetID, security.PurposeDownload)
 				}
 			}
 
@@ -485,6 +512,12 @@ func MediaDownload(mediaDir string, opts ...MediaDownloadOption) http.Handler {
 
 		// Extend write deadline when streaming large media files so http.Server.WriteTimeout does not truncate them.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+		if r.Method == http.MethodGet && ticketStr != "" && purpose == security.PurposeDownload {
+			w = &downloadResponse{ResponseWriter: w, consume: func() error {
+				_, err := cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, purpose)
+				return err
+			}}
+		}
 		http.ServeContent(w, r, filepath.Base(realTarget), info.ModTime(), f)
 	})
 }
@@ -573,7 +606,12 @@ func CleanupStagingDirWhereContext(ctx context.Context, stagingDir string, maxAg
 			continue
 		}
 		if latest.Before(cutoff) {
-			_ = os.RemoveAll(p)
+			uploadsMu.Lock()
+			busy := uploads[entry.Name()]
+			uploadsMu.Unlock()
+			if !busy && (shouldSkip == nil || !shouldSkip(p)) {
+				_ = os.RemoveAll(p)
+			}
 		}
 	}
 	return nil
@@ -819,4 +857,55 @@ func resolveExistingDir(dir string) (string, error) {
 		return "", err
 	}
 	return filepath.EvalSymlinks(filepath.Clean(abs))
+}
+
+// ServeContent decides conditional and Range status before streaming the file.
+// Consume atomically only when it commits a successful download.
+type downloadResponse struct {
+	http.ResponseWriter
+	consume func() error
+	denied  bool
+}
+
+func (w *downloadResponse) WriteHeader(status int) {
+	if status == http.StatusOK || status == http.StatusPartialContent {
+		if err := w.consume(); err != nil {
+			w.denied = true
+			for _, key := range []string{"Content-Length", "Content-Range", "Content-Disposition", "Content-Type"} {
+				w.Header().Del(key)
+			}
+			if errors.Is(err, security.ErrNonceCapacity) {
+				http.Error(w.ResponseWriter, "download capacity reached", http.StatusServiceUnavailable)
+			} else {
+				http.Error(w.ResponseWriter, "invalid download ticket", http.StatusForbidden)
+			}
+			return
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+func (w *downloadResponse) Write(p []byte) (int, error) {
+	if w.denied {
+		return 0, security.ErrInvalidTicket
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+var uploadsMu sync.Mutex
+var uploads = make(map[string]bool)
+
+type uploadBody struct {
+	io.ReadCloser
+	ctl *http.ResponseController
+	ctx context.Context
+}
+
+func (b *uploadBody) Read(p []byte) (int, error) {
+	if err := b.ctx.Err(); err != nil {
+		return 0, err
+	}
+	deadline := time.Now().Add(time.Minute)
+	_ = b.ctl.SetReadDeadline(deadline)
+	_ = b.ctl.SetWriteDeadline(deadline)
+	return b.ReadCloser.Read(p)
 }

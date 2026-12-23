@@ -1,3 +1,4 @@
+import { frameMove } from "./frameMove";
 import { clampTrimEndDuration, clampTrimStartMs } from "./timelineEdits";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { type Clip } from "../../../contracts/generated";
@@ -142,7 +143,7 @@ export function useTimelineDrag(
         }
       };
 
-      const onMove = (ev: MouseEvent) => {
+      const { onMove, flush, cancel } = frameMove((ev: MouseEvent) => {
         const cur = dragSessionRef.current;
         if (!cur) return;
         const st = useEditorStore.getState();
@@ -408,9 +409,9 @@ export function useTimelineDrag(
           }
           updateDragHudEl(dragHudRef.current, `${nextFade}ms`, hudX, hudY);
         }
-      };
-
+      });
       const cleanup = () => {
+        cancel();
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
         if (dragCleanupRef.current === cleanup) {
@@ -437,6 +438,7 @@ export function useTimelineDrag(
       };
 
       const onUp = () => {
+        flush();
         const finished = dragSessionRef.current;
         cleanup();
         if (!finished) return;

@@ -81,6 +81,7 @@ type Service struct {
 
 	jobMu      sync.Mutex
 	activeJobs map[string]*activeJobEntry
+	deleting   map[string]bool
 	pollErrors map[string]int
 
 	waitMu        sync.Mutex

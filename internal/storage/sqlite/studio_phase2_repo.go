@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"app/internal/config"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -39,14 +40,14 @@ func (r *StudioRepository) defaultListLimit() int {
 	if r.cfg.DefaultListLimit > 0 {
 		return r.cfg.DefaultListLimit
 	}
-	return 200
+	return config.Default(config.ModeDesktop).Studio.DefaultListLimit
 }
 
 func (r *StudioRepository) defaultPollLeaseMs() int64 {
 	if ms := r.cfg.QueuePollLeaseMin.Milliseconds(); ms > 0 {
 		return ms
 	}
-	return 30_000
+	return config.Default(config.ModeDesktop).Studio.QueuePollLeaseMin.Milliseconds()
 }
 
 func scanJob(s rowScanner) (studio.Job, error) {
@@ -466,7 +467,7 @@ func (r *StudioRepository) UpdateJob(ctx context.Context, j studio.Job) (studio.
 			status = CASE WHEN status IN ('canceled', 'paused') THEN status ELSE ? END,
 			provider_job_id = ?, submit_token_json = ?, progress = ?,
 			attempts = ?, max_attempts = ?, next_poll_at = ?, output_path = ?, output_json = ?,
-			error_text = ?, estimated_usd = ?, actual_usd = ?, updated_at = ?, started_at = ?, finished_at = ?
+			error_text = ?, estimated_usd = ?, actual_usd = MAX(actual_usd, ?), updated_at = ?, started_at = ?, finished_at = ?
 		WHERE id = ?`,
 		string(j.Status), j.ProviderJobID, j.SubmitTokenJSON, j.Progress,
 		j.Attempts, j.MaxAttempts, j.NextPollAt, j.OutputPath, j.OutputJSON,
@@ -488,26 +489,35 @@ func (r *StudioRepository) TransitionJobControl(ctx context.Context, j studio.Jo
 	if err := j.ValidateWithMaxAttempts(r.cfg.QueueMaxAttempts); err != nil {
 		return studio.Job{}, err
 	}
-	j.UpdatedAt = time.Now().UnixMilli()
+	// Only update control fields. A worker may have persisted a provider
+	// submission or completed the job since the caller read its snapshot.
+	previous := j.UpdatedAt
+	j.UpdatedAt = max(time.Now().UnixMilli(), previous+1)
+	// A paused job can still receive a worker progress update. Resume only
+	// changes its status and polling schedule, retaining the worker's fields.
 	res, err := r.db.sql.ExecContext(ctx, `
-		UPDATE studio_jobs SET
-			status = ?, provider_job_id = ?, submit_token_json = ?, progress = ?,
-			attempts = ?, max_attempts = ?, next_poll_at = ?, output_path = ?, output_json = ?,
-			error_text = ?, estimated_usd = ?, actual_usd = ?, updated_at = ?, started_at = ?, finished_at = ?
-		WHERE id = ?`,
-		string(j.Status), j.ProviderJobID, j.SubmitTokenJSON, j.Progress,
-		j.Attempts, j.MaxAttempts, j.NextPollAt, j.OutputPath, j.OutputJSON,
-		j.ErrorText, j.EstimatedUSD, j.ActualUSD, j.UpdatedAt, j.StartedAt, j.FinishedAt, j.ID,
-	)
+  UPDATE studio_jobs SET status=?1, updated_at=MAX(updated_at+1,?2),
+    next_poll_at=CASE WHEN ?1='paused' THEN next_poll_at ELSE ?3 END,
+    attempts=CASE WHEN status IN ('failed','canceled') THEN ?4 ELSE attempts END,
+    error_text=CASE WHEN status IN ('failed','canceled') THEN ?5 ELSE error_text END,
+    started_at=CASE WHEN status IN ('failed','canceled') THEN ?6 ELSE started_at END,
+    finished_at=CASE WHEN status IN ('failed','canceled') THEN ?7 ELSE finished_at END
+  WHERE id=?8 AND provider_job_id=?9 AND (
+    (?1='paused' AND status IN ('queued','submitted','polling','paused') AND updated_at=?10)
+    OR (?1 IN ('queued','polling') AND (
+      status='paused' OR (status IN ('failed','canceled') AND updated_at=?10)
+    ))
+  )`, string(j.Status), j.UpdatedAt, j.NextPollAt, j.Attempts, j.ErrorText, j.StartedAt, j.FinishedAt, j.ID, j.ProviderJobID, previous)
 	if err != nil {
 		return studio.Job{}, wrapStudioWriteErr(err, "control studio job status", nil, nil)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return studio.Job{}, apperr.New(apperr.CodeNotFound, "Studio job not found").
-			WithDetails(map[string]any{"id": j.ID}).
-			WithMsg("errors.studio.job_not_found", nil)
+		if _, e := r.GetJob(ctx, j.ID); e != nil {
+			return studio.Job{}, e
+		}
+		return studio.Job{}, apperr.New(apperr.CodeConflict, "Studio job changed before control request")
 	}
-	return j, nil
+	return r.GetJob(ctx, j.ID)
 }
 
 func appendJobScopeWhere(pid, eid string) (string, []any) {
@@ -708,7 +718,12 @@ func (r *StudioRepository) RecordCost(ctx context.Context, c studio.CostLedgerEn
 	if c.CreatedAt <= 0 {
 		c.CreatedAt = time.Now().UnixMilli()
 	}
-	_, err := r.db.sql.ExecContext(ctx, `
+	tx, err := r.db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return studio.CostLedgerEntry{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO studio_cost_ledger (`+costCols+`)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		c.ID, c.ProjectID, c.EpisodeID, c.ShotID, c.JobID, c.ProviderID, c.ModelID,
@@ -717,6 +732,14 @@ func (r *StudioRepository) RecordCost(ctx context.Context, c studio.CostLedgerEn
 	)
 	if err != nil {
 		return studio.CostLedgerEntry{}, wrapStudioWriteErr(err, "record studio cost", nil, nil)
+	}
+	if c.JobID != "" && c.ActualUSD > 0 {
+		if _, err = tx.ExecContext(ctx, `UPDATE studio_jobs SET actual_usd=actual_usd+? WHERE id=? AND project_id=? AND episode_id=?`, c.ActualUSD, c.JobID, c.ProjectID, c.EpisodeID); err != nil {
+			return studio.CostLedgerEntry{}, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return studio.CostLedgerEntry{}, err
 	}
 	return c, nil
 }
@@ -791,8 +814,9 @@ func (r *StudioRepository) SummarizeCosts(ctx context.Context, projectID, episod
 	}
 
 	rows, err := r.db.read().QueryContext(ctx, `
-		SELECT capability, provider_id, estimated_usd, actual_usd
-		FROM studio_cost_ledger`+where, args...)
+		SELECT capability, provider_id, COUNT(*), SUM(estimated_usd), SUM(actual_usd),
+        SUM(CASE WHEN actual_usd=0 THEN estimated_usd ELSE actual_usd END)
+        FROM studio_cost_ledger`+where+" GROUP BY capability, provider_id", args...)
 	if err != nil {
 		return sum, wrapStudioReadErr(err, "summarize studio costs")
 	}
@@ -800,17 +824,15 @@ func (r *StudioRepository) SummarizeCosts(ctx context.Context, projectID, episod
 
 	for rows.Next() {
 		var capName, prov string
-		var est, act float64
-		if err := rows.Scan(&capName, &prov, &est, &act); err != nil {
+		var est, act, val float64
+		var count int
+		if err := rows.Scan(&capName, &prov, &count, &est, &act, &val); err != nil {
 			return sum, wrapStudioReadErr(err, "scan cost summary row")
 		}
-		sum.EntryCount++
+		sum.EntryCount += count
 		sum.EstimatedTotalUSD += est
 		sum.ActualTotalUSD += act
-		val := act
-		if val == 0 {
-			val = est
-		}
+
 		sum.ByCapability[capName] += val
 		sum.ByProvider[prov] += val
 	}

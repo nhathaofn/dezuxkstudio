@@ -4,8 +4,13 @@ package desktop
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -236,4 +241,54 @@ func connectionInfo(cfg *config.Config, wsURL, token string) contracts.Connectio
 		PingIntervalMs:        cfg.Realtime.PingInterval.Milliseconds(),
 		CheckUpdatesOnStartup: cfg.Update.CheckOnStartup && cfg.Update.FeedURL != "",
 	}
+}
+
+// BrowseStudioFile reads only the file explicitly selected in the native dialog.
+// This also works when the Studio server runs on another machine.
+func (b *Bridge) BrowseStudioFile(kind string) ([]string, error) {
+	filters := imageWindowsFilters()
+	title := "Select Image"
+	limit := b.cfg.Server.MaxMediaUploadBytes
+	if limit <= 0 {
+		limit = config.Default(config.ModeDesktop).Server.MaxMediaUploadBytes
+	}
+	if kind == "script" {
+		filters = []wailsruntime.FileFilter{{DisplayName: "Text and Markdown", Pattern: "*.txt;*.md;*.markdown"}}
+		title = "Select Script"
+		limit = min(limit, 4<<20)
+	} else if kind != "image" {
+		return nil, apperr.Validation("unsupported Studio file type")
+	}
+	path, err := b.browseFile(title, title, filters)
+	if err != nil || path == "" {
+		return nil, err
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	if kind == "script" && ext != ".txt" && ext != ".md" && ext != ".markdown" {
+		return nil, apperr.Validation("expected text or markdown")
+	}
+	if kind == "image" {
+		switch ext {
+		case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif":
+		default:
+			return nil, apperr.Validation("expected an image file")
+		}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, apperr.Validation("invalid or oversized Studio file")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, apperr.Validation("Studio file too large")
+	}
+	return []string{filepath.Base(path), base64.StdEncoding.EncodeToString(data)}, nil
 }

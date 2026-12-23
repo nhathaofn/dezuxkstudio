@@ -1,0 +1,10 @@
+--- FAIL: TestCommitKeepsDestination (0.00s)
+    export_node_test.go:1663: lost destination open C:\Users\PC\AppData\Local\Temp\TestCommitKeepsDestination527769684\001\out.mp4: The system cannot find the file specified.
+    export_node_test.go:1669: overwrote concurrent output
+FAIL
+FAIL	app/internal/tools/editor	3.789s
+--- FAIL: TestMissingCheckpoint (0.00s)
+    diff_bench_test.go:48: read editor checkpoint: open C:\Users\PC\AppData\Local\Temp\TestMissingCheckpoint1471931924\001\project.json: The system cannot find the file specified.
+FAIL
+FAIL	app/internal/service/editor	2.337s
+FAIL

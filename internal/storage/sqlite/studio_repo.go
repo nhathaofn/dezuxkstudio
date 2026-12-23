@@ -483,6 +483,15 @@ func (r *StudioRepository) UpsertAsset(ctx context.Context, a studio.AssetEntry)
 
 // ReplaceAssets atomically replaces all assets of a project in one WAL transaction.
 func (r *StudioRepository) ReplaceAssets(ctx context.Context, projectID string, assets []studio.AssetEntry) ([]studio.AssetEntry, error) {
+	return r.writeAssets(ctx, projectID, assets, true)
+}
+
+// MergeAssets updates extracted tags without removing assets from other episodes.
+func (r *StudioRepository) MergeAssets(ctx context.Context, projectID string, assets []studio.AssetEntry) ([]studio.AssetEntry, error) {
+	return r.writeAssets(ctx, projectID, assets, false)
+}
+
+func (r *StudioRepository) writeAssets(ctx context.Context, projectID string, assets []studio.AssetEntry, replace bool) ([]studio.AssetEntry, error) {
 	pid := strings.TrimSpace(projectID)
 	now := time.Now().UnixMilli()
 	normalized := make([]studio.AssetEntry, 0, len(assets))
@@ -499,10 +508,29 @@ func (r *StudioRepository) ReplaceAssets(ctx context.Context, projectID string, 
 	}
 
 	err := r.db.inTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM studio_assets WHERE project_id = ?`, pid); err != nil {
-			return err
+		if replace {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM studio_assets WHERE project_id = ?`, pid); err != nil {
+				return err
+			}
 		}
 		for _, a := range normalized {
+			if !replace && a.ID != "" {
+				res, err := tx.ExecContext(ctx, `UPDATE studio_assets SET
+					kind=?,name=?,code_tag=?,description=?,prompt=?,primary_asset_id=?,primary_path=?,
+					voice_provider=?,voice_id=?,voice_style=?,updated_at=? WHERE project_id=? AND id=?`,
+					string(a.Kind), a.Name, a.CodeTag, a.Description, a.Prompt, a.PrimaryAssetID, a.PrimaryPath,
+					a.VoiceProvider, a.VoiceID, a.VoiceStyle, a.UpdatedAt, pid, a.ID)
+				if err != nil {
+					return err
+				}
+				exists, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				if exists != 0 {
+					continue
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO studio_assets (`+assetCols+`)
 				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,

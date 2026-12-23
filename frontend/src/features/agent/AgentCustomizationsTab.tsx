@@ -1,3 +1,4 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useMemo, useState } from "react";
 import {
   Check,
@@ -64,6 +65,7 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
   coreConnected,
   canEdit,
 }) => {
+  const { run: runAction, feedback } = useActionFeedback();
   const t = useT();
   const skills = useAgentCustomizationsStore((s) => s.skills);
   const subagents = useAgentCustomizationsStore((s) => s.subagents);
@@ -207,7 +209,9 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
   const canOpenFolder = isDesktop() && mode !== "server" && mode !== "client";
   const openCustomizationsFolder = () => {
     if (!canOpenFolder) return;
-    void rtClient.request(Actions.SYSTEM_OPEN_FOLDER, { target: "agent_customizations" });
+    void runAction(() =>
+      rtClient.request(Actions.SYSTEM_OPEN_FOLDER, { target: "agent_customizations" })
+    );
   };
 
   const stateBadgeLabel = (state: SkillInfo["source_state"]) => {
@@ -229,6 +233,7 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
 
   return (
     <div className="agent-cust-tab scrollable-pane">
+      {feedback}
       <div className="agent-cust-tab__header">
         <p className="agent-cust-tab__subtitle">{t("agent.cust.subtitle")}</p>
         <div className="agent-cust-tab__tools">

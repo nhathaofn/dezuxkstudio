@@ -1,0 +1,4 @@
+h264_nvenc exit=0 
+h264_qsv exit=-1313558101 [h264_qsv @ 000001ce42bc7140] Error creating a MFX session: -9.
+h264_amf exit=-1313558101 [AMF @ 000001894705a240] DLL amfrt64.dll failed to open
+libx264 exit=0 

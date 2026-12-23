@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/zlib"
+	"context"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -36,6 +37,14 @@ func ExtractText(path string) (string, string, error) {
 // ExtractTextBounded extracts clean plain text from .docx, .odt, .rtf, and .pdf files,
 // clamping the output to maxRunes when maxRunes > 0 and reporting whether truncation occurred.
 func ExtractTextBounded(path string, maxRunes int) (string, string, bool, error) {
+	return ExtractTextBoundedContext(context.Background(), path, maxRunes)
+}
+
+// ExtractTextBoundedContext supports cancellation between PDF fonts and pages.
+func ExtractTextBoundedContext(ctx context.Context, path string, maxRunes int) (string, string, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return "", "", false, err
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", "", false, err
@@ -68,7 +77,7 @@ func ExtractTextBounded(path string, maxRunes int) (string, string, bool, error)
 		data, err = readBoundedFile(path, maxDocumentFileBytes)
 		if err == nil {
 			format = "pdf"
-			text, err = extractPDFText(data)
+			text, err = extractPDFText(ctx, data, maxRunes)
 		}
 	default:
 		return "", "", false, fmt.Errorf("unsupported document format %q", ext)
@@ -545,7 +554,7 @@ type pdfCMap struct {
 	mapping  map[uint32]string
 }
 
-func extractPDFText(data []byte) (string, error) {
+func extractPDFText(ctx context.Context, data []byte, maxRunes int) (string, error) {
 	head := data
 	if len(head) > 1024 {
 		head = head[:1024]
@@ -569,12 +578,25 @@ func extractPDFText(data []byte) (string, error) {
 	}
 
 	// Build font ToUnicode CMap cache keyed by font object ID.
+	remaining := 262144
+	cache := make(map[int]*pdfCMap)
 	fontCMaps := make(map[int]*pdfCMap)
 	for id, obj := range objs {
 		if m := pdfToUnicodeRefRe.FindStringSubmatch(obj.dict); m != nil {
 			cmapID, _ := strconv.Atoi(m[1])
 			if cmapObj, ok := objs[cmapID]; ok && len(cmapObj.stream) > 0 {
-				if cm := parsePDFCMap(cmapObj.stream); cm != nil {
+				if err := ctx.Err(); err != nil {
+					return "", err
+				}
+				cm, seen := cache[cmapID]
+				if !seen {
+					cm = parsePDFCMap(cmapObj.stream, &remaining)
+					if remaining < 0 {
+						return "", fmt.Errorf("PDF CMap entry limit exceeded")
+					}
+					cache[cmapID] = cm
+				}
+				if cm != nil {
 					fontCMaps[id] = cm
 				}
 			}
@@ -586,8 +608,12 @@ func extractPDFText(data []byte) (string, error) {
 		return "", fmt.Errorf("no selectable text found in PDF (it may be scanned images or encrypted)")
 	}
 
+	runes := 0
 	var pagesOut []string
 	for _, pid := range pageIDs {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		pobj := objs[pid]
 		fontMap := resolvePageFonts(pobj.dict, objs, fontCMaps)
 		contentIDs := resolvePageContents(pobj.dict)
@@ -601,6 +627,12 @@ func extractPDFText(data []byte) (string, error) {
 		}
 		if cleaned := strings.TrimSpace(pageBuf.String()); cleaned != "" {
 			pagesOut = append(pagesOut, cleaned)
+			if maxRunes > 0 {
+				runes += utf8.RuneCountInString(normalizeExtractedText(cleaned))
+				if runes > maxRunes {
+					break
+				}
+			}
 		}
 	}
 
@@ -860,7 +892,11 @@ func resolvePageFonts(pageDict string, objs map[int]pdfObject, fontCMaps map[int
 	return out
 }
 
-func parsePDFCMap(stream []byte) *pdfCMap {
+var hexTokRe = regexp.MustCompile(`<([0-9A-Fa-f]+)>`)
+var bfCharBlockRe = regexp.MustCompile(`(?s)beginbfchar\s*(.*?)\s*endbfchar`)
+var bfRangeBlockRe = regexp.MustCompile(`(?s)beginbfrange\s*(.*?)\s*endbfrange`)
+
+func parsePDFCMap(stream []byte, remaining *int) *pdfCMap {
 	s := string(stream)
 	cm := &pdfCMap{mapping: make(map[uint32]string)}
 	seenLens := make(map[int]bool)
@@ -892,8 +928,6 @@ func parsePDFCMap(stream []byte) *pdfCMap {
 		return decodeUTF16BEBytes(raw)
 	}
 
-	hexTokRe := regexp.MustCompile(`<([0-9A-Fa-f]+)>`)
-	bfCharBlockRe := regexp.MustCompile(`(?s)beginbfchar\s*(.*?)\s*endbfchar`)
 	for _, blk := range bfCharBlockRe.FindAllStringSubmatch(s, -1) {
 		hexs := hexTokRe.FindAllStringSubmatch(blk[1], -1)
 		for i := 0; i+1 < len(hexs); i += 2 {
@@ -901,12 +935,15 @@ func parsePDFCMap(stream []byte) *pdfCMap {
 			if !ok {
 				continue
 			}
+			*remaining--
+			if *remaining < 0 {
+				return nil
+			}
 			cm.mapping[code] = hexSeqToString(hexs[i+1][1])
 			seenLens[byteLen] = true
 		}
 	}
 
-	bfRangeBlockRe := regexp.MustCompile(`(?s)beginbfrange\s*(.*?)\s*endbfrange`)
 	for _, blk := range bfRangeBlockRe.FindAllStringSubmatch(s, -1) {
 		lines := strings.Split(blk[1], "\n")
 		for _, line := range lines {
@@ -926,6 +963,10 @@ func parsePDFCMap(stream []byte) *pdfCMap {
 					if c > endCode {
 						break
 					}
+					*remaining--
+					if *remaining < 0 {
+						return nil
+					}
 					cm.mapping[c] = hexSeqToString(dst[1])
 				}
 				continue
@@ -934,7 +975,12 @@ func parsePDFCMap(stream []byte) *pdfCMap {
 			if !ok3 {
 				continue
 			}
-			for c := startCode; c <= endCode; c++ {
+			for offset := uint32(0); offset <= endCode-startCode; offset++ {
+				c := startCode + offset
+				*remaining--
+				if *remaining < 0 {
+					return nil
+				}
 				cm.mapping[c] = string(rune(dstStart + (c - startCode)))
 			}
 		}

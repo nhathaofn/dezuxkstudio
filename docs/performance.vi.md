@@ -20,3 +20,7 @@ Lần thành công đầu tiên tạo mốc cho từng chế độ và thời l�
 - FPS đo vòng vẽ sau hai giây khởi động. P95 dùng tối đa 60.000 khoảng khung hình cuối. Tỷ lệ rớt lấy từ bộ giải mã video. CPU và RAM là toàn máy. GPU lấy engine bận nhất thuộc các tiến trình WebView2 của phiên đo. Bộ nhớ riêng là tổng private bytes của các tiến trình này. VRAM là đỉnh quan sát được tại các lần lấy mẫu.
 - Cảnh báo khi FPS giảm trên 20%, thời gian hoặc VRAM tăng trên 20%, tỷ lệ rớt vượt 1% hoặc tăng trên một điểm phần trăm. Với ít nhất 12 mẫu, so sánh trung vị bộ nhớ riêng ở phần tư cuối với phần tư thứ hai. Tăng trên 128 MiB cần điều tra thêm bằng profiler. Phép đo này chưa chứng minh rò rỉ bộ nhớ.
 - Bộ đo chỉ dùng dữ liệu sinh tự động. Chưa đo dịch vụ AI trả phí, độ trễ thao tác giao diện toàn ứng dụng hay mất điện vật lý.
+
+### So sánh từ phiên bản 3
+
+Tệp mốc v3 tách riêng khỏi v2. Với growthMiB, changes_mib là giá trị mới trừ giá trị cũ, giữ dấu và không tính phần trăm. Ví dụ từ −3,72 xuống −12,38 tương ứng −8,66 MiB. missing_current và missing_baseline liệt kê chỉ số vắng mặt ở mỗi bên. Mốc bằng 0 vẫn là một phép đo hợp lệ, không dùng làm mẫu số.

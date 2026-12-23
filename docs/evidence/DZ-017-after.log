@@ -1,0 +1,68 @@
+=== RUN   TestCodexAppServerStreamsDeltasAndReusesThread
+--- PASS: TestCodexAppServerStreamsDeltasAndReusesThread (0.25s)
+=== RUN   TestCodexAppServerCancelInterruptsTurn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_turn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_initialize
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_start
+--- PASS: TestCodexAppServerCancelInterruptsTurn (0.66s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_turn (0.22s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_initialize (0.23s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_start (0.21s)
+=== RUN   TestCodexAppServerFinalErrorIsClassified
+--- PASS: TestCodexAppServerFinalErrorIsClassified (0.22s)
+=== RUN   TestCodexAppServerUnavailableFallsBackToExec
+--- PASS: TestCodexAppServerUnavailableFallsBackToExec (0.31s)
+=== RUN   TestCodexAppServerTurnStartAppliesDefaultXHighEffort
+--- PASS: TestCodexAppServerTurnStartAppliesDefaultXHighEffort (0.35s)
+=== RUN   TestParallelCodexInitialization
+--- PASS: TestParallelCodexInitialization (0.44s)
+=== RUN   TestParallelACPShutdown
+--- PASS: TestParallelACPShutdown (0.01s)
+=== RUN   TestACPClientProtocolOverPipes
+--- PASS: TestACPClientProtocolOverPipes (0.00s)
+=== RUN   TestCodexAppServerStreamsDeltasAndReusesThread
+--- PASS: TestCodexAppServerStreamsDeltasAndReusesThread (0.27s)
+=== RUN   TestCodexAppServerCancelInterruptsTurn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_turn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_initialize
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_start
+--- PASS: TestCodexAppServerCancelInterruptsTurn (1.13s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_turn (0.37s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_initialize (0.39s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_start (0.36s)
+=== RUN   TestCodexAppServerFinalErrorIsClassified
+--- PASS: TestCodexAppServerFinalErrorIsClassified (0.33s)
+=== RUN   TestCodexAppServerUnavailableFallsBackToExec
+--- PASS: TestCodexAppServerUnavailableFallsBackToExec (0.43s)
+=== RUN   TestCodexAppServerTurnStartAppliesDefaultXHighEffort
+--- PASS: TestCodexAppServerTurnStartAppliesDefaultXHighEffort (0.40s)
+=== RUN   TestParallelCodexInitialization
+--- PASS: TestParallelCodexInitialization (0.48s)
+=== RUN   TestParallelACPShutdown
+--- PASS: TestParallelACPShutdown (0.00s)
+=== RUN   TestACPClientProtocolOverPipes
+--- PASS: TestACPClientProtocolOverPipes (0.00s)
+=== RUN   TestCodexAppServerStreamsDeltasAndReusesThread
+--- PASS: TestCodexAppServerStreamsDeltasAndReusesThread (0.40s)
+=== RUN   TestCodexAppServerCancelInterruptsTurn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_turn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_initialize
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_start
+--- PASS: TestCodexAppServerCancelInterruptsTurn (1.11s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_turn (0.35s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_initialize (0.37s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_start (0.39s)
+=== RUN   TestCodexAppServerFinalErrorIsClassified
+--- PASS: TestCodexAppServerFinalErrorIsClassified (0.31s)
+=== RUN   TestCodexAppServerUnavailableFallsBackToExec
+--- PASS: TestCodexAppServerUnavailableFallsBackToExec (0.30s)
+=== RUN   TestCodexAppServerTurnStartAppliesDefaultXHighEffort
+--- PASS: TestCodexAppServerTurnStartAppliesDefaultXHighEffort (0.58s)
+=== RUN   TestParallelCodexInitialization
+--- PASS: TestParallelCodexInitialization (0.46s)
+=== RUN   TestParallelACPShutdown
+--- PASS: TestParallelACPShutdown (0.01s)
+=== RUN   TestACPClientProtocolOverPipes
+--- PASS: TestACPClientProtocolOverPipes (0.00s)
+PASS
+ok  	app/internal/service/agent	13.982s

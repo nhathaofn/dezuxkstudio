@@ -21,6 +21,7 @@ import (
 
 	"app/internal/apperr"
 	"app/internal/buildinfo"
+	"app/internal/contracts"
 	domainbinaries "app/internal/domain/binaries"
 	"app/internal/progress"
 )
@@ -273,7 +274,8 @@ func TestDownload_HTTPError(t *testing.T) {
 	toolsDir := t.TempDir()
 	repo := newMemoryRepo()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	svc := New(repo, toolsDir, logger)
+	var last contracts.BinaryProgress
+	svc := New(repo, toolsDir, logger, WithOnProgress(func(p contracts.BinaryProgress) { last = p }))
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not Found", http.StatusNotFound)
@@ -300,6 +302,9 @@ func TestDownload_HTTPError(t *testing.T) {
 	})
 
 	_, err := svc.Download(ctx, domainbinaries.IDFFmpeg)
+	if !last.Finished || !last.Failed {
+		t.Errorf("missing terminal failure %+v", last)
+	}
 	if err == nil {
 		t.Fatal("expected download error for 404 response, got nil")
 	}

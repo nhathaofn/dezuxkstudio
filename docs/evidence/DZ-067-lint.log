@@ -1,0 +1,101 @@
+task: [build:frontend] npm run build
+
+> dezuxkstudio-client@0.1.0 build
+> npm run typecheck && vite build
+
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 2348 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 0.77 kB │ gzip:  0.42 kB
+dist/assets/Switch-DrnoqaMm.css                 0.87 kB │ gzip:  0.40 kB
+dist/assets/SettingsView-DFJrcODM.css          16.30 kB │ gzip:  3.06 kB
+dist/assets/StudioView-B7gsPQYt.css            30.82 kB │ gzip:  4.32 kB
+dist/assets/EditorView-c7t_Bp8d.css            51.97 kB │ gzip:  7.50 kB
+dist/assets/index-nKicpSXw.css                106.35 kB │ gzip: 15.90 kB
+dist/assets/objectURL-CAaHp0F2.js               0.12 kB │ gzip:  0.11 kB
+dist/assets/plus-TA_blfyH.js                    0.18 kB │ gzip:  0.16 kB
+dist/assets/arrow-down-5prp3XQA.js              0.19 kB │ gzip:  0.17 kB
+dist/assets/arrow-left-Cdpd8n5L.js              0.19 kB │ gzip:  0.17 kB
+dist/assets/arrow-right-GVVv4Z5n.js             0.19 kB │ gzip:  0.17 kB
+dist/assets/loader-circle-CNWzmISe.js           0.19 kB │ gzip:  0.18 kB
+dist/assets/Badge-4gCi2xjF.js                   0.21 kB │ gzip:  0.18 kB
+dist/assets/pause-6IqUQcxE.js                   0.23 kB │ gzip:  0.18 kB
+dist/assets/RouterNavigateBridge-CC1Xbksq.js    0.24 kB │ gzip:  0.19 kB
+dist/assets/copy-BFl-hinS.js                    0.26 kB │ gzip:  0.22 kB
+dist/assets/video-Bg_Sr-yU.js                   0.27 kB │ gzip:  0.23 kB
+dist/assets/external-link-C-kzKIHY.js           0.27 kB │ gzip:  0.22 kB
+dist/assets/eye-Dx1Y8AJl.js                     0.28 kB │ gzip:  0.22 kB
+dist/assets/Switch-BmJXZB-J.js                  0.29 kB │ gzip:  0.23 kB
+dist/assets/circle-alert-85cDOgDH.js            0.30 kB │ gzip:  0.21 kB
+dist/assets/wrench-DK_fXva0.js                  0.33 kB │ gzip:  0.25 kB
+dist/assets/circle-check-CWnbmTAZ.js            0.33 kB │ gzip:  0.24 kB
+dist/assets/refresh-cw-U2Lf8y94.js              0.34 kB │ gzip:  0.24 kB
+dist/assets/layout-grid-C8aqigg3.js             0.37 kB │ gzip:  0.21 kB
+dist/assets/speech-C5D6_z3-.js                  0.38 kB │ gzip:  0.28 kB
+dist/assets/useActionFeedback-BDw1mc6L.js       0.40 kB │ gzip:  0.28 kB
+dist/assets/play-ChNZPgRF.js                    0.42 kB │ gzip:  0.28 kB
+dist/assets/square-BGpahafu.js                  0.43 kB │ gzip:  0.30 kB
+dist/assets/file-headphone-Y-lFn8Uj.js          0.45 kB │ gzip:  0.29 kB
+dist/assets/layers-DxqzSVUK.js                  0.47 kB │ gzip:  0.27 kB
+dist/assets/rotate-ccw-Bdv4ydV8.js              0.49 kB │ gzip:  0.31 kB
+dist/assets/pencil-Bcky_p4m.js                  0.51 kB │ gzip:  0.32 kB
+dist/assets/trash-CgNJeyko.js                   0.52 kB │ gzip:  0.31 kB
+dist/assets/message-square-nMcabU5_.js          0.58 kB │ gzip:  0.35 kB
+dist/assets/rolldown-runtime-Dl_DZoUm.js        0.59 kB │ gzip:  0.35 kB
+dist/assets/useFlash-Dd8KD8Nt.js                0.62 kB │ gzip:  0.33 kB
+dist/assets/cpu-CyAF0ln3.js                     0.67 kB │ gzip:  0.30 kB
+dist/assets/SegmentedControl-Bll96wIV.js        0.70 kB │ gzip:  0.43 kB
+dist/assets/eye-off-B2ivcTOp.js                 0.73 kB │ gzip:  0.38 kB
+dist/assets/shield-alert-CiDbo_E-.js            0.89 kB │ gzip:  0.48 kB
+dist/assets/wand-sparkles-DTKIKXML.js           1.27 kB │ gzip:  0.56 kB
+dist/assets/filePicker-Cfwkd7H5.js              1.48 kB │ gzip:  0.64 kB
+dist/assets/MediaImagePicker-DiTsABbC.js        1.62 kB │ gzip:  0.74 kB
+dist/assets/MediaModelSelect-CSr2GOlY.js        2.82 kB │ gzip:  1.25 kB
+dist/assets/SystemCard-B9rnhffQ.js              2.92 kB │ gzip:  1.22 kB
+dist/assets/MediaDropZone-BD6ucdUs.js           3.06 kB │ gzip:  1.54 kB
+dist/assets/TTSGenView-l-soQu7m.js              4.29 kB │ gzip:  1.48 kB
+dist/assets/ImageGenView-Cjv13BiY.js            4.42 kB │ gzip:  1.61 kB
+dist/assets/useSignedMediaURL-icaYnzmL.js       5.26 kB │ gzip:  1.73 kB
+dist/assets/VirtualList-2t4ZbvAa.js             5.40 kB │ gzip:  2.33 kB
+dist/assets/VideoGenView-BzAt29fy.js            6.51 kB │ gzip:  2.19 kB
+dist/assets/MediaLibraryDrawer-B-B4R6Yz.js      7.18 kB │ gzip:  2.42 kB
+dist/assets/OverviewView-CMVkHktB.js            7.87 kB │ gzip:  1.58 kB
+dist/assets/useMediaGenStores-COYL7_6z.js       9.09 kB │ gzip:  2.86 kB
+dist/assets/MediaOutputNode-Br7z9mT8.js        14.43 kB │ gzip:  4.70 kB
+dist/assets/WatermarkView-C0LwuBul.js          34.72 kB │ gzip:  9.17 kB
+dist/assets/AgentDrawer-DqJrZ_uV.js            57.50 kB │ gzip: 14.40 kB
+dist/assets/SettingsView-BWrivoFe.js           66.75 kB │ gzip: 18.01 kB
+dist/assets/markdown-BFyAYOgg.js               72.61 kB │ gzip: 24.44 kB
+dist/assets/index-Bq_d1lme.js                  74.16 kB │ gzip: 25.88 kB
+dist/assets/StudioView-0R7tK4yQ.js            132.69 kB │ gzip: 31.84 kB
+dist/assets/react-runtime-7AYrdxRZ.js         139.13 kB │ gzip: 45.00 kB
+dist/assets/i18n-BDYZ8vSq.js                  295.17 kB │ gzip: 81.95 kB
+dist/assets/EditorView-CyQMUfT3.js            304.44 kB │ gzip: 80.13 kB
+
+✓ built in 534ms
+task: [lint] go vet ./...
+task: [lint] test -z "$(gofmt -l cmd internal pkg test main.go)" || (gofmt -l cmd internal pkg test main.go; exit 1)
+task: [lint] go mod tidy -diff
+task: [lint] go run ./cmd/contractgen -check
+task: [lint:frontend] npm run lint
+
+> dezuxkstudio-client@0.1.0 lint
+> eslint . --max-warnings 0 && node scripts/check-styles.mjs
+
+check-styles: ok (20 stylesheets, 6926 declarations)
+task: [lint:frontend] npm run format:check
+
+> dezuxkstudio-client@0.1.0 format:check
+> prettier --check "src/**/*.{ts,tsx,css}"
+
+Checking formatting...
+[warn] src/lib/i18n/i18n.test.ts
+[warn] src/lib/objectURL.ts
+[warn] Code style issues found in 2 files. Run Prettier with --write to fix.
+task: Failed to run task "lint": task: Failed to run task "lint:frontend": exit status 1

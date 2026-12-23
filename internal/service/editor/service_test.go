@@ -2,6 +2,7 @@ package editor
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -416,18 +417,6 @@ func TestService_OpenFromStudioEpisode_AndLegacyImport(t *testing.T) {
 	}
 }
 
-type failUpsertEditorRepo struct {
-	domaineditor.Repository
-	err error
-}
-
-func (r *failUpsertEditorRepo) UpsertProject(ctx context.Context, rec domaineditor.ProjectRecord) (domaineditor.ProjectRecord, error) {
-	if r.err != nil {
-		return domaineditor.ProjectRecord{}, r.err
-	}
-	return r.Repository.UpsertProject(ctx, rec)
-}
-
 func TestService_AnchorPath_WorkspaceDirAndFileGuard(t *testing.T) {
 	tmp := t.TempDir()
 	wsDir := filepath.Join(tmp, "workspace")
@@ -725,12 +714,20 @@ func TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin(t *
 	}
 
 	// 3) Simulate DB UpsertProject failure during stepHistory: stack AND project.json must remain intact!
-	origRepo := svc.repo
-	svc.repo = &failUpsertEditorRepo{Repository: origRepo, err: errors.New("simulated db error")}
+	db, err := sql.Open("sqlite", filepath.Join(tmp, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TRIGGER fail_undo BEFORE UPDATE ON editor_projects BEGIN SELECT RAISE(ABORT,'forced'); END"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.UndoWithRevision(ctx, snap.Record.ID, afterLateImport.Document.Revision, domaineditor.OriginUser); err == nil {
 		t.Fatal("expected UndoWithRevision error on UpsertProject failure")
 	}
-	svc.repo = origRepo
+	if _, err = db.Exec("DROP TRIGGER fail_undo"); err != nil {
+		t.Fatal(err)
+	}
 
 	afterFailedUndo, err := svc.GetProject(ctx, snap.Record.ID)
 	if err != nil {

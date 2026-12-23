@@ -1,0 +1,138 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/webAudioEngine.test.ts src/features/editor/useEditorStore.test.ts src/features/editor/engine/webglCompositor.test.ts src/lib/hooks/useSignedMediaURL.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/useEditorStore.test.ts (13 tests | 1 failed) 332ms
+   × clears project media caches on close 8ms
+ ❯ src/features/editor/engine/webAudioEngine.test.ts (7 tests | 1 failed) 20ms
+   ❯ WebAudioEngine (7)
+     × decodes PCM buffers with LRU 8-entry eviction, 60MB cap, abort on reset, and 45ms + 6ms fade scrub grains 8ms
+ ❯ src/features/editor/engine/webglCompositor.test.ts (5 tests | 2 failed) 20ms
+   ❯ webglCompositor (4)
+     × handles webglcontextlost via onContextLost without calling getContext('2d') and rebuilds GL resources on webglcontextrestored 7ms
+     × uploads 3D LUT texture, renders captions via textCanvas, and zeroes textCanvas on dispose 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/useEditorStore.test.ts > clears project media caches on close
+AssertionError: expected [ 'old' ] to have a length of +0 but got 1
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ src/features/editor/useEditorStore.test.ts:847:162
+    845|  useEditorStore.getState().closeProject()
+    846|  expect(useEditorStore.getState()).toMatchObject({signedAssetUrls:{},l…
+    847|  for(const map of [useEditorStore.getState().signedAssetUrls,useEditor…
+       |                                                                                                                                                                  ^
+    848| })
+    849|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/features/editor/engine/webAudioEngine.test.ts > WebAudioEngine > decodes PCM buffers with LRU 8-entry eviction, 60MB cap, abort on reset, and 45ms + 6ms fade scrub grains
+AssertionError: expected { duration: 4 } to be null
+
+- Expected:
+null
+
++ Received:
+{
+  "duration": 4,
+}
+
+ ❯ src/features/editor/engine/webAudioEngine.test.ts:417:91
+    415|     );
+    416|     vi.stubGlobal("fetch", fetchMock);
+    417|  expect.soft(await engine.decodeAudioUrl("long-mp3","http://localhost/…
+       |                                                                                           ^
+    418|  expect.soft(fetchMock).not.toHaveBeenCalled()
+    419|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/features/editor/engine/webAudioEngine.test.ts > WebAudioEngine > decodes PCM buffers with LRU 8-entry eviction, 60MB cap, abort on reset, and 45ms + 6ms fade scrub grains
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      "http://localhost/long.mp3",
+      Object {
+        "signal": AbortSignal {
+          Symbol(kEvents): undefined,
+          Symbol(events.maxEventTargetListeners): 0,
+          Symbol(events.maxEventTargetListenersWarned): false,
+          Symbol(kHandlers): undefined,
+          Symbol(kAborted): false,
+          Symbol(kReason): undefined,
+          Symbol(kComposite): false,
+        },
+      },
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/features/editor/engine/webAudioEngine.test.ts:418:29
+    416|     vi.stubGlobal("fetch", fetchMock);
+    417|  expect.soft(await engine.decodeAudioUrl("long-mp3","http://localhost/…
+    418|  expect.soft(fetchMock).not.toHaveBeenCalled()
+       |                             ^
+    419|
+    420|     // Decode 9 distinct keys -> LRU caps at 8 and evicts oldest ("m-0…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/features/editor/engine/webglCompositor.test.ts > webglCompositor > handles webglcontextlost via onContextLost without calling getContext('2d') and rebuilds GL resources on webglcontextrestored
+AssertionError: expected 300 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 300
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts:196:23
+    194|     renderer.dispose();
+    195|     expect(mockGL.deleteProgram).toHaveBeenCalled();
+    196|  expect(canvas.width).toBe(0);expect(canvas.height).toBe(0);
+       |                       ^
+    197|   });
+    198|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/features/editor/engine/webglCompositor.test.ts > webglCompositor > uploads 3D LUT texture, renders captions via textCanvas, and zeroes textCanvas on dispose
+AssertionError: expected 640 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 640
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts:401:23
+    399|     expect(mockGL.deleteVertexArray).toHaveBeenCalled();
+    400|     expect(mockGL.deleteProgram).toHaveBeenCalled();
+    401|  expect(canvas.width).toBe(0);expect(canvas.height).toBe(0);
+       |                       ^
+    402|
+    403|     // Listeners were removed on dispose.
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed | 1 passed (4)
+      Tests  4 failed | 31 passed (35)
+   Start at  13:54:23
+   Duration  1.10s (environment 58%, transform 15%, import 13%, tests 13%, worker 1%)
+

@@ -283,7 +283,7 @@ func (r *Registry) blockedBy(p plannedNode, done map[string]NodeRun) string {
 }
 
 func runNode(ctx context.Context, p plannedNode, input json.RawMessage) (NodeRun, map[string]json.RawMessage) {
-	out, err := p.node.Run(ctx, input)
+	out, err := runValidated(ctx, p.node, input)
 	if err != nil {
 		var pending *PendingError
 		switch {

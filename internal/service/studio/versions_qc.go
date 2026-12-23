@@ -561,7 +561,7 @@ func (s *Service) applyMediaPathToTarget(ctx context.Context, projectID, episode
 				return &detail, nil
 			}
 		}
-	case domainstudio.TargetKeyframe, domainstudio.TargetVideo, domainstudio.TargetDubAudio, domainstudio.TargetLipSyncVideo:
+	case domainstudio.TargetKeyframe, domainstudio.TargetVideo, domainstudio.TargetDubAudio, domainstudio.TargetLipSyncVideo, domainstudio.TargetCleanVideo:
 		sh, err := s.repo.GetShot(ctx, targetID)
 		if err != nil {
 			return nil, err
@@ -575,7 +575,7 @@ func (s *Service) applyMediaPathToTarget(ctx context.Context, projectID, episode
 			if sh.Status == domainstudio.ShotPending || sh.Status == domainstudio.ShotFailed {
 				sh.Status = domainstudio.ShotKeyframeReady
 			}
-		case domainstudio.TargetVideo, domainstudio.TargetLipSyncVideo:
+		case domainstudio.TargetVideo, domainstudio.TargetLipSyncVideo, domainstudio.TargetCleanVideo:
 			sh.VideoPath = mediaPath
 			if assetID != "" {
 				sh.VideoAssetID = assetID

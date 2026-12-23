@@ -1,3 +1,4 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useState } from "react";
 import { Check, Edit2, Eye, EyeOff, KeyRound, RotateCcw, Server, Trash2, X } from "lucide-react";
 import { Button } from "../../components/ui/Button";
@@ -7,6 +8,7 @@ import { isValidWsUrl } from "../../lib/rtClient";
 import { useConnectionStore } from "./useConnectionStore";
 
 export const ConnectionCard: React.FC = () => {
+  const { run: runAction, feedback } = useActionFeedback();
   const t = useT();
   const endpoint = useConnectionStore((s) => s.endpoint);
   const setManualUrl = useConnectionStore((s) => s.setManualUrl);
@@ -33,13 +35,13 @@ export const ConnectionCard: React.FC = () => {
       return;
     }
     setEditing(false);
-    void setManualUrl(url);
+    void runAction(() => setManualUrl(url));
   };
 
   const applyToken = async () => {
     setTokenBusy(true);
     try {
-      await setRemoteToken(tokenDraft);
+      if (!(await runAction(() => setRemoteToken(tokenDraft)))) return;
       setEditingToken(false);
       setTokenDraft("");
       setShowToken(false);
@@ -51,7 +53,7 @@ export const ConnectionCard: React.FC = () => {
   const clearToken = async () => {
     setTokenBusy(true);
     try {
-      await setRemoteToken("");
+      if (!(await runAction(() => setRemoteToken("")))) return;
       setEditingToken(false);
       setTokenDraft("");
       setShowToken(false);
@@ -62,6 +64,7 @@ export const ConnectionCard: React.FC = () => {
 
   return (
     <Card icon={Server} title={t("connection.title")} subtitle={t("connection.subtitle")}>
+      {feedback}
       <label className="field-label">{t("connection.endpoint")}</label>
       {!editing ? (
         <div className="url-display">

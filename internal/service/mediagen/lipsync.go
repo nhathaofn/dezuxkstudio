@@ -16,6 +16,7 @@ import (
 	"app/internal/apperr"
 	domainmedia "app/internal/domain/mediagen"
 	domainprovider "app/internal/domain/provider"
+	"app/internal/engine"
 	"app/internal/progress"
 )
 
@@ -61,6 +62,11 @@ func (s *Service) GenerateLipSync(ctx context.Context, req domainmedia.LipSyncRe
 	norm, err := domainmedia.NormalizeLipSyncRequest(req)
 	if err != nil {
 		return domainmedia.Result{}, err
+	}
+	for _, path := range []string{norm.VideoPath, norm.AudioPath} {
+		if err := engine.CheckFile(ctx, path, false); err != nil {
+			return domainmedia.Result{}, err
+		}
 	}
 	releaseLeases := s.leaseInputs(norm.VideoPath, norm.AudioPath)
 	defer releaseLeases()
@@ -115,12 +121,15 @@ func (s *Service) GenerateLipSync(ctx context.Context, req domainmedia.LipSyncRe
 	if err != nil {
 		return domainmedia.Result{}, err
 	}
+	if s.probeDuration != nil {
+		res.Duration = s.probeDuration(ctx, res.Path)
+	}
 	s.emitUsage(ctx, domainmedia.UsageEvent{
 		ProviderID:  target.ownerID,
 		ModelID:     target.modelID,
 		Capability:  string(domainprovider.CapabilityLipSync),
 		Operation:   "lipsync_generate",
-		OutputUnits: 1,
+		OutputUnits: res.Duration,
 		Unit:        "second",
 	})
 	progress.Report(callCtx, progress.Update{

@@ -78,13 +78,18 @@ func (s *Service) interactiveLogin(ctx context.Context, id domainagent.ProviderI
 	cmd := proc.Command(runCtx, executable, spec.Args...)
 	cmd.Env = env
 	out, w := io.Pipe()
+	defer out.Close()
+	defer w.Close()
 	cmd.Stdout, cmd.Stderr = w, w
 	if spec.PasteCode {
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
 			return fmt.Errorf("%s sign-in: %w", id, err)
 		}
+		sess.mu.Lock()
 		sess.stdin = stdin
+		sess.mu.Unlock()
+		defer stdin.Close()
 	}
 	if err := proc.Start(cmd); err != nil {
 		return fmt.Errorf("%s sign-in could not start: %w", id, err)
@@ -95,6 +100,7 @@ func (s *Service) interactiveLogin(ctx context.Context, id domainagent.ProviderI
 	read := make(chan struct{})
 	safego.Go("agent-login-output", func() {
 		defer close(read)
+		defer out.Close()
 		s.watchLoginOutput(id, spec, out, &tail)
 	})
 	waitErr := cmd.Wait()
@@ -173,11 +179,14 @@ func (s *Service) SubmitLoginCode(_ context.Context, id domainagent.ProviderID, 
 		return apperr.Validation("the sign-in code is empty or too long")
 	}
 	sess := s.loginSessionFor(id)
-	if sess == nil || sess.stdin == nil {
+	if sess == nil {
 		return apperr.NotFound("no sign-in is waiting for a code")
 	}
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
+	if sess.stdin == nil {
+		return apperr.NotFound("no sign-in is waiting for a code")
+	}
 	if _, err := io.WriteString(sess.stdin, code+"\n"); err != nil {
 		return apperr.Unavailable("the sign-in is no longer running")
 	}

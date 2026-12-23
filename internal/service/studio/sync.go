@@ -51,7 +51,7 @@ func (s *Service) SyncWorkspace(ctx context.Context, projectID string) (*contrac
 
 	var firstSynced *contracts.StudioProjectDetailResult
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".deleting-") {
 			continue
 		}
 		projRoot := filepath.Join(pDir, entry.Name())
@@ -276,7 +276,7 @@ func (s *Service) syncSingleProjectFromDisk(ctx context.Context, proj domainstud
 			epByCode[ee.Code] = ee
 		}
 		for _, entry := range epEntries {
-			if !entry.IsDir() {
+			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".deleting-") {
 				continue
 			}
 			epCode := domainstudio.Slugify(entry.Name())

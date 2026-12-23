@@ -460,9 +460,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 
 	agentRepo := sqlite.NewAgentRepository(c.db)
 	allowedRoots := []string{tree.MediaDir, o.Paths.Staging(), tree.WorkspaceDir, tree.ProjectsDir, tree.EditorDir}
-	if storedDirs, err := agentRepo.ListAllowedDirs(ctx); err == nil {
-		allowedRoots = append(allowedRoots, storedDirs...)
-	}
+
 	var legacyStudioRoots []string
 	defaultStudioRoot := o.Paths.DefaultStudioRoot()
 	for _, fallbackDir := range []string{
@@ -502,15 +500,23 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		},
 	})
 	c.mediaSvc = mediaSvc
-	mediaSvc.SetProbeFunc(func(probeCtx context.Context, filePath string) (mediautil.FFprobeResult, error) {
+	probeFile := func(probeCtx context.Context, filePath string) (mediautil.FFprobeResult, error) {
 		ffprobeExe, _, _, resolveErr := binSvc.Resolve(probeCtx, domainbinaries.IDFFprobe)
 		if resolveErr != nil || strings.TrimSpace(ffprobeExe) == "" {
 			return mediautil.FFprobeResult{}, nil
 		}
 		return mediautil.ProbeFile(probeCtx, ffprobeExe, filePath)
-	})
+	}
+	mediaSvc.SetProbeFunc(probeFile)
 
 	mediaGenSvc = mediagensvc.New(mediagensvc.Options{
+		ProbeDuration: func(ctx context.Context, path string) float64 {
+			info, err := probeFile(ctx, path)
+			if err != nil {
+				return 0
+			}
+			return info.DurationSec
+		},
 		Providers:               provSvc,
 		HTTPClient:              o.HTTPClient,
 		MediaDir:                tree.MediaDir,
@@ -606,6 +612,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 	})
 
 	agentSvc, err = agentsvc.New(agentsvc.Options{
+		OnAllowedDirs:       mediaSvc.SetTrustedRoots,
 		Repo:                agentRepo,
 		DataDir:             o.Paths.Data,
 		WorkspaceDir:        tree.WorkspaceDir,
@@ -634,7 +641,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		Studio:              studioSvc,
 		Editor:              &editorAgentAdapter{svc: editorSvc},
 		OnStatusChanged: func(info domainagent.ProviderInfo) {
-			c.hub.Publish(contracts.EventAgentStatusChanged, contracts.NewAgentProviderInfo(info))
+			c.hub.Publish(contracts.EventAgentStatusChanged, contracts.AgentInfoForClient(info, cfg.Mode == config.ModeServer && !cfg.Server.AllowHostAdmin))
 		},
 		OnChatEvent: c.chatCoalescer.Emit,
 		OnLoginPrompt: func(p domainagent.LoginPrompt) {

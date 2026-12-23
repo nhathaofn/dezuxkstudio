@@ -133,7 +133,7 @@ func ResolveMediaConfig(cfg MediaConfig) MediaConfig {
 		cfg.TicketTTL = def.TicketTTL
 	}
 	if cfg.TicketRenewSkew <= 0 || cfg.TicketRenewSkew >= cfg.TicketTTL {
-		cfg.TicketRenewSkew = def.TicketRenewSkew
+		cfg.TicketRenewSkew = min(def.TicketRenewSkew, cfg.TicketTTL/2)
 	}
 	if cfg.RegisteredRootsMax <= 0 {
 		cfg.RegisteredRootsMax = def.RegisteredRootsMax

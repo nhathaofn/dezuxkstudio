@@ -517,3 +517,61 @@ func TestOpenHandlesSpecialCharactersInFilePath(t *testing.T) {
 		t.Fatalf("expected sqlite file to exist at literal path %q (not truncated at ?/#): %v", dbPath, err)
 	}
 }
+
+func TestMemoryPragmas(t *testing.T) {
+	db, e := Open(context.Background(), Options{Path: ":memory:", BackupDir: t.TempDir(), BackupsToKeep: 1, BusyTimeout: time.Second, Logger: slog.Default()})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	var fk int
+	if e = db.sql.QueryRow("PRAGMA foreign_keys").Scan(&fk); e != nil || fk != 1 {
+		t.Errorf("foreign_keys=%d %v", fk, e)
+	}
+}
+
+func TestWALReopen(t *testing.T) {
+	dir := t.TempDir()
+	db := open(t, dir)
+	errs := make(chan error, 4)
+	for i := range 4 {
+		go func() {
+			r := NewAgentRepository(db)
+			for n := range 300 {
+				if e := r.SetRememberedConnection(context.Background(), agent.ProviderID(fmt.Sprintf("p-%d-%d", i, n))); e != nil {
+					errs <- e
+					return
+				}
+			}
+			errs <- nil
+		}()
+	}
+	for range 4 {
+		if e := <-errs; e != nil {
+			t.Error(e)
+		}
+	}
+	info, e := os.Stat(filepath.Join(dir, "test.db-wal"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Log("idle WAL bytes", info.Size())
+	if info.Size() > 16<<20 {
+		t.Error("unexpected WAL growth")
+	}
+	db.Close()
+	db = open(t, dir)
+	defer db.Close()
+	var integrity string
+	if e = db.sql.QueryRow("PRAGMA integrity_check").Scan(&integrity); e != nil || integrity != "ok" {
+		t.Fatal(integrity, e)
+	}
+	rows, e := db.sql.Query("PRAGMA foreign_key_check")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer rows.Close()
+	if rows.Next() || rows.Err() != nil {
+		t.Fatal("foreign key check failed")
+	}
+}

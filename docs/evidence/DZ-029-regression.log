@@ -1,0 +1,80 @@
+=== RUN   TestAnalyzeNode_SpecAndWhisperParser
+--- PASS: TestAnalyzeNode_SpecAndWhisperParser (0.00s)
+=== RUN   TestAnalyzeNode_AutoSTTAndVisionSceneTags
+--- PASS: TestAnalyzeNode_AutoSTTAndVisionSceneTags (0.02s)
+=== RUN   TestParseWhisperCppJSON_CrossSegmentBPE
+--- PASS: TestParseWhisperCppJSON_CrossSegmentBPE (0.00s)
+=== RUN   TestAnalyzeNode_BeatsAutoLevelWhisperSceneTagsAndGuards
+--- PASS: TestAnalyzeNode_BeatsAutoLevelWhisperSceneTagsAndGuards (2.24s)
+=== RUN   TestAnalyzeBeatsPCM_120And128BPM
+--- PASS: TestAnalyzeBeatsPCM_120And128BPM (0.20s)
+=== RUN   TestAnalyzeBeatsPCM_60sPhaseAccuracySilenceShortAndExtremeBPM
+--- PASS: TestAnalyzeBeatsPCM_60sPhaseAccuracySilenceShortAndExtremeBPM (1.02s)
+=== RUN   TestPhase2_GradeTransformSpeedTransitionsReframeAndLoudnessParsers
+--- PASS: TestPhase2_GradeTransformSpeedTransitionsReframeAndLoudnessParsers (0.00s)
+=== RUN   TestExportNodeValidateSpec
+--- PASS: TestExportNodeValidateSpec (0.00s)
+=== RUN   TestParseEncodersAndResolve
+--- PASS: TestParseEncodersAndResolve (0.00s)
+=== RUN   TestBuildWindowPlan_Features
+--- PASS: TestBuildWindowPlan_Features (0.00s)
+=== RUN   TestBuildWindowPlan_DuckingAndReverseWindowSlice
+--- PASS: TestBuildWindowPlan_DuckingAndReverseWindowSlice (0.00s)
+=== RUN   TestPlanExportWindows_BatchPartitioning
+--- PASS: TestPlanExportWindows_BatchPartitioning (0.00s)
+=== RUN   TestExportSettings_AnchoringAspectOverwriteAndUseInOutRange
+--- PASS: TestExportSettings_AnchoringAspectOverwriteAndUseInOutRange (0.00s)
+=== RUN   TestWave2Parity_ZoomMoveAudioSpeedRampXfadeGapAndColorGrade
+--- PASS: TestWave2Parity_ZoomMoveAudioSpeedRampXfadeGapAndColorGrade (0.00s)
+=== RUN   TestExportNode_LiveFFmpegIfAvailable
+--- PASS: TestExportNode_LiveFFmpegIfAvailable (0.13s)
+=== RUN   TestExportNode_Wave4FiltergraphAndASSAssertions
+--- PASS: TestExportNode_Wave4FiltergraphAndASSAssertions (0.01s)
+=== RUN   TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors
+--- PASS: TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors (1.26s)
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264
+    export_node_test.go:1025: 330 Hz amplitude 2891.4
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9
+    export_node_test.go:1025: 330 Hz amplitude 2898.9
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3
+    export_node_test.go:1025: 330 Hz amplitude 2808.5
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav
+    export_node_test.go:1025: 330 Hz amplitude 2895.3
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/FullVisualMotionASSReframe
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/AudioDuckingAnd2PassLoudnorm
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/LiveBeatDSPAndEbur128
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/MultiFormatAudioOnlyAndUpscale
+--- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix (5.01s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264 (0.35s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9 (0.53s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3 (0.11s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav (0.13s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/FullVisualMotionASSReframe (1.46s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/AudioDuckingAnd2PassLoudnorm (0.59s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/LiveBeatDSPAndEbur128 (0.14s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/MultiFormatAudioOnlyAndUpscale (1.21s)
+=== RUN   TestExportKeyframes_ExpressionsASSAndWindowSlice
+--- PASS: TestExportKeyframes_ExpressionsASSAndWindowSlice (0.00s)
+=== RUN   TestExportNode_KeyframesVideoAudioText
+--- PASS: TestExportNode_KeyframesVideoAudioText (0.95s)
+=== RUN   TestRealFilterPathsAndSource
+    export_node_test.go:1555: normal MD5=86e39757e165418dad7c8005da17ed83
+        
+    export_node_test.go:1555: Thử nghiệm MD5=86e39757e165418dad7c8005da17ed83
+        
+    export_node_test.go:1555: O'Brien, [1];a=b MD5=86e39757e165418dad7c8005da17ed83
+        
+--- PASS: TestRealFilterPathsAndSource (0.29s)
+=== RUN   TestEncoderFailedProbeRetries
+--- PASS: TestEncoderFailedProbeRetries (0.14s)
+=== RUN   TestEncoderCancelStopsFallback
+--- PASS: TestEncoderCancelStopsFallback (0.00s)
+=== RUN   TestTransitionPixels
+--- PASS: TestTransitionPixels (0.13s)
+=== RUN   TestShortRamp
+--- PASS: TestShortRamp (0.00s)
+=== RUN   TestFreezePixels
+--- PASS: TestFreezePixels (0.05s)
+PASS
+ok  	app/internal/tools/editor	14.219s

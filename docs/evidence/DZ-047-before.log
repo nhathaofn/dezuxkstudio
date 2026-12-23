@@ -1,0 +1,19 @@
+--- FAIL: TestFiniteStudioAndRenewal (0.00s)
+    invariants_test.go:14: wildcard accepted
+    invariants_test.go:19: invalid skew 2m0s
+    invariants_test.go:19: invalid skew 2m0s
+    invariants_test.go:19: invalid skew 2m0s
+    invariants_test.go:29: ExtractFrameEOFOffsetSec NaN
+    invariants_test.go:29: ExtractFrameEndPadSec NaN
+    invariants_test.go:29: ExtractFrameLastPadSec NaN
+    invariants_test.go:29: SilenceDetectMinSec NaN
+    invariants_test.go:29: TimelineAudioDuckThreshold NaN
+    invariants_test.go:29: TimelineAudioDuckOrigVol NaN
+    invariants_test.go:29: ExtractFrameEOFOffsetSec +Inf
+    invariants_test.go:29: ExtractFrameEndPadSec +Inf
+    invariants_test.go:29: ExtractFrameLastPadSec +Inf
+    invariants_test.go:29: SilenceDetectMinSec +Inf
+    invariants_test.go:29: TimelineAudioDuckThreshold +Inf
+FAIL
+FAIL	app/internal/config	2.717s
+FAIL

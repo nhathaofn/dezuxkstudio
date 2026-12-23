@@ -46,6 +46,7 @@ type CodexAuthProber func(ctx context.Context, executable, profileRoot string) (
 
 // Options configures the agent Service.
 type Options struct {
+	OnAllowedDirs            func([]string)
 	Repo                     domainagent.Repository
 	ApprovalRepo             ApprovalRepository // persistent storage for MCP tool approvals; defaults to Repo if it implements ApprovalRepository
 	MaxApprovalContinuations int                // max chained continuation turns after approval
@@ -139,6 +140,8 @@ type Service struct {
 
 	drivers                  map[domainagent.ProviderID]providerDriver
 	policy                   *AccessPolicy
+	grantsMu                 sync.Mutex
+	onAllowedDirs            func([]string)
 	approvals                *approvalStore
 	approvalRepo             ApprovalRepository
 	maxApprovalContinuations int
@@ -176,10 +179,14 @@ type Service struct {
 	conversationID          string                                 // current chat; "" until its first message (new chat on every start)
 	conversationProvider    domainagent.ProviderID                 // provider owning conversationID; "" when unassigned
 
+	codexInitMu          sync.Mutex
 	codexServer          *codexAppServer // long-lived `codex app-server` for streaming Codex turns
 	codexAppServerBroken map[string]bool // executables whose app-server failed to start (use codex exec)
 	spawnCodexAppServer  func(key, executable string, args, env []string, workDir string) (*codexAppServer, error)
 	closing              bool
+	catalogCtx           context.Context
+	cancelCatalog        context.CancelFunc
+	catalogWG            sync.WaitGroup
 	msgSeq               atomic.Int64
 	connSeq              atomic.Int64
 }
@@ -223,6 +230,9 @@ func New(o Options) (*Service, error) {
 	if maxContinuations <= 0 {
 		maxContinuations = limits.MaxApprovalContinuations
 	}
+	if o.OnAllowedDirs != nil {
+		o.OnAllowedDirs(allowedDirs)
+	}
 	s := &Service{
 		repo:                     o.Repo,
 		approvalRepo:             appRepo,
@@ -262,6 +272,7 @@ func New(o Options) (*Service, error) {
 		probeCodex:               o.ProbeCodexAuth,
 		runClaude:                o.RunClaudeTurn,
 		probeClaude:              o.ProbeClaudeAuth,
+		onAllowedDirs:            o.OnAllowedDirs,
 		policy:                   NewAccessPolicy(o.DataDir, o.WorkspaceDir, o.MediaDir, o.ProfilesDir, allowedDirs),
 		secrets:                  profileSecrets{store: secretStore},
 		approvals:                newApprovalStore(limits.ApprovalTTL, limits.MaxPendingApprovals),
@@ -394,10 +405,14 @@ func (s *Service) ValidateWorkspaceRoot(raw string) (string, error) {
 func (s *Service) Close() error {
 	s.mu.Lock()
 	s.closing = true
+	if s.cancelCatalog != nil {
+		s.cancelCatalog()
+	}
 	mcpSrv := s.mcpSrv
 	s.mcpSrv = nil
 	s.mu.Unlock()
 
+	s.catalogWG.Wait()
 	err := s.Disconnect(context.Background())
 	s.waitTurns()
 	if mcpSrv != nil {

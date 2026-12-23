@@ -1,0 +1,13 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/webglCompositor.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  14:16:53
+   Duration  1.01s (environment 93%, transform 3%, import 2%, tests 2%, worker 1%)
+

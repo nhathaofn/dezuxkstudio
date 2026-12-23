@@ -1,0 +1,195 @@
+task: [build:frontend] npm run build
+
+> dezuxkstudio-client@0.1.0 build
+> npm run typecheck && vite build
+
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 2348 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                 0.77 kB │ gzip:  0.42 kB
+dist/assets/Switch-DrnoqaMm.css                 0.87 kB │ gzip:  0.40 kB
+dist/assets/SettingsView-DFJrcODM.css          16.30 kB │ gzip:  3.06 kB
+dist/assets/StudioView-B7gsPQYt.css            30.82 kB │ gzip:  4.32 kB
+dist/assets/EditorView-c7t_Bp8d.css            51.97 kB │ gzip:  7.50 kB
+dist/assets/index-nKicpSXw.css                106.35 kB │ gzip: 15.90 kB
+dist/assets/objectURL-CAaHp0F2.js               0.12 kB │ gzip:  0.11 kB
+dist/assets/plus-TA_blfyH.js                    0.18 kB │ gzip:  0.16 kB
+dist/assets/arrow-down-5prp3XQA.js              0.19 kB │ gzip:  0.17 kB
+dist/assets/arrow-left-Cdpd8n5L.js              0.19 kB │ gzip:  0.17 kB
+dist/assets/arrow-right-GVVv4Z5n.js             0.19 kB │ gzip:  0.17 kB
+dist/assets/loader-circle-CNWzmISe.js           0.19 kB │ gzip:  0.18 kB
+dist/assets/Badge-4gCi2xjF.js                   0.21 kB │ gzip:  0.18 kB
+dist/assets/pause-6IqUQcxE.js                   0.23 kB │ gzip:  0.18 kB
+dist/assets/RouterNavigateBridge-CC1Xbksq.js    0.24 kB │ gzip:  0.19 kB
+dist/assets/copy-BFl-hinS.js                    0.26 kB │ gzip:  0.22 kB
+dist/assets/video-Bg_Sr-yU.js                   0.27 kB │ gzip:  0.23 kB
+dist/assets/external-link-C-kzKIHY.js           0.27 kB │ gzip:  0.22 kB
+dist/assets/eye-Dx1Y8AJl.js                     0.28 kB │ gzip:  0.22 kB
+dist/assets/Switch-BmJXZB-J.js                  0.29 kB │ gzip:  0.23 kB
+dist/assets/circle-alert-85cDOgDH.js            0.30 kB │ gzip:  0.21 kB
+dist/assets/wrench-DK_fXva0.js                  0.33 kB │ gzip:  0.25 kB
+dist/assets/circle-check-CWnbmTAZ.js            0.33 kB │ gzip:  0.24 kB
+dist/assets/refresh-cw-U2Lf8y94.js              0.34 kB │ gzip:  0.24 kB
+dist/assets/layout-grid-C8aqigg3.js             0.37 kB │ gzip:  0.21 kB
+dist/assets/speech-C5D6_z3-.js                  0.38 kB │ gzip:  0.28 kB
+dist/assets/useActionFeedback-BDw1mc6L.js       0.40 kB │ gzip:  0.28 kB
+dist/assets/play-ChNZPgRF.js                    0.42 kB │ gzip:  0.28 kB
+dist/assets/square-BGpahafu.js                  0.43 kB │ gzip:  0.30 kB
+dist/assets/file-headphone-Y-lFn8Uj.js          0.45 kB │ gzip:  0.29 kB
+dist/assets/layers-DxqzSVUK.js                  0.47 kB │ gzip:  0.27 kB
+dist/assets/rotate-ccw-Bdv4ydV8.js              0.49 kB │ gzip:  0.31 kB
+dist/assets/pencil-Bcky_p4m.js                  0.51 kB │ gzip:  0.32 kB
+dist/assets/trash-CgNJeyko.js                   0.52 kB │ gzip:  0.31 kB
+dist/assets/message-square-nMcabU5_.js          0.58 kB │ gzip:  0.35 kB
+dist/assets/rolldown-runtime-Dl_DZoUm.js        0.59 kB │ gzip:  0.35 kB
+dist/assets/useFlash-Dd8KD8Nt.js                0.62 kB │ gzip:  0.33 kB
+dist/assets/cpu-CyAF0ln3.js                     0.67 kB │ gzip:  0.30 kB
+dist/assets/SegmentedControl-Bll96wIV.js        0.70 kB │ gzip:  0.43 kB
+dist/assets/eye-off-B2ivcTOp.js                 0.73 kB │ gzip:  0.38 kB
+dist/assets/shield-alert-CiDbo_E-.js            0.89 kB │ gzip:  0.48 kB
+dist/assets/wand-sparkles-DTKIKXML.js           1.27 kB │ gzip:  0.56 kB
+dist/assets/filePicker-Cfwkd7H5.js              1.48 kB │ gzip:  0.64 kB
+dist/assets/MediaImagePicker-DiTsABbC.js        1.62 kB │ gzip:  0.74 kB
+dist/assets/MediaModelSelect-CSr2GOlY.js        2.82 kB │ gzip:  1.25 kB
+dist/assets/SystemCard-B9rnhffQ.js              2.92 kB │ gzip:  1.22 kB
+dist/assets/MediaDropZone-BD6ucdUs.js           3.06 kB │ gzip:  1.54 kB
+dist/assets/TTSGenView-l-soQu7m.js              4.29 kB │ gzip:  1.48 kB
+dist/assets/ImageGenView-Cjv13BiY.js            4.42 kB │ gzip:  1.61 kB
+dist/assets/useSignedMediaURL-icaYnzmL.js       5.26 kB │ gzip:  1.73 kB
+dist/assets/VirtualList-2t4ZbvAa.js             5.40 kB │ gzip:  2.33 kB
+dist/assets/VideoGenView-BzAt29fy.js            6.51 kB │ gzip:  2.19 kB
+dist/assets/MediaLibraryDrawer-B-B4R6Yz.js      7.18 kB │ gzip:  2.42 kB
+dist/assets/OverviewView-CMVkHktB.js            7.87 kB │ gzip:  1.58 kB
+dist/assets/useMediaGenStores-COYL7_6z.js       9.09 kB │ gzip:  2.86 kB
+dist/assets/MediaOutputNode-Br7z9mT8.js        14.43 kB │ gzip:  4.70 kB
+dist/assets/WatermarkView-C0LwuBul.js          34.72 kB │ gzip:  9.17 kB
+dist/assets/AgentDrawer-DqJrZ_uV.js            57.50 kB │ gzip: 14.40 kB
+dist/assets/SettingsView-BWrivoFe.js           66.75 kB │ gzip: 18.01 kB
+dist/assets/markdown-BFyAYOgg.js               72.61 kB │ gzip: 24.44 kB
+dist/assets/index-Bq_d1lme.js                  74.16 kB │ gzip: 25.88 kB
+dist/assets/StudioView-0R7tK4yQ.js            132.69 kB │ gzip: 31.84 kB
+dist/assets/react-runtime-7AYrdxRZ.js         139.13 kB │ gzip: 45.00 kB
+dist/assets/i18n-BDYZ8vSq.js                  295.17 kB │ gzip: 81.95 kB
+dist/assets/EditorView-CyQMUfT3.js            304.44 kB │ gzip: 80.13 kB
+
+✓ built in 441ms
+task: [lint] go vet ./...
+task: [lint] test -z "$(gofmt -l cmd internal pkg test main.go)" || (gofmt -l cmd internal pkg test main.go; exit 1)
+task: [lint] go mod tidy -diff
+task: [lint] go run ./cmd/contractgen -check
+task: [lint:frontend] npm run lint
+
+> dezuxkstudio-client@0.1.0 lint
+> eslint . --max-warnings 0 && node scripts/check-styles.mjs
+
+check-styles: ok (20 stylesheets, 6926 declarations)
+task: [lint:frontend] npm run format:check
+
+> dezuxkstudio-client@0.1.0 format:check
+> prettier --check "src/**/*.{ts,tsx,css}"
+
+Checking formatting...
+All matched files use Prettier code style!
+task: Task "gotmp" is up to date
+task: [test] go test ./...
+?   	app	[no test files]
+?   	app/cmd/buildmeta	[no test files]
+ok  	app/cmd/contractgen	(cached)
+?   	app/cmd/previewbench	[no test files]
+?   	app/cmd/server	[no test files]
+ok  	app/internal/apperr	(cached)
+ok  	app/internal/buildinfo	(cached)
+ok  	app/internal/config	3.239s
+ok  	app/internal/contracts	(cached)
+ok  	app/internal/core	15.930s
+ok  	app/internal/desktop	2.663s
+ok  	app/internal/docparse	1.357s
+ok  	app/internal/domain/agent	(cached)
+ok  	app/internal/domain/binaries	(cached)
+ok  	app/internal/domain/editor	(cached)
+?   	app/internal/domain/media	[no test files]
+ok  	app/internal/domain/mediagen	(cached)
+ok  	app/internal/domain/preferences	2.988s
+ok  	app/internal/domain/provider	(cached)
+ok  	app/internal/domain/studio	(cached)
+ok  	app/internal/engine	2.064s
+ok  	app/internal/fsutil	3.318s
+ok  	app/internal/httpclient	3.172s
+ok  	app/internal/logger	1.837s
+ok  	app/internal/lookup	1.119s
+ok  	app/internal/paths	2.822s
+ok  	app/internal/platform	1.292s
+ok  	app/internal/proc	2.579s
+ok  	app/internal/progress	(cached)
+ok  	app/internal/realtime	(cached)
+ok  	app/internal/realtime/modules	12.476s
+ok  	app/internal/resources	(cached)
+ok  	app/internal/runner	4.993s
+ok  	app/internal/safego	(cached)
+ok  	app/internal/secrets	5.847s
+ok  	app/internal/security	(cached)
+ok  	app/internal/server	5.342s
+ok  	app/internal/server/handlers	4.325s
+ok  	app/internal/server/middleware	(cached)
+ok  	app/internal/service/agent	51.093s
+ok  	app/internal/service/agentcli	3.708s
+ok  	app/internal/service/binaries	17.384s
+ok  	app/internal/service/diagnostics	2.139s
+ok  	app/internal/service/editor	26.373s
+ok  	app/internal/service/media	2.159s
+ok  	app/internal/service/mediagen	11.151s
+ok  	app/internal/service/preferences	1.807s
+ok  	app/internal/service/provider	26.045s
+ok  	app/internal/service/studio	24.357s
+ok  	app/internal/service/system	1.929s
+ok  	app/internal/service/update	(cached)
+ok  	app/internal/service/workflow	3.749s
+2026/12/23 15:11:18 INFO sqlite: migration applied version=1 name=001_initial_schema.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=2 name=002_binaries.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=3 name=003_dynamic_providers.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=4 name=004_drop_dynamic_providers.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=5 name=005_agent_providers.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=6 name=006_agent_runtime.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=7 name=007_agent_models.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=8 name=008_agent_conversations.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=9 name=009_providers.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=10 name=010_provider_health.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=11 name=011_provider_models_settings.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=12 name=012_agent_conversation_sessions.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=13 name=013_agent_message_metadata.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=14 name=014_agent_foreign_keys.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=15 name=015_agent_approvals.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=16 name=016_media_assets.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=17 name=017_agent_provider_links.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=18 name=018_studio_core.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=19 name=019_studio_queue_billing.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=20 name=020_studio_versions_qc.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=21 name=021_studio_timeline.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=22 name=022_studio_pricing_fixes.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=23 name=023_indexes_and_perf.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=24 name=024_studio_versions_asset_seed.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=25 name=025_drop_studio_timeline.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=26 name=026_editor_projects.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=27 name=027_studio_queue_counts.sql
+2026/12/23 15:11:18 INFO sqlite: migration applied version=28 name=028_query_indexes.sql
+2026/12/23 15:11:18 INFO sqlite: database ready path=:memory:
+--- FAIL: TestStudioPhase2JobsBillingVersionsQC (0.18s)
+    studio_repo_test.go:430: expected TransitionJobControl to resume out of paused, got {ID: ProjectID: EpisodeID: ShotID: AssetID: JobKind: ProviderID: ModelRef: IdempotencyKey: RequestJSON: Status: ProviderJobID: SubmitTokenJSON: Progress:0 Attempts:0 MaxAttempts:0 NextPollAt:0 OutputPath: OutputJSON: ErrorText: EstimatedUSD:0 ActualUSD:0 CreatedAt:0 UpdatedAt:0 StartedAt:0 FinishedAt:0} err=ERR_CONFLICT: Studio job changed before control request
+FAIL
+FAIL	app/internal/storage/sqlite	35.613s
+ok  	app/internal/tools/editor	22.277s
+ok  	app/internal/tools/mediagen	2.302s
+?   	app/internal/tools/mediautil	[no test files]
+ok  	app/internal/tools/provider	(cached)
+ok  	app/internal/tools/studio	12.832s
+ok  	app/internal/tools/watermark	18.860s
+ok  	app/pkg/watermark	13.817s
+ok  	app/test	39.597s
+FAIL
+task: Failed to run task "check": task: Failed to run task "test": exit status 1

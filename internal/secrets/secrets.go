@@ -34,6 +34,8 @@ type Store interface {
 }
 
 // Keyring implements Store with the OS credential store, scoped by service name.
+var keyringMu sync.RWMutex
+
 type Keyring struct{ service string }
 
 // NewKeyring creates a keyring-backed store; service is normally the AppID.
@@ -68,6 +70,8 @@ func parseHead(v string) (chunkHead, bool) {
 }
 
 func (k *Keyring) Get(key Key) (string, error) {
+	keyringMu.RLock()
+	defer keyringMu.RUnlock()
 	v, err := keyring.Get(k.service, string(key))
 	if errors.Is(err, keyring.ErrNotFound) {
 		return "", ErrNotFound
@@ -111,6 +115,8 @@ func (k *Keyring) Set(key Key, value string) error {
 	if value == "" {
 		return k.Delete(key)
 	}
+	keyringMu.Lock()
+	defer keyringMu.Unlock()
 	old, hadOld := k.currentHead(key)
 	if len(value) <= keyringChunk {
 		if err := keyring.Set(k.service, string(key), value); err != nil {
@@ -146,12 +152,15 @@ func (k *Keyring) Set(key Key, value string) error {
 }
 
 func (k *Keyring) Delete(key Key) error {
-	if h, ok := k.currentHead(key); ok {
-		k.deleteGeneration(key, h)
-	}
+	keyringMu.Lock()
+	defer keyringMu.Unlock()
+	h, ok := k.currentHead(key)
 	err := keyring.Delete(k.service, string(key))
 	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return fmt.Errorf("secrets: delete %s: %w", key, err)
+	}
+	if ok {
+		k.deleteGeneration(key, h)
 	}
 	return nil
 }

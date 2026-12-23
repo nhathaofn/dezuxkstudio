@@ -711,3 +711,51 @@ func TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping(t *tes
 		t.Fatalf("unexpected origin/label on transcript notice: %+v", notices[len(notices)-1])
 	}
 }
+
+func TestAnalysisDuringEdit(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		tmp := t.TempDir()
+		svc := newTestEditorService(t, tmp, nil, nil, &concurrentEmitter{})
+		defer svc.Close()
+		ctx := context.Background()
+		snap, err := svc.CreateProject(ctx, CreateProjectParams{Title: "Analysis concurrency"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(tmp, "source.mp4")
+		if err = os.WriteFile(path, []byte("video"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		snap, items, err := svc.ImportMedia(ctx, ImportMediaParams{ProjectID: snap.Record.ID, Paths: []string{path}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := items[0].ID
+		calls := 0
+		svc.workflow = &phase23WorkflowStub{fn: func(context.Context, string, json.RawMessage) (any, error) {
+			calls++
+			op := domaineditor.EditOp{Op: domaineditor.OpAddTrack, TrackKind: domaineditor.TrackVideo}
+			if remove {
+				op = domaineditor.EditOp{Op: domaineditor.OpRemoveMedia, MediaID: id}
+			}
+			if _, err := svc.ApplyOperations(ctx, ApplyOpsParams{ProjectID: snap.Record.ID, ExpectedRevision: snap.Document.Revision, Ops: []domaineditor.EditOp{op}}); err != nil {
+				t.Fatal(err)
+			}
+			return contracts.EditorAnalyzeOutput{Mode: "transcript", Transcript: &domaineditor.MediaTranscriptAnalysis{Text: "hello", Blocks: []domaineditor.CaptionBlock{{StartMs: 0, EndMs: 1000, Text: "hello"}}}}, nil
+		}}
+		res, err := svc.AnalyzeMedia(ctx, contracts.EditorAnalyzeMediaPayload{ProjectID: snap.Record.ID, MediaID: id, Mode: "transcript", ApplyCaptions: true})
+		if calls != 1 {
+			t.Fatalf("workflow calls %d %v", calls, err)
+		}
+		if remove {
+			if !apperr.IsCode(err, apperr.CodeConflict) {
+				t.Errorf("expected conflict %v", err)
+			}
+			if _, e := os.Stat(filepath.Join(snap.Record.RootDir, "cache", string(CacheAnalysis), id+"_transcript.json")); !os.IsNotExist(e) {
+				t.Errorf("wrote cache for removed item %v", e)
+			}
+		} else if err != nil || res.Transcript == nil {
+			t.Errorf("unrelated edit lost analysis %v", err)
+		}
+	}
+}

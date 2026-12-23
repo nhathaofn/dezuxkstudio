@@ -173,8 +173,8 @@ func (r *MediaRepository) ListAssets(ctx context.Context, filter MediaListFilter
 		args = append(args, kind)
 	}
 	if search := strings.TrimSpace(filter.Search); search != "" {
-		conditions = append(conditions, "(file_path LIKE ? OR metadata_json LIKE ?)")
-		pattern := "%" + search + "%"
+		conditions = append(conditions, "(file_path LIKE ? ESCAPE '!' OR metadata_json LIKE ? ESCAPE '!')")
+		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search) + "%"
 		args = append(args, pattern, pattern)
 	}
 
@@ -184,8 +184,13 @@ func (r *MediaRepository) ListAssets(ctx context.Context, filter MediaListFilter
 	}
 
 	countQuery := "SELECT COUNT(*) FROM media_assets" + whereClause
+	tx, err := r.db.read().BeginTx(ctx, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("sqlite: begin media list: %w", err)
+	}
+	defer tx.Rollback()
 	var total int
-	if err := r.db.read().QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("sqlite: count media assets: %w", err)
 	}
 
@@ -212,7 +217,7 @@ func (r *MediaRepository) ListAssets(ctx context.Context, filter MediaListFilter
 	selectArgs = append(selectArgs, args...)
 	selectArgs = append(selectArgs, limit, offset)
 
-	rows, err := r.db.read().QueryContext(ctx, selectQuery, selectArgs...)
+	rows, err := tx.QueryContext(ctx, selectQuery, selectArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("sqlite: list media assets: %w", err)
 	}

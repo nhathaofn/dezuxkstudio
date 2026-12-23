@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from "react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { RouterNavigateBridge } from "../../components/RouterNavigateBridge";
+import React, { useRef } from "react";
+import { useInRouterContext } from "react-router-dom";
 import { CheckCircle2, FileAudio, Film, Image as ImageIcon } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
@@ -40,16 +41,6 @@ export interface MediaResultCardProps {
   onRetry?: () => void;
   onDismissError?: () => void;
 }
-
-const RouterNavigateBridge: React.FC<{
-  navRef: React.MutableRefObject<((path: string, opts?: { state?: unknown }) => void) | null>;
-}> = ({ navRef }) => {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navRef.current = navigate;
-  }, [navigate, navRef]);
-  return null;
-};
 
 export const MediaResultCard: React.FC<MediaResultCardProps> = ({
   kind,

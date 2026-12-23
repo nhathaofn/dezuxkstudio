@@ -1000,6 +1000,7 @@ type Repository interface {
 	GetAsset(ctx context.Context, id string) (AssetEntry, error)
 	UpsertAsset(ctx context.Context, a AssetEntry) (AssetEntry, error)
 	ReplaceAssets(ctx context.Context, projectID string, assets []AssetEntry) ([]AssetEntry, error)
+	MergeAssets(ctx context.Context, projectID string, assets []AssetEntry) ([]AssetEntry, error)
 	DeleteAsset(ctx context.Context, id string) error
 
 	ListShots(ctx context.Context, episodeID string) ([]Shot, error)

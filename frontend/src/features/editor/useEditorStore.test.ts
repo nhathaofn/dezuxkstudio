@@ -839,3 +839,23 @@ describe("useEditorStore", () => {
     expect(useEditorStore.getState().lastAgentBanner).toBeNull();
   });
 });
+
+it("clears project media caches on close", () => {
+  useEditorStore.setState({
+    signedAssetUrls: { old: "old" },
+    lutUrls: { lut: "url" },
+    waveformPeaks: { wave: [1] },
+  });
+  useEditorStore.getState().closeProject();
+  expect(useEditorStore.getState()).toMatchObject({
+    signedAssetUrls: {},
+    lutUrls: {},
+    waveformPeaks: {},
+  });
+  for (const map of [
+    useEditorStore.getState().signedAssetUrls,
+    useEditorStore.getState().lutUrls,
+    useEditorStore.getState().waveformPeaks,
+  ])
+    expect(Object.keys(map)).toHaveLength(0);
+});

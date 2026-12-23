@@ -811,17 +811,18 @@ func (s *Service) RunShotDubMux(ctx context.Context, p contracts.StudioShotDubMu
 	}
 	voiceBySpeaker := buildVoiceBySpeakerMap(assets)
 	modelRef, voiceID := resolveShotVoiceConfig(shot, p.ModelRef, proj.DefaultTTSModel, p.Voice, voiceBySpeaker)
+	syncJobID := "sync-" + uuid.NewString()
 	textForDub := strings.TrimSpace(p.Text)
 	if audioPath == "" {
 		if textForDub == "" {
 			segments := buildShotTTSSegments(shot, p.ModelRef, proj.DefaultTTSModel, p.Voice, voiceBySpeaker)
 			if len(segments) > 1 {
-				syncTTSID := "sync-" + uuid.NewString()
+
 				ttsCtx := domainmedia.ContextWithUsageMeta(ctx, domainmedia.UsageMeta{
 					ProjectID: proj.ID,
 					EpisodeID: ep.ID,
 					ShotID:    shot.ID,
-					JobID:     syncTTSID,
+					JobID:     syncJobID,
 					Operation: "tts_dub_mux",
 				})
 				if ttsDir != "" {
@@ -845,7 +846,6 @@ func (s *Service) RunShotDubMux(ctx context.Context, p contracts.StudioShotDubMu
 		}
 	}
 
-	syncJobID := "sync-" + uuid.NewString()
 	usageCtx := domainmedia.ContextWithUsageMeta(ctx, domainmedia.UsageMeta{
 		ProjectID: proj.ID,
 		EpisodeID: ep.ID,

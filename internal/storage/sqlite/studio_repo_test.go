@@ -424,9 +424,28 @@ func TestStudioPhase2JobsBillingVersionsQC(t *testing.T) {
 	if err != nil || afterCAS.Status != studio.JobPaused {
 		t.Fatalf("expected UpdateJob CAS guard to preserve JobPaused, got %+v err=%v", afterCAS, err)
 	}
+	// Force a newer progress snapshot even on a coarse system clock.
+	if _, err = db.sql.ExecContext(ctx, "UPDATE studio_jobs SET updated_at=updated_at+1, progress=42 WHERE id=?", pausedJob.ID); err != nil {
+		t.Fatal(err)
+	}
 	overwriteAttempt.Status = studio.JobQueued
 	resumedCAS, err := repo.TransitionJobControl(ctx, overwriteAttempt)
 	if err != nil || resumedCAS.Status != studio.JobQueued {
 		t.Fatalf("expected TransitionJobControl to resume out of paused, got %+v err=%v", resumedCAS, err)
+	}
+	if resumedCAS.Progress != 42 {
+		t.Fatal("lost progress on resume")
+	}
+	stale := resumedCAS
+	resumedCAS.Status = studio.JobSucceeded
+	if _, err = repo.UpdateJob(ctx, resumedCAS); err != nil {
+		t.Fatal(err)
+	}
+	stale.Status = studio.JobPaused
+	if _, err = repo.TransitionJobControl(ctx, stale); !apperr.IsCode(err, apperr.CodeConflict) {
+		t.Errorf("stale pause replaced success: %v", err)
+	}
+	if got, e := repo.GetJob(ctx, stale.ID); e != nil || got.Status != studio.JobSucceeded {
+		t.Error(got.Status, e)
 	}
 }

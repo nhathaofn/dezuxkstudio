@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { AgentUIContextPayload, ProviderDefaultsResult } from "../../contracts/generated";
-import { safeStorage } from "../../lib/storage";
+
 import { useProvidersStore } from "../providers/useProvidersStore";
 import { useAgentDrawerStore } from "./useAgentDrawerStore";
 import { useAgentStore } from "./useAgentStore";
@@ -119,10 +119,10 @@ export function getActiveBillingSource(
   compact = false
 ): string {
   const oauthLabel = compact ? "OAuth" : "OAuth / Subscription";
-  const linkedKey = safeStorage.get(`agent_provider_link:${providerId}`);
+  const linkedKey = useAgentStore.getState().providerLinks[providerId];
   if (!linkedKey) return oauthLabel;
   const builtins = useProvidersStore.getState().data?.builtins ?? [];
-  const [targetProviderId, credId] = linkedKey.split(":");
+  const { provider_id: targetProviderId, credential_id: credId } = linkedKey;
   if (compatibleProviders && !compatibleProviders.includes(targetProviderId)) {
     return oauthLabel;
   }
@@ -134,5 +134,5 @@ export function getActiveBillingSource(
       }
     }
   }
-  return oauthLabel;
+  return compact ? "API Key" : "Linked API Key";
 }

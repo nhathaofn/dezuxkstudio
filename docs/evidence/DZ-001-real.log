@@ -1,0 +1,31 @@
+
+Algorithm : SHA256
+Hash      : C5FA44043C91121A8F9CED5B2FF187C7172E7A15860CDADFD64E29B7AF17FC63
+Path      : C:\Users\PC\AppData\Local\Temp\tmpafg1ps.tmp
+
+=== RUN   TestVideoGenerationAllProtocols
+=== RUN   TestVideoGenerationAllProtocols/openai-sora
+=== RUN   TestVideoGenerationAllProtocols/gemini-aistudio
+=== RUN   TestVideoGenerationAllProtocols/gemini-vertex
+=== RUN   TestVideoGenerationAllProtocols/ark
+=== RUN   TestVideoGenerationAllProtocols/dashscope
+=== RUN   TestVideoGenerationAllProtocols/minimax-v1
+=== RUN   TestVideoGenerationAllProtocols/minimax-h3
+=== RUN   TestVideoGenerationAllProtocols/kling-i2v
+=== RUN   TestVideoGenerationAllProtocols/vidu-start-end
+=== RUN   TestVideoGenerationAllProtocols/grok
+=== RUN   TestVideoGenerationAllProtocols/agnes-video
+--- PASS: TestVideoGenerationAllProtocols (0.17s)
+    --- PASS: TestVideoGenerationAllProtocols/openai-sora (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-vertex (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/ark (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/dashscope (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-v1 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-h3 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/kling-i2v (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/vidu-start-end (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/grok (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/agnes-video (0.02s)
+PASS
+ok  	app/internal/service/mediagen	1.481s

@@ -1,0 +1,5 @@
+--- FAIL: TestCacheLifetime (0.00s)
+    cache_lifetime_test.go:30: queued=20 locks=10
+FAIL
+FAIL	app/internal/service/editor	3.332s
+FAIL

@@ -363,7 +363,7 @@ func (p EditorExportPayload) Validate() error {
 		return apperr.Validation(fmt.Sprintf("unsupported loudness_target %q", p.LoudnessTarget))
 	}
 	switch strings.TrimSpace(p.AspectRatio) {
-	case "", "16:9", "9:16", "1:1", "4:5", "4:3":
+	case "", "source", "16:9", "9:16", "1:1", "4:5", "4:3":
 	default:
 		return apperr.Validation(fmt.Sprintf("unsupported aspect_ratio %q", p.AspectRatio))
 	}

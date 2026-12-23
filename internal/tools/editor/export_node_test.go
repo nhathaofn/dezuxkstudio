@@ -239,7 +239,7 @@ func TestBuildWindowPlan_Features(t *testing.T) {
 		"color=c=0x112233",
 		"colorchannelmixer=aa=0.5000",
 		"trim=start=0.500:end=3.500,setpts=PTS-STARTPTS,reverse",
-		"trim=start=1.000,select=eq(n\\,0),setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1.500,trim=duration=1.500",
+		"trim=start=1.000,trim=end_frame=1,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=1.500,trim=duration=1.500",
 		"ass='C\\:/tmp/subs.ass'",
 		"eof_action=pass",
 	} {
@@ -594,8 +594,8 @@ func TestExportNode_Wave4FiltergraphAndASSAssertions(t *testing.T) {
 		Width: 1920, Height: 1080, FPS: 30,
 	}, filepath.Join(workDir, "subs.ass"), config.StudioConfig{}, lutMap)
 
-	// Verify exact filter stage ordering: Freeze select -> format=rgba -> lutrgb -> colorbalance -> Rec.709 colorchannelmixer -> lut3d -> crop -> rotate/fade -> overlay:format=rgb.
-	idxFreeze := strings.Index(plan.FilterScript, `select=eq(n\,0)`)
+	// Verify exact filter stage ordering: Freeze trim -> format=rgba -> lutrgb -> colorbalance -> Rec.709 colorchannelmixer -> lut3d -> crop -> rotate/fade -> overlay:format=rgb.
+	idxFreeze := strings.Index(plan.FilterScript, `trim=end_frame=1`)
 	idxRGBA := strings.Index(plan.FilterScript, "format=rgba")
 	idxLutRGB := strings.Index(plan.FilterScript, "lutrgb=")
 	idxBal := strings.Index(plan.FilterScript, "colorbalance=")
@@ -753,11 +753,13 @@ goto loop
 echo !ALL! | findstr /C:"-encoders" >nul
 if not errorlevel 1 (
   echo  V..... h264_nvenc           NVIDIA NVENC H.264 encoder
+  echo  V..... h264_qsv Intel
+  echo  V..... h264_amf AMD
   echo  V..... libx264              libx264 H.264
   exit /b 0
 )
 if "%%FAKE_FAIL_NVENC%%"=="1" (
-  echo !ALL! | findstr /C:"h264_nvenc" >nul
+  echo !ALL! | findstr /C:"h264_nvenc" /C:"h264_qsv" /C:"h264_amf" >nul
   if not errorlevel 1 (
     >&2 echo No NVENC capable devices found
     exit /b 1
@@ -891,6 +893,16 @@ func TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors(t *testing.T
 	}
 	logRaw, _ := os.ReadFile(logPath)
 	logStr := string(logRaw)
+	if runtime.GOOS == "windows" {
+		last := -1
+		for _, id := range []string{"h264_nvenc", "h264_qsv", "h264_amf", "libx264"} {
+			idx := strings.Index(logStr, id)
+			if idx <= last {
+				t.Errorf("missing or misordered %s in %s", id, logStr)
+			}
+			last = idx
+		}
+	}
 	if !strings.Contains(logStr, "h264_nvenc") || !strings.Contains(logStr, "libx264") || !strings.Contains(logStr, "print_format=json") || !strings.Contains(logStr, "measured_I=-18.50") {
 		t.Fatalf("expected nvenc failure, libx264 retry, and 2-pass loudnorm in ffmpeg log:\n%s", logStr)
 	}
@@ -980,6 +992,42 @@ func TestExportNode_LiveFFmpeg_Phase23Matrix(t *testing.T) {
 		MediaDir:     mediaDir,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
+
+	for _, format := range []contracts.EditorExportFormat{contracts.EditorFormatMP4H264, contracts.EditorFormatWebMVP9, contracts.EditorFormatAudioMP3, contracts.EditorFormatAudioWAV} {
+		t.Run("EmbeddedTone_"+string(format), func(t *testing.T) {
+			doc := domaineditor.NewEmptyDocument(320, 180, 24)
+			doc.MediaBin = []domaineditor.MediaItem{{ID: "m", Name: "tone", Kind: domaineditor.ClipVideo, MediaPath: clipA, HasAudio: true, DurationMs: 2500}}
+			doc.Tracks = []domaineditor.Track{{ID: "v", Kind: domaineditor.TrackVideo, Clips: []domaineditor.Clip{{ID: "clip", TrackID: "v", Kind: domaineditor.ClipVideo, MediaID: "m", MediaPath: clipA, DurationMs: 1200, SourceDurMs: 2500}}}}
+			raw, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			input, err := json.Marshal(contracts.EditorExportInput{ProjectJSON: string(raw), OutputDir: outDir, OutputName: "tone_" + string(format), Format: string(format), Quality: "fast"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := node.Run(t.Context(), input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pcm, err := exec.CommandContext(t.Context(), ffmpegExe, "-v", "error", "-i", res.(contracts.EditorExportOutput).OutputPath, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-").Output()
+			if err != nil || len(pcm) < 16000 {
+				t.Fatalf("decode: %v, %d bytes", err, len(pcm))
+			}
+			var x, y float64
+			for i := range 8000 {
+				s := float64(int16(uint16(pcm[2*i]) | uint16(pcm[2*i+1])<<8))
+				a := 2 * math.Pi * 330 * float64(i) / 8000
+				x += s * math.Cos(a)
+				y += s * math.Sin(a)
+			}
+			level := math.Hypot(x, y) / 4000
+			t.Logf("330 Hz amplitude %.1f", level)
+			if level < 2000 || level > 6000 {
+				t.Fatalf("missing or doubled tone: %.1f", level)
+			}
+		})
+	}
 
 	t.Run("FullVisualMotionASSReframe", func(t *testing.T) {
 		doc := domaineditor.NewEmptyDocument(320, 180, 24)
@@ -1465,5 +1513,159 @@ func TestExportNode_KeyframesVideoAudioText(t *testing.T) {
 	probe, pErr := mediautil.ProbeFile(context.Background(), ffprobeExe, out.OutputPath)
 	if pErr != nil || !probe.Probed || !probe.HasAudio || probe.Width != 320 || probe.Height != 180 || probe.DurationSec < 1.8 {
 		t.Fatalf("ffprobe mismatch on keyframe export output: err=%v probe=%+v", pErr, probe)
+	}
+}
+
+func TestRealFilterPathsAndSource(t *testing.T) {
+	if err := (contracts.EditorExportPayload{ProjectID: "test", AspectRatio: "source"}).Validate(); err != nil {
+		t.Error(err)
+	}
+	base := t.TempDir()
+	settings, err := resolveExportSettings(context.Background(), Options{WorkspaceDir: base}, contracts.EditorExportInput{ProjectJSON: "{}", OutputDir: "exports", OutputName: "test.mp4", AspectRatio: "source"}, domaineditor.NewEmptyDocument(320, 180, 30), 1000, domaineditor.DefaultMaxDim)
+	if err != nil || settings.Width != 320 || settings.Height != 180 || settings.NeedsReframe {
+		t.Fatalf("source %+v %v", settings, err)
+	}
+	script := buildASSScript([]domaineditor.Clip{{Kind: domaineditor.ClipText, DurationMs: 1000, TextStyle: &domaineditor.TextStyle{Text: "Xin chào", FontFamily: "Arial", FontSize: 32, Color: "#FFFFFF"}}}, 320, 180)
+	cube := "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+	hash := func(filter string) string {
+		b, e := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=320x180", "-vf", filter, "-frames:v", "1", "-f", "md5", "-").CombinedOutput()
+		if e != nil {
+			t.Fatalf("%v %s", e, b)
+		}
+		return string(b)
+	}
+	plain := hash("null")
+	var ref string
+	for _, name := range []string{"normal", "Thử nghiệm", "O'Brien, [1];a=b"} {
+		dir := filepath.Join(base, name)
+		if e := os.Mkdir(dir, 0700); e != nil {
+			t.Fatal(e)
+		}
+		ass, lut := filepath.Join(dir, "text.ass"), filepath.Join(dir, "test.cube")
+		for path, s := range map[string]string{ass: script, lut: cube} {
+			if e := os.WriteFile(path, []byte(s), 0600); e != nil {
+				t.Fatal(e)
+			}
+		}
+		got := hash(fmt.Sprintf("lut3d=file='%s',ass='%s',format=yuv420p", escapeFFmpegFilterPath(lut), escapeFFmpegFilterPath(ass)))
+		if got == plain || ref != "" && got != ref {
+			t.Errorf("%s %s vs %s", name, got, ref)
+		}
+		ref = got
+		t.Log(name, got)
+	}
+}
+
+func TestEncoderFailedProbeRetries(t *testing.T) {
+	for _, cancelled := range []bool{true, false} {
+		exe, _ := writeFakeExportFFmpegTool(t, t.TempDir())
+		ctx, cancel := context.WithCancel(context.Background())
+		if cancelled {
+			cancel()
+		}
+		DetectEncodersWithTimeout(ctx, exe, 1)
+		cancel()
+		id, _ := ResolveEncoder("auto", DetectEncoders(context.Background(), exe))
+		if id != "h264_nvenc" {
+			t.Errorf("cancelled=%v retry got %s", cancelled, id)
+		}
+	}
+}
+
+func TestEncoderCancelStopsFallback(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	_, err := tryExportEncoders(ctx, []string{"h264_nvenc", "h264_qsv", "libx264"}, func(string) error {
+		calls++
+		cancel()
+		return fmt.Errorf("stopped")
+	})
+	if err != context.Canceled || calls != 1 {
+		t.Fatalf("calls %d err %v", calls, err)
+	}
+}
+
+func TestTransitionPixels(t *testing.T) {
+	for _, dur := range []int64{400, 40} {
+		clips := []domaineditor.Clip{
+			{Kind: domaineditor.ClipSolid, DurationMs: 400, SolidColor: "#ff0000", TransitionIn: &domaineditor.ClipTransition{Kind: domaineditor.TransitionDipBlack, DurationMs: 160}},
+			{Kind: domaineditor.ClipSolid, StartMs: 400, DurationMs: dur, SolidColor: "#0000ff", Transform: &domaineditor.ClipTransform{Scale: 1, PosX: 1}, TransitionIn: &domaineditor.ClipTransition{Kind: domaineditor.TransitionDissolve, DurationMs: 160}},
+		}
+		plan := buildWindowPlan(timedWindow{EndMs: 400 + dur, Tracks: []domaineditor.Track{{Kind: domaineditor.TrackVideo, Clips: clips}}}, exportSettings{Width: 160, Height: 90, FPS: 25}, "", config.StudioConfig{})
+		file := filepath.Join(t.TempDir(), "frames.rgb")
+		args := []string{"-v", "error", "-filter_complex", plan.FilterScript, "-map", "[vout]", "-pix_fmt", "rgb24", "-f", "rawvideo", file}
+		if strings.Contains(plan.FilterScript, "[aout]") {
+			args = append(args, "-map", "[aout]", "-t", "0.8", "-f", "null", "-")
+		}
+		if b, e := exec.Command("ffmpeg", args...).CombinedOutput(); e != nil {
+			t.Fatalf("%v %s", e, b)
+		}
+		b, e := os.ReadFile(file)
+		if e != nil || len(b) != 160*90*3*int((400+dur)/40) {
+			t.Fatalf("duration %d bytes %d %v", dur, len(b), e)
+		}
+		pixel := func(n, x int) []byte { i := (n*160*90 + 45*160 + x) * 3; return b[i : i+3] }
+		if pixel(0, 120)[0] > 20 || pixel(8, 120)[0] < 200 {
+			t.Errorf("fade %v %v", pixel(0, 120), pixel(8, 120))
+		}
+		if dur == 400 {
+			if pixel(10, 120)[0] < 200 || pixel(12, 120)[0] < 60 || pixel(12, 120)[2] < 60 || pixel(19, 120)[2] < 200 || pixel(19, 20)[2] > 20 {
+				t.Errorf("transition %v %v %v left %v", pixel(10, 120), pixel(12, 120), pixel(19, 120), pixel(19, 20))
+			}
+		} else if pixel(10, 120)[2] < 200 {
+			t.Errorf("single frame %v", pixel(10, 120))
+		}
+	}
+}
+func TestShortRamp(t *testing.T) {
+	cl := domaineditor.Clip{Kind: domaineditor.ClipVideo, MediaPath: "a.mp4", DurationMs: 40, SpeedRamp: &domaineditor.SpeedRamp{Points: []domaineditor.SpeedRampPoint{{TimeRatio: 0, Speed: 1}, {TimeRatio: 1, Speed: 1}}}}
+	p := buildWindowPlan(timedWindow{EndMs: 40, Tracks: []domaineditor.Track{{Kind: domaineditor.TrackVideo, Clips: []domaineditor.Clip{cl}}}}, exportSettings{Width: 160, Height: 90, FPS: 25}, "", config.StudioConfig{})
+	if strings.Count(p.FilterScript, "[0:v]trim") != 1 {
+		t.Fatal("expected one temporal slice")
+	}
+}
+
+func TestFreezePixels(t *testing.T) {
+	cl := domaineditor.Clip{Freeze: true, SourceStartMs: 200, DurationMs: 400}
+	filter := strings.Join(buildClipVideoSpeedSteps("held", 0, cl, 25), ";")
+	b, e := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=25:d=2", "-filter_complex", filter, "-map", "[held]", "-f", "framemd5", "-").CombinedOutput()
+	if e != nil {
+		t.Fatalf("%v %s", e, b)
+	}
+	hashes := map[string]int{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "0,") {
+			hashes[strings.TrimSpace(line[strings.LastIndex(line, ",")+1:])]++
+		}
+	}
+	if len(hashes) != 1 {
+		t.Fatalf("freeze frames %v", hashes)
+	}
+	for _, n := range hashes {
+		if n != 10 {
+			t.Fatalf("expected 10 held frames got %d", n)
+		}
+	}
+}
+func TestCommitKeepsDestination(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.mp4")
+	part := filepath.Join(dir, "part.mp4")
+	if e := os.WriteFile(out, []byte("original"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := commitExportFile(part, out, true); e == nil {
+		t.Fatal("missing input")
+	}
+	got, e := os.ReadFile(out)
+	if e != nil || string(got) != "original" {
+		t.Error("lost destination", e)
+	}
+	if e = os.WriteFile(part, []byte("replacement"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = commitExportFile(part, out, false); e == nil {
+		t.Error("overwrote concurrent output")
 	}
 }

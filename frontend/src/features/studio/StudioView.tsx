@@ -106,6 +106,8 @@ export const StudioView: React.FC = () => {
   const batchProgress = useStudioStore((s) => s.batchProgress);
   const error = useStudioStore((s) => s.error);
   const lastSummary = useStudioStore((s) => s.lastSummary);
+  const showQueue = useStudioStore((s) => s.queueDrawerOpen);
+  const showVersions = useStudioStore((s) => !!s.versionDrawerTarget);
   const enqueueNotice = useStudioStore((s) => s.enqueueNotice);
   const setActiveStage = useStudioStore((s) => s.setActiveStage);
   const setProjectSettingsTab = useStudioStore((s) => s.setProjectSettingsTab);
@@ -681,8 +683,8 @@ export const StudioView: React.FC = () => {
       {deleteTarget && (
         <DeleteProjectDialog project={deleteTarget} onClose={() => setDeleteTarget(null)} />
       )}
-      <StudioQueueCostDrawer />
-      <StudioVersionDrawer />
+      {showQueue && <StudioQueueCostDrawer />}
+      {showVersions && <StudioVersionDrawer />}
       <StudioGridSplitterModal />
       <StudioMaskEditorModal />
       <StudioPreflightDialog />

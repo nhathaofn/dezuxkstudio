@@ -1,0 +1,49 @@
+C:\Users\PC\AppData\Local\Temp\dz-build-675f00ef-a728-402a-972f-ca37c2219d25
+task: Task "version:sync" is up to date
+task: [generate] go run ./cmd/contractgen
+contractgen: wrote frontend\src\contracts\generated.ts (124 actions, 19 events)
+task: [build] wails build -clean -skipbindings -trimpath  -ldflags "-s -w -X 'app/internal/buildinfo.Version=0.0.0-dev' -X 'app/internal/buildinfo.Commit=12294a0' -X 'app/internal/buildinfo.BuildDate=2026-12-23T07:06:37Z' -X 'app/internal/buildinfo.UpdateFeedURL=https://api.github.com/repos/nhathaofn/dezuxkstudio/releases/latest'" -o "DezuxkStudio-0.0.0-dev.exe"
+[0;92mWails CLI[0m [0;31mv2.17.0[0m
+
+
+# Build Options
+
+Platform(s)        | windows/amd64                                                                                                                                                                                                                                                          
+Compiler           | C:\Program Files\Go\bin\go.exe                                                                                                                                                                                                                                         
+Skip Bindings      | true                                                                                                                                                                                                                                                                   
+Build Mode         | production                                                                                                                                                                                                                                                             
+Devtools           | false                                                                                                                                                                                                                                                                  
+Frontend Directory | C:\Users\PC\AppData\Local\Temp\dz-build-675f00ef-a728-402a-972f-ca37c2219d25\frontend                                                                                                                                                                                  
+Obfuscated         | false                                                                                                                                                                                                                                                                  
+Install Scope      | machine                                                                                                                                                                                                                                                                
+Skip Frontend      | false                                                                                                                                                                                                                                                                  
+Compress           | false                                                                                                                                                                                                                                                                  
+Package            | true                                                                                                                                                                                                                                                                   
+Clean Bin Dir      | true                                                                                                                                                                                                                                                                   
+LDFlags            | -s -w -X 'app/internal/buildinfo.Version=0.0.0-dev' -X 'app/internal/buildinfo.Commit=12294a0' -X 'app/internal/buildinfo.BuildDate=2026-12-23T07:06:37Z' -X 'app/internal/buildinfo.UpdateFeedURL=https://api.github.com/repos/nhathaofn/dezuxkstudio/releases/latest'
+Tags               | []                                                                                                                                                                                                                                                                     
+Race Detector      | false                                                                                                                                                                                                                                                                  
+Output File        | DezuxkStudio-0.0.0-dev.exe                                                                                                                                                                                                                                             
+
+
+# Building target: windows/amd64
+
+  • Installing frontend dependencies: Done.
+  • Compiling frontend: Done.
+  • Generating application assets: Done.
+  • Compiling application: Done.
+ INFO  Wails is now using the new Go WebView2Loader. If you encounter any issues with it, please report them to https://github.com/wailsapp/wails/issues/2004. You could also use the old legacy loader with `-tags native_webview2loader`, but keep in mind this will be deprecated in the near future.
+Built 'C:\Users\PC\AppData\Local\Temp\dz-build-675f00ef-a728-402a-972f-ca37c2219d25\build\bin\DezuxkStudio-0.0.0-dev.exe' in 58.603s.
+
+ ♥   If Wails is useful to you or your company, please consider sponsoring the project:
+https://github.com/sponsors/leaanthony
+Desktop exit 0
+task: [build:server] go build -trimpath -ldflags "-s -w -X 'app/internal/buildinfo.Version=0.0.0-dev' -X 'app/internal/buildinfo.Commit=12294a0' -X 'app/internal/buildinfo.BuildDate=2026-12-23T07:07:43Z' -X 'app/internal/buildinfo.UpdateFeedURL=https://api.github.com/repos/nhathaofn/dezuxkstudio/releases/latest'" -o "bin/DezuxkStudio-server-0.0.0-dev.exe" ./cmd/server
+Server exit 0
+
+Name                                Length
+----                                ------
+DezuxkStudio-0.0.0-dev.exe        41148928
+DezuxkStudio-server-0.0.0-dev.exe 23797760
+
+

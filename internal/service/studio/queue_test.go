@@ -24,6 +24,7 @@ import (
 	"app/internal/engine"
 	studiosvc "app/internal/service/studio"
 	"app/internal/storage/sqlite"
+	"app/internal/tools/watermark"
 )
 
 type crashTestVideoDriver struct {
@@ -796,6 +797,9 @@ func (w *allNodeStubWorkflow) RunNode(_ context.Context, nodeType string, raw js
 		_ = os.WriteFile(p, []byte("MP4DUB"), 0o600)
 		return contracts.TTSDubMuxOutput{Path: p, AudioPath: p, AssetID: "dub-1"}, nil
 	case contracts.NodeTypeVideoWMRemove:
+		if err := engine.ValidateNodeInput(watermark.NewVideoNode(watermark.Options{}).Spec(), raw); err != nil {
+			return nil, err
+		}
 		p := filepath.Join(w.outDir, "clean.mp4")
 		_ = os.WriteFile(p, []byte("MP4CLEAN"), 0o600)
 		return contracts.VideoWatermarkRemoveOutput{Path: p, AssetID: "wm-1"}, nil
@@ -938,6 +942,9 @@ func TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds(t *testing.T) {
 	})
 	if err != nil || retried.Job == nil || retried.Job.Status != domainstudio.JobPolling {
 		t.Fatalf("expected approved Retry to resume polling, got %+v err=%v", retried, err)
+	}
+	if retried.Job.StartedAt <= pollJob.StartedAt {
+		t.Error("retry retained expired start")
 	}
 	// Cancel before running the 6 processing stages
 	_, _ = svc.ControlQueue(ctx, contracts.StudioQueueControlPayload{Action: contracts.QueueActionCancel, JobID: pollJob.ID})

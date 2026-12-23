@@ -18,6 +18,7 @@ import (
 	"app/internal/apperr"
 	"app/internal/config"
 	domaineditor "app/internal/domain/editor"
+	"app/internal/engine"
 	"app/internal/fsutil"
 	"app/internal/runner"
 	"app/internal/safego"
@@ -71,13 +72,91 @@ type cacheJob struct {
 	MediaItem  domaineditor.MediaItem
 }
 
+type cacheKey struct{ project, media, path string }
+
+func (j cacheJob) key() cacheKey { return cacheKey{j.ProjectID, j.MediaItem.ID, j.MediaItem.MediaPath} }
+
 type mediaCachePool struct {
-	svc    *Service
-	queue  chan cacheJob
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-	once   sync.Once
+	pending map[cacheKey]bool
+	mu      sync.Mutex
+	active  map[string]*cacheActivity
+	svc     *Service
+	queue   chan cacheJob
+	ctx     context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+	once    sync.Once
+}
+
+type cacheActivity struct {
+	deleting bool
+	jobs     map[chan struct{}]context.CancelFunc
+}
+
+func (p *mediaCachePool) activity(id string) *cacheActivity {
+	if p.active == nil {
+		p.active = make(map[string]*cacheActivity)
+	}
+	if p.active[id] == nil {
+		p.active[id] = &cacheActivity{jobs: make(map[chan struct{}]context.CancelFunc)}
+	}
+	return p.active[id]
+}
+
+func (p *mediaCachePool) register(ctx context.Context, id string) (context.Context, func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a := p.activity(id)
+	if a.deleting {
+		return ctx, nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	a.jobs[done] = cancel
+	return ctx, func() {
+		cancel()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		delete(a.jobs, done)
+		close(done)
+		if !a.deleting && len(a.jobs) == 0 {
+			delete(p.active, id)
+		}
+	}
+}
+
+// Drain before taking the document lock, which a finishing worker may need.
+func (p *mediaCachePool) pause(ctx context.Context, id string) (func(), error) {
+	p.mu.Lock()
+	a := p.activity(id)
+	if a.deleting {
+		p.mu.Unlock()
+		return nil, apperr.Unavailable("project deletion in progress")
+	}
+	a.deleting = true
+	var pending []chan struct{}
+	for done, cancel := range a.jobs {
+		cancel()
+		pending = append(pending, done)
+	}
+	p.mu.Unlock()
+	resume := func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		a.deleting = false
+		if len(a.jobs) == 0 {
+			delete(p.active, id)
+		}
+	}
+	for _, done := range pending {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			resume()
+			return nil, ctx.Err()
+		}
+	}
+	return resume, nil
 }
 
 func newMediaCachePool(svc *Service) *mediaCachePool {
@@ -113,8 +192,17 @@ func (p *mediaCachePool) Enqueue(job cacheJob) {
 		return
 	default:
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pending == nil {
+		p.pending = make(map[cacheKey]bool)
+	}
+	if p.pending[job.key()] {
+		return
+	}
 	select {
 	case p.queue <- job:
+		p.pending[job.key()] = true
 	default:
 		if p.svc.log != nil {
 			p.svc.log.WarnContext(p.ctx, "editor: media cache queue full, dropping background job", "project_id", job.ProjectID, "media_id", job.MediaItem.ID)
@@ -136,12 +224,24 @@ func (p *mediaCachePool) runWorker() {
 			return
 		case job := <-p.queue:
 			p.processJob(p.ctx, job)
+			p.mu.Lock()
+			delete(p.pending, job.key())
+			p.mu.Unlock()
 		}
 	}
 }
 
 func (p *mediaCachePool) processJob(ctx context.Context, job cacheJob) {
 	if job.MediaItem.Kind != domaineditor.ClipVideo && job.MediaItem.Kind != domaineditor.ClipAudio {
+		return
+	}
+	ctx, finish := p.register(ctx, job.ProjectID)
+	if finish == nil {
+		return
+	}
+	defer finish()
+	rec, err := p.svc.repo.GetProject(ctx, job.ProjectID)
+	if err != nil || rec.ID != job.ProjectID || filepath.Clean(rec.RootDir) != filepath.Clean(job.ProjectDir) {
 		return
 	}
 	guardCtx := p.svc.withFileGuard(ctx)
@@ -176,6 +276,7 @@ func (p *mediaCachePool) processJob(ctx context.Context, job cacheJob) {
 		VideoCodec:  job.MediaItem.VideoCodec,
 		AudioCodec:  job.MediaItem.AudioCodec,
 	}
+	meta.Probed = meta.DurationSec > 0 && ((job.MediaItem.Kind == domaineditor.ClipVideo && meta.VideoCodec != "" && meta.Width > 0 && meta.Height > 0 && (!meta.HasAudio || meta.AudioCodec != "")) || (job.MediaItem.Kind == domaineditor.ClipAudio && meta.AudioCodec != ""))
 	if !meta.Probed && ffprobeExe != "" {
 		probeCtx, cancel := context.WithTimeout(guardCtx, p.svc.editorCfg.FFprobeTimeout)
 		probed, pErr := mediautil.ProbeFile(probeCtx, ffprobeExe, srcPath)
@@ -257,6 +358,9 @@ func (p *mediaCachePool) ensureWaveformCache(ctx context.Context, ffmpegExe, pro
 	cfg := p.svc.editorCfg
 	fileName := hash + ".peaks.json"
 	outAbs := filepath.Join(filepath.Clean(projectDir), "cache", string(CacheWaveforms), fileName)
+	if err := engine.CheckFile(ctx, outAbs, true); err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(outAbs); err == nil {
 		return fileName, nil
 	}
@@ -285,14 +389,14 @@ func (p *mediaCachePool) ensureWaveformCache(ctx context.Context, ffmpegExe, pro
 		return "", err
 	}
 
-	rawBytes, err := os.ReadFile(rawPath)
-	if err != nil || len(rawBytes) < 4 {
+	peaks, samples, err := readWaveform(ctx, rawPath, cfg.WaveformMaxBuckets)
+	if err != nil || samples == 0 {
 		return "", err
 	}
-	peaks := downsampleF32Peaks(rawBytes, cfg.WaveformMaxBuckets)
+
 	durMs := int64(math.Round(meta.DurationSec * 1000.0))
 	if durMs <= 0 {
-		durMs = int64(float64(len(rawBytes)/4) / float64(cfg.WaveformSampleRateHz) * 1000.0)
+		durMs = int64(float64(samples) / float64(cfg.WaveformSampleRateHz) * 1000.0)
 	}
 	payload, err := json.Marshal(waveformFile{
 		Peaks:      peaks,
@@ -335,6 +439,9 @@ func (p *mediaCachePool) ensureFilmstripCache(ctx context.Context, ffmpegExe, pr
 
 	fileName := fmt.Sprintf("%s_%dx%d_v2_strip.jpg", hash, cols, rows)
 	outAbs := filepath.Join(filepath.Clean(projectDir), "cache", string(CacheFilmstrips), fileName)
+	if err := engine.CheckFile(ctx, outAbs, true); err != nil {
+		return "", 0, 0, err
+	}
 	if _, err := os.Stat(outAbs); err == nil {
 		return fileName, cols, rows, nil
 	}
@@ -366,7 +473,7 @@ func (p *mediaCachePool) ensureFilmstripCache(ctx context.Context, ffmpegExe, pr
 	if err != nil {
 		return "", 0, 0, err
 	}
-	if err := copyFileAtomic(partPath, outAbs); err != nil {
+	if err := fsutil.PublishTemp(partPath, outAbs); err != nil {
 		return "", 0, 0, err
 	}
 	return fileName, cols, rows, nil
@@ -376,6 +483,9 @@ func (p *mediaCachePool) ensureProxyCache(ctx context.Context, ffmpegExe, projec
 	cfg := p.svc.editorCfg
 	fileName := hash + "_preview.mp4"
 	outAbs := filepath.Join(filepath.Clean(projectDir), "cache", string(CacheProxies), fileName)
+	if err := engine.CheckFile(ctx, outAbs, true); err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(outAbs); err == nil {
 		return fileName, nil
 	}
@@ -420,22 +530,10 @@ func (p *mediaCachePool) ensureProxyCache(ctx context.Context, ffmpegExe, projec
 	if _, err := runner.RunWithOptions(runCtx, ffmpegExe, args, runner.RunOptions{}); err != nil {
 		return "", err
 	}
-	if err := copyFileAtomic(partPath, outAbs); err != nil {
+	if err := fsutil.PublishTemp(partPath, outAbs); err != nil {
 		return "", err
 	}
 	return fileName, nil
-}
-
-func copyFileAtomic(srcPath, dstPath string) error {
-	f, err := os.Open(srcPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	return fsutil.WriteAtomic(dstPath, 0o644, func(w io.Writer) error {
-		_, err := io.Copy(w, f)
-		return err
-	})
 }
 
 // needsProxyOrRemux decides if Windows WebView2 needs a remuxed or 720p proxy MP4 for smooth playback.
@@ -458,39 +556,48 @@ func needsProxyOrRemux(ext string, meta mediautil.FFprobeResult) bool {
 	}
 }
 
-func downsampleF32Peaks(raw []byte, maxBuckets int) []float64 {
-	totalSamples := len(raw) / 4
-	if totalSamples == 0 {
-		return []float64{}
+func readWaveform(ctx context.Context, path string, maxBuckets int) ([]float64, int, error) {
+	f, e := os.Open(path)
+	if e != nil {
+		return nil, 0, e
 	}
-	buckets := minIntCache(maxBuckets, totalSamples)
-	if buckets < 1 {
-		buckets = 1
+	defer f.Close()
+	info, e := f.Stat()
+	if e != nil {
+		return nil, 0, e
 	}
+	n := int(info.Size() / 4)
+	if n == 0 {
+		return nil, 0, nil
+	}
+	buckets := max(1, min(maxBuckets, n))
 	peaks := make([]float64, buckets)
+	buf := make([]byte, 64<<10)
+	b := 0
+	end := n / buckets
+	for start := 0; start < n; {
+		if e := ctx.Err(); e != nil {
+			return nil, 0, e
+		}
+		count := min(n-start, len(buf)/4)
+		if _, e = io.ReadFull(f, buf[:count*4]); e != nil {
+			return nil, 0, e
+		}
+		for i := range count {
+			if start+i >= end {
+				b++
+				end = (b + 1) * n / buckets
+			}
+			v := math.Abs(float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[i*4:]))))
+			if v > peaks[b] && !math.IsInf(v, 0) {
+				peaks[b] = v
+			}
+		}
+		start += count
+	}
 	globalMax := 0.0
-	for b := 0; b < buckets; b++ {
-		s0 := b * totalSamples / buckets
-		s1 := (b + 1) * totalSamples / buckets
-		if s1 <= s0 {
-			s1 = s0 + 1
-		}
-		var maxAbs float64
-		for i := s0; i < s1 && i < totalSamples; i++ {
-			bits := binary.LittleEndian.Uint32(raw[i*4 : i*4+4])
-			val := float64(math.Float32frombits(bits))
-			if math.IsNaN(val) || math.IsInf(val, 0) {
-				continue
-			}
-			av := math.Abs(val)
-			if av > maxAbs {
-				maxAbs = av
-			}
-		}
-		peaks[b] = maxAbs
-		if maxAbs > globalMax {
-			globalMax = maxAbs
-		}
+	for _, v := range peaks {
+		globalMax = max(globalMax, v)
 	}
 	if globalMax > 0.0001 {
 		scale := 1.0
@@ -505,7 +612,7 @@ func downsampleF32Peaks(raw []byte, maxBuckets int) []float64 {
 			peaks[i] = math.Round(v*1000) / 1000
 		}
 	}
-	return peaks
+	return peaks, n, nil
 }
 
 func computeMediaHash(absPath string, size, mtimeNano int64) string {
@@ -579,7 +686,7 @@ func (s *Service) SignCacheURL(projectID string, kind CacheKind, fileName string
 	if ttl <= 0 {
 		ttl = config.Default(config.ModeDesktop).Editor.CacheTicketTTL
 	}
-	ticket, err := s.signer.SignTicket(assetKey, security.PurposePreview, ttl)
+	ticket, err := s.signer.SignTicket(assetKey, security.PurposeEditorCache, ttl)
 	if err != nil {
 		return "", apperr.Wrap(apperr.CodeInternal, "sign cache ticket", err)
 	}
@@ -599,7 +706,7 @@ func (s *Service) ResolveCacheFile(ctx context.Context, projectID, kindStr, file
 		return "", "", err
 	}
 	assetKey := cacheAssetKey(pid, kind, cleanName)
-	if _, err := s.signer.VerifyTicket(ticket, assetKey, security.PurposePreview); err != nil {
+	if _, err := s.signer.VerifyTicket(ticket, assetKey, security.PurposeEditorCache); err != nil {
 		return "", "", apperr.New(apperr.CodeUnauthorized, "invalid or expired editor cache ticket")
 	}
 	rec, err := s.repo.GetProject(ctx, pid)
@@ -697,12 +804,15 @@ func (s *Service) buildSignedCacheURLs(projectID string, items []domaineditor.Me
 	return out
 }
 
-func saveAnalysisJSON(projectDir, fileName string, v any) error {
+func saveAnalysisJSON(ctx context.Context, projectDir, fileName string, v any) error {
 	cleanName := filepath.Base(strings.TrimSpace(fileName))
 	if cleanName == "" || cleanName == "." || cleanName != strings.TrimSpace(fileName) || strings.Contains(cleanName, "..") {
 		return apperr.Validation("invalid analysis cache filename")
 	}
 	outAbs := filepath.Join(filepath.Clean(projectDir), "cache", string(CacheAnalysis), cleanName)
+	if err := engine.CheckFile(ctx, outAbs, true); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(outAbs), 0o755); err != nil {
 		return apperr.Wrap(apperr.CodeInternal, "create analysis cache dir", err)
 	}
@@ -716,12 +826,15 @@ func saveAnalysisJSON(projectDir, fileName string, v any) error {
 	return nil
 }
 
-func readAnalysisJSON[T any](projectDir, fileName string) (*T, error) {
+func readAnalysisJSON[T any](ctx context.Context, projectDir, fileName string) (*T, error) {
 	cleanName := filepath.Base(strings.TrimSpace(fileName))
 	if cleanName == "" || cleanName == "." || cleanName != strings.TrimSpace(fileName) || strings.Contains(cleanName, "..") {
 		return nil, apperr.Validation("invalid analysis cache filename")
 	}
 	inAbs := filepath.Join(filepath.Clean(projectDir), "cache", string(CacheAnalysis), cleanName)
+	if err := engine.CheckFile(ctx, inAbs, false); err != nil {
+		return nil, err
+	}
 	raw, err := os.ReadFile(inAbs)
 	if err != nil {
 		return nil, err

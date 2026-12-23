@@ -198,7 +198,7 @@ export const ContextInspector: React.FC = () => {
                     )
                   }
                 />
-                <div className="editor-btn-row">
+                <div className="editor-inspector__btn-row">
                   <Button
                     variant="ghost"
                     size="xs"
@@ -232,7 +232,7 @@ export const ContextInspector: React.FC = () => {
             )}
 
             <div className="editor-inspector__section">
-              <div className="editor-btn-row">
+              <div className="editor-inspector__btn-row">
                 <Button
                   variant="ghost"
                   size="xs"

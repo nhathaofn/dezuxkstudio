@@ -1,0 +1,9 @@
+=== RUN   TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping
+--- PASS: TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping (0.92s)
+=== RUN   TestAnalysisDuringEdit
+    service_phase23_test.go:758: unrelated edit lost analysis ERR_CONFLICT: project revision conflict: expected 2, actual 3
+    service_phase23_test.go:755: wrote cache for removed item <nil>
+--- FAIL: TestAnalysisDuringEdit (1.52s)
+FAIL
+FAIL	app/internal/service/editor	5.183s
+FAIL

@@ -1,0 +1,20 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/EditorWorkspace.dom.test.tsx --silent=false -t profiles clock
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+stdout | src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > profiles clock subscriptions during playback and paused edits
+static { inspector: 0, gizmo: 0 } { inspector: 0, gizmo: 0 }
+keyframed { inspector: 30, gizmo: 0 } { inspector: 46.79169999999226, gizmo: 0 }
+paused { inspector: 30, gizmo: 30 } { inspector: 33.70060000000058, gizmo: 2.4002999999968324 }
+disabled { inspector: 30, gizmo: 0 } { inspector: 28.313999999994167, gizmo: 0 }
+no-selection { inspector: 0, gizmo: 0 } { inspector: 0, gizmo: 0 }
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 16 skipped (17)
+   Start at  14:21:37
+   Duration  1.73s (environment 50%, import 27%, tests 14%, transform 9%)
+

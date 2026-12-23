@@ -48,7 +48,7 @@ func (c *Config) Validate() error {
 			add("server.enable_broadcast requires server.auth_token")
 		}
 		for _, o := range c.Server.AllowedOrigins {
-			if o == "*" && (c.Mode == ModeDesktop || (c.Mode == ModeServer && c.Server.AuthToken == "")) {
+			if strings.Contains(strings.TrimSuffix(strings.TrimSpace(o), ":*"), "*") && (c.Mode == ModeDesktop || (c.Mode == ModeServer && c.Server.AuthToken == "")) {
 				add("server.allowed_origins must not contain \"*\" in %s mode without auth_token", c.Mode)
 			}
 		}
@@ -349,6 +349,18 @@ func (c *Config) Validate() error {
 		}
 		if c.Studio.GridSplitMaxCount < 1 || c.Studio.GridSplitMaxCount > 32 {
 			add("studio.grid_split_max_count must be between 1 and 32, got %d", c.Studio.GridSplitMaxCount)
+		}
+		for field, value := range map[string]float64{
+			"extract_frame_eof_offset_sec":  c.Studio.ExtractFrameEOFOffsetSec,
+			"extract_frame_end_pad_sec":     c.Studio.ExtractFrameEndPadSec,
+			"extract_frame_last_pad_sec":    c.Studio.ExtractFrameLastPadSec,
+			"silence_detect_min_sec":        c.Studio.SilenceDetectMinSec,
+			"timeline_audio_duck_threshold": c.Studio.TimelineAudioDuckThreshold,
+			"timeline_audio_duck_orig_vol":  c.Studio.TimelineAudioDuckOrigVol,
+		} {
+			if math.IsNaN(value) || math.IsInf(value, 0) {
+				add("studio.%s must be finite", field)
+			}
 		}
 		if c.Studio.ExtractFrameDefaultCount > c.Studio.ExtractFrameMaxCount {
 			add("studio.extract_frame_default_count must be <= studio.extract_frame_max_count")

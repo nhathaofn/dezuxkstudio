@@ -1,0 +1,18 @@
+=== RUN   TestCommandRunsScriptsWithArgs
+--- PASS: TestCommandRunsScriptsWithArgs (0.04s)
+=== RUN   TestKillTreeStopsDescendants
+--- PASS: TestKillTreeStopsDescendants (0.43s)
+=== RUN   TestCommandEscapesMetacharsAndStartRelease
+--- PASS: TestCommandEscapesMetacharsAndStartRelease (0.07s)
+PASS
+ok  	app/internal/proc	3.387s
+=== RUN   TestACPProcessTree
+=== RUN   TestACPProcessTree/exit
+=== RUN   TestACPProcessTree/cancel
+=== RUN   TestACPProcessTree/close
+--- PASS: TestACPProcessTree (1.32s)
+    --- PASS: TestACPProcessTree/exit (1.11s)
+    --- PASS: TestACPProcessTree/cancel (0.11s)
+    --- PASS: TestACPProcessTree/close (0.11s)
+PASS
+ok  	app/internal/service/agent	5.515s

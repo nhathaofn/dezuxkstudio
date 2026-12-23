@@ -1,0 +1,25 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ Test Files  15 passed (15)
+      Tests  84 passed (84)
+   Start at  11:46:22
+   Duration  3.15s (environment 66%, tests 16%, import 12%, transform 5%, worker 1%)
+

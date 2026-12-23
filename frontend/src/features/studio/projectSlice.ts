@@ -1,3 +1,4 @@
+import { cancelEpisodeRefresh } from "./stageSlice";
 import { Actions } from "../../contracts/generated";
 import { rtClient, toActionError } from "../../lib/rtClient";
 import { normalizeEpisodeDetail, normalizeProjectDetail } from "./studioFormatters";
@@ -34,6 +35,7 @@ export function createProjectSlice(
     setProjectSettingsTab: (open) => set({ projectSettingsTab: open }),
 
     closeProject: () => {
+      cancelEpisodeRefresh();
       projectReqSeq += 1;
       episodeReqSeq += 1;
       set({
@@ -60,13 +62,15 @@ export function createProjectSlice(
 
     clearEnqueueNotice: () => set({ enqueueNotice: null }),
 
-    clearTransientState: () =>
+    clearTransientState: () => {
+      cancelEpisodeRefresh();
       set({
         saving: false,
         runningStage: null,
         actionProgress: null,
         batchProgress: null,
-      }),
+      });
+    },
 
     resyncAfterReconnect: async () => {
       const pid = get().activeProjectId;
@@ -279,6 +283,7 @@ export function createProjectSlice(
       const seq = ++episodeReqSeq;
       const prevEpId = get().activeEpisodeId;
       const switchingEpisode = prevEpId !== episodeId;
+      if (switchingEpisode) cancelEpisodeRefresh();
       const silent = Boolean(opts?.silent && !switchingEpisode && get().episodeDetail);
 
       set({
@@ -289,6 +294,13 @@ export function createProjectSlice(
         activeEpisodeId: episodeId,
         ...(switchingEpisode
           ? {
+              jobs: [],
+              costSummary: null,
+              runningStage: null,
+              actionProgress: null,
+              batchProgress: null,
+              saving: false,
+              pendingPreflight: null,
               probeMap: {},
             }
           : {}),

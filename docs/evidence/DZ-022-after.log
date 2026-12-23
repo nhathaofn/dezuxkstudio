@@ -1,0 +1,13 @@
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+
+ Test Files  3 passed (3)
+      Tests  29 passed (29)
+   Start at  13:34:01
+   Duration  674ms (tests 43%, import 43%, transform 12%, worker 2%)
+
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+

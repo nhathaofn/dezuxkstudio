@@ -1,0 +1,23 @@
+=== RUN   TestLocalClientBursts
+    burst_test.go:57: ack=720 errors=0 p50=3.2624ms p95=4.6598ms goroutines=3/30/3 clients=0
+--- PASS: TestLocalClientBursts (0.21s)
+=== RUN   TestConcurrencyLimit
+--- PASS: TestConcurrencyLimit (0.21s)
+=== RUN   TestCloseDisconnectsAndCancels
+--- PASS: TestCloseDisconnectsAndCancels (0.01s)
+=== RUN   TestLocalClientBursts
+    burst_test.go:57: ack=720 errors=0 p50=3.4089ms p95=4.765ms goroutines=3/29/3 clients=0
+--- PASS: TestLocalClientBursts (0.21s)
+=== RUN   TestConcurrencyLimit
+--- PASS: TestConcurrencyLimit (0.21s)
+=== RUN   TestCloseDisconnectsAndCancels
+--- PASS: TestCloseDisconnectsAndCancels (0.01s)
+=== RUN   TestLocalClientBursts
+    burst_test.go:57: ack=720 errors=0 p50=3.6027ms p95=5.188ms goroutines=3/30/3 clients=0
+--- PASS: TestLocalClientBursts (0.21s)
+=== RUN   TestConcurrencyLimit
+--- PASS: TestConcurrencyLimit (0.21s)
+=== RUN   TestCloseDisconnectsAndCancels
+--- PASS: TestCloseDisconnectsAndCancels (0.01s)
+PASS
+ok  	app/internal/realtime	6.523s

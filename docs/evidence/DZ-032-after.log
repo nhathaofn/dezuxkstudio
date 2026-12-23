@@ -1,0 +1,26 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/videoPool.test.ts src/features/editor/components/usePreviewPlayback.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  13:52:26
+   Duration  1.21s (environment 81%, import 11%, transform 4%, tests 3%)
+

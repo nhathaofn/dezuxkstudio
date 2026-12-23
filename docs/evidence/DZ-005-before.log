@@ -1,0 +1,9 @@
+=== RUN   TestEpisodeAssetPreservationAndCleanVideo
+    service_test.go:617: episode 3fd67861-0a25-4b6d-ad47-29c60f594305 lost assets: [{9763b405-8a07-49cb-a4a1-6f7097aa02d6 f6c2fbbe-5eb3-4cb6-86f3-18476755bd92 character Minh @Minh Courier 3-view turnaround of @Minh      1798001549782}] <nil>
+    service_test.go:617: episode f00cb1aa-3aa2-4ecf-a4f8-e28319075122 lost assets: [{9763b405-8a07-49cb-a4a1-6f7097aa02d6 f6c2fbbe-5eb3-4cb6-86f3-18476755bd92 character Minh @Minh Courier 3-view turnaround of @Minh      1798001549782}] <nil>
+    service_test.go:623: asset @First changed: ERR_NOT_FOUND: Studio asset not found
+    service_test.go:646: clean version not applied: <nil>
+--- FAIL: TestEpisodeAssetPreservationAndCleanVideo (0.39s)
+FAIL
+FAIL	app/internal/service/studio	1.777s
+FAIL

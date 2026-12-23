@@ -115,6 +115,7 @@ export class RealtimeClient {
       const baseTimeout = isLongAction(action) ? this.longActionTimeoutMs : this.actionTimeoutMs;
       const timeoutMs = (opts.timeoutMs ?? baseTimeout) + appConfig.clientTimeoutGraceMs;
 
+      const serialized = JSON.stringify({ type: "action", id, action, payload });
       this.pending.add(
         id,
         timeoutMs,
@@ -132,7 +133,7 @@ export class RealtimeClient {
         cancelRemote
       );
 
-      if (!this.conn.send(JSON.stringify({ type: "action", id, action, payload }))) {
+      if (!this.conn.send(serialized)) {
         this.pending.reject(
           id,
           new ActionError(ClientErrorCodes.NOT_CONNECTED, "not connected to the server")

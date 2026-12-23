@@ -192,6 +192,12 @@ func (s *Service) saveOutput(ctx context.Context, kind domainmedia.Kind, outputD
 func (s *Service) saveMediaOutput(ctx context.Context, kind domainmedia.Kind, outputDir, prefix, fallbackExt string, out mediaOutput, t targetSpec) (domainmedia.Result, error) {
 	defer out.cleanup()
 
+	if err := ctx.Err(); err != nil {
+		return domainmedia.Result{}, apperr.From(err)
+	}
+	if kind == domainmedia.KindVideo && out.filePath == "" && len(out.data) == 0 {
+		return domainmedia.Result{}, apperr.Unavailable("Provider returned empty video")
+	}
 	mimeType := out.mimeType
 	if mimeType == "" || mimeType == "application/octet-stream" {
 		if kind == domainmedia.KindImage {
@@ -241,14 +247,31 @@ func (s *Service) saveMediaOutput(ctx context.Context, kind domainmedia.Kind, ou
 			return domainmedia.Result{}, apperr.Wrap(apperr.CodeUnavailable, "Failed inspecting downloaded media output", err)
 		}
 		sizeBytes = info.Size()
-		if err := fsutil.WriteAtomic(fullPath, 0o600, func(w io.Writer) error {
+		if kind == domainmedia.KindVideo && sizeBytes == 0 {
+			return domainmedia.Result{}, apperr.Unavailable("Provider returned empty video")
+		}
+		if err := ctx.Err(); err != nil {
+			return domainmedia.Result{}, apperr.From(err)
+		}
+		// A move avoids copying the download on the same volume.
+		if moveErr := fsutil.PublishNew(out.filePath, fullPath); moveErr == nil {
+			out.filePath = ""
+		} else if os.IsExist(moveErr) {
+			return domainmedia.Result{}, moveErr
+		} else if err := fsutil.WriteAtomic(fullPath, 0o600, func(w io.Writer) error {
 			src, err := os.Open(out.filePath)
 			if err != nil {
 				return err
 			}
 			defer src.Close()
-			_, err = io.Copy(w, src)
-			return err
+			n, err := io.Copy(w, src)
+			if err != nil {
+				return err
+			}
+			if n != sizeBytes {
+				return io.ErrUnexpectedEOF
+			}
+			return ctx.Err()
 		}); err != nil {
 			return domainmedia.Result{}, apperr.Wrap(apperr.CodeUnavailable, "Failed writing generated media output", err)
 		}
@@ -271,7 +294,7 @@ func (s *Service) saveMediaOutput(ctx context.Context, kind domainmedia.Kind, ou
 		}
 		regRoot := mediaDir
 		if strings.TrimSpace(outputDir) != "" {
-			regRoot = outputDir
+			regRoot = dir
 		}
 		if regRoot == "" {
 			regRoot = dir

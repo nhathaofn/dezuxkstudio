@@ -1,5 +1,7 @@
+import { safeRevokeObjectURL } from "../../lib/objectURL";
+import { RouterNavigateBridge } from "../../components/RouterNavigateBridge";
 import React, { useEffect, useRef, useState } from "react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { useInRouterContext } from "react-router-dom";
 import {
   Bot,
   FileAudio,
@@ -27,31 +29,12 @@ import { isMessageKey, useT } from "../../lib/i18n";
 import { askAgentAboutMediaAsset } from "../agent/screenContext";
 import { useMediaLibraryStore } from "./useMediaLibraryStore";
 
-function safeRevokeObjectURL(url: string | null | undefined): void {
-  if (!url || typeof URL === "undefined" || typeof URL.revokeObjectURL !== "function") return;
-  try {
-    URL.revokeObjectURL(url);
-  } catch (_err) {
-    void _err;
-  }
-}
-
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
-
-const RouterNavigateBridge: React.FC<{
-  navRef: React.MutableRefObject<((path: string, opts?: { state?: unknown }) => void) | null>;
-}> = ({ navRef }) => {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navRef.current = navigate;
-  }, [navigate, navRef]);
-  return null;
-};
 
 const MediaAssetPreview: React.FC<{
   asset: MediaAssetItem;
@@ -251,8 +234,8 @@ export const MediaLibraryDrawer: React.FC = () => {
             size="sm"
             iconOnly
             onClick={closeDrawer}
-            title={t("tools.cancel")}
-            aria-label={t("tools.cancel")}
+            title={t("dialog.close")}
+            aria-label={t("dialog.close")}
           >
             <X size={14} />
           </Button>

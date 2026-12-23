@@ -23,6 +23,7 @@ import {
   computeClipFadeAlpha,
   evaluateClipOpacity,
   evaluateClipTransform,
+  mapTimelineOffsetToSourceMs,
   evaluateSpeedMultiplier,
   resolveActiveCaptionAtTime,
   resolveEffectiveGrade,
@@ -248,6 +249,10 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
             mergedClip.start_ms - prevEnd >= -50 &&
             mergedClip.start_ms - prevEnd <= 50
           ) {
+            const prevTime = Math.max(0, prevClip.duration_ms - 1);
+            const prevSourceTime = mapTimelineOffsetToSourceMs(prevClip, prevTime);
+            const prevLut = prevClip.grade?.lut_path;
+            if (prevLut && !s.lutCache[prevLut]) s.ensureLUTLoaded(prevLut);
             const prevVid = pool.getVideo(prevClip.id);
             const prevImg = pool.getImage(prevClip.id);
             const prevMediaItem = prevClip.media_id
@@ -264,7 +269,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
                 ? pool.resolveVideoDrawSource(
                     prevClip,
                     prevVid,
-                    Math.max(0, prevClip.source_dur_ms || prevClip.duration_ms),
+                    prevSourceTime,
                     resolvedPrevStrip,
                     prevMediaItem?.filmstrip_cols,
                     prevMediaItem?.filmstrip_rows,
@@ -278,6 +283,9 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
               kind: mergedClip.transition_in.kind,
               progress: Math.max(0, Math.min(1, clipTimeMs / mergedClip.transition_in.duration_ms)),
               fromSource: prevResolved?.source ?? null,
+              fromTransform: evaluateClipTransform(prevClip, prevTime),
+              fromGrade: resolveEffectiveGrade(prevClip.grade),
+              fromLut3D: prevLut ? s.lutCache[prevLut] : null,
               fromWidth: prevResolved?.width,
               fromHeight: prevResolved?.height,
             };
@@ -329,7 +337,7 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
               vid.playbackRate = clampedRate;
             }
             if (s.playing && s.shuttleRate > 0 && !mergedClip.freeze && !mergedClip.reversed) {
-              if (!vid.seeking && Math.abs(vid.currentTime - targetSec) > 0.2) {
+              if (!vid.seeking && Math.abs(vid.currentTime - targetSec) > 0.06) {
                 pool.seekVideo(mergedClip.id, vid, targetSec, false);
               }
               if (vid.paused) void vid.play().catch(() => {});
@@ -382,7 +390,11 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
       }
 
       const mixTracks: Track[] = curDoc.tracks.map((tr) => {
-        if (tr.kind !== "audio") return tr;
+        if (tr.kind !== "audio") {
+          return audios.some((frame) => frame.track === tr)
+            ? { ...tr, kind: "audio", solo: false }
+            : tr;
+        }
         const ovGain = editorClock.getTrackGainOverride(tr.id);
         return ovGain === undefined ? tr : { ...tr, gain_db: ovGain };
       });
@@ -418,11 +430,15 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
           !mergedClip.reversed &&
           !editorAudioEngine.hasPcmBuffer(mediaKey)
         ) {
-          void editorAudioEngine.decodeAudioUrl(mediaKey, url);
+          void editorAudioEngine.decodeAudioUrl(
+            mediaKey,
+            url,
+            s.mediaById.get(mediaKey)?.duration_ms || mergedClip.source_dur_ms || 0
+          );
         }
         const targetSec = sourceTimeMs / 1000;
         if (s.playing && s.shuttleRate > 0 && !mergedClip.reversed) {
-          if (!aud.seeking && Math.abs(aud.currentTime - targetSec) > 0.075) {
+          if (!aud.seeking && Math.abs(aud.currentTime - targetSec) > 0.04) {
             try {
               aud.currentTime = targetSec;
             } catch {
@@ -483,13 +499,25 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const fallback = () => {
+      setForceCanvas2D(true);
+      setCanvasKey((k) => k + 1);
+    };
     const renderer = createPreviewRenderer(canvas, {
       preferred: forceCanvas2D ? "canvas2d" : "auto",
       onContextLost: () => {
-        setForceCanvas2D(true);
-        setCanvasKey((k) => k + 1);
+        clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(fallback, 3000);
       },
     });
+    const restored = () => {
+      if (renderer.mode !== "webgl2") return;
+      clearTimeout(fallbackTimer);
+      setRenderMode(renderer.mode);
+      scheduleRender();
+    };
+    canvas.addEventListener("webglcontextrestored", restored);
     rendererRef.current = renderer;
     setRenderMode(renderer.mode);
     const curDoc = useEditorStore.getState().snapshot?.document;
@@ -502,6 +530,8 @@ export const PreviewViewer: React.FC<PreviewViewerProps> = ({
         cancelAnimationFrame(renderScheduledRef.current);
         renderScheduledRef.current = null;
       }
+      clearTimeout(fallbackTimer);
+      canvas.removeEventListener("webglcontextrestored", restored);
       renderer.dispose();
       rendererRef.current = null;
     };

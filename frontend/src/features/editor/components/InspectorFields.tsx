@@ -61,7 +61,14 @@ export const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
     latestRef.current = value;
   }, [resetKey, value]);
 
-  useEffect(() => () => windowCleanupRef.current?.(), []);
+  const cancelLiveRef = useRef(onCancelLive);
+  useEffect(
+    () => () => {
+      windowCleanupRef.current?.();
+      if (dirtyRef.current) cancelLiveRef.current?.();
+    },
+    []
+  );
 
   const commit = () => {
     windowCleanupRef.current?.();
@@ -117,6 +124,7 @@ export const DeferredRangeField: React.FC<DeferredRangeFieldProps> = ({
         }}
         onChange={(e) => {
           const next = Number(e.target.value);
+          cancelLiveRef.current = onCancelLive;
           latestRef.current = next;
           dirtyRef.current = true;
           liveGenRef.current += 1;
@@ -174,7 +182,14 @@ export const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
     latestRef.current = value;
   }, [resetKey, value]);
 
-  useEffect(() => () => clearPending(), []);
+  const cancelLiveRef = useRef(onCancelLive);
+  useEffect(
+    () => () => {
+      clearPending();
+      if (dirtyRef.current) cancelLiveRef.current?.();
+    },
+    []
+  );
 
   const flush = () => {
     clearPending();
@@ -208,6 +223,7 @@ export const DeferredColorField: React.FC<DeferredColorFieldProps> = ({
       value={displayVal}
       onChange={(e) => {
         const next = e.target.value;
+        cancelLiveRef.current = onCancelLive;
         latestRef.current = next;
         dirtyRef.current = true;
         setDraftState({ key: resetKey, base: value, val: next, committed: false });
@@ -366,7 +382,13 @@ export const KeyframedRangeField: React.FC<KeyframedRangeFieldProps> = ({
                 : upsertKeyframePoint(
                     clip.keyframes,
                     prop,
-                    clipTimeMs,
+                    Math.max(
+                      0,
+                      Math.min(
+                        clip.duration_ms,
+                        Math.round(editorClock.getPlayheadMs() - clip.start_ms)
+                      )
+                    ),
                     animatedValue,
                     currentEasing,
                     clip.duration_ms,

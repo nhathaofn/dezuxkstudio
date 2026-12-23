@@ -18,6 +18,7 @@ import (
 	domaineditor "app/internal/domain/editor"
 	"app/internal/engine"
 	"app/internal/fsutil"
+	"app/internal/resources"
 	"app/internal/runner"
 )
 
@@ -354,6 +355,12 @@ func transcribeWithWhisperCpp(
 	if strings.TrimSpace(language) != "" {
 		args = append(args, "-l", strings.TrimSpace(language))
 	}
+	// The FFmpeg reservation is released before acquiring inference capacity.
+	release, err := resources.App.Acquire(runCtx, resources.Cost{CPU: 4, MiB: 1024, GPU: 1})
+	if err != nil {
+		return domaineditor.MediaTranscriptAnalysis{}, err
+	}
+	defer release()
 	if _, err := runner.RunWithOptions(runCtx, whisperExe, args, runner.RunOptions{}); err != nil {
 		return domaineditor.MediaTranscriptAnalysis{}, apperr.Wrap(apperr.CodeInternal, "whisper-cli transcription failed", err)
 	}

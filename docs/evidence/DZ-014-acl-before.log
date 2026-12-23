@@ -1,0 +1,11 @@
+=== RUN   TestPrivateDirectoryACL
+    private_windows_test.go:18: unexpected inherited directory permissions for config
+    private_windows_test.go:18: unexpected inherited directory permissions for data
+    private_windows_test.go:18: unexpected inherited directory permissions for logs
+    private_windows_test.go:18: unexpected inherited directory permissions for backups
+    private_windows_test.go:18: unexpected inherited directory permissions for diagnostics
+    private_windows_test.go:18: unexpected inherited directory permissions for staging
+--- FAIL: TestPrivateDirectoryACL (0.01s)
+FAIL
+FAIL	app/internal/paths	1.591s
+FAIL

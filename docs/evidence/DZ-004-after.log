@@ -1,0 +1,112 @@
+=== RUN   TestDeleteRollback
+--- PASS: TestDeleteRollback (0.61s)
+=== RUN   TestDeleteInterrupted
+--- PASS: TestDeleteInterrupted (0.49s)
+=== RUN   TestDeleteWorkerAndOpenFile
+    delete_test.go:112: open handle: ERR_INTERNAL: stage project deletion: rename C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile2871182986\001\workspace\editor\busy C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile2871182986\001\workspace\editor\busy.deleting-ed-571928289957: Access is denied.
+--- PASS: TestDeleteWorkerAndOpenFile (0.45s)
+=== RUN   TestCrossTrackDelta
+--- PASS: TestCrossTrackDelta (0.00s)
+=== RUN   TestBlockHistoryBranchAndEviction
+--- PASS: TestBlockHistoryBranchAndEviction (0.53s)
+=== RUN   TestDocumentCacheExternalEditAndIndexRecovery
+--- PASS: TestDocumentCacheExternalEditAndIndexRecovery (0.51s)
+=== RUN   TestRecordInterleaving
+=== RUN   TestRecordInterleaving/apply/rename-export
+=== RUN   TestRecordInterleaving/apply/delete
+=== RUN   TestRecordInterleaving/undo/rename-export
+=== RUN   TestRecordInterleaving/undo/delete
+=== RUN   TestRecordInterleaving/redo/rename-export
+=== RUN   TestRecordInterleaving/redo/delete
+=== RUN   TestRecordInterleaving/import/rename-export
+=== RUN   TestRecordInterleaving/import/delete
+--- PASS: TestRecordInterleaving (3.91s)
+    --- PASS: TestRecordInterleaving/apply/rename-export (0.51s)
+    --- PASS: TestRecordInterleaving/apply/delete (0.45s)
+    --- PASS: TestRecordInterleaving/undo/rename-export (0.51s)
+    --- PASS: TestRecordInterleaving/undo/delete (0.49s)
+    --- PASS: TestRecordInterleaving/redo/rename-export (0.51s)
+    --- PASS: TestRecordInterleaving/redo/delete (0.47s)
+    --- PASS: TestRecordInterleaving/import/rename-export (0.51s)
+    --- PASS: TestRecordInterleaving/import/delete (0.46s)
+=== RUN   TestJournalRecoveryAfterProcessExit
+    journal_test.go:46: journal 22326 bytes vs snapshot 588027
+--- PASS: TestJournalRecoveryAfterProcessExit (0.44s)
+=== RUN   TestJournalRejectsConflictsAndCorruption
+--- PASS: TestJournalRejectsConflictsAndCorruption (0.00s)
+=== RUN   TestKilledWriterRecovery
+--- PASS: TestKilledWriterRecovery (0.32s)
+=== RUN   TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking
+--- PASS: TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking (0.00s)
+=== RUN   TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume
+--- PASS: TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume (0.00s)
+=== RUN   TestDownsampleF32Peaks_Normalized
+--- PASS: TestDownsampleF32Peaks_Normalized (0.00s)
+=== RUN   TestNeedsProxyOrRemux
+--- PASS: TestNeedsProxyOrRemux (0.00s)
+=== RUN   TestSignAndResolveCacheFile
+--- PASS: TestSignAndResolveCacheFile (0.46s)
+=== RUN   TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation
+--- PASS: TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation (0.54s)
+=== RUN   TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs
+--- PASS: TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs (0.00s)
+=== RUN   TestResolveCacheFile_AllKindsExpiredAndCrossProject
+--- PASS: TestResolveCacheFile_AllKindsExpiredAndCrossProject (0.50s)
+=== RUN   TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit
+--- PASS: TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit (0.93s)
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/short_under_1s
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/one_second_floor
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/four_seconds
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/ten_seconds_3fps
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/long_video_clamped_96
+--- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename (1.05s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/short_under_1s (0.11s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/one_second_floor (0.12s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/four_seconds (0.12s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/ten_seconds_3fps (0.12s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/long_video_clamped_96 (0.12s)
+=== RUN   TestPerformanceProject
+    performance_test.go:16: performance suite only
+--- SKIP: TestPerformanceProject (0.00s)
+=== RUN   TestPerformanceWatermark
+    performance_test.go:47: performance suite only
+--- SKIP: TestPerformanceWatermark (0.00s)
+=== RUN   TestService_ImportLUT_ValidationFileGuardAndSignedURL
+--- PASS: TestService_ImportLUT_ValidationFileGuardAndSignedURL (0.45s)
+=== RUN   TestService_AnalyzeSearchAutoLevelAndCutToBeat
+--- PASS: TestService_AnalyzeSearchAutoLevelAndCutToBeat (0.71s)
+=== RUN   TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS
+--- PASS: TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS (0.49s)
+=== RUN   TestService_ImportLUT_DomainMinMaxAndAnchoredPath
+--- PASS: TestService_ImportLUT_DomainMinMaxAndAnchoredPath (0.45s)
+=== RUN   TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging
+--- PASS: TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging (0.80s)
+=== RUN   TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping
+--- PASS: TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping (0.70s)
+=== RUN   TestProjectJSONCompactAndLegacy
+--- PASS: TestProjectJSONCompactAndLegacy (0.43s)
+=== RUN   TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo
+--- PASS: TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo (0.50s)
+=== RUN   TestService_ImportMedia_FolderOneLevelAndFileGuard
+--- PASS: TestService_ImportMedia_FolderOneLevelAndFileGuard (0.58s)
+=== RUN   TestService_OpenFromStudioEpisode_AndLegacyImport
+--- PASS: TestService_OpenFromStudioEpisode_AndLegacyImport (0.58s)
+=== RUN   TestService_AnchorPath_WorkspaceDirAndFileGuard
+--- PASS: TestService_AnchorPath_WorkspaceDirAndFileGuard (0.53s)
+=== RUN   TestService_MediaCachePool_ProcessJob_FileGuard
+--- PASS: TestService_MediaCachePool_ProcessJob_FileGuard (0.48s)
+=== RUN   TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio
+--- PASS: TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio (0.53s)
+=== RUN   TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin
+--- PASS: TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin (0.76s)
+=== RUN   TestService_ConcurrencyAndRaceStress
+--- PASS: TestService_ConcurrencyAndRaceStress (1.33s)
+=== RUN   TestService_ExtractFrame
+=== RUN   TestService_ExtractFrame/MissingFFmpeg
+--- PASS: TestService_ExtractFrame (0.84s)
+    --- PASS: TestService_ExtractFrame/MissingFFmpeg (0.01s)
+=== RUN   TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy
+--- PASS: TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy (0.52s)
+PASS
+ok  	app/internal/service/editor	24.681s

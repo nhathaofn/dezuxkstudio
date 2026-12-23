@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -122,6 +123,26 @@ func (s *Service) GetProject(ctx context.Context, idOrSlug string) (contracts.St
 	if err != nil {
 		return contracts.StudioProjectDetailResult{}, err
 	}
+	if staged := s.stagedProject(proj); staged != "" {
+		s.jobMu.Lock()
+		deleting := s.deleting[proj.ID]
+		if !deleting {
+			if _, statErr := os.Lstat(proj.RootDir); os.IsNotExist(statErr) {
+				if info, stageErr := os.Lstat(staged); stageErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+					if err = engine.CheckFile(ctx, staged, true); err == nil {
+						err = engine.CheckFile(ctx, proj.RootDir, true)
+					}
+					if err == nil {
+						err = os.Rename(staged, proj.RootDir)
+					}
+				}
+			}
+		}
+		s.jobMu.Unlock()
+		if err != nil {
+			return contracts.StudioProjectDetailResult{}, err
+		}
+	}
 	episodes, err := s.repo.ListEpisodes(ctx, proj.ID)
 	if err != nil {
 		return contracts.StudioProjectDetailResult{}, err
@@ -231,27 +252,60 @@ func (s *Service) DeleteProject(ctx context.Context, p contracts.StudioProjectDe
 	if err != nil {
 		return err
 	}
-	if p.DeleteFiles && proj.RootDir != "" {
-		if pDir := s.ProjectsDir(); pDir != "" && isDirectOrSubpath(pDir, proj.RootDir) {
-			if cerr := engine.CheckFile(ctx, proj.RootDir, true); cerr != nil {
-				return cerr
+	staged := s.stagedProject(proj)
+	if p.DeleteFiles && staged != "" {
+		for _, path := range []string{proj.RootDir, staged} {
+			if err := engine.CheckFile(ctx, path, true); err != nil {
+				return err
 			}
-			s.cancelEpisodeActiveJobs(proj.ID, "")
-			s.waitProjectActiveJobs(proj.ID, time.Second)
-			if rerr := removeDirWithRetry(proj.RootDir); rerr != nil {
-				return apperr.Wrap(apperr.CodeUnavailable, "Failed to remove deleted project directory", rerr).
-					WithMsg("errors.studio.io_failed", nil)
-			}
-		} else {
-			s.cancelEpisodeActiveJobs(proj.ID, "")
-			s.waitProjectActiveJobs(proj.ID, time.Second)
 		}
-	} else {
-		s.cancelEpisodeActiveJobs(proj.ID, "")
-		s.waitProjectActiveJobs(proj.ID, time.Second)
+	}
+	s.jobMu.Lock()
+	if s.deleting == nil {
+		s.deleting = make(map[string]bool)
+	}
+	if s.deleting[proj.ID] {
+		s.jobMu.Unlock()
+		return apperr.Unavailable("project deletion in progress")
+	}
+	s.deleting[proj.ID] = true
+	s.jobMu.Unlock()
+	defer func() { s.jobMu.Lock(); delete(s.deleting, proj.ID); s.jobMu.Unlock() }()
+	s.cancelEpisodeActiveJobs(proj.ID, "")
+	if !s.waitProjectActiveJobs(proj.ID, time.Second) {
+		return apperr.Unavailable("project workers have not stopped")
+	}
+	fresh, err := s.repo.GetProject(ctx, proj.ID)
+	if err != nil {
+		return err
+	}
+	if fresh.ID != proj.ID || fresh.RootDir != proj.RootDir {
+		return apperr.Unavailable("project changed during deletion")
+	}
+	moved := false
+	if p.DeleteFiles && staged != "" {
+		if err := os.Rename(proj.RootDir, staged); err != nil {
+			if !os.IsNotExist(err) {
+				return apperr.Wrap(apperr.CodeUnavailable, "stage project deletion", err)
+			}
+			if _, err = os.Stat(staged); err != nil {
+				return err
+			}
+		}
+		moved = true
 	}
 	if err := s.repo.DeleteProject(ctx, proj.ID); err != nil {
+		if moved {
+			if restoreErr := os.Rename(staged, proj.RootDir); restoreErr != nil {
+				return fmt.Errorf("delete failed (%w), restore %s: %w", err, staged, restoreErr)
+			}
+		}
 		return err
+	}
+	if moved {
+		if err := removeDirWithRetry(staged); err != nil {
+			return apperr.Wrap(apperr.CodeUnavailable, "project deleted, staged files remain", err)
+		}
 	}
 	s.emit(contracts.EventStudioProjectChanged, contracts.StudioProjectChangedEvent{
 		ProjectID: proj.ID,
@@ -744,3 +798,11 @@ func (s *Service) ReorderShots(ctx context.Context, p contracts.StudioShotReorde
 }
 
 // SyncWorkspace reconciles JSON files in the projects directory (or one specific project) with SQLite.
+
+func (s *Service) stagedProject(proj domainstudio.Project) string {
+	dir := s.ProjectsDir()
+	if dir == "" || proj.RootDir == "" || !isDirectOrSubpath(dir, proj.RootDir) || filepath.Base(proj.ID) != proj.ID {
+		return ""
+	}
+	return filepath.Join(dir, ".deleting-"+proj.ID)
+}

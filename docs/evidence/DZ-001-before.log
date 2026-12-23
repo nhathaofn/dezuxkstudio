@@ -1,0 +1,63 @@
+=== RUN   TestVideoGenerationAllProtocols
+=== RUN   TestVideoGenerationAllProtocols/openai-sora
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsopenai-sora758164742\001\mediagen-dl-1017925017], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/gemini-aistudio
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsgemini-aistudio3425280414\001\mediagen-dl-2123684768], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/gemini-vertex
+=== RUN   TestVideoGenerationAllProtocols/ark
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsark3100303217\001\mediagen-dl-3005184331], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/dashscope
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsdashscope1732638808\001\mediagen-dl-3921262759], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/minimax-v1
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsminimax-v13497942874\001\mediagen-dl-3387771135], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/minimax-h3
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsminimax-h32020316263\001\mediagen-dl-486359286], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/kling-i2v
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolskling-i2v2400572939\001\mediagen-dl-4236161950], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/vidu-start-end
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsvidu-start-end3332906450\001\mediagen-dl-2401733798], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/grok
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsgrok595929845\001\mediagen-dl-2094021603], err=<nil>
+=== RUN   TestVideoGenerationAllProtocols/agnes-video
+    service_test.go:605: video = , want 00000018667479706d703432, err=<nil>
+    service_test.go:608: downloads left: [C:\Users\PC\AppData\Local\Temp\TestVideoGenerationAllProtocolsagnes-video2721382284\001\mediagen-dl-3516415990], err=<nil>
+--- FAIL: TestVideoGenerationAllProtocols (0.09s)
+    --- FAIL: TestVideoGenerationAllProtocols/openai-sora (0.02s)
+    --- FAIL: TestVideoGenerationAllProtocols/gemini-aistudio (0.00s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-vertex (0.01s)
+    --- FAIL: TestVideoGenerationAllProtocols/ark (0.01s)
+    --- FAIL: TestVideoGenerationAllProtocols/dashscope (0.00s)
+    --- FAIL: TestVideoGenerationAllProtocols/minimax-v1 (0.00s)
+    --- FAIL: TestVideoGenerationAllProtocols/minimax-h3 (0.00s)
+    --- FAIL: TestVideoGenerationAllProtocols/kling-i2v (0.00s)
+    --- FAIL: TestVideoGenerationAllProtocols/vidu-start-end (0.00s)
+    --- FAIL: TestVideoGenerationAllProtocols/grok (0.00s)
+    --- FAIL: TestVideoGenerationAllProtocols/agnes-video (0.02s)
+=== RUN   TestVideoSaveFailure
+=== RUN   TestVideoSaveFailure/empty-data
+    service_test.go:639: expected save error
+    service_test.go:647: unexpected output: [- vid-20261223-114302-01eacc3e.mp4], <nil>
+=== RUN   TestVideoSaveFailure/empty-file
+    service_test.go:639: expected save error
+    service_test.go:647: unexpected output: [- vid-20261223-114302-39755dce.mp4], <nil>
+=== RUN   TestVideoSaveFailure/blocked
+=== RUN   TestVideoSaveFailure/cancel
+    service_test.go:639: expected save error
+    service_test.go:647: unexpected output: [- vid-20261223-114302-02efb4c6.mp4], <nil>
+--- FAIL: TestVideoSaveFailure (0.02s)
+    --- FAIL: TestVideoSaveFailure/empty-data (0.00s)
+    --- FAIL: TestVideoSaveFailure/empty-file (0.00s)
+    --- PASS: TestVideoSaveFailure/blocked (0.00s)
+    --- FAIL: TestVideoSaveFailure/cancel (0.01s)
+FAIL
+FAIL	app/internal/service/mediagen	1.849s
+FAIL

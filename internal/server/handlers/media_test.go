@@ -1139,3 +1139,66 @@ func TestMediaDownload_CSPAndScriptableAttachment(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadProbeAndInvalidRange(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "pic.png"), []byte("sample"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	signer := security.NewTicketSigner([]byte("fake"))
+	h := MediaDownload(root, WithTicketSigner(signer))
+	token, err := signer.SignTicket("pic.png", security.PurposeDownload, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, r string
+		status    int
+	}{{"HEAD", "", 200}, {"GET", "bytes=40-50", 416}, {"GET", "bytes=0-2", 206}, {"GET", "", 403}} {
+		req := httptest.NewRequest(tc.method, "/api/media/download?asset_id=pic.png&ticket="+url.QueryEscape(token), nil)
+		if tc.r != "" {
+			req.Header.Set("Range", tc.r)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != tc.status {
+			t.Errorf("%s %s: got %d want %d", tc.method, tc.r, w.Code, tc.status)
+		}
+		if tc.status == 206 && w.Body.String() != "sam" {
+			t.Error("wrong range contents")
+		}
+		if tc.status == 403 && strings.Contains(w.Body.String(), "sample") {
+			t.Error("body leaked")
+		}
+	}
+}
+
+type transferRecorder struct {
+	*httptest.ResponseRecorder
+	read, write int
+}
+
+func (w *transferRecorder) SetReadDeadline(time.Time) error  { w.read++; return nil }
+func (w *transferRecorder) SetWriteDeadline(time.Time) error { w.write++; return nil }
+func TestStreamingUpload(t *testing.T) {
+	root := t.TempDir()
+	data := append(makeTestPNG(t), make([]byte, 9<<20)...)
+	r := multipartUploadRequest(t, "file", "test.png", data)
+	w := &transferRecorder{ResponseRecorder: httptest.NewRecorder()}
+	MediaUpload(root, 12<<20).ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	// MultipartReader marks the request with an empty sentinel form.
+	if (r.MultipartForm != nil && len(r.MultipartForm.File) > 0) || w.read < 2 || w.write == 0 {
+		t.Error("upload buffered or deadlines not refreshed")
+	}
+	var res mediaUploadResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(res.Path)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Error("changed bytes")
+	}
+}

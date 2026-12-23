@@ -59,3 +59,49 @@ func TestPressureHysteresis(t *testing.T) {
 		t.Fatal("did not resume")
 	}
 }
+
+func TestCPUProgressWithBusyGPU(t *testing.T) {
+	m := New(Cost{CPU: 4, MiB: 1024, GPU: 1})
+	release, err := m.Acquire(t.Context(), Cost{GPU: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	finished := make(chan error, 1)
+	go func() {
+		done, err := m.Acquire(ctx, Cost{GPU: 1})
+		if err == nil {
+			done()
+		}
+		finished <- err
+	}()
+	deadline := time.Now().Add(time.Second)
+	for {
+		m.mu.Lock()
+		queued := len(m.waiters) > 0
+		m.mu.Unlock()
+		if queued {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("GPU waiter missing")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cpuCtx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer stop()
+	done, err := m.Acquire(cpuCtx, Cost{CPU: 1, MiB: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done()
+	release()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if m.Usage() != (Cost{}) {
+		t.Fatal("reservation leaked")
+	}
+}

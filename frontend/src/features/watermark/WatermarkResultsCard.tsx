@@ -1,5 +1,6 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import { appConfig } from "../../config/appConfig";
-import React, { useEffect, useRef } from "react";
+import React from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useFlash } from "../../lib/hooks/useFlash";
 import {
@@ -29,8 +30,9 @@ import { useConnectionStore } from "../connection/useConnectionStore";
 import { useWatermarkStore } from "./useWatermarkStore";
 
 import { ComparisonViewer } from "./ComparisonViewer";
-import { safeRevokeObjectURL } from "./previewUrl";
+
 export const WatermarkResultsCard: React.FC = () => {
+  const { run: runAction, feedback } = useActionFeedback();
   const t = useT();
   const [copiedPath, flashCopiedPath] = useFlash<string>(appConfig.ui.copyFeedbackMs);
   const endpointMode = useConnectionStore((s) => s.endpoint?.mode);
@@ -82,23 +84,14 @@ export const WatermarkResultsCard: React.FC = () => {
     }))
   );
 
-  const ephemeralUrlsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    const urls = ephemeralUrlsRef.current;
-    return () => {
-      urls.forEach((u) => {
-        safeRevokeObjectURL(u);
-      });
-      urls.clear();
-    };
-  }, []);
-
   const displayName = (rawPath: string) =>
     remoteNameMap[rawPath] || (isRemoteMode ? mediaBasename(rawPath) : rawPath);
 
   const handleCopy = (text: string) => {
-    void navigator.clipboard.writeText(text);
-    flashCopiedPath(text);
+    void runAction(async () => {
+      await navigator.clipboard.writeText(text);
+      flashCopiedPath(text);
+    });
   };
 
   const renderItemStatusBadge = (item: {
@@ -176,6 +169,7 @@ export const WatermarkResultsCard: React.FC = () => {
         ) : null
       }
     >
+      {feedback}
       {mediaKind === "video" ? (
         <>
           {!videoInputPath && !videoResult && !loading && (

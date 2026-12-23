@@ -1,0 +1,13 @@
+=== RUN   TestRealWatermarkModes
+    video_node_test.go:317:  video
+        audio
+        
+    video_node_test.go:317: delogo video
+        audio
+        
+    video_node_test.go:317: crop video
+        audio
+        
+--- PASS: TestRealWatermarkModes (0.96s)
+PASS
+ok  	app/internal/tools/watermark	2.658s

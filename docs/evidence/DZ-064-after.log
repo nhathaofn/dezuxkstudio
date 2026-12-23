@@ -1,0 +1,42 @@
+testing: warning: no tests to run
+PASS
+ok  	app/internal/config	1.729s [no tests to run]
+=== RUN   TestJobLimits
+--- PASS: TestJobLimits (0.00s)
+PASS
+ok  	app/internal/proc	1.101s
+=== RUN   TestQueueFallbacks
+--- PASS: TestQueueFallbacks (0.00s)
+=== RUN   TestMemoryPragmas
+2026/12/23 15:06:18 INFO sqlite: migration applied version=1 name=001_initial_schema.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=2 name=002_binaries.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=3 name=003_dynamic_providers.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=4 name=004_drop_dynamic_providers.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=5 name=005_agent_providers.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=6 name=006_agent_runtime.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=7 name=007_agent_models.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=8 name=008_agent_conversations.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=9 name=009_providers.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=10 name=010_provider_health.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=11 name=011_provider_models_settings.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=12 name=012_agent_conversation_sessions.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=13 name=013_agent_message_metadata.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=14 name=014_agent_foreign_keys.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=15 name=015_agent_approvals.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=16 name=016_media_assets.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=17 name=017_agent_provider_links.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=18 name=018_studio_core.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=19 name=019_studio_queue_billing.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=20 name=020_studio_versions_qc.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=21 name=021_studio_timeline.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=22 name=022_studio_pricing_fixes.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=23 name=023_indexes_and_perf.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=24 name=024_studio_versions_asset_seed.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=25 name=025_drop_studio_timeline.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=26 name=026_editor_projects.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=27 name=027_studio_queue_counts.sql
+2026/12/23 15:06:18 INFO sqlite: migration applied version=28 name=028_query_indexes.sql
+2026/12/23 15:06:18 INFO sqlite: database ready path=:memory:
+--- PASS: TestMemoryPragmas (0.02s)
+PASS
+ok  	app/internal/storage/sqlite	2.198s

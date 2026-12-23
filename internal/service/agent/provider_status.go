@@ -21,12 +21,16 @@ import (
 func (s *Service) List(ctx context.Context) ([]domainagent.ProviderInfo, error) {
 	ids := domainagent.AllProviderIDs()
 	out := make([]domainagent.ProviderInfo, len(ids))
+	paths, err := s.repo.GetAllCustomPaths(ctx)
+	if err != nil {
+		paths = nil
+	} // Single-key fallback retains per-item errors.
 	var wg sync.WaitGroup
 	for i, id := range ids {
 		wg.Add(1)
 		safego.Go("agent.list.probe", func() {
 			defer wg.Done()
-			info, err := s.Probe(ctx, id)
+			info, err := s.probeWithPaths(ctx, id, paths)
 			if err != nil {
 				s.log.WarnContext(ctx, "agent: probe failed", "provider", id, "error", err)
 				spec := domainagent.Registry[id]
@@ -52,13 +56,16 @@ func (s *Service) List(ctx context.Context) ([]domainagent.ProviderInfo, error) 
 
 // Probe resolves a provider's executable, extracts its CLI version, checks isolated auth, and merges live state.
 func (s *Service) Probe(ctx context.Context, id domainagent.ProviderID) (domainagent.ProviderInfo, error) {
+	return s.probeWithPaths(ctx, id, nil)
+}
+func (s *Service) probeWithPaths(ctx context.Context, id domainagent.ProviderID, paths map[domainagent.ProviderID]string) (domainagent.ProviderInfo, error) {
 	if err := domainagent.ValidateProviderID(id); err != nil {
 		return domainagent.ProviderInfo{}, err
 	}
 	// Every CLI spawn below has its own bound (version/auth probe timeouts).
 	defer progress.KeepAlive(ctx)()
 	spec := domainagent.Registry[id]
-	resolved, source, customPath, err := s.resolveExecutable(ctx, spec)
+	resolved, source, customPath, err := s.resolveWithPaths(ctx, spec, paths)
 	if err != nil {
 		return domainagent.ProviderInfo{}, err
 	}
@@ -235,7 +242,7 @@ func (s *Service) Logout(ctx context.Context, id domainagent.ProviderID) (domain
 	}
 	s.setCLISession(id, "") // a new account must not resume the previous account's conversation
 	// Actions proposed under the old account must never run after it signed out.
-	if s.approvals.clearProvider(id) {
+	if s.clearSessionApprovals(id) {
 		s.emitApprovals()
 	}
 
@@ -345,7 +352,14 @@ func (s *Service) buildInfoLocked(spec domainagent.ProviderSpec, resolved string
 }
 
 func (s *Service) resolveExecutable(ctx context.Context, spec domainagent.ProviderSpec) (resolvedPath string, source domainagent.Source, customPath string, err error) {
-	customPath, err = s.repo.GetCustomPath(ctx, spec.ID)
+	return s.resolveWithPaths(ctx, spec, nil)
+}
+func (s *Service) resolveWithPaths(ctx context.Context, spec domainagent.ProviderSpec, paths map[domainagent.ProviderID]string) (resolvedPath string, source domainagent.Source, customPath string, err error) {
+	if paths != nil {
+		customPath = paths[spec.ID]
+	} else {
+		customPath, err = s.repo.GetCustomPath(ctx, spec.ID)
+	}
 	if err != nil {
 		return "", domainagent.SourceNone, "", err
 	}

@@ -6,6 +6,10 @@ import { rtClient } from "../../lib/rtClient";
 import { useAgentDrawerStore } from "../agent/useAgentDrawerStore";
 import { useAgentStore } from "../agent/useAgentStore";
 import { useNodeSpecsStore } from "../workflow/useNodeSpecs";
+import { Profiler } from "react";
+import { PreviewCanvasGizmo } from "./components/PreviewCanvasGizmo";
+import { SingleClipInspector } from "./components/SingleClipInspector";
+import { DeferredRangeField } from "./components/InspectorFields";
 import { EditorWorkspace } from "./components/EditorWorkspace";
 import { editorClock } from "./engine/editorClock";
 import { useEditorStore } from "./useEditorStore";
@@ -76,6 +80,85 @@ function buildSnapshot(): EditorProjectSnapshot {
 const origSendPrompt = useAgentStore.getState().sendPrompt;
 
 describe("EditorWorkspace DOM behavior", () => {
+  it("profiles clock subscriptions during playback and paused edits", () => {
+    const doc = buildSnapshot().document;
+    const track = doc.tracks[0],
+      clip = track.clips[0];
+    for (const mode of ["static", "keyframed", "paused", "disabled", "no-selection"]) {
+      const selected = mode !== "no-selection";
+      const playing = mode === "static" || mode === "keyframed";
+      useEditorStore.setState({ selectedClipIds: selected ? [clip.id] : [], playing });
+      const counts: Record<string, number> = { inspector: 0, gizmo: 0 };
+      const ms: Record<string, number> = { inspector: 0, gizmo: 0 };
+      const record = (id: string, phase: string, cost: number) => {
+        if (phase !== "mount") {
+          counts[id]++;
+          ms[id] += cost;
+        }
+      };
+      const view = render(
+        <>
+          <Profiler id="gizmo" onRender={record}>
+            <PreviewCanvasGizmo
+              doc={doc}
+              enabled={mode !== "disabled"}
+              frameRef={{ current: null }}
+            />
+          </Profiler>
+          {selected && (
+            <Profiler id="inspector" onRender={record}>
+              <SingleClipInspector
+                clip={
+                  mode === "keyframed"
+                    ? {
+                        ...clip,
+                        keyframes: [
+                          {
+                            property: "opacity",
+                            points: [
+                              { time_ms: 0, value: 0 },
+                              { time_ms: 1500, value: 1 },
+                            ],
+                          },
+                        ],
+                      }
+                    : clip
+                }
+                track={track}
+                doc={doc}
+              />
+            </Profiler>
+          )}
+        </>
+      );
+      for (let n = 1; n <= 30; n++)
+        act(() => editorClock.setPlayheadMs(n * 40, { fromStore: true }));
+      console.log(mode, counts, ms);
+      if (mode === "static") expect.soft(counts.inspector).toBe(0);
+      if (mode === "keyframed") expect.soft(counts.inspector).toBeGreaterThan(0);
+      if (mode === "paused") expect.soft(counts.gizmo).toBeGreaterThan(0);
+      else expect.soft(counts.gizmo).toBe(0);
+      view.unmount();
+    }
+  });
+  it("cancels slider override on unmount", () => {
+    const cancel = vi.fn();
+    const view = render(
+      <DeferredRangeField
+        labelText="test slider"
+        formatValue={String}
+        value={1}
+        min={0}
+        max={10}
+        resetKey="test"
+        onCommit={vi.fn()}
+        onCancelLive={cancel}
+      />
+    );
+    fireEvent.change(view.getByRole("slider"), { target: { value: "4" } });
+    view.unmount();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     useNodeSpecsStore.setState({ specs: [], loading: false, error: null });
@@ -750,8 +833,9 @@ describe("EditorWorkspace DOM behavior", () => {
     requestSpy.mockClear();
     const clipEl = container.querySelector('[data-clip-id="clip-1"]') as HTMLElement;
     fireEvent.mouseDown(clipEl, { clientX: 100, clientY: 200 });
-    fireEvent.mouseMove(window, { clientX: 180, clientY: 130 });
+    for (let x = 120; x <= 180; x++) fireEvent.mouseMove(window, { clientX: x, clientY: 130 });
     fireEvent.mouseUp(window);
+    expect(vi.mocked(v2Lane.getBoundingClientRect).mock.calls.length).toBeLessThanOrEqual(2);
     await waitFor(() => {
       expect(requestSpy).toHaveBeenCalledWith(
         Actions.EDITOR_APPLY_OPS,

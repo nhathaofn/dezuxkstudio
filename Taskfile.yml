@@ -85,6 +85,7 @@ tasks:
       - wails dev -skipbindings -m {{if .WAILS_TAGS}}-tags {{.WAILS_TAGS}}{{end}}
 
   build:frontend:
+    run: once
     desc: Type-check and bundle the frontend
     dir: frontend
     cmds: [npm run build]

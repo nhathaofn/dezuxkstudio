@@ -1,0 +1,143 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/mediagen/videoPayload.test.ts src/features/binaries/terminal.test.ts src/features/agent/billingLabel.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/agent/billingLabel.test.ts (1 test | 1 failed) 5ms
+   × reads current provider links even before credential names load 5ms
+ ❯ src/features/mediagen/videoPayload.test.ts (1 test | 1 failed) 9ms
+   × submits the model options rendered by VideoGenView 8ms
+ ❯ src/features/binaries/terminal.test.ts (1 test | 1 failed) 7ms
+   × ends progress for successful and failed agent downloads 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/agent/billingLabel.test.ts > reads current provider links even before credential names load
+AssertionError: expected 'OAuth / Subscription' not to contain 'OAuth'
+
+Expected: "OAuth"
+Received: "OAuth / Subscription"
+
+ ❯ src/features/agent/billingLabel.test.ts:6:57
+      4| it("reads current provider links even before credential names load",()…
+      5|  useAgentStore.setState({providerLinks:{codex:{agent_provider_id:"code…
+      6|  expect(getActiveBillingSource("codex",["openai"])).not.toContain("OAu…
+       |                                                         ^
+      7|  useAgentStore.setState({providerLinks:{}})
+      8|  expect(getActiveBillingSource("codex",["openai"])).toContain("OAuth")
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/features/binaries/terminal.test.ts > ends progress for successful and failed agent downloads
+AssertionError: expected { percent: 45, message: '', …(3) } to be null
+
+- Expected:
+null
+
++ Received:
+{
+  "binary_progress": {
+    "downloaded_bytes": 45,
+    "failed": true,
+    "finished": true,
+    "id": "ffmpeg",
+    "is_resume": false,
+    "percent": 45,
+    "resumed_from_bytes": 0,
+    "total_bytes": 100,
+  },
+  "is_resume": false,
+  "message": "",
+  "percent": 45,
+  "resumed_from_bytes": 0,
+}
+
+ ❯ src/features/binaries/terminal.test.ts:12:65
+     10|  expect(useBinariesStore.getState().activeProgress.ffmpeg).toBeTruthy()
+     11|  store.receiveBinaryProgress({...p,percent:failed?45:100,finished:true…
+     12|  expect.soft(useBinariesStore.getState().activeProgress.ffmpeg).toBeNu…
+       |                                                                 ^
+     13|  }
+     14|  expect(fetchBinaries).toHaveBeenCalledTimes(1)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/features/binaries/terminal.test.ts > ends progress for successful and failed agent downloads
+AssertionError: expected { percent: 100, message: '', …(3) } to be null
+
+- Expected:
+null
+
++ Received:
+{
+  "binary_progress": {
+    "downloaded_bytes": 45,
+    "failed": false,
+    "finished": true,
+    "id": "ffmpeg",
+    "is_resume": false,
+    "percent": 100,
+    "resumed_from_bytes": 0,
+    "total_bytes": 100,
+  },
+  "is_resume": false,
+  "message": "",
+  "percent": 100,
+  "resumed_from_bytes": 0,
+}
+
+ ❯ src/features/binaries/terminal.test.ts:12:65
+     10|  expect(useBinariesStore.getState().activeProgress.ffmpeg).toBeTruthy()
+     11|  store.receiveBinaryProgress({...p,percent:failed?45:100,finished:true…
+     12|  expect.soft(useBinariesStore.getState().activeProgress.ffmpeg).toBeNu…
+       |                                                                 ^
+     13|  }
+     14|  expect(fetchBinaries).toHaveBeenCalledTimes(1)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/features/binaries/terminal.test.ts > ends progress for successful and failed agent downloads
+AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times
+ ❯ src/features/binaries/terminal.test.ts:14:24
+     12|  expect.soft(useBinariesStore.getState().activeProgress.ffmpeg).toBeNu…
+     13|  }
+     14|  expect(fetchBinaries).toHaveBeenCalledTimes(1)
+       |                        ^
+     15| })
+     16|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/features/mediagen/videoPayload.test.ts > submits the model options rendered by VideoGenView
+AssertionError: expected { type: 'tool.generate_video', …(1) } to match object { input: { resolution: '720p', …(1) } }
+(3 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "input": {
+-     "duration": 5,
+-     "resolution": "720p",
++     "resolution": "stale",
+    },
+  }
+
+ ❯ src/features/mediagen/videoPayload.test.ts:8:31
+      6|  useVideoGenStore.setState({resolution:"stale",duration:null,prompt:"d…
+      7|  await useVideoGenStore.getState().generate(undefined,{resolution:"720…
+      8|  expect(req.mock.calls[0][1]).toMatchObject({input:{resolution:"720p",…
+       |                               ^
+      9|  req.mockRestore()
+     10| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed (3)
+   Start at  13:58:46
+   Duration  589ms (transform 55%, import 41%, tests 2%, worker 2%)
+

@@ -1,0 +1,70 @@
+task: Task "gotmp" is up to date
+task: [test:race] go test -race -count=1 ./internal/... ./pkg/... ./test/... ./cmd/...
+ok  	app/internal/apperr	3.958s
+ok  	app/internal/buildinfo	2.471s
+ok  	app/internal/config	3.394s
+ok  	app/internal/contracts	3.865s
+# app/internal/service/studio_test [app/internal/service/studio.test]
+internal\service\studio\queue_test.go:27:2: could not import app/internal/tools/watermark (open : The system cannot find the file specified.)
+ok  	app/internal/core	29.318s
+ok  	app/internal/desktop	9.175s
+ok  	app/internal/docparse	4.183s
+ok  	app/internal/domain/agent	3.558s
+ok  	app/internal/domain/binaries	3.966s
+ok  	app/internal/domain/editor	3.559s
+?   	app/internal/domain/media	[no test files]
+ok  	app/internal/domain/mediagen	3.516s
+ok  	app/internal/domain/preferences	2.939s
+ok  	app/internal/domain/provider	2.683s
+ok  	app/internal/domain/studio	2.394s
+ok  	app/internal/engine	4.098s
+ok  	app/internal/fsutil	3.912s
+ok  	app/internal/httpclient	2.846s
+ok  	app/internal/logger	3.565s
+ok  	app/internal/lookup	2.230s
+ok  	app/internal/paths	3.649s
+ok  	app/internal/platform	2.547s
+ok  	app/internal/proc	3.925s
+ok  	app/internal/progress	3.078s
+ok  	app/internal/realtime	4.840s
+ok  	app/internal/realtime/modules	20.773s
+ok  	app/internal/resources	4.576s
+ok  	app/internal/runner	3.630s
+ok  	app/internal/safego	3.718s
+ok  	app/internal/secrets	5.862s
+ok  	app/internal/security	2.487s
+ok  	app/internal/server	4.567s
+ok  	app/internal/server/handlers	7.541s
+ok  	app/internal/server/middleware	2.471s
+--- FAIL: TestListAfterRestoreShowsModels (2.00s)
+    --- FAIL: TestListAfterRestoreShowsModels/antigravity (0.51s)
+        testing.go:1619: TempDir RemoveAll cleanup: unlinkat D:/nhathao/project/dezuxkstudio/build/.gotmp\TestListAfterRestoreShowsModelsantigravity4096580186\001\profiles\codex\tmp: The directory is not empty.
+FAIL
+FAIL	app/internal/service/agent	82.626s
+ok  	app/internal/service/agentcli	5.194s
+ok  	app/internal/service/binaries	18.001s
+ok  	app/internal/service/diagnostics	4.073s
+ok  	app/internal/service/editor	47.609s
+ok  	app/internal/service/media	4.118s
+ok  	app/internal/service/mediagen	9.290s
+ok  	app/internal/service/preferences	3.547s
+ok  	app/internal/service/provider	72.184s
+FAIL	app/internal/service/studio [build failed]
+ok  	app/internal/service/system	4.227s
+ok  	app/internal/service/update	3.471s
+ok  	app/internal/service/workflow	4.680s
+ok  	app/internal/storage/sqlite	47.920s
+ok  	app/internal/tools/editor	20.742s
+ok  	app/internal/tools/mediagen	2.960s
+?   	app/internal/tools/mediautil	[no test files]
+ok  	app/internal/tools/provider	3.594s
+ok  	app/internal/tools/studio	8.645s
+ok  	app/internal/tools/watermark	72.701s
+ok  	app/pkg/watermark	68.179s
+ok  	app/test	62.366s
+?   	app/cmd/buildmeta	[no test files]
+ok  	app/cmd/contractgen	3.049s
+?   	app/cmd/previewbench	[no test files]
+?   	app/cmd/server	[no test files]
+FAIL
+task: Failed to run task "test:race": exit status 1

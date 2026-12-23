@@ -626,6 +626,9 @@ func TestMediaServiceFailClosedFileGuardAndTTLCap(t *testing.T) {
 		t.Fatalf("expected RegisteredRoot=%q, got %q", externalDir, extItem.RegisteredRoot)
 	}
 
+	if _, err := svc.SignAssetURL(guardedCtx, contracts.MediaSignURLPayload{AssetID: extItem.ID}); !apperr.IsCode(err, apperr.CodeUnauthorized) {
+		t.Errorf("guard rejected file but signing returned %v", err)
+	}
 	// 4. SignAssetURL rejects negative TTL and caps excessive TTL at TicketTTL (5m).
 	if _, err := svc.SignAssetURL(context.Background(), contracts.MediaSignURLPayload{
 		AssetID:    extItem.ID,
@@ -763,5 +766,29 @@ func TestMediaServiceRegisterInputPopulatesProbeMetadata(t *testing.T) {
 	}
 	if fbItem.Width != 0 || fbItem.Height != 0 || fbItem.DurationSec != 0 {
 		t.Fatalf("expected zero metadata when probe fails, got %+v", fbItem)
+	}
+}
+
+func TestRevokeTrustedMediaRoot(t *testing.T) {
+	svc := media.New(media.Options{Repo: newMemoryMediaRepo(), Signer: security.NewTicketSigner([]byte("fake")), MediaDir: t.TempDir()})
+	dir := t.TempDir()
+	svc.SetTrustedRoots([]string{dir})
+	file := filepath.Join(dir, "test.png")
+	if err := os.WriteFile(file, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	asset, err := svc.RegisterAsset(t.Context(), media.RegisterAssetParams{FilePath: file, RegisteredRoot: dir, Kind: "image", SourceNode: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SignAssetURL(t.Context(), contracts.MediaSignURLPayload{AssetID: asset.ID}); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetTrustedRoots(nil)
+	if _, err := svc.SignAssetURL(t.Context(), contracts.MediaSignURLPayload{AssetID: asset.ID}); err == nil {
+		t.Error("signed after revocation")
+	}
+	if _, _, err := svc.ResolveAsset(t.Context(), asset.ID); err == nil {
+		t.Error("resolved after revocation")
 	}
 }

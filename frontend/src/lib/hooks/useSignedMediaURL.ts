@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appConfig } from "../../config/appConfig";
+import { rtClient } from "../rtClient/client";
 import { signMediaURL } from "../rtClient/media";
 import type { ActionError } from "../rtClient/errors";
 
@@ -261,10 +262,11 @@ export class SignedMediaSession {
               }
             };
 
-            if (el.readyState >= 1) {
+            if (el.readyState >= 1 && el.currentSrc === result.url) {
               restore();
             } else if (typeof el.addEventListener === "function") {
               const onLoaded = () => {
+                if (el.currentSrc && el.currentSrc !== result.url) return;
                 this.pendingLoadedCleanup = null;
                 el.removeEventListener?.("loadedmetadata", onLoaded);
                 restore();
@@ -358,7 +360,15 @@ export function useSignedMediaURL(
 
   useEffect(() => {
     session.revive();
-    return session.subscribe(setState);
+    const stop = session.subscribe(setState);
+    const off = rtClient.onStatus((status) => {
+      if (status === "connected" && session.getState().error && !session.getState().loading)
+        void session.renew();
+    });
+    return () => {
+      off();
+      stop();
+    };
   }, [session]);
 
   useEffect(() => {

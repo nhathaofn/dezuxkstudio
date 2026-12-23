@@ -254,7 +254,9 @@ func (s *Service) ControlQueue(ctx context.Context, p contracts.StudioQueueContr
 			// Already submitted remotely: resume polling instead of double-billing
 			j.Status = domainstudio.JobPolling
 			j.NextPollAt = time.Now().UnixMilli()
+			j.StartedAt = j.NextPollAt
 		} else {
+			j.StartedAt = 0
 			j.Status = domainstudio.JobQueued
 			j.Attempts = 0
 		}
@@ -274,16 +276,31 @@ func (s *Service) ControlQueue(ctx context.Context, p contracts.StudioQueueContr
 }
 
 func (s *Service) createIdempotentJob(ctx context.Context, job domainstudio.Job, force bool) (domainstudio.Job, bool, error) {
-	if existing, err := s.repo.GetJobByIdempotencyKey(ctx, job.IdempotencyKey); err == nil {
-		if !existing.Status.IsTerminal() {
+	base := job.IdempotencyKey
+	for {
+		existing, err := s.repo.GetJobByIdempotencyKey(ctx, job.IdempotencyKey)
+		if apperr.IsCode(err, apperr.CodeNotFound) {
+			break
+		}
+		if err != nil {
+			return domainstudio.Job{}, false, err
+		}
+		if !existing.Status.IsTerminal() || (!force && existing.Status == domainstudio.JobSucceeded) {
 			return existing, false, nil
 		}
-		if !force && existing.Status == domainstudio.JobSucceeded {
-			return existing, false, nil
+		// Each terminal attempt has exactly one successor, even across restarts.
+		next := fmt.Sprintf("%s:retry:%s", base, existing.ID)
+		if existing.ID == "" || next == job.IdempotencyKey {
+			return domainstudio.Job{}, false, apperr.Integrity("invalid job retry chain")
 		}
-		job.IdempotencyKey = fmt.Sprintf("%s:%d", job.IdempotencyKey, time.Now().UnixNano())
+		job.IdempotencyKey = next
 	}
 	saved, err := s.repo.CreateJob(ctx, job)
+	if apperr.IsCode(err, apperr.CodeConflict) {
+		if winner, e := s.repo.GetJobByIdempotencyKey(ctx, job.IdempotencyKey); e == nil {
+			return winner, false, nil
+		}
+	}
 	if err != nil {
 		return domainstudio.Job{}, false, err
 	}

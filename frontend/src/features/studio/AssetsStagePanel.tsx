@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import { pickStudioFile } from "./pickStudioFile";
+import React, { useState } from "react";
 import {
   Bot,
   Grid,
@@ -244,7 +245,6 @@ const ReferenceAssetDetail: React.FC<{
   const openVersionDrawer = useStudioStore((s) => s.openVersionDrawer);
   const openGridModal = useStudioStore((s) => s.openGridModal);
   const openMaskModal = useStudioStore((s) => s.openMaskModal);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const [draft, setDraft] = useState<{
     name?: string;
@@ -266,9 +266,8 @@ const ReferenceAssetDetail: React.FC<{
   const voiceId = draft.voiceId ?? asset.voice_id ?? "";
   const voiceStyle = draft.voiceStyle ?? asset.voice_style ?? "";
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const handleUpload = async () => {
+    const file = await pickStudioFile("image");
     if (!file) return;
     await uploadAssetImage(asset.id, file);
   };
@@ -460,13 +459,6 @@ const ReferenceAssetDetail: React.FC<{
       )}
 
       <div className="studio-card-footer">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="studio-hidden-input"
-          onChange={handleUpload}
-        />
         <Button
           variant="secondary"
           size="sm"
@@ -502,12 +494,7 @@ const ReferenceAssetDetail: React.FC<{
           {t("studio.assets.genSheet")}
         </Button>
         <ActionMenu label={t("studio.common.moreActions")} className="studio-card-footer__menu">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fileRef.current?.click()}
-            disabled={busy}
-          >
+          <Button variant="ghost" size="sm" onClick={handleUpload} disabled={busy}>
             <Upload size={13} />
             {t("studio.assets.uploadImage")}
           </Button>

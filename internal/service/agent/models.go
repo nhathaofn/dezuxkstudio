@@ -243,21 +243,33 @@ func (s *Service) refreshModelCatalogAsync(id domainagent.ProviderID, executable
 	if !s.isPerTurn(id) || executable == "" || s.modelCatalogFresh(id, executable) {
 		return
 	}
+	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return
+	}
+	if s.catalogCtx == nil {
+		s.catalogCtx, s.cancelCatalog = context.WithCancel(context.Background())
+	}
+	ctx := s.catalogCtx
+	s.catalogWG.Add(1)
+	s.mu.Unlock()
 	s.models.mu.Lock()
 	if s.models.loading[id] {
+		s.catalogWG.Done()
 		s.models.mu.Unlock()
 		return
 	}
 	s.models.loading[id] = true
 	s.models.mu.Unlock()
 	safego.Go("agent.model_catalog", func() {
+		defer s.catalogWG.Done()
 		defer func() {
 			s.models.mu.Lock()
 			delete(s.models.loading, id)
 			s.models.mu.Unlock()
 		}()
-		ctx := context.Background()
-		if s.ensureModelCatalog(ctx, id, executable) {
+		if s.ensureModelCatalog(ctx, id, executable) && ctx.Err() == nil {
 			s.emitStatusOf(ctx, id)
 		}
 	})

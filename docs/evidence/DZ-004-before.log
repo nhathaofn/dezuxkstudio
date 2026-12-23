@@ -1,0 +1,25 @@
+=== RUN   TestRecordInterleaving
+=== RUN   TestRecordInterleaving/apply/rename-export
+    interleave_test.go:105: stale title="Original" export="" rev=2
+=== RUN   TestRecordInterleaving/apply/delete
+=== RUN   TestRecordInterleaving/undo/rename-export
+    interleave_test.go:105: stale title="Original" export="" rev=3
+=== RUN   TestRecordInterleaving/undo/delete
+=== RUN   TestRecordInterleaving/redo/rename-export
+    interleave_test.go:105: stale title="Original" export="" rev=4
+=== RUN   TestRecordInterleaving/redo/delete
+=== RUN   TestRecordInterleaving/import/rename-export
+    interleave_test.go:105: stale title="Original" export="" rev=2
+=== RUN   TestRecordInterleaving/import/delete
+--- FAIL: TestRecordInterleaving (0.63s)
+    --- FAIL: TestRecordInterleaving/apply/rename-export (0.08s)
+    --- PASS: TestRecordInterleaving/apply/delete (0.06s)
+    --- FAIL: TestRecordInterleaving/undo/rename-export (0.09s)
+    --- PASS: TestRecordInterleaving/undo/delete (0.07s)
+    --- FAIL: TestRecordInterleaving/redo/rename-export (0.10s)
+    --- PASS: TestRecordInterleaving/redo/delete (0.08s)
+    --- FAIL: TestRecordInterleaving/import/rename-export (0.09s)
+    --- PASS: TestRecordInterleaving/import/delete (0.07s)
+FAIL
+FAIL	app/internal/service/editor	1.815s
+FAIL

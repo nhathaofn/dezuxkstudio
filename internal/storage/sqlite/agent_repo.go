@@ -121,14 +121,29 @@ func (r *AgentRepository) RedactChatMessages(ctx context.Context, secret, replac
 	if secret == "" {
 		return nil
 	}
-	_, err := r.db.sql.ExecContext(ctx, `
-		UPDATE agent_chat_messages SET
-			text = REPLACE(text, ?1, ?2), thought = REPLACE(thought, ?1, ?2), tool = REPLACE(tool, ?1, ?2)
-		WHERE instr(text, ?1) > 0 OR instr(thought, ?1) > 0 OR instr(tool, ?1) > 0`, secret, replacement)
-	if err != nil {
-		return fmt.Errorf("sqlite: redact agent chat messages: %w", err)
-	}
-	return nil
+	// Keep related fields consistent if an update fails. JSON snapshots may
+	// contain an escaped representation of the same secret.
+	encoded, _ := json.Marshal(secret)
+	masked, _ := json.Marshal(replacement)
+	return r.db.inTx(ctx, func(tx *sql.Tx) error {
+		for _, stmt := range []string{
+			`UPDATE agent_chat_messages SET text=replace(text,?1,?2), thought=replace(thought,?1,?2), tool=replace(tool,?1,?2), metadata=replace(metadata,?1,?2)
+ WHERE instr(text,?1)>0 OR instr(thought,?1)>0 OR instr(tool,?1)>0 OR instr(metadata,?1)>0`,
+			`UPDATE agent_conversations SET title=replace(title,?1,?2) WHERE instr(title,?1)>0`,
+			`UPDATE agent_approvals SET input_json=replace(input_json,?1,?2),result_json=replace(result_json,?1,?2),error_text=replace(error_text,?1,?2)
+ WHERE instr(input_json,?1)>0 OR instr(result_json,?1)>0 OR instr(error_text,?1)>0`,
+		} {
+			for _, pair := range [][2]string{{string(encoded[1 : len(encoded)-1]), string(masked[1 : len(masked)-1])}, {secret, replacement}} {
+				if _, err := tx.ExecContext(ctx, stmt, pair[0], pair[1]); err != nil {
+					return fmt.Errorf("sqlite: redact agent history: %w", err)
+				}
+				if pair[0] == secret {
+					break
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // SaveConversation creates a conversation or refreshes its provider and updated_at.

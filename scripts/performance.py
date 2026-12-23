@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from performance_compare import compare
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
@@ -27,7 +28,7 @@ base.mkdir(parents=True, exist_ok=True)
 out = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=base))
 print(out, flush=True)
 metrics = {}
-report = dict(version=2, mode=args.mode, seconds=seconds, host=platform.node(), metrics=metrics,
+report = dict(version=3, mode=args.mode, seconds=seconds, host=platform.node(), metrics=metrics,
               commit=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
               dirty=bool(subprocess.check_output(["git", "status", "--porcelain"])))
 log = out / "run.log"
@@ -120,28 +121,12 @@ def suite(tmp):
 
 with tempfile.TemporaryDirectory(prefix="dzx-fixture-", ignore_cleanup_errors=True) as folder:
     suite(Path(folder))
-baseline = args.baseline or base / ("v2-"+args.mode+"-"+str(seconds)+".json")
+baseline = args.baseline or base / ("v3-"+args.mode+"-"+str(seconds)+".json")
 report["baseline"] = str(baseline)
 report["first_run"] = not baseline.exists()
 if baseline.exists():
     old = json.loads(baseline.read_text(encoding="utf8"))
-    if any(old[k] != report[k] for k in ("version", "host", "mode", "gpu", "seconds")):
-        raise RuntimeError("baseline workload or hardware mismatch")
-    report["changes_percent"] = {
-        key: round(100*(value/old["metrics"][key]-1), 2)
-        for key, value in metrics.items() if old["metrics"].get(key)
-    }
-    for key, value in metrics.items():
-        before = old["metrics"].get(key)
-        if key.endswith("dropPercent"):
-            if before is not None and value > before + 1:
-                report.setdefault("warnings", []).append(f"{key}: +{value-before:.2f} pp")
-            continue
-        if not before or key.endswith(("Peak", "growthMiB")) or (key.endswith("test_s") and before < 0.1):
-            continue
-        delta = value / before - 1
-        if (key.endswith("fps") and delta < -0.2) or (not key.endswith("fps") and delta > 0.2):
-            report.setdefault("warnings", []).append(f"{key}: {delta:+.1%}")
+    compare(report, old)
 result = json.dumps(report, indent=2)
 (out / "report.json").write_text(result, encoding="utf8")
 if not baseline.exists():

@@ -130,6 +130,18 @@ report(
     .map((f) => ({ file: f.file, d: "::-webkit-scrollbar" }))
 );
 
+const sheets=files.map(f=>f.text).join("\n")
+const defined=new Set(Array.from(sheets.matchAll(/(--[\w-]+)\s*:/g),m=>m[1]))
+for(const {file,text} of files.filter(f=>f.file.endsWith("/EditorView.css"))){
+ for(const [,token] of text.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)){
+ if(!defined.has(token))problems.push(file+" undefined "+token)
+ }
+}
+const inspector=readFileSync(join(src,"features/editor/components/ContextInspector.tsx"),"utf8")
+const classes=new Set(Array.from(sheets.matchAll(/\.(editor-[\w-]+)/g),m=>m[1]))
+for(const [,names] of inspector.matchAll(/className="([^"]+)"/g)){
+ if(names.startsWith("editor-")&&!names.split(/\s+/).some(name=>classes.has(name)))problems.push("ContextInspector missing ."+names)
+}
 if (problems.length) {
   console.error(`check-styles: ${problems.length} problem(s)\n  ` + problems.join("\n  "));
   process.exit(1);

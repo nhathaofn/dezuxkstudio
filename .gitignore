@@ -65,3 +65,4 @@ Thumbs.db
 # Tool caches
 /.task/
 *.tsbuildinfo
+__pycache__/

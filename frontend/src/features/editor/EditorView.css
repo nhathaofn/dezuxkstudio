@@ -2202,7 +2202,7 @@
   border-radius: var(--radius-full);
   background: var(--editor-zoombar-thumb);
   cursor: grab;
-  transition: background var(--duration-fast) var(--ease-default);
+  transition: background var(--transition-fast);
 }
 
 .editor-zoombar__thumb:active {
@@ -2234,7 +2234,7 @@
   z-index: 6;
   border: var(--border-width) solid var(--editor-marquee-border);
   background: var(--editor-marquee-bg);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
 }
 
 .editor-agent-cursor {
@@ -2259,7 +2259,7 @@
   background: var(--editor-agent-cursor-bg);
   color: var(--editor-agent-cursor-fg);
   font-size: var(--text-2xs);
-  font-weight: var(--font-semibold);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
@@ -2290,7 +2290,7 @@
   position: absolute;
   width: 9px;
   height: 9px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   border: var(--border-width) solid var(--editor-gizmo-stroke);
   background: var(--editor-gizmo-handle);
 }
@@ -2459,7 +2459,7 @@
 .editor-cmdpalette__esc,
 .editor-cmdpalette__kbd {
   padding: var(--space-0-5) var(--space-1-5);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-sm);
   border: var(--border-width) solid var(--editor-hairline);
   background: var(--editor-panel-alt);
   color: var(--text-muted);

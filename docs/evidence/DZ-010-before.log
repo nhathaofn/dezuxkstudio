@@ -1,0 +1,23 @@
+=== RUN   TestEmptySubpaths
+    path_test.go:69: accepted ["" "."]
+    path_test.go:72: resolved ["" "."]
+    path_test.go:69: accepted ["." ""]
+    path_test.go:72: resolved ["." ""]
+    path_test.go:69: accepted ["" "child"]
+    path_test.go:72: resolved ["" "child"]
+    path_test.go:69: accepted ["  " "."]
+    path_test.go:72: resolved ["  " "."]
+    path_test.go:69: accepted ["." "  "]
+    path_test.go:72: resolved ["." "  "]
+    path_test.go:69: accepted ["  " "child"]
+    path_test.go:72: resolved ["  " "child"]
+    path_test.go:69: accepted ["\t" "."]
+    path_test.go:72: resolved ["\t" "."]
+    path_test.go:69: accepted ["." "\t"]
+    path_test.go:72: resolved ["." "\t"]
+    path_test.go:69: accepted ["\t" "child"]
+    path_test.go:72: resolved ["\t" "child"]
+--- FAIL: TestEmptySubpaths (1.12s)
+FAIL
+FAIL	app/internal/fsutil	9.659s
+FAIL

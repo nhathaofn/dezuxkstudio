@@ -158,7 +158,7 @@ func NewNode(opts Options) engine.Node {
 			workers = maxWorkers
 		}
 
-		workers = min(workers, resources.App.Budget().CPU, max(1, len(rawPaths)))
+		workers = min(workers, maxWorkers, resources.App.Budget().CPU, max(1, len(rawPaths)))
 		release, err := resources.App.Acquire(ctx, resources.Cost{CPU: workers, MiB: workers * 192})
 		if err != nil {
 			return RemoverOutput{}, err

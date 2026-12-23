@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import { pickStudioFile } from "./pickStudioFile";
+import React, { useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -63,7 +64,6 @@ const StoryboardShotCard: React.FC<{
   const openVersionDrawer = useStudioStore((s) => s.openVersionDrawer);
   const openGridModal = useStudioStore((s) => s.openGridModal);
   const openMaskModal = useStudioStore((s) => s.openMaskModal);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const [draft, setDraft] = useState<{
     title?: string;
@@ -406,17 +406,6 @@ const StoryboardShotCard: React.FC<{
       </div>
 
       <div className="studio-card-footer">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="studio-hidden-input"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) await uploadShotKeyframe(shot.id, f);
-          }}
-        />
         <Button
           variant="secondary"
           size="sm"
@@ -461,7 +450,10 @@ const StoryboardShotCard: React.FC<{
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => fileRef.current?.click()}
+            onClick={async () => {
+              const f = await pickStudioFile("image");
+              if (f) await uploadShotKeyframe(shot.id, f);
+            }}
             disabled={busy}
           >
             <Upload size={13} />

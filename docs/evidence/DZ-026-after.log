@@ -1,0 +1,45 @@
+=== RUN   TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint
+--- PASS: TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint (0.70s)
+=== RUN   TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds
+--- PASS: TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds (0.96s)
+=== RUN   TestQueueWorkerGracefulShutdownPreservesRetryBudget
+--- PASS: TestQueueWorkerGracefulShutdownPreservesRetryBudget (0.59s)
+=== RUN   TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync
+--- PASS: TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync (0.66s)
+=== RUN   TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly
+--- PASS: TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly (1.63s)
+=== RUN   TestWaitForQueueJobScanExceedsDefaultListLimit
+--- PASS: TestWaitForQueueJobScanExceedsDefaultListLimit (0.83s)
+PASS
+ok  	app/internal/service/studio	11.000s
+=== RUN   TestGenerateLipSyncProtocolsAndUsage
+--- PASS: TestGenerateLipSyncProtocolsAndUsage (0.04s)
+=== RUN   TestRateLimiterCancellation
+--- PASS: TestRateLimiterCancellation (0.03s)
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly
+--- PASS: TestSharedRetryHelper_503And429AndConnectionReset (0.08s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header (0.00s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly (0.02s)
+=== RUN   TestLipSyncFileGuard
+--- PASS: TestLipSyncFileGuard (0.00s)
+=== RUN   TestRetryAfterDoesNotMoveRequestStart
+--- PASS: TestRetryAfterDoesNotMoveRequestStart (0.00s)
+=== RUN   TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout
+--- PASS: TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout (0.22s)
+PASS
+ok  	app/internal/service/mediagen	3.280s
+=== RUN   TestStudioPhase2JobsBillingVersionsQC
+--- PASS: TestStudioPhase2JobsBillingVersionsQC (0.71s)
+PASS
+ok  	app/internal/storage/sqlite	3.999s
+testing: warning: no tests to run
+PASS
+ok  	app/internal/core	4.407s [no tests to run]

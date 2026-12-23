@@ -1,0 +1,5 @@
+
+> dezuxkstudio-client@0.1.0 lint
+> eslint . --max-warnings 0 && node scripts/check-styles.mjs
+
+check-styles: ok (20 stylesheets, 6926 declarations)

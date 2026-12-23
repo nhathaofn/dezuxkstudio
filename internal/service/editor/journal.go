@@ -240,6 +240,13 @@ func (s *Service) saveEdit(ctx context.Context, rec domain.ProjectRecord, doc do
 			return nil, err
 		}
 		base, e := os.ReadFile(path)
+		if errors.Is(e, os.ErrNotExist) {
+			if err = writeCheckpointData(root, data); err != nil {
+				return nil, err
+			}
+			s.documents.remember(root, data, doc, true)
+			return data, nil
+		}
 		if e != nil {
 			return nil, fmt.Errorf("read editor checkpoint: %w", e)
 		}

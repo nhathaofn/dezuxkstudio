@@ -623,7 +623,10 @@ export class EditorVideoPool {
           this.acquireImage(cl.id, url);
         } else if (cl.kind === "video") {
           const vid = this.acquireVideo(cl.id, url);
-          const initSourceMs = mapTimelineOffsetToSourceMs(cl, 0);
+          const initSourceMs = mapTimelineOffsetToSourceMs(
+            cl,
+            timeMs >= end ? Math.max(0, cl.duration_ms - 1) : 0
+          );
           this.seekVideo(cl.id, vid, initSourceMs / 1000, false);
         }
       }
@@ -655,8 +658,10 @@ export class EditorVideoPool {
     const activeImages = new Set<string>();
     for (const tr of doc.tracks) {
       for (const cl of tr.clips) {
-        if (cl.kind === "video") activeVideos.add(cl.id);
-        else if (cl.kind === "audio") activeAudios.add(cl.id);
+        if (cl.kind === "video") {
+          activeVideos.add(cl.id);
+          if (!cl.muted && !cl.link_id && !cl.freeze) activeAudios.add(cl.id);
+        } else if (cl.kind === "audio") activeAudios.add(cl.id);
         else if (cl.kind === "image") activeImages.add(cl.id);
       }
     }

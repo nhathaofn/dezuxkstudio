@@ -108,6 +108,28 @@ export function computeClipSourceTimeMs(clip: Clip, timelineMs: number): number 
   return mapTimelineOffsetToSourceMs(clip, offset);
 }
 
+// Keep in sync with editor.EmbeddedAudioTracks. Explicit audio wins even when muted.
+function playsEmbeddedAudio(doc: ProjectDocument, clip: Clip): boolean {
+  if (clip.kind !== "video" || clip.muted || clip.freeze || clip.link_id) return false;
+  const media =
+    (clip.media_id && doc.media_bin.find((m) => m.id === clip.media_id)) ||
+    (clip.asset_id && doc.media_bin.find((m) => m.asset_id === clip.asset_id)) ||
+    (clip.media_path ? doc.media_bin.find((m) => m.media_path === clip.media_path) : undefined);
+  if (!media?.has_audio) return false;
+  return !doc.tracks.some(
+    (track) =>
+      track.kind === "audio" &&
+      track.clips.some(
+        (a) =>
+          a.start_ms < clip.start_ms + clip.duration_ms &&
+          clip.start_ms < a.start_ms + a.duration_ms &&
+          ((clip.media_id && clip.media_id === a.media_id) ||
+            (clip.asset_id && clip.asset_id === a.asset_id) ||
+            (clip.media_path && clip.media_path === a.media_path))
+      )
+  );
+}
+
 /** Returns visible (non-hidden) video-track clips ordered bottom-to-top at timelineMs, plus active audio clips. */
 export function activeClipsAtTime(
   doc: ProjectDocument | null,
@@ -123,12 +145,14 @@ export function activeClipsAtTime(
       if (tr.hidden) continue;
       for (const cl of indexClips(tr.clips).overlapping(timelineMs, timelineMs)) {
         if (timelineMs >= cl.start_ms && timelineMs < cl.start_ms + cl.duration_ms) {
-          visuals.push({
+          const frame = {
             track: tr,
             clip: cl,
             clipTimeMs: timelineMs - cl.start_ms,
             sourceTimeMs: computeClipSourceTimeMs(cl, timelineMs),
-          });
+          };
+          visuals.push(frame);
+          if (!anySolo && !tr.muted && playsEmbeddedAudio(doc, cl)) audios.push(frame);
         }
       }
     } else if (tr.kind === "audio") {

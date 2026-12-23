@@ -1,3 +1,4 @@
+import { frameMove } from "./frameMove";
 import { useTimelineDrag, type GroupClipEntry } from "./useTimelineDrag";
 import { findLinkedUnlockedClips, findLinkedRollPair } from "./timelineEdits";
 import {
@@ -532,7 +533,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             baseIds,
           };
 
-          const onMove = (mv: MouseEvent) => {
+          const { onMove, flush, cancel } = frameMove((mv: MouseEvent) => {
             const cur = marqueeRef.current;
             const cEl = canvasRef.current;
             if (!cur || !cEl) return;
@@ -565,9 +566,9 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
             }
             const nextSel = cur.additive ? Array.from(new Set([...cur.baseIds, ...hits])) : hits;
             selectClips(nextSel, tr.id);
-          };
-
+          });
           const cleanup = () => {
+            cancel();
             window.removeEventListener("mousemove", onMove);
             window.removeEventListener("mouseup", onUp);
             if (marqueeCleanupRef.current === cleanup) {
@@ -576,6 +577,7 @@ export const TimelinePanel: React.FC<{ shortcuts?: ShortcutMap }> = ({ shortcuts
           };
 
           const onUp = () => {
+            flush();
             const cur = marqueeRef.current;
             marqueeRef.current = null;
             setMarquee(null);

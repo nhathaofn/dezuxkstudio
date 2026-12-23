@@ -260,7 +260,10 @@ func TestGenerateLipSyncProtocolsAndUsage(t *testing.T) {
 	var events []domainmedia.UsageEvent
 	svc.SetUsageHook(func(_ context.Context, ev domainmedia.UsageEvent) { events = append(events, ev) })
 
-	for _, ref := range []string{"kling/kling-lip-sync", "minimax/ls", "custom/ls"} {
+	for i, ref := range []string{"kling/kling-lip-sync", "minimax/ls", "custom/ls"} {
+		if i == 1 {
+			svc.probeDuration = func(context.Context, string) float64 { return 3.75 }
+		}
 		res, err := svc.GenerateLipSync(context.Background(), domainmedia.LipSyncRequest{
 			ModelRef:  ref,
 			VideoPath: vidPath,
@@ -270,6 +273,9 @@ func TestGenerateLipSyncProtocolsAndUsage(t *testing.T) {
 		if err != nil || res.Path == "" {
 			t.Fatalf("%s GenerateLipSync = %+v err=%v", ref, res, err)
 		}
+	}
+	if len(events) == 3 && (events[0].OutputUnits != 0 || events[1].OutputUnits != 3.75 || events[2].OutputUnits != 3.75 || events[1].Unit != "second") {
+		t.Errorf("unexpected duration %+v", events)
 	}
 	if len(events) != 3 || events[0].Capability != "lipsync" || events[1].Capability != "lipsync" || events[2].Capability != "lipsync" {
 		t.Fatalf("expected 3 lipsync usage events, got %+v", events)

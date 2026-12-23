@@ -26,6 +26,8 @@ func OpenDirectory(dir string) error {
 		return fmt.Errorf("platform: not a directory: %s", dir)
 	}
 
+	// The external file manager belongs to the user and must survive app shutdown.
+	// Keep it outside the job object used for processing tools.
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":

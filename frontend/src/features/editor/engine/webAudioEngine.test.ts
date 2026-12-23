@@ -414,6 +414,10 @@ describe("WebAudioEngine", () => {
         }) as unknown as Response
     );
     vi.stubGlobal("fetch", fetchMock);
+    expect
+      .soft(await engine.decodeAudioUrl("long-mp3", "http://localhost/long.mp3", 1800000))
+      .toBeNull();
+    expect.soft(fetchMock).not.toHaveBeenCalled();
 
     // Decode 9 distinct keys -> LRU caps at 8 and evicts oldest ("m-0")
     for (let i = 0; i < 9; i++) {

@@ -1,0 +1,8 @@
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+
+src/lib/rtClient/rtClient.test.ts(145,3): error TS2322: Type '{ GetConnectionInfo: () => Promise<ConnectionInfo>; GetBuildInfo: () => Promise<BuildInfo>; SetRemoteToken: (arg1: string) => Promise<void>; ... 6 more ...; BrowseDirectory: (arg1: string) => Promise<string>; }' is not assignable to type 'BridgeApi'.
+  Types of property 'BrowseStudioFile' are incompatible.
+    Type '((arg1: string) => Promise<string[]>) | undefined' is not assignable to type '(arg1: string) => Promise<string[]>'.
+      Type 'undefined' is not assignable to type '(arg1: string) => Promise<string[]>'.

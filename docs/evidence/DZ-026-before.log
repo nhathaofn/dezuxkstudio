@@ -1,0 +1,9 @@
+=== RUN   TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly
+    tier123_test.go:293: timeout costs [{ID:ffc73605-0833-4c82-9465-301f528d9213 ProjectID:c9428d2f-6a3f-45aa-8c4f-8993ffb64ac2 EpisodeID:22d1036a-01b4-41a6-82d0-12505d022442 ShotID:26209beb-084a-4e84-9b7e-b858d9e430c2 AssetID: JobKind:image ProviderID:* ModelRef: Status:queued ProviderJobID: Progress:0 Attempts:0 MaxAttempts:3 NextPollAt:0 OutputPath: ErrorText: EstimatedUSD:0.04 ActualUSD:0.25 CreatedAt:1798008067602 UpdatedAt:1798008067611 StartedAt:0 FinishedAt:0}]
+    tier123_test.go:310: completed costs [{ID:ffc73605-0833-4c82-9465-301f528d9213 ProjectID:c9428d2f-6a3f-45aa-8c4f-8993ffb64ac2 EpisodeID:22d1036a-01b4-41a6-82d0-12505d022442 ShotID:26209beb-084a-4e84-9b7e-b858d9e430c2 AssetID: JobKind:image ProviderID:* ModelRef: Status:succeeded ProviderJobID: Progress:100 Attempts:1 MaxAttempts:3 NextPollAt:0 OutputPath:C:\Users\PC\AppData\Local\Temp\TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly736495372\001\projects\queue-wait-demo\episodes\ep01\media\keyframes\img_1.png ErrorText: EstimatedUSD:0.04 ActualUSD:0.25 CreatedAt:1798008067602 UpdatedAt:1798008068798 StartedAt:1798008068684 FinishedAt:1798008068796}]
+--- FAIL: TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly (1.73s)
+=== RUN   TestWaitForQueueJobScanExceedsDefaultListLimit
+--- PASS: TestWaitForQueueJobScanExceedsDefaultListLimit (1.00s)
+FAIL
+FAIL	app/internal/service/studio	5.464s
+FAIL

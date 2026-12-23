@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/zlib"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -245,5 +246,38 @@ func TestPDFObjStmNegativeOffsetAndCumulativeBudget(t *testing.T) {
 	second := decodePDFStream("<< /Filter /FlateDecode >>", compressed.Bytes(), &budget)
 	if second != nil || budget != 0 {
 		t.Fatalf("second stream must fail when exceeding remaining budget: got len=%d budget=%d", len(second), budget)
+	}
+}
+
+func BenchmarkSharedFonts(b *testing.B) {
+	p := filepath.Join(b.TempDir(), "fonts.pdf")
+	doc := "%PDF-1.4\n1 0 obj << /Type /Page /Contents 2 0 R >> endobj\n2 0 obj << >>\nstream\nBT (sample) Tj ET\nendstream\nendobj\n3 0 obj << >>\nstream\nbeginbfrange\n<0001> <0400> <0041>\nendbfrange\nendstream\nendobj\n"
+	for i := 4; i < 204; i++ {
+		doc += fmt.Sprintf("%d 0 obj << /Type /Font /ToUnicode 3 0 R >> endobj\n", i)
+	}
+	if e := os.WriteFile(p, []byte(doc), 0600); e != nil {
+		b.Fatal(e)
+	}
+	b.ResetTimer()
+	for range b.N {
+		_, s, tr, e := ExtractTextBounded(p, 3)
+		if e != nil || s != "sam" || !tr {
+			b.Fatal(s, tr, e)
+		}
+	}
+}
+func TestPDFBudgetAndCancel(t *testing.T) {
+	left := 2
+	cm := parsePDFCMap([]byte("beginbfrange\n<fffffffe> <ffffffff> <0041>\nendbfrange"), &left)
+	if cm == nil || left != 0 || len(cm.mapping) != 2 {
+		t.Fatal("invalid range")
+	}
+	if parsePDFCMap([]byte("beginbfchar <01> <0041> endbfchar"), &left) != nil || left >= 0 {
+		t.Fatal("budget exceeded")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, _, e := ExtractTextBoundedContext(ctx, "fake.pdf", 10); e != context.Canceled {
+		t.Fatal(e)
 	}
 }

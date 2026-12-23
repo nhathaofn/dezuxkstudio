@@ -1,0 +1,137 @@
+[
+  {
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "probe": {
+      "mode": "multi",
+      "calls": 994,
+      "bytes": 8230993920,
+      "frameChecksum": 328268770,
+      "attrs": {
+        "alpha": false,
+        "antialias": true,
+        "depth": false,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      }
+    },
+    "width": 1920,
+    "height": 1080,
+    "videoFrames": 300,
+    "droppedVideoFrames": 0,
+    "frames": 801,
+    "fps": 99.98876530726884,
+    "p95ms": 10.199999999999818,
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "PeakDedicatedMiB": 216.3,
+    "usage": [
+      {
+        "seconds": 2.33,
+        "gpu": 4.58,
+        "cpu": 87,
+        "ram": 45.8,
+        "privateMiB": 194.7,
+        "vramMiB": 202.43
+      },
+      {
+        "seconds": 5.15,
+        "gpu": 13.08,
+        "cpu": 15,
+        "ram": 45.6,
+        "privateMiB": 446.54,
+        "vramMiB": 186.43
+      },
+      {
+        "seconds": 7.91,
+        "gpu": 15.39,
+        "cpu": 7,
+        "ram": 45.5,
+        "privateMiB": 440.15,
+        "vramMiB": 216.3
+      },
+      {
+        "seconds": 10.66,
+        "gpu": 14.06,
+        "cpu": 6,
+        "ram": 45.6,
+        "privateMiB": 472.45
+      }
+    ],
+    "SampleCount": 3
+  },
+  {
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "probe": {
+      "mode": "multi",
+      "calls": 997,
+      "bytes": 8264724480,
+      "frameChecksum": 1663575740,
+      "attrs": {
+        "alpha": false,
+        "antialias": true,
+        "depth": false,
+        "desynchronized": false,
+        "failIfMajorPerformanceCaveat": false,
+        "powerPreference": "default",
+        "premultipliedAlpha": true,
+        "preserveDrawingBuffer": false,
+        "stencil": false,
+        "xrCompatible": false
+      }
+    },
+    "width": 3840,
+    "height": 2160,
+    "videoFrames": 300,
+    "droppedVideoFrames": 0,
+    "frames": 801,
+    "fps": 99.98751716389965,
+    "p95ms": 10.200000000000728,
+    "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "PeakDedicatedMiB": 479.69,
+    "usage": [
+      {
+        "seconds": 1.64,
+        "gpu": 0.0,
+        "cpu": 50,
+        "ram": 45.1,
+        "privateMiB": 0.68
+      },
+      {
+        "seconds": 3.38,
+        "gpu": 15.68,
+        "cpu": 4,
+        "ram": 45.3,
+        "privateMiB": 725.77,
+        "vramMiB": 479.69
+      },
+      {
+        "seconds": 6.13,
+        "gpu": 25.94,
+        "cpu": 7,
+        "ram": 45.3,
+        "privateMiB": 689.3,
+        "vramMiB": 420.13
+      },
+      {
+        "seconds": 8.88,
+        "gpu": 25.98,
+        "cpu": 3,
+        "ram": 45.3,
+        "privateMiB": 692.18,
+        "vramMiB": 411.74
+      },
+      {
+        "seconds": 11.65,
+        "gpu": 0.0,
+        "cpu": 12,
+        "ram": 45.0,
+        "privateMiB": 658.62
+      }
+    ],
+    "SampleCount": 3
+  }
+]

@@ -1,0 +1,67 @@
+task: Task "gotmp" is up to date
+task: [test:race] go test -race -count=1 ./internal/... ./pkg/... ./test/... ./cmd/...
+ok  	app/internal/apperr	2.532s
+ok  	app/internal/buildinfo	2.150s
+ok  	app/internal/config	4.229s
+ok  	app/internal/contracts	3.888s
+ok  	app/internal/core	30.512s
+ok  	app/internal/desktop	6.769s
+ok  	app/internal/docparse	3.391s
+ok  	app/internal/domain/agent	2.639s
+ok  	app/internal/domain/binaries	1.986s
+ok  	app/internal/domain/editor	3.446s
+?   	app/internal/domain/media	[no test files]
+ok  	app/internal/domain/mediagen	3.322s
+ok  	app/internal/domain/preferences	2.686s
+ok  	app/internal/domain/provider	4.707s
+ok  	app/internal/domain/studio	2.167s
+ok  	app/internal/engine	2.582s
+ok  	app/internal/fsutil	2.254s
+ok  	app/internal/httpclient	3.988s
+ok  	app/internal/logger	2.118s
+ok  	app/internal/lookup	2.015s
+ok  	app/internal/paths	2.746s
+ok  	app/internal/platform	2.471s
+ok  	app/internal/proc	3.132s
+ok  	app/internal/progress	3.319s
+ok  	app/internal/realtime	3.772s
+ok  	app/internal/realtime/modules	20.040s
+ok  	app/internal/resources	2.875s
+ok  	app/internal/runner	4.176s
+ok  	app/internal/safego	2.717s
+ok  	app/internal/secrets	7.362s
+ok  	app/internal/security	3.338s
+ok  	app/internal/server	3.685s
+ok  	app/internal/server/handlers	9.743s
+ok  	app/internal/server/middleware	2.032s
+ok  	app/internal/service/agent	106.572s
+ok  	app/internal/service/agentcli	3.905s
+ok  	app/internal/service/binaries	17.576s
+ok  	app/internal/service/diagnostics	2.657s
+ok  	app/internal/service/editor	73.437s
+ok  	app/internal/service/media	3.327s
+--- FAIL: TestMediaGenStageTraversalFileGuardAndStreamDownload (0.02s)
+    service_test.go:1651: duplicated download
+FAIL
+FAIL	app/internal/service/mediagen	10.612s
+ok  	app/internal/service/preferences	2.992s
+ok  	app/internal/service/provider	89.745s
+ok  	app/internal/service/studio	48.979s
+ok  	app/internal/service/system	2.662s
+ok  	app/internal/service/update	3.011s
+ok  	app/internal/service/workflow	4.589s
+ok  	app/internal/storage/sqlite	109.058s
+ok  	app/internal/tools/editor	23.663s
+ok  	app/internal/tools/mediagen	2.632s
+?   	app/internal/tools/mediautil	[no test files]
+ok  	app/internal/tools/provider	3.639s
+ok  	app/internal/tools/studio	15.185s
+ok  	app/internal/tools/watermark	74.218s
+ok  	app/pkg/watermark	65.708s
+ok  	app/test	79.709s
+?   	app/cmd/buildmeta	[no test files]
+ok  	app/cmd/contractgen	2.478s
+?   	app/cmd/previewbench	[no test files]
+?   	app/cmd/server	[no test files]
+FAIL
+task: Failed to run task "test:race": exit status 1

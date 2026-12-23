@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"app/internal/tools/mediautil"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -138,7 +139,7 @@ func runAnalyze(ctx context.Context, o Options, in contracts.EditorAnalyzeInput)
 		useLocal := engineReq == "whisper_cpp" || (engineReq == "auto" && whisperExe != "" && whisperModel != "")
 		var transcript domaineditor.MediaTranscriptAnalysis
 		if useLocal {
-			scratchParent, sErr := resolveAnalyzeScratchParent(ctx, o, mediaPath, false)
+			scratchParent, sErr := resolveAnalyzeScratchParent(ctx, o, mediaPath, true)
 			if sErr != nil {
 				return contracts.EditorAnalyzeOutput{}, sErr
 			}
@@ -148,9 +149,6 @@ func runAnalyze(ctx context.Context, o Options, in contracts.EditorAnalyzeInput)
 			}
 			transcript = tr
 		} else {
-			if engineReq == "whisper_cpp" {
-				return contracts.EditorAnalyzeOutput{}, apperr.Unavailable("whisper.cpp binary or model is unavailable").WithMsg("errors.editor.whisper_missing", nil)
-			}
 			if o.MediaGen == nil {
 				return contracts.EditorAnalyzeOutput{}, apperr.Unavailable("no active STT API provider or local whisper.cpp model configured").
 					WithMsg("errors.editor.stt_unavailable", nil)
@@ -211,8 +209,14 @@ func runAnalyze(ctx context.Context, o Options, in contracts.EditorAnalyzeInput)
 			}
 			runCtx, cancel := context.WithTimeout(ctx, editorCfg.ExtractFrameTimeout)
 			defer cancel()
+			filter := "fps=1,scale=320:-1,tile=3x3"
+			if exe := resolveOptionalBin(domainbinaries.IDFFprobe, "ffprobe"); exe != "" {
+				if meta, e := mediautil.ProbeFile(runCtx, exe, mediaPath); e == nil && meta.DurationSec > 0 {
+					filter = fmt.Sprintf("fps=9/%.6f,scale=320:-1,tile=3x3", meta.DurationSec)
+				}
+			}
 			if _, err := runner.RunWithOptions(runCtx, ffmpegPath, []string{
-				"-y", "-i", mediaPath, "-vf", "fps=1,scale=320:-1,tile=3x3", "-frames:v", "1", "-q:v", "3", sheetPath,
+				"-y", "-i", mediaPath, "-vf", filter, "-frames:v", "1", "-q:v", "3", sheetPath,
 			}, runner.RunOptions{}); err != nil {
 				return contracts.EditorAnalyzeOutput{}, apperr.Wrap(apperr.CodeInternal, "generate scene contact sheet", err)
 			}

@@ -143,6 +143,9 @@ func (m Agent) Register(r *realtime.Registry) {
 
 	realtime.Handle(r, contracts.ActionAgentLoginCancel,
 		func(ctx context.Context, _ *realtime.Request, p contracts.AgentProviderIDPayload) (contracts.Empty, error) {
+			if m.LockHostAdmin {
+				return contracts.Empty{}, hostAdminLockedError()
+			}
 			m.Service.CancelLogin(ctx, p.ID)
 			return contracts.Empty{}, nil
 		})
@@ -185,6 +188,9 @@ func (m Agent) Register(r *realtime.Registry) {
 
 	realtime.Handle(r, contracts.ActionAgentDisconnect,
 		func(ctx context.Context, _ *realtime.Request, _ contracts.Empty) (contracts.AgentListResult, error) {
+			if m.LockHostAdmin {
+				return contracts.AgentListResult{}, hostAdminLockedError()
+			}
 			if err := m.Service.DisconnectByUser(ctx); err != nil {
 				return contracts.AgentListResult{}, err
 			}
@@ -272,6 +278,9 @@ func (m Agent) Register(r *realtime.Registry) {
 
 	realtime.Handle(r, contracts.ActionAgentListAllowedDirs,
 		func(ctx context.Context, _ *realtime.Request, _ contracts.Empty) (contracts.AgentAllowedDirsResult, error) {
+			if m.LockHostAdmin {
+				return contracts.AgentAllowedDirsResult{Dirs: []string{}}, nil
+			}
 			dirs, err := m.Service.ListAllowedDirs(ctx)
 			if err != nil {
 				return contracts.AgentAllowedDirsResult{}, err
@@ -423,7 +432,7 @@ func historyResult(id string, msgs []domainagent.ChatMessage) contracts.AgentHis
 }
 
 func (m Agent) toContractInfo(it domainagent.ProviderInfo) contracts.AgentProviderInfo {
-	return contracts.NewAgentProviderInfo(it)
+	return contracts.AgentInfoForClient(it, m.LockHostAdmin)
 }
 
 func (m Agent) toContractAgentList(in []domainagent.ProviderInfo, developerMode bool) contracts.AgentListResult {

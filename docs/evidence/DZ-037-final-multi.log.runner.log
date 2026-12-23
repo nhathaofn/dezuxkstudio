@@ -1,0 +1,30 @@
+Output C:\Users\PC\AppData\Local\Temp\dezuxk-preview-cc2ea176-232c-40ef-a968-1fd039cf2eef
+
+gpu                : ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)
+probe              : @{mode=multi; calls=303; bytes=2513203200; frameChecksum=328268770; attrs=}
+width              : 1920
+height             : 1080
+videoFrames        : 300
+droppedVideoFrames : 0
+frames             : 801
+fps                : 99.9925099243502
+p95ms              : 10.1999999999998
+ua                 : Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0
+PeakDedicatedMiB   : 300.48
+usage              : {@{seconds=2.29; gpu=4.6; cpu=24; ram=45; privateMiB=257.61; vramMiB=300.48}, @{seconds=5.06; gpu=11.13; cpu=3; ram=44.9; privateMiB=555.91; vramMiB=204.59}, @{seconds=7.8; gpu=22.7; cpu=7; ram=45; privateMiB=535.91; vramMiB=192.21}, @{seconds=10.59; gpu=20.86; cpu=9; ram=45; privateMiB=480.8}}
+SampleCount        : 3
+
+gpu                : ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)
+probe              : @{mode=multi; calls=316; bytes=2670796800; frameChecksum=3985685573; attrs=}
+width              : 3840
+height             : 2160
+videoFrames        : 300
+droppedVideoFrames : 1
+frames             : 801
+fps                : 99.9925099243502
+p95ms              : 10.2000000000007
+ua                 : Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0
+PeakDedicatedMiB   : 696.56
+usage              : {@{seconds=1.6; gpu=0; cpu=47; ram=44.2; privateMiB=0.68}, @{seconds=3.34; gpu=12.95; cpu=8; ram=44.5; privateMiB=1133.79; vramMiB=696.56}, @{seconds=6.13; gpu=19.55; cpu=10; ram=44.6; privateMiB=926.41; vramMiB=500.57}, @{seconds=8.87; gpu=19.78; cpu=4; ram=44.8; privateMiB=917.26; vramMiB=500.56}…}
+SampleCount        : 3
+

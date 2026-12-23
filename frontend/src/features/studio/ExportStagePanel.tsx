@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { RouterNavigateBridge } from "../../components/RouterNavigateBridge";
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
+import React, { useRef, useState } from "react";
+import { useInRouterContext } from "react-router-dom";
 import { Clapperboard, Download, Film, FolderOpen, Loader2, Play } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { ErrorText } from "../../components/ui/ErrorText";
@@ -14,16 +16,6 @@ import { useNodeSpecsStore } from "../workflow/useNodeSpecs";
 import { SignedStudioVideo } from "./SignedStudioMedia";
 import { useStudioStore } from "./useStudioStore";
 
-const RouterNavigateBridge: React.FC<{
-  navRef: React.MutableRefObject<((path: string, opts?: { state?: unknown }) => void) | null>;
-}> = ({ navRef }) => {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navRef.current = navigate;
-  }, [navigate, navRef]);
-  return null;
-};
-
 export const ExportStagePanel: React.FC<{
   detail: StudioEpisodeDetailResult;
 }> = ({ detail }) => {
@@ -37,6 +29,7 @@ export const ExportStagePanel: React.FC<{
   const runStage = useStudioStore((s) => s.runStage);
 
   const [openingEditor, setOpeningEditor] = useState(false);
+  const { run: runAction, feedback } = useActionFeedback();
   const [editorErr, setEditorErr] = useState<ActionError | null>(null);
 
   const videoReadyShots = detail.shots.filter((sh) => Boolean(sh.video_path));
@@ -63,26 +56,23 @@ export const ExportStagePanel: React.FC<{
   };
 
   const handleDownload = async () => {
-    if (!detail.final_video_path) return;
-    await saveMediaToDevice(
-      detail.final_video_path,
-      undefined,
-      endpoint,
-      detail.final_video_asset_id || undefined
+    const path = detail.final_video_path;
+    if (!path) return;
+    await runAction(() =>
+      saveMediaToDevice(path, undefined, endpoint, detail.final_video_asset_id || undefined)
     );
   };
 
   const handleOpenFolder = async () => {
     if (!detail.final_video_path || !isDesktop()) return;
-    try {
-      await rtClient.request(Actions.SYSTEM_OPEN_FOLDER, { target: "workspace_root" });
-    } catch {
-      // ignore host open error
-    }
+    await runAction(() =>
+      rtClient.request(Actions.SYSTEM_OPEN_FOLDER, { target: "workspace_root" })
+    );
   };
 
   return (
     <div className="studio-stage-panel">
+      {feedback}
       {inRouter && <RouterNavigateBridge navRef={navRef} />}
 
       <div className="studio-panel-header">

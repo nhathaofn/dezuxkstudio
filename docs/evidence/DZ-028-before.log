@@ -1,0 +1,11 @@
+=== RUN   TestParseEncodersAndResolve
+--- PASS: TestParseEncodersAndResolve (0.00s)
+=== RUN   TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors
+--- PASS: TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors (0.88s)
+=== RUN   TestEncoderFailedProbeRetries
+    export_node_test.go:1558: cancelled=true retry got libx264
+    export_node_test.go:1558: cancelled=false retry got libx264
+--- FAIL: TestEncoderFailedProbeRetries (0.05s)
+FAIL
+FAIL	app/internal/tools/editor	2.553s
+FAIL

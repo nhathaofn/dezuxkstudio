@@ -1,3 +1,4 @@
+import { safeRevokeObjectURL } from "../../lib/objectURL";
 import { create } from "zustand";
 import { Actions, NodeTypes, type ActionProgress, type NodeMap } from "../../contracts/generated";
 import {
@@ -19,17 +20,6 @@ export type VideoWatermarkInput = NodeMap[typeof VIDEO_WATERMARK_NODE]["input"];
 export type VideoWatermarkNodeResult = NodeMap[typeof VIDEO_WATERMARK_NODE]["output"];
 
 export type WatermarkMediaKind = "image" | "video";
-
-function safeRevokeObjectURL(url: string | null | undefined): void {
-  if (!url) return;
-  if (typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      // Ignored: environments without full URL mock
-    }
-  }
-}
 
 interface WatermarkState {
   mediaKind: WatermarkMediaKind;

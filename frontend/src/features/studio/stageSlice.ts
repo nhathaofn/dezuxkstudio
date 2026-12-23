@@ -11,6 +11,10 @@ import { normalizeEpisodeDetail } from "./studioFormatters";
 import { isHeavyStudioStage, type StudioGet, type StudioSet, type StudioState } from "./storeTypes";
 
 const episodeRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+export function cancelEpisodeRefresh() {
+  for (const timer of episodeRefreshTimers.values()) clearTimeout(timer);
+  episodeRefreshTimers.clear();
+}
 
 export function createStageSlice(
   set: StudioSet,
@@ -195,10 +199,11 @@ export function createStageSlice(
           },
           {
             onProgress: (p) => {
-              if (!p.heartbeat) set({ actionProgress: p });
+              if (!p.heartbeat && epId === get().activeEpisodeId) set({ actionProgress: p });
             },
           }
         );
+        if (epId !== get().activeEpisodeId) return true;
         set({
           episodeDetail: normalizeEpisodeDetail(res.episode),
           runningStage: null,
@@ -262,7 +267,7 @@ export function createStageSlice(
           void get().selectProject(curPid, { preserveEpisode: true });
         }
       }
-      if (evt.episode_id && evt.episode_id === get().activeEpisodeId) {
+      if (evt.project_id === curPid && evt.episode_id && evt.episode_id === get().activeEpisodeId) {
         if (!get().runningStage) {
           const epId = evt.episode_id;
           const prevTimer = episodeRefreshTimers.get(epId);

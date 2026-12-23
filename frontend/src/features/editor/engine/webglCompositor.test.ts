@@ -63,6 +63,7 @@ function createMockWebGL2Context() {
     texParameteri: vi.fn(),
     activeTexture: vi.fn(),
     texImage2D: vi.fn(),
+    texSubImage2D: vi.fn(),
     texImage3D: vi.fn(),
     pixelStorei: vi.fn(),
     deleteTexture: vi.fn(),
@@ -193,6 +194,8 @@ describe("webglCompositor", () => {
 
     renderer.dispose();
     expect(mockGL.deleteProgram).toHaveBeenCalled();
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
   });
 
   it("negates CW rotation in u_rotationRad and renders solid clips with transform, grade, and transition", () => {
@@ -386,6 +389,19 @@ describe("webglCompositor", () => {
     mockGL.texImage2D.mockClear();
     renderer.render(layers);
     expect(mockGL.texImage2D.mock.calls.some((args) => args.includes(textCanvas))).toBe(false);
+    const two = [
+      layers[1],
+      {
+        ...layers[1],
+        caption: { ...layers[1].caption!, block: { ...layers[1].caption!.block, text: "second" } },
+      },
+    ];
+    renderer.render(two);
+    mockGL.texImage2D.mockClear();
+    mockGL.texSubImage2D.mockClear();
+    renderer.render(two);
+    expect(mockGL.texImage2D).not.toHaveBeenCalled();
+    expect(mockGL.texSubImage2D).not.toHaveBeenCalled();
     renderer.resize(640, 360);
     renderer.render(layers);
     expect(mockGL.texImage2D.mock.calls.some((args) => args.includes(textCanvas))).toBe(true);
@@ -397,9 +413,58 @@ describe("webglCompositor", () => {
     expect(mockGL.deleteBuffer).toHaveBeenCalled();
     expect(mockGL.deleteVertexArray).toHaveBeenCalled();
     expect(mockGL.deleteProgram).toHaveBeenCalled();
+    expect(canvas.width).toBe(0);
+    expect(canvas.height).toBe(0);
 
     // Listeners were removed on dispose.
     canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
     expect(onContextLost).not.toHaveBeenCalled();
   });
+});
+
+it("renders outgoing geometry and grade separately during a dissolve", () => {
+  const canvas = document.createElement("canvas");
+  const gl = createMockWebGL2Context();
+  vi.spyOn(canvas, "getContext").mockImplementation(() => gl as unknown as WebGL2RenderingContext);
+  const renderer = createPreviewRenderer(canvas, "webgl2");
+  renderer.resize(640, 360);
+  renderer.render([
+    {
+      kind: "solid",
+      opacity: 1,
+      transition: {
+        kind: "dissolve",
+        progress: 0.4,
+        fromSource: document.createElement("canvas"),
+        fromWidth: 640,
+        fromHeight: 360,
+        fromTransform: {
+          scale: 1,
+          posX: 0.4,
+          posY: 0,
+          rotation: 0,
+          cropTop: 0,
+          cropBottom: 0,
+          cropLeft: 0,
+          cropRight: 0,
+        },
+        fromGrade: {
+          lookId: "",
+          lutPath: "",
+          lutIntensity: 0,
+          exposure: 0.45,
+          contrast: 0,
+          saturation: 0,
+          tint: 0,
+          temperature: 0,
+          shadows: 0,
+          highlights: 0,
+        },
+      },
+    },
+  ]);
+  expect(gl.uniform2f).toHaveBeenCalledWith(gl.uniforms.get("u_posOffset"), 0.4, 0);
+  expect(gl.uniform1f).toHaveBeenCalledWith(gl.uniforms.get("u_exposure"), 0.45);
+  expect(gl.drawArrays).toHaveBeenCalledTimes(2);
+  renderer.dispose();
 });

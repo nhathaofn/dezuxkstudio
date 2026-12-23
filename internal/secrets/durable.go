@@ -87,7 +87,11 @@ func NewDurableStore(service, dir string) *Durable {
 	return newDurable(NewKeyring(service), dir)
 }
 
+var migrationMu sync.Mutex
+
 func newDurable(primary Store, dir string) *Durable {
+	migrationMu.Lock()
+	defer migrationMu.Unlock()
 	if probe(primary) == nil {
 		// Probe primary keyring before touching disk; only open the encrypted file if one already exists to migrate.
 		if dir != "" {
@@ -111,11 +115,16 @@ func newDurable(primary Store, dir string) *Durable {
 
 func probe(s Store) error {
 	const want = "ok"
-	if err := s.Set(probeKey, want); err != nil {
+	var nonce [16]byte
+	if _, e := rand.Read(nonce[:]); e != nil {
+		return e
+	}
+	key := Key(fmt.Sprintf("%s%x", probeKey, nonce))
+	if err := s.Set(key, want); err != nil {
 		return err
 	}
-	got, err := s.Get(probeKey)
-	_ = s.Delete(probeKey)
+	got, err := s.Get(key)
+	_ = s.Delete(key)
 	if err != nil {
 		return err
 	}
@@ -131,7 +140,10 @@ func migrate(from *EncryptedFile, to Store) {
 		if err != nil {
 			continue
 		}
-		if to.Set(k, v) == nil {
+		if to.Set(k, v) != nil {
+			continue
+		}
+		if verified, err := to.Get(k); err == nil && verified == v {
 			_ = from.Delete(k)
 		}
 	}

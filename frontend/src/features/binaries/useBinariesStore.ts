@@ -63,6 +63,11 @@ export const useBinariesStore = create<BinariesState>((set, get) => ({
 
   receiveBinaryProgress: (bp: BinaryProgress) => {
     if (!bp?.id) return;
+    if (bp.finished || bp.percent >= 100) {
+      get().setProgress(bp.id, null);
+      if (!bp.failed) void get().fetchBinaries();
+      return;
+    }
     get().setProgress(bp.id, {
       percent: bp.percent,
       message: "",

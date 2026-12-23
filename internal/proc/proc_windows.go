@@ -3,6 +3,7 @@
 package proc
 
 import (
+	"app/internal/config"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,19 +129,7 @@ func quoteCmdExeArg(s string) string {
 	return b.String()
 }
 
-// Limits apply to each external process tree. A memory cap is opt-in:
-// denying commit to an encoder can abort an export.
-func jobLimits() (uint32, uintptr) {
-	cpu, err := strconv.Atoi(os.Getenv("DZX_JOB_CPU_PERCENT"))
-	if err != nil || cpu < 1 || cpu > 100 {
-		cpu = 90
-	}
-	mib, _ := strconv.ParseUint(os.Getenv("DZX_JOB_MEMORY_MIB"), 10, 32)
-	if mib < 512 || mib > uint64(^uintptr(0)>>20) {
-		mib = 0
-	}
-	return uint32(cpu * 100), uintptr(mib) << 20
-}
+func jobLimits() (uint32, uintptr) { return config.JobLimits() }
 
 func attachJob(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {
@@ -203,9 +192,12 @@ func releaseJob(cmd *exec.Cmd) {
 func killTree(cmd *exec.Cmd) {
 	jobsMu.Lock()
 	job, ok := jobs[cmd]
+	// Keep the handle live until termination returns. Avoid a second PID-based
+	// kill after the OS has already stopped every process in this job.
+	terminated := ok && job != 0 && windows.TerminateJobObject(job, 1) == nil
 	jobsMu.Unlock()
-	if ok && job != 0 {
-		_ = windows.TerminateJobObject(job, 1)
+	if terminated {
+		return
 	}
 	k := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(cmd.Process.Pid))
 	k.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}

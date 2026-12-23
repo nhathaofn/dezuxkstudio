@@ -1,0 +1,7 @@
+--- FAIL: TestMediaGenStageTraversalFileGuardAndStreamDownload (0.01s)
+    service_test.go:1640: duplicated download
+--- FAIL: TestVertexRotation (0.00s)
+    service_test.go:1682: calls 1 cache 1
+FAIL
+FAIL	app/internal/service/mediagen	2.820s
+FAIL

@@ -1,0 +1,134 @@
+=== RUN   TestSlugifyAndCodeTag
+--- PASS: TestSlugifyAndCodeTag (0.00s)
+=== RUN   TestResolutionForAspectRatio
+--- PASS: TestResolutionForAspectRatio (0.00s)
+=== RUN   TestProjectValidation
+--- PASS: TestProjectValidation (0.00s)
+=== RUN   TestEpisodeAssetShotValidation
+--- PASS: TestEpisodeAssetShotValidation (0.00s)
+=== RUN   TestJobValidationAndPricingCatalogParity
+--- PASS: TestJobValidationAndPricingCatalogParity (0.00s)
+=== RUN   TestRewriteAssetTagReferences
+--- PASS: TestRewriteAssetTagReferences (0.00s)
+=== RUN   TestMergeNormalizedScript
+--- PASS: TestMergeNormalizedScript (0.00s)
+=== RUN   TestValidateShotSpeechExclusive
+--- PASS: TestValidateShotSpeechExclusive (0.00s)
+PASS
+ok  	app/internal/domain/studio	3.459s
+=== RUN   TestStudioCrashRecoveryQueueSubmitsExactlyOnceAcrossRestart
+--- PASS: TestStudioCrashRecoveryQueueSubmitsExactlyOnceAcrossRestart (0.82s)
+=== RUN   TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup
+--- PASS: TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup (0.64s)
+=== RUN   TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint
+--- PASS: TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint (0.63s)
+=== RUN   TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds
+--- PASS: TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds (0.77s)
+=== RUN   TestQueueWorkerGracefulShutdownPreservesRetryBudget
+--- PASS: TestQueueWorkerGracefulShutdownPreservesRetryBudget (0.52s)
+=== RUN   TestStudioService_FullMVPWorkflowAndWorkspaceSync
+--- PASS: TestStudioService_FullMVPWorkflowAndWorkspaceSync (1.17s)
+=== RUN   TestStudioService_FileGuardsAndResolvedVersionModel
+--- PASS: TestStudioService_FileGuardsAndResolvedVersionModel (0.78s)
+=== RUN   TestStudioService_SyncWorkspaceSecurityAndPreflightPropagation
+--- PASS: TestStudioService_SyncWorkspaceSecurityAndPreflightPropagation (0.56s)
+=== RUN   TestEpisodeAssetPreservationAndCleanVideo
+--- PASS: TestEpisodeAssetPreservationAndCleanVideo (0.92s)
+=== RUN   TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio
+--- PASS: TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio (0.65s)
+=== RUN   TestStudioFixes_MaskEditGridSplit3x3AndExtractFramesContinuity
+--- PASS: TestStudioFixes_MaskEditGridSplit3x3AndExtractFramesContinuity (0.69s)
+=== RUN   TestStudioFixes_DramaMultiSpeakerTTSNarrationConcatAndSpeechExclusive
+--- PASS: TestStudioFixes_DramaMultiSpeakerTTSNarrationConcatAndSpeechExclusive (0.70s)
+=== RUN   TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync
+--- PASS: TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync (0.67s)
+=== RUN   TestWorkflowPlanBatchShotsAndAssetRefactor
+--- PASS: TestWorkflowPlanBatchShotsAndAssetRefactor (0.94s)
+=== RUN   TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly
+--- PASS: TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly (1.61s)
+=== RUN   TestWorkflowPlanJobScanExceedsDefaultListLimit
+--- PASS: TestWorkflowPlanJobScanExceedsDefaultListLimit (0.51s)
+=== RUN   TestSaveScriptMergeScenesSequentialAndReplace
+--- PASS: TestSaveScriptMergeScenesSequentialAndReplace (0.61s)
+=== RUN   TestWaitForQueueJobScanExceedsDefaultListLimit
+--- PASS: TestWaitForQueueJobScanExceedsDefaultListLimit (0.85s)
+PASS
+ok  	app/internal/service/studio	17.685s
+=== RUN   TestRedactChatMessages
+--- PASS: TestRedactChatMessages (0.43s)
+=== RUN   TestAgentConversationSessionPersistence
+--- PASS: TestAgentConversationSessionPersistence (0.43s)
+=== RUN   TestAgentMessageSubagentsMetadataPersistence
+--- PASS: TestAgentMessageSubagentsMetadataPersistence (0.43s)
+=== RUN   TestEditorRepository_CRUDAndEpisodeLookup
+--- PASS: TestEditorRepository_CRUDAndEpisodeLookup (0.44s)
+=== RUN   TestMediaRepoRegisterAndGet
+--- PASS: TestMediaRepoRegisterAndGet (0.46s)
+=== RUN   TestMediaRepoGetMissing
+--- PASS: TestMediaRepoGetMissing (0.45s)
+=== RUN   TestMediaRepoListAndFilter
+--- PASS: TestMediaRepoListAndFilter (0.45s)
+=== RUN   TestMediaRepoDeleteAndPrune
+--- PASS: TestMediaRepoDeleteAndPrune (0.45s)
+=== RUN   TestMediaRepoUpdateLastVerified
+--- PASS: TestMediaRepoUpdateLastVerified (0.44s)
+=== RUN   TestMigration011CarriesCustomModels
+--- PASS: TestMigration011CarriesCustomModels (0.91s)
+=== RUN   TestMigrations
+=== RUN   TestMigrations/FreshDatabase
+=== RUN   TestMigrations/UpgradeFromV1
+=== RUN   TestMigrations/UpgradeFromV2
+=== RUN   TestMigrations/UpgradeFromV3_DropsDynamicProviderTables
+=== RUN   TestMigrations/FutureVersionV8_ReturnsErrSchemaTooNew
+=== RUN   TestMigrations/UpgradeFromV13_RescuesOrphansAndEnforcesForeignKeys
+=== RUN   TestMigrations/UpgradeFromV13_SessionOnlyEmptyConversationID
+=== RUN   TestMigrations/UpgradeFromV24_DropsStudioTimelineAndCreatesEditorProjects
+--- PASS: TestMigrations (5.74s)
+    --- PASS: TestMigrations/FreshDatabase (0.75s)
+    --- PASS: TestMigrations/UpgradeFromV1 (0.52s)
+    --- PASS: TestMigrations/UpgradeFromV2 (0.51s)
+    --- PASS: TestMigrations/UpgradeFromV3_DropsDynamicProviderTables (0.62s)
+    --- PASS: TestMigrations/FutureVersionV8_ReturnsErrSchemaTooNew (0.03s)
+    --- PASS: TestMigrations/UpgradeFromV13_RescuesOrphansAndEnforcesForeignKeys (0.94s)
+    --- PASS: TestMigrations/UpgradeFromV13_SessionOnlyEmptyConversationID (0.92s)
+    --- PASS: TestMigrations/UpgradeFromV24_DropsStudioTimelineAndCreatesEditorProjects (1.43s)
+=== RUN   TestProviderCredentialActiveLifecycle
+--- PASS: TestProviderCredentialActiveLifecycle (0.78s)
+=== RUN   TestCustomProviderRoundTrip
+--- PASS: TestCustomProviderRoundTrip (0.46s)
+=== RUN   TestProviderModelsSettingsDefaults
+--- PASS: TestProviderModelsSettingsDefaults (0.44s)
+=== RUN   TestStudioQueueCountPlans
+--- PASS: TestStudioQueueCountPlans (0.41s)
+=== RUN   TestMigrationsAreIdempotent
+--- PASS: TestMigrationsAreIdempotent (0.46s)
+=== RUN   TestRefusesNewerSchema
+--- PASS: TestRefusesNewerSchema (0.45s)
+=== RUN   TestEmbeddedMigrationsAreWellFormed
+--- PASS: TestEmbeddedMigrationsAreWellFormed (0.00s)
+=== RUN   TestBackupPrunesOldSnapshots
+--- PASS: TestBackupPrunesOldSnapshots (0.96s)
+=== RUN   TestPreferencesRepository
+--- PASS: TestPreferencesRepository (0.46s)
+=== RUN   TestBinariesRepository
+--- PASS: TestBinariesRepository (0.42s)
+=== RUN   TestAgentRepository
+--- PASS: TestAgentRepository (0.42s)
+=== RUN   TestAgentConversations
+--- PASS: TestAgentConversations (0.42s)
+=== RUN   TestAgentListConversationMessagesUnboundedWhenLimitNonPositive
+--- PASS: TestAgentListConversationMessagesUnboundedWhenLimitNonPositive (0.64s)
+=== RUN   TestAgentRememberedConnection
+--- PASS: TestAgentRememberedConnection (0.42s)
+=== RUN   TestWALConcurrentReadsWithWriter
+--- PASS: TestWALConcurrentReadsWithWriter (0.49s)
+=== RUN   TestAgentForeignKeyEnforcementAndCascade
+--- PASS: TestAgentForeignKeyEnforcementAndCascade (0.42s)
+=== RUN   TestOpenHandlesSpecialCharactersInFilePath
+--- PASS: TestOpenHandlesSpecialCharactersInFilePath (0.41s)
+=== RUN   TestStudioRepositoryCRUDAndCascade
+--- PASS: TestStudioRepositoryCRUDAndCascade (0.44s)
+=== RUN   TestStudioPhase2JobsBillingVersionsQC
+--- PASS: TestStudioPhase2JobsBillingVersionsQC (0.51s)
+PASS
+ok  	app/internal/storage/sqlite	22.035s

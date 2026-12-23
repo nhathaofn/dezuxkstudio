@@ -785,3 +785,60 @@ func TestSkipTrustedApproval_WorkflowRunGraph(t *testing.T) {
 		t.Fatal("graph with provider_delete must not be auto-approved")
 	}
 }
+
+type replayStudio struct {
+	stubPhase2AgentStudio
+	StudioExtendedManager
+	approved int
+}
+
+func (s *replayStudio) ApplyMaskEdit(_ context.Context, p contracts.StudioMaskEditPayload) (contracts.StudioMaskEditResult, error) {
+	if p.Approved {
+		s.approved++
+	}
+	return contracts.StudioMaskEditResult{}, nil
+}
+func (s *replayStudio) RunQCReview(_ context.Context, p contracts.StudioQCReviewPayload) (contracts.StudioQCReport, error) {
+	if p.Approved {
+		s.approved++
+	}
+	return contracts.StudioQCReport{}, nil
+}
+func (s *replayStudio) ControlQueue(_ context.Context, p contracts.StudioQueueControlPayload) (contracts.StudioQueueControlResult, error) {
+	if p.Approved {
+		s.approved++
+	}
+	return contracts.StudioQueueControlResult{}, nil
+}
+func TestApprovalReplayAndDisconnect(t *testing.T) {
+	svc, repo, cleanup := newTestAgentService(t, 1)
+	defer cleanup()
+	stub := &replayStudio{}
+	svc.studio = stub
+	for _, name := range []string{"studio_mask_edit", "studio_qc_review", "studio_queue_control"} {
+		if _, ok, err := svc.executeApprovedStudioTool(t.Context(), name, "{}"); !ok || err != nil {
+			t.Fatal(name, err)
+		}
+	}
+	if stub.approved != 3 {
+		t.Errorf("only %d approved replays", stub.approved)
+	}
+	svc.approvals.max = 1
+	if _, err := svc.queueApproval("fixture", "first", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.queueApproval("fixture", "second", "", nil); err == nil {
+		t.Fatal("expected capacity error")
+	}
+	pending, err := repo.ListPendingApprovals(t.Context(), "test-conv-1")
+	if err != nil || len(pending) != 1 {
+		t.Errorf("pending at capacity: %d %v", len(pending), err)
+	}
+	if err := svc.Disconnect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = repo.ListPendingApprovals(t.Context(), "test-conv-1")
+	if err != nil || len(pending) != 0 {
+		t.Errorf("pending after disconnect: %d %v", len(pending), err)
+	}
+}

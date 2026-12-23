@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useSignedMediaURL } from "../../lib/hooks/useSignedMediaURL";
 
@@ -38,9 +38,28 @@ function useMediaInViewport(lazy: boolean): {
 
 function useDecoderCleanup(
   mediaRef: React.RefObject<HTMLMediaElement | null>,
-  activeSrc: string | null
+  activeSrc: string | null,
+  assetId?: string
 ) {
-  useEffect(() => {
+  const active = Boolean(activeSrc);
+  useLayoutEffect(() => {
+    const el = mediaRef.current;
+    if (!el || !activeSrc) return;
+    const previous = el.getAttribute("src");
+    if (previous === activeSrc) return;
+    const time = el.currentTime;
+    const resume = !el.paused && !el.ended;
+    const restore = () => {
+      if (!previous) return;
+      if (time > 0) el.currentTime = time;
+      if (resume) void el.play().catch(() => {});
+    };
+    el.addEventListener("loadedmetadata", restore, { once: true });
+    el.src = activeSrc;
+    return () => el.removeEventListener("loadedmetadata", restore);
+  }, [mediaRef, activeSrc, assetId]);
+
+  useLayoutEffect(() => {
     const el = mediaRef.current;
     return () => {
       if (!el) return;
@@ -50,7 +69,7 @@ function useDecoderCleanup(
         el.load();
       }
     };
-  }, [mediaRef, activeSrc]);
+  }, [mediaRef, active, assetId]);
 }
 
 export const SignedStudioImage: React.FC<{
@@ -58,29 +77,27 @@ export const SignedStudioImage: React.FC<{
   alt: string;
   placeholder: string;
 }> = ({ assetId, alt, placeholder }) => {
-  const { url, loading, handleMediaError } = useSignedMediaURL(assetId || null, "preview");
-
-  if (!assetId) {
-    return <div className="studio-media-empty">{placeholder}</div>;
-  }
-  if (loading && !url) {
-    return (
-      <div className="studio-media-empty">
-        <Loader2 size={18} className="animate-spin" />
-      </div>
-    );
-  }
-  if (!url) {
-    return <div className="studio-media-empty">{placeholder}</div>;
-  }
+  const { containerRef, inView } = useMediaInViewport(Boolean(assetId));
+  const { url, loading, handleMediaError } = useSignedMediaURL(
+    inView && assetId ? assetId : null,
+    "preview"
+  );
   return (
-    <img
-      className="studio-media-img"
-      src={url}
-      alt={alt}
-      loading="lazy"
-      onError={handleMediaError}
-    />
+    <div ref={containerRef} style={{ width: "100%", height: "100%" }}>
+      {url && assetId && inView ? (
+        <img
+          className="studio-media-img"
+          src={url}
+          alt={alt}
+          loading="lazy"
+          onError={handleMediaError}
+        />
+      ) : (
+        <div className="studio-media-empty">
+          {loading ? <Loader2 size={18} className="animate-spin" /> : placeholder}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -95,7 +112,7 @@ export const SignedStudioVideo: React.FC<{
     assetId && inView ? assetId : null,
     "preview"
   );
-  useDecoderCleanup(mediaRef, url);
+  useDecoderCleanup(mediaRef, url, assetId);
 
   if (!assetId) {
     return (
@@ -125,7 +142,6 @@ export const SignedStudioVideo: React.FC<{
         <video
           ref={mediaRef as React.RefObject<HTMLVideoElement>}
           className={large ? "studio-media-video studio-media-video--large" : "studio-media-video"}
-          src={url}
           controls
           preload="metadata"
           onError={handleMediaError}
@@ -144,7 +160,7 @@ export const SignedStudioAudio: React.FC<{ assetId?: string; lazy?: boolean }> =
     assetId && inView ? assetId : null,
     "preview"
   );
-  useDecoderCleanup(mediaRef, url);
+  useDecoderCleanup(mediaRef, url, assetId);
 
   if (!assetId) return null;
   return (
@@ -153,7 +169,6 @@ export const SignedStudioAudio: React.FC<{ assetId?: string; lazy?: boolean }> =
         <audio
           ref={mediaRef as React.RefObject<HTMLAudioElement>}
           className="studio-media-audio"
-          src={url}
           controls
           preload="metadata"
           onError={handleMediaError}

@@ -14,6 +14,7 @@ import (
 	"app/internal/apperr"
 	"app/internal/config"
 	"app/internal/contracts"
+	domainmedia "app/internal/domain/mediagen"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/engine"
 	"app/internal/safego"
@@ -280,11 +281,17 @@ func TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly(t *testing.T) {
 		t.Fatalf("EnqueueBatch: %+v err=%v", enq, err)
 	}
 
+	for _, cost := range []float64{0.125, 0.25} {
+		svc.HandleMediaUsage(ctx, domainmedia.UsageEvent{ProjectID: projDetail.Project.ID, EpisodeID: epID, JobID: enq.Jobs[0].ID, ProviderID: "fixture", Capability: "tts", ActualUSD: cost, Unit: "character"})
+	}
 	// 1. Timeout cleanly while job is still queued
 	toRes, err := svc.WaitForQueue(ctx, contracts.StudioQueueWaitPayload{
 		EpisodeID:  epID,
 		TimeoutSec: 1,
 	})
+	if len(toRes.Jobs) != 1 || toRes.Jobs[0].ActualUSD != 0.375 {
+		t.Errorf("timeout costs %+v", toRes.Jobs)
+	}
 	if err != nil || !toRes.TimedOut || toRes.AllDone || toRes.PendingCount != 1 {
 		t.Fatalf("expected TimedOut=true PendingCount=1, got %+v err=%v", toRes, err)
 	}
@@ -299,6 +306,9 @@ func TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly(t *testing.T) {
 		EpisodeID:  epID,
 		TimeoutSec: 5,
 	})
+	if len(doneRes.Jobs) != 1 || doneRes.Jobs[0].ActualUSD != 0.375 {
+		t.Errorf("completed costs %+v", doneRes.Jobs)
+	}
 	if err != nil || !doneRes.AllDone || doneRes.TimedOut || doneRes.SucceededCount != 1 {
 		t.Fatalf("expected AllDone=true SucceededCount=1, got %+v err=%v", doneRes, err)
 	}

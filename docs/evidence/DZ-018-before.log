@@ -1,0 +1,49 @@
+=== RUN   TestSubmitCodeDuringStdinSetup
+==================
+WARNING: DATA RACE
+Read at 0x00c0002b0070 by goroutine 21:
+  app/internal/service/agent.(*Service).SubmitLoginCode()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/login_interactive.go:176 +0x286
+  app/internal/service/agent.TestSubmitCodeDuringStdinSetup()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/login_interactive_test.go:232 +0x464
+  testing.tRunner()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2195 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2260 +0x38
+
+Previous write at 0x00c0002b0070 by goroutine 22:
+  app/internal/service/agent.TestSubmitCodeDuringStdinSetup.func1()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/login_interactive_test.go:227 +0xe4
+
+Goroutine 21 (running) created at:
+  testing.(*T).Run()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2260 +0xb2a
+  testing.runTests.func1()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2744 +0x84
+  testing.tRunner()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2195 +0x1ca
+  testing.runTests()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2742 +0x9f7
+  testing.(*M).Run()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2602 +0xf44
+  main.main()
+      _testmain.go:378 +0x164
+
+Goroutine 22 (finished) created at:
+  app/internal/service/agent.TestSubmitCodeDuringStdinSetup()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/login_interactive_test.go:223 +0x404
+  testing.tRunner()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2195 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2260 +0x38
+==================
+    testing.go:1867: race detected during execution of test
+--- FAIL: TestSubmitCodeDuringStdinSetup (0.01s)
+FAIL
+FAIL	app/internal/service/agent	3.531s
+=== RUN   TestAutoCheckRejectsAfterClose
+    autocheck_test.go:524: admitted after close
+--- FAIL: TestAutoCheckRejectsAfterClose (0.45s)
+FAIL
+FAIL	app/internal/service/provider	2.241s
+FAIL

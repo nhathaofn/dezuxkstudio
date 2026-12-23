@@ -1,0 +1,5 @@
+--- FAIL: TestMediaGenStageTraversalFileGuardAndStreamDownload (0.00s)
+    service_test.go:1640: duplicated download
+FAIL
+FAIL	app/internal/service/mediagen	2.060s
+FAIL

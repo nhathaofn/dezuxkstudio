@@ -38,6 +38,16 @@ const WatermarkNavigationListener: React.FC = () => {
 };
 
 export const WatermarkView: React.FC = () => {
+  useEffect(() => {
+    const state = useWatermarkStore.getState();
+    state.queuedFiles.forEach((file, i) => {
+      const key = state.queuedObjectKeys[i];
+      if (key && !state.objectUrls[key]) state.createTrackedObjectURL(key, file);
+    });
+    if (state.queuedVideoFile && !state.objectUrls["video:queued"])
+      state.createTrackedObjectURL("video:queued", state.queuedVideoFile);
+    return () => useWatermarkStore.getState().revokeAllObjectURLs();
+  }, []);
   const t = useT();
   const inRouter = useInRouterContext();
 
