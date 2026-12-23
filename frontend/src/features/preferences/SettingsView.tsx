@@ -1,3 +1,4 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -18,6 +19,7 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ErrorText } from "../../components/ui/ErrorText";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { getBridge, isDesktop } from "../../lib/bridge";
 import { toActionError, type ActionError } from "../../lib/rtClient";
 import { BinariesView } from "../binaries/BinariesView";
@@ -41,6 +43,7 @@ export const SettingsView: React.FC = () => {
   const language = usePreferencesStore((s) => s.prefs.language);
   const workspaceRootPref = usePreferencesStore((s) => s.prefs.workspace_root);
   const update = usePreferencesStore((s) => s.update);
+  const { run: runAction, feedback } = useActionFeedback();
   const prefError = usePreferencesStore((s) => s.error);
   const sysMode = useSystemStore((s) => s.info?.mode);
   const activeWorkspaceRoot = useSystemStore((s) => s.info?.paths?.workspace_root ?? "");
@@ -105,47 +108,40 @@ export const SettingsView: React.FC = () => {
       <div className="settings-header-row">
         <h1 className="settings-title">{t("settings.title")}</h1>
 
-        <nav className="settings-nav" aria-label={t("settings.nav.ariaLabel")}>
-          <button
-            type="button"
-            className={`settings-nav-btn ${effectiveTab === "general" ? "active" : ""}`}
-            onClick={() => setTab("general")}
-          >
-            <Sliders size={14} />
-            {t("settings.tabs.general")}
-          </button>
-
-          <button
-            type="button"
-            className={`settings-nav-btn ${effectiveTab === "tools" ? "active" : ""}`}
-            onClick={() => setTab("tools")}
-          >
-            <Wrench size={14} />
-            {t("settings.tabs.tools")}
-          </button>
-
-          <button
-            type="button"
-            className={`settings-nav-btn ${effectiveTab === "logs" ? "active" : ""}`}
-            onClick={() => setTab("logs")}
-          >
-            <Terminal size={14} />
-            {t("settings.tabs.logs")}
-          </button>
-
-          <button
-            type="button"
-            className={`settings-nav-btn ${effectiveTab === "providers" ? "active" : ""}`}
-            onClick={() => setTab("providers")}
-          >
-            <KeyRound size={14} />
-            {t("settings.tabs.providers")}
-          </button>
-        </nav>
+        <SegmentedControl
+          size="sm"
+          role="tablist"
+          ariaLabel={t("settings.nav.ariaLabel")}
+          value={effectiveTab}
+          onChange={setTab}
+          options={[
+            {
+              value: "general" as const,
+              icon: <Sliders size={14} />,
+              label: t("settings.tabs.general"),
+            },
+            {
+              value: "tools" as const,
+              icon: <Wrench size={14} />,
+              label: t("settings.tabs.tools"),
+            },
+            {
+              value: "logs" as const,
+              icon: <Terminal size={14} />,
+              label: t("settings.tabs.logs"),
+            },
+            {
+              value: "providers" as const,
+              icon: <KeyRound size={14} />,
+              label: t("settings.tabs.providers"),
+            },
+          ]}
+        />
       </div>
 
       {/* Tab Content */}
       <div className="settings-content">
+        {feedback}
         {effectiveTab === "general" && (
           <div className="scrollable-pane">
             <div className="settings-general-grid">
@@ -158,24 +154,23 @@ export const SettingsView: React.FC = () => {
                       <span className="settings-row-title">{t("settings.theme.title")}</span>
                       <span className="settings-row-desc">{t("settings.theme.desc")}</span>
                     </div>
-                    <div className="settings-btn-group">
-                      {ThemeValues.map((themeOption) => {
-                        const isSelected = theme === themeOption;
+                    <SegmentedControl
+                      size="sm"
+                      ariaLabel={t("settings.theme.title")}
+                      value={theme}
+                      onChange={(nextTheme) =>
+                        void runAction(() => update({ theme: nextTheme as Theme }))
+                      }
+                      options={ThemeValues.map((themeOption) => {
                         const Icon =
                           themeOption === "light" ? Sun : themeOption === "dark" ? Moon : Monitor;
-                        return (
-                          <Button
-                            key={themeOption}
-                            size="sm"
-                            variant={isSelected ? "primary" : "secondary"}
-                            onClick={() => void update({ theme: themeOption as Theme })}
-                          >
-                            <Icon size={13} />
-                            {t(`theme.${themeOption}`)}
-                          </Button>
-                        );
+                        return {
+                          value: themeOption as Theme,
+                          icon: <Icon size={13} />,
+                          label: t(`theme.${themeOption}`),
+                        };
                       })}
-                    </div>
+                    />
                   </div>
 
                   {/* Language row */}
@@ -184,22 +179,19 @@ export const SettingsView: React.FC = () => {
                       <span className="settings-row-title">{t("settings.language.title")}</span>
                       <span className="settings-row-desc">{t("settings.language.desc")}</span>
                     </div>
-                    <div className="settings-btn-group">
-                      {LanguageValues.map((langOption) => {
-                        const isSelected = language === langOption;
-                        return (
-                          <Button
-                            key={langOption}
-                            size="sm"
-                            variant={isSelected ? "primary" : "secondary"}
-                            onClick={() => void update({ language: langOption as Language })}
-                          >
-                            <Globe size={13} />
-                            {t(`language.${langOption}`)}
-                          </Button>
-                        );
-                      })}
-                    </div>
+                    <SegmentedControl
+                      size="sm"
+                      ariaLabel={t("settings.language.title")}
+                      value={language}
+                      onChange={(nextLang) =>
+                        void runAction(() => update({ language: nextLang as Language }))
+                      }
+                      options={LanguageValues.map((langOption) => ({
+                        value: langOption as Language,
+                        icon: <Globe size={13} />,
+                        label: t(`language.${langOption}`),
+                      }))}
+                    />
                   </div>
 
                   {/* Workspace Root row */}
@@ -225,7 +217,7 @@ export const SettingsView: React.FC = () => {
                         </Badge>
                       </div>
                       <div
-                        className="settings-btn-group"
+                        className="row row--wrap"
                         title={!isDesktopApp ? t("system.desktopOnly") : undefined}
                       >
                         <Button

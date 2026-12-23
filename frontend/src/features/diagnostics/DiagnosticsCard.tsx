@@ -53,11 +53,11 @@ export const DiagnosticsCard: React.FC = () => {
       subtitle={t("diagnostics.subtitle")}
       actions={
         running ? (
-          <Button onClick={() => abortRef.current?.abort()}>
+          <Button size="sm" onClick={() => abortRef.current?.abort()}>
             <X size={13} /> {t("diagnostics.cancel")}
           </Button>
         ) : (
-          <Button variant="primary" onClick={() => void run()} disabled={!connected}>
+          <Button size="sm" variant="primary" onClick={() => void run()} disabled={!connected}>
             {t("diagnostics.export")}
           </Button>
         )
@@ -77,7 +77,7 @@ export const DiagnosticsCard: React.FC = () => {
       {result && (
         <div className="row row--wrap">
           <span className="muted-text">{t("diagnostics.done", { path: result.path })}</span>
-          <Button onClick={() => void openFolder("diagnostics").then(setError)}>
+          <Button size="sm" onClick={() => void openFolder("diagnostics").then(setError)}>
             <Folder size={13} /> {t("diagnostics.openFolder")}
           </Button>
         </div>

@@ -1,0 +1,13 @@
+check-styles: 12 problem(s)
+  features/editor/EditorView.css undefined --duration-fast
+  features/editor/EditorView.css undefined --ease-default
+  features/editor/EditorView.css undefined --radius-xs
+  features/editor/EditorView.css undefined --font-semibold
+  features/editor/EditorView.css undefined --radius-xs
+  features/editor/EditorView.css undefined --radius-xs
+  ContextInspector missing .editor-inspector
+  ContextInspector missing .editor-batch-inspector
+  ContextInspector missing .editor-btn-row
+  ContextInspector missing .editor-btn-row
+  ContextInspector missing .editor-inspector
+  ContextInspector missing .editor-inspector

@@ -3,12 +3,14 @@
 package httpclient
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,19 +23,88 @@ import (
 // Dial attempts block link-local, unspecified, and multicast targets to mitigate DNS-rebinding SSRF.
 func New(c config.NetworkConfig) *http.Client {
 	dialer := &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-		Control:   rejectLinkLocalControl,
+		Timeout:        30 * time.Second,
+		KeepAlive:      30 * time.Second,
+		ControlContext: controlDestination,
 	}
-	return &http.Client{
+	return WithRedirectGuard(&http.Client{
 		Transport: &http.Transport{
-			Proxy:               http.ProxyFromEnvironment,
-			DialContext:         dialer.DialContext,
-			MaxIdleConns:        c.MaxIdleConns,
-			MaxIdleConnsPerHost: c.MaxIdleConnsPerHost,
-			IdleConnTimeout:     c.IdleConnTimeout,
+			Proxy:                 checkedProxy(http.ProxyFromEnvironment, net.DefaultResolver.LookupNetIP),
+			DialContext:           dialer.DialContext,
+			ForceAttemptHTTP2:     true,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: time.Second,
+			MaxIdleConns:          c.MaxIdleConns,
+			MaxIdleConnsPerHost:   c.MaxIdleConnsPerHost,
+			IdleConnTimeout:       c.IdleConnTimeout,
 		},
+	}, nil)
+}
+
+type redirected struct{}
+type lookupIP func(context.Context, string, string) ([]netip.Addr, error)
+
+// The proxy resolves the origin independently. Check its destination locally
+// before sending the request, even when the proxy connection is reused.
+func checkedProxy(proxy func(*http.Request) (*url.URL, error), resolve lookupIP) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		p, err := proxy(req)
+		if err != nil {
+			return nil, err
+		}
+		host := req.URL.Hostname()
+		strict, _ := req.Context().Value(redirected{}).(bool)
+		if ambiguousNumericHost(host) {
+			return nil, errors.New("ambiguous numeric destination")
+		}
+		if p == nil && !strict {
+			return p, nil
+		}
+		ctx, cancel := context.WithTimeout(req.Context(), 30*time.Second)
+		defer cancel()
+		ips, err := resolve(ctx, "ip", host)
+		if err != nil || len(ips) == 0 {
+			return nil, errors.New("cannot verify outbound destination")
+		}
+		for _, ip := range ips {
+			ip = ip.Unmap()
+			if isUnsafeDialAddr(ip) || strict && (ip.IsPrivate() || ip.IsLoopback()) {
+				return nil, errors.New("blocked outbound destination")
+			}
+		}
+		return p, nil
 	}
+}
+
+func controlDestination(ctx context.Context, network, address string, conn syscall.RawConn) error {
+	if err := rejectLinkLocalControl(network, address, conn); err != nil {
+		return err
+	}
+	if strict, _ := ctx.Value(redirected{}).(bool); strict {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil || isLocalOrPrivateRedirectHost(host) {
+			return errors.New("blocked redirected connection")
+		}
+	}
+	return nil
+}
+
+func ambiguousNumericHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(host), ".")
+	if _, err := netip.ParseAddr(h); err == nil {
+		return false
+	}
+	for _, part := range strings.Split(h, ".") {
+		base := 10
+		if strings.HasPrefix(part, "0x") {
+			base = 16
+			part = part[2:]
+		}
+		if _, err := strconv.ParseUint(part, base, 64); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 var (
@@ -92,7 +163,7 @@ func isLocalOrPrivateRedirectHost(rawHost string) bool {
 	if h == "" {
 		return true
 	}
-	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
+	if h == "localhost" || strings.HasSuffix(h, ".localhost") || ambiguousNumericHost(h) {
 		return true
 	}
 	if addr, err := netip.ParseAddr(h); err == nil {
@@ -106,7 +177,7 @@ func isLocalOrPrivateRedirectHost(rawHost string) bool {
 // Cross-origin redirects strip sensitive auth headers and block hops to loopback or private hosts.
 func WithRedirectGuard(base *http.Client, validateURL func(raw string) error) *http.Client {
 	if base == nil {
-		base = &http.Client{}
+		base = New(config.Default(config.ModeDesktop).Network)
 	}
 	c := *base
 	prev := base.CheckRedirect
@@ -116,7 +187,8 @@ func WithRedirectGuard(base *http.Client, validateURL func(raw string) error) *h
 				return fmt.Errorf("blocked redirect target: %w", err)
 			}
 		}
-		if len(via) > 0 && !sameURLOrigin(req.URL, via[len(via)-1].URL) {
+		if len(via) > 0 && (!sameURLOrigin(req.URL, via[0].URL) || !sameURLOrigin(req.URL, via[len(via)-1].URL)) {
+			*req = *req.WithContext(context.WithValue(req.Context(), redirected{}, true))
 			if isLocalOrPrivateRedirectHost(req.URL.Hostname()) {
 				return fmt.Errorf("blocked redirect target: cross-origin redirect to local or private host %q", req.URL.Hostname())
 			}

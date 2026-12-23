@@ -346,7 +346,7 @@ func (s *Service) Disconnect(ctx context.Context) error {
 	if prevID != "" {
 		s.driver(prevID).release()
 		// Pending actions belong to the session that proposed them.
-		if s.approvals.clearProvider(prevID) {
+		if s.clearSessionApprovals(prevID) {
 			s.emitApprovals()
 		}
 		s.emitStatusOf(ctx, prevID)
@@ -480,7 +480,7 @@ func (s *Service) handleProcessExit(connToken int64, id domainagent.ProviderID, 
 		s.endTurnAtSeq(t, turnErr, exitSeq)
 		t.cancel()
 	}
-	if s.approvals.clearProvider(id) {
+	if s.clearSessionApprovals(id) {
 		s.emitApprovals()
 	}
 	s.emitStatusOf(context.Background(), id)

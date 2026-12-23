@@ -92,6 +92,9 @@ func newRestoreEnv(t *testing.T, id domainagent.ProviderID) *restoreEnv {
 	}
 	t.Cleanup(func() { _ = svc.Close() })
 	e.svc = svc
+	// List probes other providers too. Keep every CLI inside the fixture.
+	e.repo.paths[domainagent.ProviderCodex] = writeFakeCLI(t, dir, "codex")
+	e.repo.paths[domainagent.ProviderClaude] = writeFakeCLI(t, dir, "claude")
 	switch id {
 	case domainagent.ProviderAntigravity:
 		stub := filepath.Join(dir, "agy.exe")
@@ -102,10 +105,7 @@ func newRestoreEnv(t *testing.T, id domainagent.ProviderID) *restoreEnv {
 		if err := svc.secrets.saveAgyAPIKey(svc.profileDirFor(id), "AIza-test"); err != nil {
 			t.Fatal(err)
 		}
-	case domainagent.ProviderCodex:
-		e.repo.paths[id] = writeFakeCLI(t, dir, "codex")
-	case domainagent.ProviderClaude:
-		e.repo.paths[id] = writeFakeCLI(t, dir, "claude")
+
 	}
 	return e
 }

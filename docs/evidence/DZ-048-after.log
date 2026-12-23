@@ -1,0 +1,9 @@
+goos: windows
+goarch: amd64
+pkg: app/internal/service/editor
+cpu: 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz
+BenchmarkPCM-12    	       1	 110316200 ns/op	  183952 B/op	    4132 allocs/op
+--- BENCH: BenchmarkPCM-12
+    pcm_test.go:40: 259ea9ba31a6a363b08f39b63742d623e423991d8d9515984f17f8f670d04471
+PASS
+ok  	app/internal/service/editor	3.257s

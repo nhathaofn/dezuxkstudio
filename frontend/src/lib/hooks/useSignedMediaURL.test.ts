@@ -165,7 +165,10 @@ describe("SignedMediaSession & useSignedMediaURL logic", () => {
       currentTime: 45.2,
       paused: false,
       ended: false,
-      readyState: 2, // metadata ready
+      readyState: 2, // metadata ready for OLD source
+      currentSrc: "http://old",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       play: playFn,
     } as unknown as HTMLMediaElement;
 
@@ -186,6 +189,12 @@ describe("SignedMediaSession & useSignedMediaURL logic", () => {
 
     expect(signMediaURLSpy).toHaveBeenCalledTimes(2);
     expect(session.getState().ticket).toBe("tok-recovered");
+    expect(playFn).not.toHaveBeenCalled();
+    Object.assign(mockMedia, { currentSrc: session.getState().url, currentTime: 0 });
+    (vi.mocked(mockMedia.addEventListener).mock.calls[0][1] as EventListener).call(
+      mockMedia,
+      new Event("loadedmetadata")
+    );
     expect(mockMedia.currentTime).toBe(45.2);
     expect(playFn).toHaveBeenCalled();
 

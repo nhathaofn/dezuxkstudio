@@ -44,6 +44,7 @@ export const SystemCard: React.FC = () => {
       className="card--flex-fill"
       actions={
         <Button
+          variant="ghost"
           size="sm"
           iconOnly
           onClick={() => void loadInfo()}

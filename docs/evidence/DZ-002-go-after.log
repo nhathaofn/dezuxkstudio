@@ -1,0 +1,16 @@
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264
+    export_node_test.go:1013: 330 Hz amplitude 2891.4
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9
+    export_node_test.go:1013: 330 Hz amplitude 2898.9
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3
+    export_node_test.go:1013: 330 Hz amplitude 2808.5
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav
+    export_node_test.go:1013: 330 Hz amplitude 2895.3
+--- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix (1.42s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264 (0.33s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9 (0.48s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3 (0.11s)
+    --- PASS: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav (0.11s)
+PASS
+ok  	app/internal/tools/editor	3.585s

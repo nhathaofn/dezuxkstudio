@@ -70,60 +70,53 @@ func NewExtractAssetsNode(opts Options) engine.Node {
 			return contracts.ExtractAssetsOutput{}, apperr.Validation("normalized_script_json must be valid JSON")
 		}
 
-		progress.Report(ctx, progress.Update{
-			Percent: 15,
-			Message: "Extracting characters, scenes, and props…",
-			Key:     "studio.progress.extract_assets",
-		})
+		var script domainstudio.NormalizedScript
+		if err := json.Unmarshal([]byte(scriptRaw), &script); err != nil {
+			return contracts.ExtractAssetsOutput{}, apperr.Validation("normalized_script_json must be a valid NormalizedScript JSON object")
+		}
 
 		sysPrompt := "You are a film production designer creating a visual Asset Bible. " +
 			"Extract every distinct recurring character, scene/location, and important prop from the normalized script. " +
+			"Skip one-off unnamed background extras, and reuse any already-extracted canonical @Tags listed in the prompt without emitting duplicates. " +
 			"Assign a unique ASCII @Tag to each asset (e.g. @Minh, @OldCafe, @SilverKey). " +
 			"For characters, write a detailed English visual prompt for a clean 3-view character turnaround reference sheet on neutral background, preserving clothing, age, hair, and facial consistency. " +
 			"For scenes, write an establishing environment concept sheet prompt with consistent lighting and architecture. " +
 			"Incorporate the provided visual style prompt when present."
 
-		userPrompt := fmt.Sprintf("Visual Style Prompt: %s\n\nNormalized Script JSON:\n%s",
-			strings.TrimSpace(in.StylePrompt), scriptRaw)
+		sceneChunks := chunkNormalizedScenesByScenes(script.Scenes, opts.StudioConfig.ExtractAssetsChunkScenes)
+		modelRef := strings.TrimSpace(in.Model)
+		styleInput := strings.TrimSpace(in.StylePrompt)
 
-		res, err := opts.TextGen.GenerateText(ctx, domainmedia.TextRequest{
-			ModelRef:       strings.TrimSpace(in.Model),
-			SystemPrompt:   sysPrompt,
-			UserPrompt:     userPrompt,
-			JSONSchemaName: "asset_bible",
-			JSONSchema:     assetBibleSchema,
-		})
-		if err != nil {
-			return contracts.ExtractAssetsOutput{}, err
+		var (
+			pkg      domainstudio.AssetBiblePackage
+			provider string
+			model    string
+			err      error
+		)
+		if len(sceneChunks) <= 1 {
+			progress.Report(ctx, progress.Update{
+				Percent: 15,
+				Message: "Extracting characters, scenes, and props…",
+				Key:     "studio.progress.extract_assets",
+			})
+			userPrompt := fmt.Sprintf("Visual Style Prompt: %s\n\nNormalized Script JSON:\n%s", styleInput, scriptRaw)
+			chunkPkg, prov, mod, callErr := callExtractAssetsLLM(ctx, opts.TextGen, modelRef, sysPrompt, userPrompt)
+			if callErr != nil {
+				return contracts.ExtractAssetsOutput{}, callErr
+			}
+			provider, model = prov, mod
+			pkg.StylePrompt = strings.TrimSpace(chunkPkg.StylePrompt)
+			pkg.Assets = appendUniqueAssets(make(map[string]bool, len(chunkPkg.Assets)), nil, chunkPkg.Assets)
+		} else {
+			pkg, provider, model, err = runChunkedExtractAssets(ctx, opts.TextGen, modelRef, sysPrompt, styleInput, script, sceneChunks)
+			if err != nil {
+				return contracts.ExtractAssetsOutput{}, err
+			}
 		}
 
-		var pkg domainstudio.AssetBiblePackage
-		if err := json.Unmarshal(res.ParsedJSON, &pkg); err != nil {
-			return contracts.ExtractAssetsOutput{}, apperr.Wrap(apperr.CodeUnavailable, "Failed to decode asset bible JSON", err).
-				WithMsg("errors.studio.llm_invalid_json", nil)
+		if styleInput != "" && strings.TrimSpace(pkg.StylePrompt) == "" {
+			pkg.StylePrompt = styleInput
 		}
-		if strings.TrimSpace(in.StylePrompt) != "" && strings.TrimSpace(pkg.StylePrompt) == "" {
-			pkg.StylePrompt = strings.TrimSpace(in.StylePrompt)
-		}
-
-		seenTags := make(map[string]bool, len(pkg.Assets))
-		cleanAssets := make([]domainstudio.AssetEntry, 0, len(pkg.Assets))
-		for _, a := range pkg.Assets {
-			a.Normalize()
-			if a.Name == "" || a.CodeTag == "" {
-				continue
-			}
-			if domainstudio.ValidateAssetKind(a.Kind) != nil {
-				a.Kind = domainstudio.AssetCharacter
-			}
-			key := strings.ToLower(a.CodeTag)
-			if seenTags[key] {
-				continue
-			}
-			seenTags[key] = true
-			cleanAssets = append(cleanAssets, a)
-		}
-		pkg.Assets = cleanAssets
 
 		pretty, err := json.MarshalIndent(pkg, "", "  ")
 		if err != nil {
@@ -145,8 +138,119 @@ func NewExtractAssetsNode(opts Options) engine.Node {
 			AssetBibleJSON: string(pretty),
 			AssetsPath:     assetsPath,
 			AssetCount:     len(pkg.Assets),
-			Provider:       res.Provider,
-			Model:          res.Model,
+			Provider:       provider,
+			Model:          model,
 		}, nil
 	})
+}
+
+func runChunkedExtractAssets(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt, styleInput string,
+	script domainstudio.NormalizedScript,
+	sceneChunks [][]domainstudio.Scene,
+) (domainstudio.AssetBiblePackage, string, string, error) {
+	var (
+		merged       domainstudio.AssetBiblePackage
+		seenTags     = make(map[string]bool)
+		lastProvider string
+		lastModel    string
+	)
+
+	for i, scenes := range sceneChunks {
+		if err := ctx.Err(); err != nil {
+			return domainstudio.AssetBiblePackage{}, "", "", err
+		}
+		reportChunkProgress(ctx, i, len(sceneChunks), "studio.progress.extract_assets", "Extracting characters, scenes, and props")
+
+		chunkScript := domainstudio.NormalizedScript{
+			Title:       script.Title,
+			Genre:       script.Genre,
+			AspectRatio: script.AspectRatio,
+			Logline:     script.Logline,
+			Language:    script.Language,
+			Characters:  script.Characters,
+			Scenes:      scenes,
+		}
+		chunkJSON, err := json.Marshal(chunkScript)
+		if err != nil {
+			return domainstudio.AssetBiblePackage{}, "", "", apperr.Internal(err)
+		}
+
+		var b strings.Builder
+		fmt.Fprintf(&b, "Visual Style Prompt: %s\nChunk: %d/%d\n", styleInput, i+1, len(sceneChunks))
+		if i > 0 && len(merged.Assets) > 0 {
+			b.WriteString("\nAlready Extracted Assets (reuse these canonical @Tags; skip 1-off background extras and avoid duplicates):\n")
+			for _, a := range merged.Assets {
+				fmt.Fprintf(&b, "- %s | %s | %s\n", a.Kind, a.Name, a.CodeTag)
+			}
+		}
+		fmt.Fprintf(&b, "\nNormalized Script Chunk JSON:\n%s", string(chunkJSON))
+
+		chunkPkg, prov, mod, err := callExtractAssetsLLM(ctx, textGen, modelRef, sysPrompt, b.String())
+		if err != nil {
+			return domainstudio.AssetBiblePackage{}, "", "", err
+		}
+		if prov != "" {
+			lastProvider = prov
+		}
+		if mod != "" {
+			lastModel = mod
+		}
+		if strings.TrimSpace(merged.StylePrompt) == "" && strings.TrimSpace(chunkPkg.StylePrompt) != "" {
+			merged.StylePrompt = strings.TrimSpace(chunkPkg.StylePrompt)
+		}
+		merged.Assets = appendUniqueAssets(seenTags, merged.Assets, chunkPkg.Assets)
+	}
+
+	progress.Report(ctx, progress.Update{
+		Percent: 90,
+		Message: "Finalizing asset bible…",
+		Key:     "studio.progress.extract_assets",
+	})
+
+	return merged, lastProvider, lastModel, nil
+}
+
+func callExtractAssetsLLM(
+	ctx context.Context,
+	textGen TextGenerator,
+	modelRef, sysPrompt, userPrompt string,
+) (domainstudio.AssetBiblePackage, string, string, error) {
+	res, err := textGen.GenerateText(ctx, domainmedia.TextRequest{
+		ModelRef:       modelRef,
+		SystemPrompt:   sysPrompt,
+		UserPrompt:     userPrompt,
+		JSONSchemaName: "asset_bible",
+		JSONSchema:     assetBibleSchema,
+	})
+	if err != nil {
+		return domainstudio.AssetBiblePackage{}, "", "", err
+	}
+	var pkg domainstudio.AssetBiblePackage
+	if err := json.Unmarshal(res.ParsedJSON, &pkg); err != nil {
+		return domainstudio.AssetBiblePackage{}, "", "", apperr.Wrap(apperr.CodeUnavailable, "Failed to decode asset bible JSON", err).
+			WithMsg("errors.studio.llm_invalid_json", nil)
+	}
+	return pkg, res.Provider, res.Model, nil
+}
+
+func appendUniqueAssets(seenTags map[string]bool, dst []domainstudio.AssetEntry, items []domainstudio.AssetEntry) []domainstudio.AssetEntry {
+	for _, a := range items {
+		a.Normalize()
+		if a.Name == "" || a.CodeTag == "" {
+			continue
+		}
+		if domainstudio.ValidateAssetKind(a.Kind) != nil {
+			a.Kind = domainstudio.AssetCharacter
+		}
+		key := strings.ToLower(a.CodeTag)
+		if seenTags[key] {
+			continue
+		}
+		seenTags[key] = true
+		dst = append(dst, a)
+	}
+	return dst
 }

@@ -3,6 +3,7 @@
 package watermark
 
 import (
+	"app/internal/resources"
 	"context"
 	"fmt"
 	"log/slog"
@@ -157,6 +158,12 @@ func NewNode(opts Options) engine.Node {
 			workers = maxWorkers
 		}
 
+		workers = min(workers, maxWorkers, resources.App.Budget().CPU, max(1, len(rawPaths)))
+		release, err := resources.App.Acquire(ctx, resources.Cost{CPU: workers, MiB: workers * 192})
+		if err != nil {
+			return RemoverOutput{}, err
+		}
+		defer release()
 		cfg := watermark.Config{
 			Corner:    watermark.Corner(in.Corner),
 			Workers:   workers,

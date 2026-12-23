@@ -1,0 +1,6 @@
+=== RUN   TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping
+--- PASS: TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping (0.70s)
+=== RUN   TestAnalysisDuringEdit
+--- PASS: TestAnalysisDuringEdit (1.51s)
+PASS
+ok  	app/internal/service/editor	6.985s

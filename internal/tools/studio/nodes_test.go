@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"app/internal/apperr"
 	"app/internal/config"
@@ -226,8 +228,8 @@ func writeFakeFFmpegPair(t *testing.T, dir string, withAudio bool) (ffprobeExe, 
 
 func TestNewNodesValidateSpecs(t *testing.T) {
 	nodes := NewNodes(Options{})
-	if len(nodes) != 17 {
-		t.Fatalf("expected 17 studio nodes, got %d", len(nodes))
+	if len(nodes) != 13 {
+		t.Fatalf("expected 13 studio nodes, got %d", len(nodes))
 	}
 	reg := engine.NewRegistry()
 	for _, n := range nodes {
@@ -622,4 +624,540 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 		t.Fatal(err)
 	}
 	return b
+}
+
+type scriptedChunkTextGen struct {
+	mu       sync.Mutex
+	requests []domainmedia.TextRequest
+	handler  func(callIdx int, req domainmedia.TextRequest) (json.RawMessage, error)
+}
+
+func (s *scriptedChunkTextGen) GenerateText(_ context.Context, req domainmedia.TextRequest) (domainmedia.TextResult, error) {
+	s.mu.Lock()
+	callIdx := len(s.requests)
+	s.requests = append(s.requests, req)
+	s.mu.Unlock()
+	payload, err := s.handler(callIdx, req)
+	if err != nil {
+		return domainmedia.TextResult{}, err
+	}
+	return domainmedia.TextResult{
+		Text:       string(payload),
+		ParsedJSON: payload,
+		Provider:   "MockChunkLLM",
+		Model:      "mock-chunk-1",
+	}, nil
+}
+
+func captureProgress(ctx context.Context) (context.Context, *[]progress.Update) {
+	var updates []progress.Update
+	var mu sync.Mutex
+	pCtx := progress.With(ctx, progress.Sink{
+		Report: func(u progress.Update) {
+			mu.Lock()
+			updates = append(updates, u)
+			mu.Unlock()
+		},
+	})
+	return pCtx, &updates
+}
+
+func assertChunkProgressRange(t *testing.T, updates []progress.Update) {
+	t.Helper()
+	if len(updates) < 4 {
+		t.Fatalf("expected >=4 progress updates (chunks + 90%% + 100%%), got %+v", updates)
+	}
+	var sawMid, saw90, saw100 bool
+	prev := -1.0
+	for _, u := range updates {
+		if u.Percent < prev {
+			t.Fatalf("expected monotonic progress, got %.1f after %.1f in %+v", u.Percent, prev, updates)
+		}
+		prev = u.Percent
+		if u.Percent >= 15 && u.Percent < 90 {
+			sawMid = true
+		}
+		if u.Percent == 90 {
+			saw90 = true
+		}
+		if u.Percent == 100 {
+			saw100 = true
+		}
+	}
+	if !sawMid || !saw90 || !saw100 {
+		t.Fatalf("expected progress covering [15..90) + 90 + 100, got %+v", updates)
+	}
+}
+
+func TestSplitRawScriptChunks(t *testing.T) {
+	short := "INT. CAFE - NIGHT\nMinh enters."
+	if got := splitRawScriptChunks(short, 0); len(got) != 1 || got[0] != short {
+		t.Fatalf("expected maxChars<=0 fast path to return raw unchanged, got %q", got)
+	}
+	if got := splitRawScriptChunks(short, -10); len(got) != 1 || got[0] != short {
+		t.Fatalf("expected negative maxChars fast path, got %q", got)
+	}
+	if got := splitRawScriptChunks(short, utf8.RuneCountInString(short)); len(got) != 1 || got[0] != short {
+		t.Fatalf("expected exact-length fast path, got %q", got)
+	}
+
+	t.Run("prefers scene and act headers", func(t *testing.T) {
+		raw := "INT. CAFE - DAY\nMinh sits down.\n\nEXT. STREET - NIGHT\nRain pours.\n\nCẢNH 3: BẾN SÔNG\nSương mù.\n\n## ACT II\nFinale."
+		chunks := splitRawScriptChunks(raw, 48)
+		if len(chunks) < 3 {
+			t.Fatalf("expected multiple chunks, got %d: %q", len(chunks), chunks)
+		}
+		if strings.Join(chunks, "") != raw {
+			t.Fatal("rejoined chunks do not match raw")
+		}
+		if !strings.HasPrefix(chunks[1], "EXT. STREET - NIGHT") {
+			t.Fatalf("expected chunk[1] to split cleanly at EXT. header, got %q", chunks[1])
+		}
+		if !strings.HasPrefix(chunks[2], "CẢNH 3:") {
+			t.Fatalf("expected chunk[2] to split cleanly at CẢNH header, got %q", chunks[2])
+		}
+		for i, ch := range chunks {
+			if utf8.RuneCountInString(ch) > 48 {
+				t.Fatalf("chunk[%d] exceeded maxChars=48: %d runes", i, utf8.RuneCountInString(ch))
+			}
+		}
+	})
+
+	t.Run("prefers blank line then newline then sentence then whitespace then rune", func(t *testing.T) {
+		blankRaw := "First line.\nSecond line.\n\nThird line.\nFourth line."
+		blankChunks := splitRawScriptChunks(blankRaw, 35)
+		if len(blankChunks) != 2 || !strings.HasPrefix(blankChunks[1], "Third line.") {
+			t.Fatalf("expected split at blank line, got %q", blankChunks)
+		}
+
+		nlRaw := "Line alpha 123\nLine beta 456\nLine gamma 789"
+		nlChunks := splitRawScriptChunks(nlRaw, 22)
+		if len(nlChunks) < 2 || !strings.HasPrefix(nlChunks[1], "Line beta") {
+			t.Fatalf("expected split at single newline, got %q", nlChunks)
+		}
+
+		sentRaw := "Sentence one ends here. Sentence two ends here. Sentence three follows."
+		sentChunks := splitRawScriptChunks(sentRaw, 52)
+		if len(sentChunks) != 2 || !strings.HasPrefix(sentChunks[1], "Sentence three") {
+			t.Fatalf("expected split at sentence ending, got %q", sentChunks)
+		}
+
+		wsRaw := "alpha beta gamma delta epsilon"
+		wsChunks := splitRawScriptChunks(wsRaw, 14)
+		if len(wsChunks) != 3 || strings.Join(wsChunks, "") != wsRaw {
+			t.Fatalf("expected clean whitespace splits, got %q", wsChunks)
+		}
+
+		utf8Raw := "Quáncàphêđêmmưađầyánhđènネオン街"
+		utf8Chunks := splitRawScriptChunks(utf8Raw, 7)
+		if len(utf8Chunks) < 4 || strings.Join(utf8Chunks, "") != utf8Raw {
+			t.Fatalf("expected lossless UTF-8 rune splits, got %q", utf8Chunks)
+		}
+		for i, ch := range utf8Chunks {
+			if !utf8.ValidString(ch) || utf8.RuneCountInString(ch) > 7 {
+				t.Fatalf("invalid UTF-8 or oversized chunk[%d]: valid=%v runes=%d", i, utf8.ValidString(ch), utf8.RuneCountInString(ch))
+			}
+		}
+	})
+}
+
+func TestChunkNormalizedScenesHelpers(t *testing.T) {
+	scenes := []domainstudio.Scene{
+		{Code: "S01", Title: "One", Location: "Loc1", TimeOfDay: "DAY", Summary: "Sum1", Beats: []domainstudio.Beat{{Code: "B01"}, {Code: "B02"}}},
+		{Code: "S02", Title: "Two", Location: "Loc2", TimeOfDay: "NIGHT", Summary: "Sum2", Beats: []domainstudio.Beat{{Code: "B03"}, {Code: "B04"}, {Code: "B05"}, {Code: "B06"}, {Code: "B07"}}},
+		{Code: "S03", Title: "Three", Location: "Loc3", TimeOfDay: "DAWN", Summary: "Sum3", Beats: []domainstudio.Beat{{Code: "B08"}}},
+	}
+
+	if got := chunkNormalizedScenesByScenes(nil, 2); len(got) != 1 || len(got[0]) != 0 {
+		t.Fatalf("expected single empty chunk for nil scenes, got %+v", got)
+	}
+	if got := chunkNormalizedScenesByScenes(scenes, 0); len(got) != 1 || len(got[0]) != 3 {
+		t.Fatalf("expected single chunk for maxScenes<=0, got %+v", got)
+	}
+	if got := chunkNormalizedScenesByScenes(scenes, 2); len(got) != 2 || len(got[0]) != 2 || len(got[1]) != 1 {
+		t.Fatalf("expected [2,1] scene chunks, got %+v", got)
+	}
+
+	if got := chunkNormalizedScenesByBeats(nil, 4); len(got) != 1 || len(got[0]) != 0 {
+		t.Fatalf("expected single empty chunk for empty scenes in beat chunker, got %+v", got)
+	}
+	if got := chunkNormalizedScenesByBeats(scenes, 0); len(got) != 1 || len(got[0]) != 3 {
+		t.Fatalf("expected single chunk for maxBeats<=0, got %+v", got)
+	}
+
+	beatChunks := chunkNormalizedScenesByBeats(scenes, 2)
+	// S01(2) -> chunk 0; S02(5) splits into [2, 2, 1]; S03(1) joins last [1] -> 4 chunks total.
+	if len(beatChunks) != 4 {
+		t.Fatalf("expected 4 beat chunks, got %d (%+v)", len(beatChunks), beatChunks)
+	}
+	var flattened []string
+	for ci, ch := range beatChunks {
+		totalBeats := 0
+		for _, sc := range ch {
+			totalBeats += len(sc.Beats)
+			if sc.Code == "S02" {
+				if sc.Title != "Two" || sc.Location != "Loc2" || sc.TimeOfDay != "NIGHT" || sc.Summary != "Sum2" {
+					t.Fatalf("chunk[%d] lost S02 header fields: %+v", ci, sc)
+				}
+			}
+			for _, bt := range sc.Beats {
+				flattened = append(flattened, bt.Code)
+			}
+		}
+		if totalBeats > 2 {
+			t.Fatalf("chunk[%d] exceeded maxBeats=2 with %d beats", ci, totalBeats)
+		}
+	}
+	wantOrder := "B01,B02,B03,B04,B05,B06,B07,B08"
+	if strings.Join(flattened, ",") != wantOrder {
+		t.Fatalf("expected beat order %s, got %s", wantOrder, strings.Join(flattened, ","))
+	}
+}
+
+func TestScriptNormalizeAutoChunkingAndPrompt(t *testing.T) {
+	cfg := config.Default(config.ModeDesktop).Studio
+	cfg.LongScriptChunkChars = 90
+	cfg.DefaultShotDurationSec = 4
+	cfg.MaxShotDurationSec = 10
+
+	t.Run("short script stays single LLM call", func(t *testing.T) {
+		stub := &stubTextGenerator{}
+		node := NewScriptNormalizeNode(Options{TextGen: stub, StudioConfig: cfg})
+		rawOut, err := node.Run(context.Background(), mustJSON(t, map[string]any{
+			"raw_script": "INT. CAFE - NIGHT\nMinh sighs.",
+			"genre":      "drama",
+		}))
+		if err != nil {
+			t.Fatalf("short script_normalize: %v", err)
+		}
+		if len(stub.requests) != 1 {
+			t.Fatalf("expected 1 LLM call for short script, got %d", len(stub.requests))
+		}
+		sys := stub.requests[0].SystemPrompt
+		for _, want := range []string{"NEVER set both narrations and dialogues on the same beat", "[SFX]", "[BGM]", "[CUT TO]", "verbatim", "speech-duration"} {
+			if !strings.Contains(sys, want) {
+				t.Fatalf("expected sysPrompt to mention %q, got %q", want, sys)
+			}
+		}
+		out := rawOut.(contracts.ScriptNormalizeOutput)
+		if out.SceneCount != 1 || out.BeatCount != 1 {
+			t.Fatalf("unexpected short output: %+v", out)
+		}
+	})
+
+	t.Run("long script chunks sequentially with continuity carryover and continuous renumbering", func(t *testing.T) {
+		stub := &scriptedChunkTextGen{
+			handler: func(callIdx int, _ domainmedia.TextRequest) (json.RawMessage, error) {
+				if callIdx == 0 {
+					return json.RawMessage(`{
+						"title": "Long Night",
+						"genre": "drama",
+						"aspect_ratio": "16:9",
+						"logline": "A long episode.",
+						"language": "vi",
+						"characters": ["Minh", "Lan"],
+						"scenes": [{
+							"code": "S01",
+							"title": "Diner",
+							"beats": [
+								{"code": "B01", "description": "Minh enters cafe", "duration_sec": 0, "asset_tags": ["@Minh", "@OldCafe"], "dialogues": [{"speaker": "Minh", "line": "Chào Lan."}]},
+								{"code": "B02", "description": "Lan pours black coffee", "duration_sec": 25, "asset_tags": ["lan", "@OldCafe"], "narrations": [{"text": "Đêm mưa rơi."}]}
+							]
+						}]
+					}`), nil
+				}
+				// Chunk 2 deliberately resets codes to S01/B01 and duplicates character casing.
+				return json.RawMessage(`{
+					"title": "",
+					"genre": "drama",
+					"aspect_ratio": "16:9",
+					"logline": "",
+					"characters": ["minh", "Huy"],
+					"scenes": [{
+						"code": "S01",
+						"title": "Alley",
+						"beats": [
+							{"code": "B01", "description": "Huy waits under neon", "duration_sec": 5, "asset_tags": ["@Huy", "@minh"]}
+						]
+					}]
+				}`), nil
+			},
+		}
+		node := NewScriptNormalizeNode(Options{TextGen: stub, StudioConfig: cfg})
+		pCtx, updates := captureProgress(context.Background())
+
+		longScript := "INT. CAFE - NIGHT\nMinh enters the quiet diner and speaks with Lan about the parcel.\n\nEXT. ALLEY - NIGHT\nHuy watches from the wet neon alleyway."
+		rawOut, err := node.Run(pCtx, mustJSON(t, map[string]any{
+			"raw_script": longScript,
+			"genre":      "drama",
+		}))
+		if err != nil {
+			t.Fatalf("long script_normalize: %v", err)
+		}
+		if len(stub.requests) != 2 {
+			t.Fatalf("expected 2 LLM calls, got %d", len(stub.requests))
+		}
+		assertChunkProgressRange(t, *updates)
+
+		secondPrompt := stub.requests[1].UserPrompt
+		for _, want := range []string{"Continuity Carryover", "Minh, Lan", "@Minh", "@OldCafe", "@lan", "S02", "B03", "S01/B01", "S01/B02", "Lan pours black coffee"} {
+			if !strings.Contains(secondPrompt, want) {
+				t.Fatalf("expected chunk 2 UserPrompt to include %q, got:\n%s", want, secondPrompt)
+			}
+		}
+
+		out := rawOut.(contracts.ScriptNormalizeOutput)
+		if out.SceneCount != 2 || out.BeatCount != 3 {
+			t.Fatalf("expected 2 scenes / 3 beats, got %+v", out)
+		}
+		var merged domainstudio.NormalizedScript
+		if err := json.Unmarshal([]byte(out.NormalizedScriptJSON), &merged); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(merged.Characters, ",") != "Minh,Lan,Huy" {
+			t.Fatalf("expected case-insensitive deduped characters [Minh Lan Huy], got %v", merged.Characters)
+		}
+		if merged.Scenes[0].Code != "S01" || merged.Scenes[1].Code != "S02" {
+			t.Fatalf("expected continuous scene codes S01,S02, got %s,%s", merged.Scenes[0].Code, merged.Scenes[1].Code)
+		}
+		gotBeatCodes := []string{merged.Scenes[0].Beats[0].Code, merged.Scenes[0].Beats[1].Code, merged.Scenes[1].Beats[0].Code}
+		if strings.Join(gotBeatCodes, ",") != "B01,B02,B03" {
+			t.Fatalf("expected continuous beat codes B01,B02,B03, got %v", gotBeatCodes)
+		}
+		if merged.Scenes[0].Beats[0].DurationSec != 4 || merged.Scenes[0].Beats[1].DurationSec != 10 {
+			t.Fatalf("expected duration clamping (0->4, 25->10), got %d, %d",
+				merged.Scenes[0].Beats[0].DurationSec, merged.Scenes[0].Beats[1].DurationSec)
+		}
+	})
+}
+
+func TestExtractAssetsAutoChunking(t *testing.T) {
+	cfg := config.Default(config.ModeDesktop).Studio
+	cfg.ExtractAssetsChunkScenes = 2
+
+	makeScript := func(n int) domainstudio.NormalizedScript {
+		s := domainstudio.NormalizedScript{Title: "Ep", Genre: domainstudio.GenreDrama, AspectRatio: "16:9"}
+		for i := 1; i <= n; i++ {
+			s.Scenes = append(s.Scenes, domainstudio.Scene{
+				Code:  fmt.Sprintf("S%02d", i),
+				Title: fmt.Sprintf("Scene %d", i),
+				Beats: []domainstudio.Beat{{Code: fmt.Sprintf("B%02d", i), Description: "Action", DurationSec: 5}},
+			})
+		}
+		return s
+	}
+
+	t.Run("short script stays single LLM call", func(t *testing.T) {
+		stub := &stubTextGenerator{}
+		node := NewExtractAssetsNode(Options{TextGen: stub, StudioConfig: cfg})
+		if _, err := node.Run(context.Background(), mustJSON(t, map[string]any{
+			"normalized_script_json": makeScript(2),
+		})); err != nil {
+			t.Fatalf("short extract_assets: %v", err)
+		}
+		if len(stub.requests) != 1 {
+			t.Fatalf("expected 1 LLM call for 2 scenes, got %d", len(stub.requests))
+		}
+	})
+
+	t.Run("multi-chunk reuses tags deduplicates case-insensitively and preserves first style_prompt", func(t *testing.T) {
+		stub := &scriptedChunkTextGen{
+			handler: func(callIdx int, _ domainmedia.TextRequest) (json.RawMessage, error) {
+				switch callIdx {
+				case 0:
+					return json.RawMessage(`{
+						"style_prompt": "",
+						"assets": [
+							{"kind":"character","name":"Minh","code_tag":"@Minh","description":"Lead","prompt":"turnaround minh"},
+							{"kind":"scene","name":"Old Cafe","code_tag":"@OldCafe","description":"Diner","prompt":"cafe sheet"}
+						]
+					}`), nil
+				case 1:
+					return json.RawMessage(`{
+						"style_prompt": "Painted Neo-Noir",
+						"assets": [
+							{"kind":"character","name":"Minh","code_tag":"minh","description":"Duplicate","prompt":"ignored"},
+							{"kind":"prop","name":"Silver Key","code_tag":"@SilverKey","description":"Key","prompt":"key sheet"}
+						]
+					}`), nil
+				default:
+					return json.RawMessage(`{
+						"style_prompt": "Should Not Overwrite",
+						"assets": [
+							{"kind":"character","name":"Lan","code_tag":"@Lan","description":"Partner","prompt":"lan turnaround"}
+						]
+					}`), nil
+				}
+			},
+		}
+		node := NewExtractAssetsNode(Options{TextGen: stub, StudioConfig: cfg})
+		pCtx, updates := captureProgress(context.Background())
+
+		rawOut, err := node.Run(pCtx, mustJSON(t, map[string]any{
+			"normalized_script_json": makeScript(5),
+			"style_prompt":           "Fallback Input Style",
+		}))
+		if err != nil {
+			t.Fatalf("chunked extract_assets: %v", err)
+		}
+		if len(stub.requests) != 3 {
+			t.Fatalf("expected 3 LLM calls for 5 scenes (chunk size 2), got %d", len(stub.requests))
+		}
+		assertChunkProgressRange(t, *updates)
+
+		for _, want := range []string{"Already Extracted Assets", "character | Minh | @Minh", "scene | Old Cafe | @OldCafe"} {
+			if !strings.Contains(stub.requests[1].UserPrompt, want) {
+				t.Fatalf("expected chunk 2 UserPrompt to include %q, got:\n%s", want, stub.requests[1].UserPrompt)
+			}
+		}
+
+		out := rawOut.(contracts.ExtractAssetsOutput)
+		if out.AssetCount != 4 {
+			t.Fatalf("expected 4 deduplicated assets, got %d (%s)", out.AssetCount, out.AssetBibleJSON)
+		}
+		var pkg domainstudio.AssetBiblePackage
+		if err := json.Unmarshal([]byte(out.AssetBibleJSON), &pkg); err != nil {
+			t.Fatal(err)
+		}
+		if pkg.StylePrompt != "Painted Neo-Noir" {
+			t.Fatalf("expected first valid StylePrompt 'Painted Neo-Noir', got %q", pkg.StylePrompt)
+		}
+	})
+}
+
+func TestAuthorShotPromptsAutoChunkingAndPrompt(t *testing.T) {
+	cfg := config.Default(config.ModeDesktop).Studio
+	cfg.AuthorShotsChunkBeats = 2
+	cfg.DefaultShotDurationSec = 5
+	cfg.MaxShotDurationSec = 12
+
+	t.Run("short script stays single LLM call and enforces upgraded sysPrompt", func(t *testing.T) {
+		stub := &stubTextGenerator{}
+		node := NewAuthorShotPromptsNode(Options{TextGen: stub, StudioConfig: cfg})
+		script := domainstudio.NormalizedScript{
+			Title:       "Short",
+			Genre:       domainstudio.GenreDrama,
+			AspectRatio: "16:9",
+			Scenes: []domainstudio.Scene{
+				{Code: "S01", Title: "Intro", Beats: []domainstudio.Beat{{Code: "B01", Description: "d1"}, {Code: "B02", Description: "d2"}}},
+			},
+		}
+		if _, err := node.Run(context.Background(), mustJSON(t, map[string]any{
+			"normalized_script_json": script,
+		})); err != nil {
+			t.Fatalf("short author_shot_prompts: %v", err)
+		}
+		if len(stub.requests) != 1 {
+			t.Fatalf("expected 1 LLM call for 2 beats, got %d", len(stub.requests))
+		}
+		sys := stub.requests[0].SystemPrompt
+		for _, want := range []string{"Still vs Motion", "replace, change, remove, delete, modify, extend, continue", "BGM", "watermark", "NEVER put both narration_text and dialogues on the same shot"} {
+			if !strings.Contains(sys, want) {
+				t.Fatalf("expected sysPrompt to contain %q, got %q", want, sys)
+			}
+		}
+	})
+
+	t.Run("multi-chunk with single scene > maxBeats passes tail carryover and renumbers seq continuously", func(t *testing.T) {
+		stub := &scriptedChunkTextGen{
+			handler: func(callIdx int, _ domainmedia.TextRequest) (json.RawMessage, error) {
+				switch callIdx {
+				case 0:
+					return json.RawMessage(`{
+						"episode_title": "Neon Case",
+						"production_mode": "storyboard_i2v",
+						"shots": [
+							{"seq": 1, "scene_code": "S01", "title": "Door Opens", "shot_mode": "single", "duration_sec": 0, "image_prompt": "still 1", "video_prompt": "Slow dolly in as @Minh enters"},
+							{"seq": 2, "scene_code": "S01", "title": "Counter Seat", "shot_mode": "single", "duration_sec": 6, "image_prompt": "still 2", "video_prompt": "@Minh sits at wet neon counter"}
+						]
+					}`), nil
+				case 1:
+					return json.RawMessage(`{
+						"production_mode": "storyboard_i2v",
+						"shots": [
+							{"seq": 1, "scene_code": "S01", "title": "Key Reveal", "shot_mode": "single", "duration_sec": 30, "image_prompt": "still 3", "video_prompt": "Macro pan across @SilverKey"}
+						]
+					}`), nil
+				default:
+					return json.RawMessage(`{
+						"production_mode": "storyboard_i2v",
+						"shots": [
+							{"seq": 1, "scene_code": "S02", "title": "Alley Exit", "shot_mode": "single", "duration_sec": 5, "image_prompt": "still 4", "video_prompt": "Tracking shot into rain"}
+						]
+					}`), nil
+				}
+			},
+		}
+		node := NewAuthorShotPromptsNode(Options{TextGen: stub, StudioConfig: cfg})
+		pCtx, updates := captureProgress(context.Background())
+
+		longScript := domainstudio.NormalizedScript{
+			Title:       "Neon Case",
+			Genre:       domainstudio.GenreDrama,
+			AspectRatio: "16:9",
+			Scenes: []domainstudio.Scene{
+				{
+					Code:  "S01",
+					Title: "Cafe",
+					Beats: []domainstudio.Beat{
+						{Code: "B01", Description: "beat 1"},
+						{Code: "B02", Description: "beat 2"},
+						{Code: "B03", Description: "beat 3"},
+					},
+				},
+				{
+					Code:  "S02",
+					Title: "Alley",
+					Beats: []domainstudio.Beat{
+						{Code: "B04", Description: "beat 4"},
+					},
+				},
+			},
+		}
+		bible := domainstudio.AssetBiblePackage{
+			StylePrompt: "Neo-noir",
+			Assets: []domainstudio.AssetEntry{
+				{Kind: domainstudio.AssetCharacter, Name: "Minh", CodeTag: "@Minh"},
+			},
+		}
+
+		rawOut, err := node.Run(pCtx, mustJSON(t, map[string]any{
+			"normalized_script_json": longScript,
+			"asset_bible_json":       bible,
+		}))
+		if err != nil {
+			t.Fatalf("chunked author_shot_prompts: %v", err)
+		}
+		// S01(3 beats) -> [2, 1]; S02(1 beat) joins [1] -> 2 chunks? Wait: S01 splits [2] + [1], S02(1) joins [1] => 2 chunks!
+		// Let's check: S01 has 3 beats, maxBeats=2 -> chunk 0 has S01[0:2] (2 beats), chunk 1 has S01[2:3]+S02[0:1] (2 beats) -> 2 calls!
+		if len(stub.requests) != 2 {
+			t.Fatalf("expected 2 LLM calls for 4 beats (maxBeats=2), got %d", len(stub.requests))
+		}
+		assertChunkProgressRange(t, *updates)
+
+		secondPrompt := stub.requests[1].UserPrompt
+		for _, want := range []string{"Starting Seq Offset: 3", "Previous Chunk Tail", "scene_code: S01", "Counter Seat", "@Minh sits at wet neon counter", `"code_tag":"@Minh"`} {
+			if !strings.Contains(secondPrompt, want) {
+				t.Fatalf("expected chunk 2 UserPrompt to contain %q, got:\n%s", want, secondPrompt)
+			}
+		}
+
+		out := rawOut.(contracts.AuthorShotPromptsOutput)
+		if out.ShotCount != 3 {
+			t.Fatalf("expected 3 total shots, got %d", out.ShotCount)
+		}
+		var pkg domainstudio.ShotPromptPackage
+		if err := json.Unmarshal([]byte(out.ShotsJSON), &pkg); err != nil {
+			t.Fatal(err)
+		}
+		for i, sh := range pkg.Shots {
+			if sh.Seq != i+1 {
+				t.Fatalf("expected continuous seq=%d, got %d", i+1, sh.Seq)
+			}
+		}
+		if pkg.Shots[0].DurationSec != 5 || pkg.Shots[2].DurationSec != 12 {
+			t.Fatalf("expected duration clamping (0->5, 30->12), got %d, %d",
+				pkg.Shots[0].DurationSec, pkg.Shots[2].DurationSec)
+		}
+	})
 }

@@ -36,11 +36,11 @@ type pollProbeOutcome struct {
 	errText     string
 }
 
-func (s *Service) loadVideoInputs(norm domainmedia.VideoRequest) (videoInputs, func(), error) {
+func (s *Service) loadVideoInputs(ctx context.Context, norm domainmedia.VideoRequest) (videoInputs, func(), error) {
 	releaseLeases := s.leaseInputs(append([]string{norm.StartImage, norm.EndImage}, norm.ReferenceImages...)...)
 	var inputs videoInputs
 	if norm.StartImage != "" {
-		img, err := s.readReferenceImage(norm.StartImage)
+		img, err := s.readReferenceImage(ctx, norm.StartImage)
 		if err != nil {
 			releaseLeases()
 			return videoInputs{}, func() {}, err
@@ -48,14 +48,14 @@ func (s *Service) loadVideoInputs(norm domainmedia.VideoRequest) (videoInputs, f
 		inputs.start = &img
 	}
 	if norm.EndImage != "" {
-		img, err := s.readReferenceImage(norm.EndImage)
+		img, err := s.readReferenceImage(ctx, norm.EndImage)
 		if err != nil {
 			releaseLeases()
 			return videoInputs{}, func() {}, err
 		}
 		inputs.end = &img
 	}
-	refs, err := s.readReferenceImages(norm.ReferenceImages)
+	refs, err := s.readReferenceImages(ctx, norm.ReferenceImages)
 	if err != nil {
 		releaseLeases()
 		return videoInputs{}, func() {}, err
@@ -88,7 +88,7 @@ func (s *Service) SubmitVideoJob(ctx context.Context, req domainmedia.VideoReque
 	if err != nil {
 		return domainmedia.VideoSubmitToken{}, err
 	}
-	inputs, releaseLeases, err := s.loadVideoInputs(norm)
+	inputs, releaseLeases, err := s.loadVideoInputs(ctx, norm)
 	if err != nil {
 		return domainmedia.VideoSubmitToken{}, err
 	}
@@ -192,7 +192,7 @@ func (s *Service) GenerateVideo(ctx context.Context, req domainmedia.VideoReques
 	if err != nil {
 		return domainmedia.Result{}, err
 	}
-	inputs, releaseLeases, err := s.loadVideoInputs(norm)
+	inputs, releaseLeases, err := s.loadVideoInputs(ctx, norm)
 	if err != nil {
 		return domainmedia.Result{}, err
 	}
@@ -243,7 +243,9 @@ func (s *Service) GenerateVideo(ctx context.Context, req domainmedia.VideoReques
 		return domainmedia.Result{}, err
 	}
 
-	res, err := s.saveOutput(ctx, domainmedia.KindVideo, norm.OutputDir, "vid", doneOut.mimeType, ".mp4", doneOut.data, target)
+	res, err := s.saveMediaOutput(ctx, domainmedia.KindVideo, norm.OutputDir, "vid", ".mp4", mediaOutput{
+		data: doneOut.data, filePath: doneOut.filePath, mimeType: doneOut.mimeType,
+	}, target)
 	if err != nil {
 		return domainmedia.Result{}, err
 	}

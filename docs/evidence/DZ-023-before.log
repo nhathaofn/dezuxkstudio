@@ -1,0 +1,56 @@
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/core/optimisticOps.test.ts (9 tests | 2 failed) 16ms
+   × addresses a split part in the next edit with the same id as Go 5ms
+   × treats omitted has_audio as false like Go omitempty 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/core/optimisticOps.test.ts > addresses a split part in the next edit with the same id as Go
+AssertionError: expected [ 'c1', '__opt_split_2', 'c2' ] to deeply equal [ 'c1', 'c2' ]
+
+- Expected
++ Received
+
+  [
+    "c1",
++   "__opt_split_2",
+    "c2",
+  ]
+
+ ❯ src/features/editor/core/optimisticOps.test.ts:346:46
+    344|  {op:"delete_clips",clip_id:"c1-part",keep_linked:true}
+    345|  ])
+    346|  expect(result.tracks[0].clips.map(c=>c.id)).toEqual(["c1","c2"])
+       |                                              ^
+    347| })
+    348| it("treats omitted has_audio as false like Go omitempty",()=>{
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/features/editor/core/optimisticOps.test.ts > treats omitted has_audio as false like Go omitempty
+AssertionError: expected [ { id: 'c1-aud', …(9) } ] to have a length of +0 but got 1
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ src/features/editor/core/optimisticOps.test.ts:355:33
+    353|  delete cl.link_id
+    354|  const result=applyOptimisticOps(doc,[{op:"detach_audio",clip_id:"c1"}…
+    355|  expect(result.tracks[1].clips).toHaveLength(0)
+       |                                 ^
+    356| })
+    357|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 7 passed (9)
+   Start at  13:34:55
+   Duration  215ms (transform 39%, import 32%, tests 23%, worker 7%)
+

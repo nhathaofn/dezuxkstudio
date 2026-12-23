@@ -1,0 +1,21 @@
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264
+    export_node_test.go:1005: 330 Hz amplitude 0.0
+    export_node_test.go:1006: missing or doubled tone: 0.0
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9
+    export_node_test.go:1005: 330 Hz amplitude 0.0
+    export_node_test.go:1006: missing or doubled tone: 0.0
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3
+    export_node_test.go:1005: 330 Hz amplitude 0.0
+    export_node_test.go:1006: missing or doubled tone: 0.0
+=== RUN   TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav
+    export_node_test.go:1005: 330 Hz amplitude 0.0
+    export_node_test.go:1006: missing or doubled tone: 0.0
+--- FAIL: TestExportNode_LiveFFmpeg_Phase23Matrix (1.67s)
+    --- FAIL: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_mp4_h264 (0.61s)
+    --- FAIL: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_webm_vp9 (0.47s)
+    --- FAIL: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_mp3 (0.10s)
+    --- FAIL: TestExportNode_LiveFFmpeg_Phase23Matrix/EmbeddedTone_audio_wav (0.10s)
+FAIL
+FAIL	app/internal/tools/editor	3.159s
+FAIL

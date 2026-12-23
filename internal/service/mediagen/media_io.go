@@ -36,13 +36,31 @@ func (m *mediaOutput) cleanup() {
 
 type localImageData struct {
 	Raw      []byte
-	Base64   string
 	MimeType string
-	DataURI  string
 	Filename string
 }
 
-func (s *Service) readReferenceImage(path string) (localImageData, error) {
+// Keep only raw bytes until the provider selects its wire format.
+func (img localImageData) base64Text() string {
+	return base64.StdEncoding.EncodeToString(img.Raw)
+}
+
+func (img localImageData) dataURI() string {
+	var out strings.Builder
+	out.Grow(len("data:;base64,") + len(img.MimeType) + base64.StdEncoding.EncodedLen(len(img.Raw)))
+	out.WriteString("data:")
+	out.WriteString(img.MimeType)
+	out.WriteString(";base64,")
+	enc := base64.NewEncoder(base64.StdEncoding, &out)
+	_, _ = enc.Write(img.Raw)
+	_ = enc.Close()
+	return out.String()
+}
+
+func (s *Service) readReferenceImage(ctx context.Context, path string) (localImageData, error) {
+	if err := engine.CheckFile(ctx, path, false); err != nil {
+		return localImageData{}, err
+	}
 	baseName := filepath.Base(path)
 	info, err := os.Stat(path)
 	if err != nil {
@@ -72,12 +90,9 @@ func (s *Service) readReferenceImage(path string) (localImageData, error) {
 	if !strings.HasPrefix(mimeType, "image/") {
 		mimeType = "image/png"
 	}
-	b64 := base64.StdEncoding.EncodeToString(raw)
 	return localImageData{
 		Raw:      raw,
-		Base64:   b64,
 		MimeType: mimeType,
-		DataURI:  "data:" + mimeType + ";base64," + b64,
 		Filename: baseName,
 	}, nil
 }
@@ -177,6 +192,12 @@ func (s *Service) saveOutput(ctx context.Context, kind domainmedia.Kind, outputD
 func (s *Service) saveMediaOutput(ctx context.Context, kind domainmedia.Kind, outputDir, prefix, fallbackExt string, out mediaOutput, t targetSpec) (domainmedia.Result, error) {
 	defer out.cleanup()
 
+	if err := ctx.Err(); err != nil {
+		return domainmedia.Result{}, apperr.From(err)
+	}
+	if kind == domainmedia.KindVideo && out.filePath == "" && len(out.data) == 0 {
+		return domainmedia.Result{}, apperr.Unavailable("Provider returned empty video")
+	}
 	mimeType := out.mimeType
 	if mimeType == "" || mimeType == "application/octet-stream" {
 		if kind == domainmedia.KindImage {
@@ -226,14 +247,31 @@ func (s *Service) saveMediaOutput(ctx context.Context, kind domainmedia.Kind, ou
 			return domainmedia.Result{}, apperr.Wrap(apperr.CodeUnavailable, "Failed inspecting downloaded media output", err)
 		}
 		sizeBytes = info.Size()
-		if err := fsutil.WriteAtomic(fullPath, 0o600, func(w io.Writer) error {
+		if kind == domainmedia.KindVideo && sizeBytes == 0 {
+			return domainmedia.Result{}, apperr.Unavailable("Provider returned empty video")
+		}
+		if err := ctx.Err(); err != nil {
+			return domainmedia.Result{}, apperr.From(err)
+		}
+		// A move avoids copying the download on the same volume.
+		if moveErr := fsutil.PublishNew(out.filePath, fullPath); moveErr == nil {
+			out.filePath = ""
+		} else if os.IsExist(moveErr) {
+			return domainmedia.Result{}, moveErr
+		} else if err := fsutil.WriteAtomic(fullPath, 0o600, func(w io.Writer) error {
 			src, err := os.Open(out.filePath)
 			if err != nil {
 				return err
 			}
 			defer src.Close()
-			_, err = io.Copy(w, src)
-			return err
+			n, err := io.Copy(w, src)
+			if err != nil {
+				return err
+			}
+			if n != sizeBytes {
+				return io.ErrUnexpectedEOF
+			}
+			return ctx.Err()
 		}); err != nil {
 			return domainmedia.Result{}, apperr.Wrap(apperr.CodeUnavailable, "Failed writing generated media output", err)
 		}
@@ -256,7 +294,7 @@ func (s *Service) saveMediaOutput(ctx context.Context, kind domainmedia.Kind, ou
 		}
 		regRoot := mediaDir
 		if strings.TrimSpace(outputDir) != "" {
-			regRoot = outputDir
+			regRoot = dir
 		}
 		if regRoot == "" {
 			regRoot = dir
@@ -332,13 +370,13 @@ func uniqueFilename(prefix, ext string) string {
 	return fmt.Sprintf("%s-%s-%s%s", prefix, ts, hex.EncodeToString(rnd[:]), ext)
 }
 
-func (s *Service) readReferenceImages(paths []string) ([]localImageData, error) {
+func (s *Service) readReferenceImages(ctx context.Context, paths []string) ([]localImageData, error) {
 	refs := make([]localImageData, 0, len(paths))
 	for _, p := range paths {
 		if strings.TrimSpace(p) == "" {
 			continue
 		}
-		img, err := s.readReferenceImage(p)
+		img, err := s.readReferenceImage(ctx, p)
 		if err != nil {
 			return nil, err
 		}

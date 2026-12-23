@@ -75,6 +75,9 @@ func TestResolveWorkspaceTree(t *testing.T) {
 			if tree.ProjectsDir != filepath.Join(expectedRoot, "workspace", "projects") {
 				t.Fatalf("expected projects dir %q, got %q", filepath.Join(expectedRoot, "workspace", "projects"), tree.ProjectsDir)
 			}
+			if tree.EditorDir != filepath.Join(expectedRoot, "workspace", "editor") {
+				t.Fatalf("expected editor dir %q, got %q", filepath.Join(expectedRoot, "workspace", "editor"), tree.EditorDir)
+			}
 		}
 	})
 
@@ -106,6 +109,9 @@ func TestResolveWorkspaceTree(t *testing.T) {
 		if tree.ProjectsDir != filepath.Join(custom, "workspace", "projects") {
 			t.Fatalf("expected projects %q, got %q", filepath.Join(custom, "workspace", "projects"), tree.ProjectsDir)
 		}
+		if tree.EditorDir != filepath.Join(custom, "workspace", "editor") {
+			t.Fatalf("expected editor %q, got %q", filepath.Join(custom, "workspace", "editor"), tree.EditorDir)
+		}
 	})
 
 	t.Run("agent workspace override", func(t *testing.T) {
@@ -122,12 +128,15 @@ func TestResolveWorkspaceTree(t *testing.T) {
 		if tree.ProjectsDir != filepath.Join(agentOverride, "projects") {
 			t.Fatalf("expected override projects %q, got %q", filepath.Join(agentOverride, "projects"), tree.ProjectsDir)
 		}
+		if tree.EditorDir != filepath.Join(agentOverride, "editor") {
+			t.Fatalf("expected override editor %q, got %q", filepath.Join(agentOverride, "editor"), tree.EditorDir)
+		}
 	})
 
 	t.Run("relative customRoot and agentWorkspaceOverride resolve to absolute paths", func(t *testing.T) {
 		tree := ResolveWorkspaceTree(appPaths, "rel_studio_root", "rel_agent_ws")
-		if !filepath.IsAbs(tree.Root) || !filepath.IsAbs(tree.WorkspaceDir) || !filepath.IsAbs(tree.ProjectsDir) {
-			t.Fatalf("expected absolute paths from relative inputs, got root=%q ws=%q proj=%q", tree.Root, tree.WorkspaceDir, tree.ProjectsDir)
+		if !filepath.IsAbs(tree.Root) || !filepath.IsAbs(tree.WorkspaceDir) || !filepath.IsAbs(tree.ProjectsDir) || !filepath.IsAbs(tree.EditorDir) {
+			t.Fatalf("expected absolute paths from relative inputs, got root=%q ws=%q proj=%q editor=%q", tree.Root, tree.WorkspaceDir, tree.ProjectsDir, tree.EditorDir)
 		}
 	})
 }
@@ -155,6 +164,7 @@ func TestWorkspaceTreeEnsure(t *testing.T) {
 		tree.WatermarkDir,
 		tree.WorkspaceDir,
 		tree.ProjectsDir,
+		tree.EditorDir,
 	} {
 		fi, err := os.Stat(d)
 		if err != nil {

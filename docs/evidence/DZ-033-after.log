@@ -1,0 +1,13 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/webAudioEngine.test.ts src/features/editor/useEditorStore.test.ts src/features/editor/engine/webglCompositor.test.ts src/lib/hooks/useSignedMediaURL.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+
+ Test Files  4 passed (4)
+      Tests  35 passed (35)
+   Start at  13:55:02
+   Duration  1.14s (environment 63%, import 14%, tests 13%, transform 8%, worker 1%)
+

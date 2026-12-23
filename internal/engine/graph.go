@@ -127,8 +127,11 @@ func (r *Registry) RunGraph(ctx context.Context, g Graph) (GraphResult, error) {
 	defer cancel()
 
 	workers := min(total, max(4, runtime.NumCPU()))
-	jobs := make(chan scheduledJob, total)
-	results := make(chan finishedJob, total)
+	// Assemble inputs only for work that can run. The results buffer must
+	// also fit every outstanding job if cancellation stops the coordinator.
+	inFlight := 0
+	jobs := make(chan scheduledJob, workers)
+	results := make(chan finishedJob, workers)
 
 	var wg sync.WaitGroup
 	for range workers {
@@ -151,7 +154,7 @@ func (r *Registry) RunGraph(ctx context.Context, g Graph) (GraphResult, error) {
 
 	// Single coordinator owns outputs, res, and ready queue, eliminating cross-goroutine map races.
 	drainReady := func() {
-		for len(ready) > 0 {
+		for len(ready) > 0 && inFlight < workers {
 			id := ready[0]
 			ready = ready[1:]
 			p := plan[id]
@@ -188,11 +191,13 @@ func (r *Registry) RunGraph(ctx context.Context, g Graph) (GraphResult, error) {
 				Key:     "workflow.progress.running",
 				Params:  map[string]string{"node": id, "type": p.GraphNode.Type},
 			})
+			inFlight++
 			jobs <- scheduledJob{id: id, p: p, input: input}
 		}
 	}
 
 	handleFinished := func(fin finishedJob) {
+		inFlight--
 		res.Nodes[fin.id] = fin.run
 		res.Order = append(res.Order, fin.id)
 		if fin.out != nil {
@@ -278,7 +283,7 @@ func (r *Registry) blockedBy(p plannedNode, done map[string]NodeRun) string {
 }
 
 func runNode(ctx context.Context, p plannedNode, input json.RawMessage) (NodeRun, map[string]json.RawMessage) {
-	out, err := p.node.Run(ctx, input)
+	out, err := runValidated(ctx, p.node, input)
 	if err != nil {
 		var pending *PendingError
 		switch {

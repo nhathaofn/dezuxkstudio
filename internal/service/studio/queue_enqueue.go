@@ -11,7 +11,6 @@ import (
 
 	"app/internal/apperr"
 	"app/internal/contracts"
-	domainmedia "app/internal/domain/mediagen"
 	domainstudio "app/internal/domain/studio"
 )
 
@@ -122,6 +121,23 @@ func (s *Service) ListJobs(ctx context.Context, p contracts.StudioQueueListPaylo
 		return contracts.StudioQueueListResult{}, err
 	}
 	return contracts.StudioQueueListResult{Jobs: jobsToDTO(jobs)}, nil
+}
+
+// GetJob fetches a single durable studio job by ID.
+func (s *Service) GetJob(ctx context.Context, jobID string) (contracts.StudioJob, error) {
+	if s.repo == nil {
+		return contracts.StudioJob{}, apperr.Unavailable("studio repository unavailable").
+			WithMsg("errors.studio.service_unavailable", nil)
+	}
+	trimmed := strings.TrimSpace(jobID)
+	if trimmed == "" {
+		return contracts.StudioJob{}, apperr.Validation("job_id is required")
+	}
+	j, err := s.repo.GetJob(ctx, trimmed)
+	if err != nil {
+		return contracts.StudioJob{}, err
+	}
+	return jobToDTO(j), nil
 }
 
 // ControlQueue pauses, resumes, cancels, or retries durable jobs cleanly without duplicating remote submits.
@@ -238,7 +254,9 @@ func (s *Service) ControlQueue(ctx context.Context, p contracts.StudioQueueContr
 			// Already submitted remotely: resume polling instead of double-billing
 			j.Status = domainstudio.JobPolling
 			j.NextPollAt = time.Now().UnixMilli()
+			j.StartedAt = j.NextPollAt
 		} else {
+			j.StartedAt = 0
 			j.Status = domainstudio.JobQueued
 			j.Attempts = 0
 		}
@@ -258,16 +276,31 @@ func (s *Service) ControlQueue(ctx context.Context, p contracts.StudioQueueContr
 }
 
 func (s *Service) createIdempotentJob(ctx context.Context, job domainstudio.Job, force bool) (domainstudio.Job, bool, error) {
-	if existing, err := s.repo.GetJobByIdempotencyKey(ctx, job.IdempotencyKey); err == nil {
-		if !existing.Status.IsTerminal() {
+	base := job.IdempotencyKey
+	for {
+		existing, err := s.repo.GetJobByIdempotencyKey(ctx, job.IdempotencyKey)
+		if apperr.IsCode(err, apperr.CodeNotFound) {
+			break
+		}
+		if err != nil {
+			return domainstudio.Job{}, false, err
+		}
+		if !existing.Status.IsTerminal() || (!force && existing.Status == domainstudio.JobSucceeded) {
 			return existing, false, nil
 		}
-		if !force && existing.Status == domainstudio.JobSucceeded {
-			return existing, false, nil
+		// Each terminal attempt has exactly one successor, even across restarts.
+		next := fmt.Sprintf("%s:retry:%s", base, existing.ID)
+		if existing.ID == "" || next == job.IdempotencyKey {
+			return domainstudio.Job{}, false, apperr.Integrity("invalid job retry chain")
 		}
-		job.IdempotencyKey = fmt.Sprintf("%s:%d", job.IdempotencyKey, time.Now().UnixNano())
+		job.IdempotencyKey = next
 	}
 	saved, err := s.repo.CreateJob(ctx, job)
+	if apperr.IsCode(err, apperr.CodeConflict) {
+		if winner, e := s.repo.GetJobByIdempotencyKey(ctx, job.IdempotencyKey); e == nil {
+			return winner, false, nil
+		}
+	}
 	if err != nil {
 		return domainstudio.Job{}, false, err
 	}
@@ -279,6 +312,11 @@ func (s *Service) enqueueShotVideos(ctx context.Context, proj domainstudio.Proje
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	assets, aerr := s.repo.ListAssets(ctx, proj.ID)
+	if aerr != nil {
+		s.log.WarnContext(ctx, "studio: failed to list assets for video enqueue", "project_id", proj.ID, "error", aerr)
+	}
+	tagPaths := buildAssetPathMap(assets)
 	wantIDs := toSet(p.ShotIDs)
 	outDir := ""
 	if epRoot != "" {
@@ -302,20 +340,12 @@ func (s *Service) enqueueShotVideos(ctx context.Context, proj domainstudio.Proje
 			skipped++
 			continue
 		}
-		dur := max(1, sh.DurationSec)
-		req := domainmedia.VideoRequest{
-			ModelRef:    modelRef,
-			Prompt:      composePrompt(proj.StylePrompt, firstNonEmpty(sh.VideoPrompt, sh.ImagePrompt, sh.Title)),
-			StartImage:  sh.KeyframePath,
-			AspectRatio: proj.AspectRatio,
-			DurationSec: dur,
-			OutputDir:   outDir,
-		}
+		req := buildShotVideoRequest(proj, sh, tagPaths, modelRef, p.Resolution, outDir)
 		reqBytes, merr := json.Marshal(req)
 		if merr != nil {
 			return nil, skipped, estTotal, apperr.Internal(merr)
 		}
-		est := math.Round(float64(dur)*unitPrice*10000) / 10000
+		est := math.Round(float64(req.DurationSec)*unitPrice*10000) / 10000
 		j, createdNew, err := s.createIdempotentJob(ctx, domainstudio.Job{
 			ProjectID:      proj.ID,
 			EpisodeID:      ep.ID,
@@ -381,6 +411,7 @@ func (s *Service) enqueueShotKeyframes(ctx context.Context, proj domainstudio.Pr
 				Prompt:          composePrompt(proj.StylePrompt, firstNonEmpty(sh.ImagePrompt, sh.VideoPrompt, sh.Title)),
 				ReferenceImages: collectRefImages(sh.RefAssetTags, tagPaths),
 				AspectRatio:     proj.AspectRatio,
+				Resolution:      strings.TrimSpace(p.Resolution),
 				OutputDir:       outDir,
 			},
 		}
@@ -449,6 +480,7 @@ func (s *Service) enqueueAssets(ctx context.Context, proj domainstudio.Project, 
 				Model:       modelRef,
 				Prompt:      composePrompt(proj.StylePrompt, firstNonEmpty(a.Prompt, a.Description, a.Name)),
 				AspectRatio: proj.AspectRatio,
+				Resolution:  strings.TrimSpace(p.Resolution),
 				OutputDir:   outDir,
 			},
 		}
@@ -490,13 +522,7 @@ func (s *Service) enqueueShotTTS(ctx context.Context, proj domainstudio.Project,
 	if aerr != nil {
 		s.log.WarnContext(ctx, "studio: failed to list assets for tts enqueue", "project_id", proj.ID, "error", aerr)
 	}
-	voiceBySpeaker := map[string]domainstudio.AssetEntry{}
-	for _, a := range assets {
-		if a.Kind == domainstudio.AssetCharacter && (a.VoiceID != "" || a.VoiceProvider != "") {
-			voiceBySpeaker[strings.ToLower(strings.TrimSpace(a.Name))] = a
-			voiceBySpeaker[strings.ToLower(strings.TrimSpace(a.CodeTag))] = a
-		}
-	}
+	voiceBySpeaker := buildVoiceBySpeakerMap(assets)
 	wantIDs := toSet(p.ShotIDs)
 	outDir := ""
 	if epRoot != "" {
@@ -514,13 +540,24 @@ func (s *Service) enqueueShotTTS(ctx context.Context, proj domainstudio.Project,
 			skipped++
 			continue
 		}
-		modelRef, voiceID := resolveShotVoiceConfig(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
-		provID, modID := domainstudio.SplitModelRefForPricing(modelRef)
-		unitPrice, _, perr := s.EstimateUnitPriceUSD(ctx, provID, modID, "tts", "1k_chars")
-		if perr != nil {
-			s.log.WarnContext(ctx, "studio: failed to estimate tts unit price", "error", perr)
+		segments := buildShotTTSSegments(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
+		if len(segments) == 0 {
+			skipped++
+			continue
 		}
-		est := math.Round((float64(len([]rune(txt)))/1000.0)*unitPrice*10000) / 10000
+		modelRef := segments[0].ModelRef
+		voiceID := segments[0].VoiceID
+		provID, _ := domainstudio.SplitModelRefForPricing(modelRef)
+		est := 0.0
+		for _, seg := range segments {
+			segProv, segMod := domainstudio.SplitModelRefForPricing(seg.ModelRef)
+			unitPrice, _, perr := s.EstimateUnitPriceUSD(ctx, segProv, segMod, "tts", "1k_chars")
+			if perr != nil {
+				s.log.WarnContext(ctx, "studio: failed to estimate tts unit price", "error", perr)
+			}
+			est += (float64(len([]rune(seg.Text))) / 1000.0) * unitPrice
+		}
+		est = math.Round(est*10000) / 10000
 		payload := queuedTTSJobRequest{
 			Input: contracts.TTSGenerateInput{
 				Text:      txt,
@@ -528,6 +565,7 @@ func (s *Service) enqueueShotTTS(ctx context.Context, proj domainstudio.Project,
 				Voice:     voiceID,
 				OutputDir: outDir,
 			},
+			Segments: segments,
 		}
 		reqBytes, merr := json.Marshal(payload)
 		if merr != nil {

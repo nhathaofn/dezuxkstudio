@@ -569,3 +569,36 @@ func TestNewRejectsIncompleteOptions(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+type failSecondSecret struct {
+	secrets.Store
+	writes int
+}
+
+func (f *failSecondSecret) Set(key secrets.Key, value string) error {
+	f.writes++
+	if f.writes == 2 {
+		return errors.New("simulated failure")
+	}
+	return f.Store.Set(key, value)
+}
+
+func TestCredentialSecondWriteRollback(t *testing.T) {
+	e := newEnv(t, 2*time.Second)
+	old := map[string]string{"access_key": "fake-access-0001", "secret_key": "fake-secret-0002"}
+	c := e.create(t, domain.IDKling, domain.Input{Secrets: old})
+	e.svc.secrets = &failSecondSecret{Store: e.store}
+	next := map[string]string{"access_key": "fake-access-0003", "secret_key": "fake-secret-0004"}
+	_, err := e.svc.UpdateCredential(t.Context(), c.ID, domain.Input{Secrets: next})
+	if err == nil {
+		t.Fatal("expected second write failure")
+	}
+	for k, want := range old {
+		if strings.Contains(err.Error(), want) || strings.Contains(err.Error(), next[k]) {
+			t.Fatal("secret in error")
+		}
+		if got, getErr := secretOf(t, e.store, c.ID, k); getErr != nil || got != want {
+			t.Errorf("%s not restored", k)
+		}
+	}
+}

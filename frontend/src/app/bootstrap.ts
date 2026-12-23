@@ -1,3 +1,5 @@
+import { batchChatEvents } from "../features/agent/batchChatEvents";
+import { setRenderPressure } from "../features/editor/engine/previewQuality";
 import { Events, NativeEvents } from "../contracts/generated";
 import { useAgentCustomizationsStore } from "../features/agent/useAgentCustomizationsStore";
 import { useAgentStore } from "../features/agent/useAgentStore";
@@ -8,7 +10,8 @@ import { uiLog } from "../features/logs/useLogStore";
 import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
 import { usePreferencesStore } from "../features/preferences/usePreferencesStore";
 import { useSystemStore } from "../features/system/useSystemStore";
-import { useStudioStore } from "../features/studio/useStudioStore";
+import { projectStores } from "./projectStores";
+
 import { useNodeSpecsStore } from "../features/workflow/useNodeSpecs";
 import { onNativeEvent } from "../lib/bridge";
 import { ActionError, rtClient } from "../lib/rtClient";
@@ -34,7 +37,8 @@ export function bootstrap(): void {
   });
   rtClient.on(Events.AGENT_STATUS_CHANGED, (p) => useAgentStore.getState().receiveStatus(p));
   rtClient.on(Events.AGENT_LOGIN_PROMPT, (p) => useAgentStore.getState().receiveLoginPrompt(p));
-  rtClient.on(Events.AGENT_CHAT_EVENT, (p) => useAgentStore.getState().receiveChatEvent(p));
+  const chat = batchChatEvents((p) => useAgentStore.getState().receiveChatEvent(p));
+  rtClient.on(Events.AGENT_CHAT_EVENT, chat.receive);
   rtClient.on(Events.AGENT_APPROVALS, (p) =>
     useAgentStore.getState().receiveApprovals(p.approvals)
   );
@@ -42,18 +46,27 @@ export function bootstrap(): void {
     useAgentCustomizationsStore.getState().receiveCustomizations(p)
   );
   rtClient.on(Events.STUDIO_PROJECT_CHANGED, (p) =>
-    useStudioStore.getState().receiveProjectChanged(p)
+    projectStores.studio?.getState().receiveProjectChanged(p)
   );
   rtClient.on(Events.STUDIO_EPISODE_UPDATED, (p) =>
-    useStudioStore.getState().receiveEpisodeUpdated(p)
+    projectStores.studio?.getState().receiveEpisodeUpdated(p)
   );
   rtClient.on(Events.STUDIO_BATCH_PROGRESS, (p) =>
-    useStudioStore.getState().receiveBatchProgress(p)
+    projectStores.studio?.getState().receiveBatchProgress(p)
   );
-  rtClient.on(Events.STUDIO_QUEUE_UPDATED, (p) => useStudioStore.getState().receiveQueueUpdated(p));
-  rtClient.on(Events.STUDIO_COST_UPDATED, (p) => useStudioStore.getState().receiveCostUpdated(p));
-  rtClient.on(Events.STUDIO_TIMELINE_CHANGED, (p) =>
-    useStudioStore.getState().receiveTimelineChanged(p)
+  rtClient.on(Events.STUDIO_QUEUE_UPDATED, (p) =>
+    projectStores.studio?.getState().receiveQueueUpdated(p)
+  );
+  rtClient.on(Events.STUDIO_COST_UPDATED, (p) =>
+    projectStores.studio?.getState().receiveCostUpdated(p)
+  );
+  rtClient.on(Events.SYSTEM_RENDER_PRESSURE, setRenderPressure);
+  rtClient.on(Events.EDITOR_DELTA, (p) => projectStores.editor?.getState().receiveDelta(p));
+  rtClient.on(Events.EDITOR_PROJECT_UPDATED, (p) =>
+    projectStores.editor?.getState().receiveProjectUpdated(p)
+  );
+  rtClient.on(Events.EDITOR_MEDIA_CACHE_READY, (p) =>
+    projectStores.editor?.getState().receiveMediaCacheReady(p)
   );
   rtClient.on(Events.MEDIA_ASSETS_CHANGED, () =>
     useMediaLibraryStore.getState().receiveAssetsChanged()
@@ -82,7 +95,10 @@ export function bootstrap(): void {
     useConnectionStore.setState(status === "connected" ? { status } : { status, latencyMs: null });
     uiLog.info(`connection: ${status}`);
     if (status !== "connected") {
-      useStudioStore.getState().clearTransientState();
+      chat.flush();
+      setRenderPressure(false);
+      projectStores.studio?.getState().clearTransientState();
+      projectStores.editor?.getState().clearTransientState();
       return;
     }
     void usePreferencesStore.getState().load();
@@ -96,12 +112,13 @@ export function bootstrap(): void {
     void useAgentStore.getState().fetchProviderLinks();
     void useAgentStore.getState().fetchHistory();
     void useAgentStore.getState().fetchApprovals();
-    void useAgentStore.getState().fetchAllowedDirs();
+
     void useAgentCustomizationsStore.getState().fetchCustomizations();
     if (!firstConnect) {
-      void useStudioStore.getState().resyncAfterReconnect();
-    } else if (useStudioStore.getState().needsInitialConnectSync) {
-      void useStudioStore.getState().fetchProjects();
+      void projectStores.studio?.getState().resyncAfterReconnect();
+      void projectStores.editor?.getState().resyncAfterReconnect();
+    } else if (projectStores.studio?.getState().needsInitialConnectSync) {
+      void projectStores.studio?.getState().fetchProjects();
     }
     if (firstConnect && useConnectionStore.getState().endpoint?.checkUpdatesOnStartup) {
       void useSystemStore.getState().checkUpdate();

@@ -1,0 +1,9 @@
+=== RUN   TestNegotiated
+    httpclient_test.go:378: HTTP/1.1 true
+--- FAIL: TestNegotiated (0.01s)
+=== RUN   TestStalledTLS
+    httpclient_test.go:391: unbounded transport
+--- FAIL: TestStalledTLS (0.12s)
+FAIL
+FAIL	app/internal/httpclient	1.951s
+FAIL

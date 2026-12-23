@@ -1,0 +1,46 @@
+=== RUN   TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI
+--- PASS: TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI (0.42s)
+=== RUN   TestSubmitCodeRejectsEmptyOversizedAndWithoutASession
+--- PASS: TestSubmitCodeRejectsEmptyOversizedAndWithoutASession (0.06s)
+=== RUN   TestCancelLoginStopsAWaitingSignIn
+--- PASS: TestCancelLoginStopsAWaitingSignIn (0.11s)
+=== RUN   TestFailedLoginReportsTheCLIsLastLine
+--- PASS: TestFailedLoginReportsTheCLIsLastLine (0.09s)
+=== RUN   TestSubmitCodeDuringStdinSetup
+--- PASS: TestSubmitCodeDuringStdinSetup (0.00s)
+=== RUN   TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI
+--- PASS: TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI (0.42s)
+=== RUN   TestSubmitCodeRejectsEmptyOversizedAndWithoutASession
+--- PASS: TestSubmitCodeRejectsEmptyOversizedAndWithoutASession (0.09s)
+=== RUN   TestCancelLoginStopsAWaitingSignIn
+--- PASS: TestCancelLoginStopsAWaitingSignIn (0.12s)
+=== RUN   TestFailedLoginReportsTheCLIsLastLine
+--- PASS: TestFailedLoginReportsTheCLIsLastLine (0.10s)
+=== RUN   TestSubmitCodeDuringStdinSetup
+--- PASS: TestSubmitCodeDuringStdinSetup (0.00s)
+=== RUN   TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI
+--- PASS: TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI (0.41s)
+=== RUN   TestSubmitCodeRejectsEmptyOversizedAndWithoutASession
+--- PASS: TestSubmitCodeRejectsEmptyOversizedAndWithoutASession (0.06s)
+=== RUN   TestCancelLoginStopsAWaitingSignIn
+--- PASS: TestCancelLoginStopsAWaitingSignIn (0.11s)
+=== RUN   TestFailedLoginReportsTheCLIsLastLine
+--- PASS: TestFailedLoginReportsTheCLIsLastLine (0.09s)
+=== RUN   TestSubmitCodeDuringStdinSetup
+--- PASS: TestSubmitCodeDuringStdinSetup (0.00s)
+PASS
+ok  	app/internal/service/agent	6.370s
+=== RUN   TestAutoCheckCloseCancelsInFlight
+--- PASS: TestAutoCheckCloseCancelsInFlight (0.68s)
+=== RUN   TestAutoCheckRejectsAfterClose
+--- PASS: TestAutoCheckRejectsAfterClose (0.50s)
+=== RUN   TestAutoCheckCloseCancelsInFlight
+--- PASS: TestAutoCheckCloseCancelsInFlight (1.01s)
+=== RUN   TestAutoCheckRejectsAfterClose
+--- PASS: TestAutoCheckRejectsAfterClose (0.63s)
+=== RUN   TestAutoCheckCloseCancelsInFlight
+--- PASS: TestAutoCheckCloseCancelsInFlight (0.85s)
+=== RUN   TestAutoCheckRejectsAfterClose
+--- PASS: TestAutoCheckRejectsAfterClose (0.43s)
+PASS
+ok  	app/internal/service/provider	8.825s

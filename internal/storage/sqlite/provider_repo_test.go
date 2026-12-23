@@ -143,3 +143,55 @@ func TestProviderModelsSettingsDefaults(t *testing.T) {
 		t.Fatalf("custom default not cleaned or unrelated default lost: %v", defs)
 	}
 }
+
+func TestProviderIntegrity(t *testing.T) {
+	ctx := context.Background()
+	db := open(t, t.TempDir())
+	defer db.Close()
+	r := NewProviderRepository(db)
+	c, e := r.CreateCredential(ctx, provider.Credential{ProviderID: "openai", Name: "sample"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.sql.Exec("INSERT INTO agent_provider_links VALUES('test','openai',?,'test',0)", c.ID); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.sql.Exec("UPDATE provider_credentials SET values_json='{' WHERE id=?", c.ID); e != nil {
+		t.Fatal(e)
+	}
+	_, e = r.GetCredential(ctx, c.ID)
+	var ae *apperr.Error
+	if !errors.As(e, &ae) || ae.Code != apperr.CodeIntegrity {
+		t.Errorf("integrity error expected: %v", e)
+	}
+	if e = r.DeleteCredential(ctx, c.ID); e != nil {
+		t.Fatal(e)
+	}
+	var n int
+	if e = db.sql.QueryRow("SELECT COUNT(*) FROM agent_provider_links").Scan(&n); e != nil || n != 0 {
+		t.Errorf("orphan links %d %v", n, e)
+	}
+}
+
+func TestLinkTimestampReopen(t *testing.T) {
+	dir := t.TempDir()
+	db := open(t, dir)
+	ctx := t.Context()
+	r := NewProviderRepository(db)
+	for _, id := range []string{"b", "a"} {
+		if e := r.SetProviderLink(ctx, AgentProviderLink{AgentProviderID: id, ProviderID: "fake", CredentialID: "test", AuthMethod: "test"}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	old, e := r.GetProviderLink(ctx, "a")
+	if e != nil {
+		t.Fatal(e)
+	}
+	db.Close()
+	db = open(t, dir)
+	defer db.Close()
+	items, e := NewProviderRepository(db).ListProviderLinks(ctx)
+	if e != nil || len(items) != 2 || items[0].AgentProviderID != "a" || !items[0].UpdatedAt.UTC().Equal(old.UpdatedAt) || old.UpdatedAt.IsZero() {
+		t.Fatal(items, e)
+	}
+}

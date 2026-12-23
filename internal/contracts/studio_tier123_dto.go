@@ -67,7 +67,6 @@ type StudioWorkflowPlanResult struct {
 	MissingVideoShotIDs      []string                  `json:"missing_video_shot_ids"`
 	MissingTTSShotIDs        []string                  `json:"missing_tts_shot_ids"`
 	FailedJobIDs             []string                  `json:"failed_job_ids"`
-	TimelineIssues           []TimelineAssembleIssue   `json:"timeline_issues"`
 	NextAction               StudioWorkflowNextAction  `json:"next_action"`
 }
 
@@ -79,6 +78,7 @@ type StudioShotBatchItem struct {
 	Title           string                   `json:"title,omitempty"`
 	ShotMode        domainstudio.ShotMode    `json:"shot_mode,omitempty"`
 	DurationSec     *int                     `json:"duration_sec,omitempty"`
+	Seed            *int                     `json:"seed,omitempty"`
 	ImagePrompt     *string                  `json:"image_prompt,omitempty"`
 	VideoPrompt     *string                  `json:"video_prompt,omitempty"`
 	NarrationText   *string                  `json:"narration_text,omitempty"`

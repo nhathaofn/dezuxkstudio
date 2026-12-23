@@ -16,8 +16,6 @@ import (
 	"runtime"
 )
 
-const dirPerm = 0o700
-
 // Paths holds the resolved application directories.
 type Paths struct {
 	Config string `json:"config"`
@@ -68,7 +66,7 @@ func ConfigDir(appID string) (string, error) {
 // Creative workspace folders are managed separately via WorkspaceTree.Ensure.
 func (p Paths) Ensure() error {
 	for _, dir := range []string{p.Config, p.Data, p.Logs, p.Backups(), p.Diagnostics(), p.Staging()} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := ensurePrivateDir(dir); err != nil {
 			return fmt.Errorf("paths: create %s: %w", dir, err)
 		}
 	}

@@ -2,6 +2,7 @@
 package binaries
 
 import (
+	"app/internal/httpclient"
 	"context"
 	"fmt"
 	"log/slog"
@@ -173,7 +174,7 @@ func New(repo domainbinaries.Repository, toolsDir string, logger *slog.Logger, o
 		repo:         repo,
 		toolsDir:     toolsDir,
 		logger:       logger,
-		client:       &http.Client{},
+		client:       httpclient.New(config.Default(config.ModeDesktop).Network),
 		probeTimeout: DefaultProbeTimeout(),
 		dlSlot:       make(chan struct{}, 1),
 	}
@@ -188,6 +189,10 @@ func (s *Service) List(ctx context.Context) ([]domainbinaries.BinaryInfo, error)
 	defer progress.KeepAlive(ctx)()
 	allIDs := domainbinaries.AllIDs()
 	infos := make([]domainbinaries.BinaryInfo, len(allIDs))
+	paths, err := s.repo.GetAllCustomPaths(ctx)
+	if err != nil {
+		paths = nil
+	} // Single-key fallback retains per-item errors.
 	var wg sync.WaitGroup
 	for i, id := range allIDs {
 		idx := i
@@ -195,7 +200,7 @@ func (s *Service) List(ctx context.Context) ([]domainbinaries.BinaryInfo, error)
 		wg.Add(1)
 		safego.Go("binaries.list.probe", func() {
 			defer wg.Done()
-			info, err := s.Probe(ctx, binID)
+			info, err := s.probeWithPaths(ctx, binID, paths)
 			if err != nil {
 				s.logger.WarnContext(ctx, "failed to probe binary", "id", binID, "error", err)
 				spec, _ := s.spec(binID)
@@ -235,12 +240,19 @@ func (s *Service) SetCustomPath(ctx context.Context, id domainbinaries.BinaryID,
 
 // Resolve identifies the executable location and source for a binary.
 func (s *Service) Resolve(ctx context.Context, id domainbinaries.BinaryID) (resolvedPath string, source domainbinaries.Source, customPath string, err error) {
+	return s.resolveWithPaths(ctx, id, nil)
+}
+func (s *Service) resolveWithPaths(ctx context.Context, id domainbinaries.BinaryID, paths map[domainbinaries.BinaryID]string) (resolvedPath string, source domainbinaries.Source, customPath string, err error) {
 	spec, ok := s.spec(id)
 	if !ok {
 		return "", domainbinaries.SourceNone, "", apperr.Validation(fmt.Sprintf("unknown binary %q", id))
 	}
 
-	customPath, err = s.repo.GetCustomPath(ctx, id)
+	if paths != nil {
+		customPath = paths[id]
+	} else {
+		customPath, err = s.repo.GetCustomPath(ctx, id)
+	}
 	if err != nil {
 		return "", domainbinaries.SourceNone, "", err
 	}
@@ -270,13 +282,16 @@ func (s *Service) Resolve(ctx context.Context, id domainbinaries.BinaryID) (reso
 
 // Probe executes the binary with probe arguments to detect version and verify execution.
 func (s *Service) Probe(ctx context.Context, id domainbinaries.BinaryID) (domainbinaries.BinaryInfo, error) {
+	return s.probeWithPaths(ctx, id, nil)
+}
+func (s *Service) probeWithPaths(ctx context.Context, id domainbinaries.BinaryID, paths map[domainbinaries.BinaryID]string) (domainbinaries.BinaryInfo, error) {
 	spec, ok := s.spec(id)
 	if !ok {
 		return domainbinaries.BinaryInfo{}, apperr.Validation(fmt.Sprintf("unknown binary %q", id))
 	}
 
 	_, canDownload := spec.CurrentDownloadSpec()
-	resolvedPath, source, customPath, err := s.Resolve(ctx, id)
+	resolvedPath, source, customPath, err := s.resolveWithPaths(ctx, id, paths)
 	if err != nil {
 		return domainbinaries.BinaryInfo{}, err
 	}

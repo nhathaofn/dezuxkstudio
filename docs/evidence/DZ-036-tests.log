@@ -1,0 +1,31 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/lib/rtClient src/features/agent src/features/providers src/features/editor src/features/studio src/lib/i18n
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ Test Files  46 passed (46)
+      Tests  314 passed (314)
+   Start at  14:12:46
+   Duration  5.79s (environment 54%, import 29%, tests 12%, transform 4%, worker 1%)
+
+    Isolate  46 workers spawned · ~725ms startup each (spawn + environment, per file)
+             at least ~2.31s faster with isolate: false — reuses workers across files instead of one per file
+

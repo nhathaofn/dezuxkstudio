@@ -175,6 +175,12 @@ func TestMediaRepoListAndFilter(t *testing.T) {
 		t.Fatal("page 1 and page 2 must not have the same first item")
 	}
 
+	if _, n, e := repo.ListAssets(ctx, MediaListFilter{Search: "%"}); e != nil || n != 0 {
+		t.Errorf("expected literal percent, got %d %v", n, e)
+	}
+	if _, n, e := repo.ListAssets(ctx, MediaListFilter{Search: "__"}); e != nil || n != 0 {
+		t.Errorf("expected literal underscores, got %d %v", n, e)
+	}
 	// Search
 	searched, sTotal, err := repo.ListAssets(ctx, MediaListFilter{Search: "file_7"})
 	if err != nil {

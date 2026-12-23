@@ -1,0 +1,12 @@
+=== RUN   TestGraphValidationParity
+    graph_test.go:377: graph failed to enforce validation: <nil> {Order:[one] Nodes:map[one:{Status:done Output:null Error: Code: JobIDs:[]}]} called=true
+    graph_test.go:377: graph failed to enforce validation: <nil> {Order:[one] Nodes:map[one:{Status:done Output:null Error: Code: JobIDs:[]}]} called=true
+--- FAIL: TestGraphValidationParity (0.00s)
+FAIL
+FAIL	app/internal/engine	2.067s
+=== RUN   TestRetryAfterDoesNotMoveRequestStart
+    service_test.go:1661: Retry-After moved start and would add a second gap
+--- FAIL: TestRetryAfterDoesNotMoveRequestStart (0.00s)
+FAIL
+FAIL	app/internal/service/mediagen	2.103s
+FAIL

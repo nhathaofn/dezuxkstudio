@@ -1,0 +1,6 @@
+=== RUN   TestTransitionPixels
+--- PASS: TestTransitionPixels (0.17s)
+=== RUN   TestShortRamp
+--- PASS: TestShortRamp (0.00s)
+PASS
+ok  	app/internal/tools/editor	2.323s

@@ -19,6 +19,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { Button } from "./Button";
 import { ErrorText } from "./ErrorText";
 import type { ActionProgress } from "../../contracts/generated";
 import { downloadMediaBlob, type ActionError } from "../../lib/rtClient";
@@ -221,19 +222,7 @@ export const AudioWaveformPlayer: React.FC<{ src: string; duration?: number }> =
   const currentBarIndex = Math.floor(progressRatio * WAVEFORM_BAR_COUNT);
 
   return (
-    <div
-      className="mediagen-waveform-player"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "var(--space-2)",
-        padding: "var(--space-2) var(--space-3)",
-        background: "var(--bg-surface-elevated)",
-        border: "var(--border-width) solid var(--border-default)",
-        borderRadius: "var(--radius-md)",
-        width: "100%",
-      }}
-    >
+    <div className="mediagen-waveform-player">
       <audio
         ref={audioRef}
         src={src}
@@ -258,15 +247,6 @@ export const AudioWaveformPlayer: React.FC<{ src: string; duration?: number }> =
 
       <div
         className="mediagen-waveform-bars"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          height: "36px",
-          gap: "2px",
-          cursor: "pointer",
-          padding: "2px 0",
-        }}
         role="slider"
         tabIndex={0}
         aria-label={t("mediaoutput.audioScrubber")}
@@ -281,66 +261,54 @@ export const AudioWaveformPlayer: React.FC<{ src: string; duration?: number }> =
             <div
               key={idx}
               onClick={() => handleSeek(idx)}
-              style={{
-                flex: 1,
-                height: `${pctHeight}%`,
-                minHeight: "4px",
-                background: isPassed ? "var(--btn-primary-bg)" : "var(--border-strong)",
-                opacity: isPassed ? 1 : 0.45,
-                borderRadius: "var(--radius-sm)",
-                transition: "background var(--transition-fast), opacity var(--transition-fast)",
-              }}
+              className={`mediagen-waveform-bar ${isPassed ? "mediagen-waveform-bar--passed" : ""}`}
+              style={{ height: `${pctHeight}%` }}
               title={formatAudioTime((idx / (WAVEFORM_BAR_COUNT - 1)) * duration)}
             />
           );
         })}
       </div>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          fontSize: "var(--text-xs)",
-          color: "var(--text-secondary)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <button
-            type="button"
-            className="watermark-icon-btn"
+      <div className="mediagen-waveform-controls">
+        <div className="mediagen-waveform-group">
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={togglePlay}
             aria-label={isPlaying ? t("mediaoutput.pause") : t("mediaoutput.play")}
             title={isPlaying ? t("mediaoutput.pause") : t("mediaoutput.play")}
           >
             {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            className="watermark-icon-btn"
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={handleRestart}
             aria-label={t("mediaoutput.restart")}
             title={t("mediaoutput.restart")}
           >
             <RotateCcw size={12} />
-          </button>
+          </Button>
 
-          <span style={{ fontVariantNumeric: "tabular-nums" }}>
+          <span className="mediagen-waveform-time">
             {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
-          <button
-            type="button"
-            className="watermark-icon-btn"
+        <div className="mediagen-waveform-group mediagen-waveform-group--compact">
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={toggleMute}
             aria-label={isMuted ? t("mediaoutput.unmute") : t("mediaoutput.mute")}
             title={isMuted ? t("mediaoutput.unmute") : t("mediaoutput.mute")}
           >
             {isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-          </button>
+          </Button>
         </div>
       </div>
     </div>
@@ -477,7 +445,13 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
 
   // Resolve object URL for source media (for comparison) when needed (async download)
   useEffect(() => {
-    if (explicitSourceUrl || !sourcePath || typeof URL.createObjectURL !== "function") {
+    if (
+      !isComparing ||
+      kind !== "image" ||
+      explicitSourceUrl ||
+      !sourcePath ||
+      typeof URL.createObjectURL !== "function"
+    ) {
       return;
     }
 
@@ -505,7 +479,7 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
       }
       setResolvedSourceUrl(null);
     };
-  }, [sourcePath, explicitSourceUrl]);
+  }, [sourcePath, explicitSourceUrl, isComparing, kind]);
 
   const activeOutputUrl = explicitOutputUrl || resolvedOutputUrl;
   const activeSourceUrl = explicitSourceUrl || resolvedSourceUrl;
@@ -556,53 +530,34 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
     <div className={`media-output-node ${className}`}>
       {/* 1. Error Banner */}
       {error && (
-        <div
-          className="mediagen-error-box"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "var(--space-2) var(--space-3)",
-            background: "var(--alert-error-bg)",
-            border: "var(--border-width) solid var(--alert-error-border)",
-            borderRadius: "var(--radius-md)",
-            marginBottom: "var(--space-2)",
-            color: "var(--alert-error-text)",
-          }}
-        >
-          <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="mediagen-error-box">
+          <div className="mediagen-error-box__content">
             {typeof error === "string" ? error : <ErrorText error={error} />}
           </div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "var(--space-1)",
-              flexShrink: 0,
-              marginLeft: "var(--space-2)",
-            }}
-          >
+          <div className="mediagen-error-box__actions">
             {onRetry && !loading && (
-              <button
-                type="button"
-                className="watermark-icon-btn"
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
                 onClick={onRetry}
                 title={t("mediaoutput.retry")}
                 aria-label={t("mediaoutput.retry")}
               >
                 <RotateCcw size={12} />
-              </button>
+              </Button>
             )}
             {onDismissError && (
-              <button
-                type="button"
-                className="watermark-icon-btn"
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
                 onClick={onDismissError}
                 title={t("mediaoutput.dismissError")}
                 aria-label={t("mediaoutput.dismissError")}
               >
                 <X size={12} />
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -642,22 +597,23 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
 
       {/* 4. Result Ready Content */}
       {item && !loading && (
-        <div className="watermark-results-body" style={{ width: "100%" }}>
+        <div className="watermark-results-body media-output-body">
           {/* Prompt strip (compact 1-row with hover tooltip and copy button) */}
           {item.prompt && (
             <div className="media-output-prompt-strip">
               <span className="media-output-prompt-text" title={item.prompt}>
                 "{item.prompt}"
               </span>
-              <button
-                type="button"
-                className="watermark-icon-btn"
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
                 title={copiedPrompt ? t("mediaoutput.copiedPrompt") : t("mediaoutput.copyPrompt")}
                 aria-label={t("mediaoutput.copyPrompt")}
                 onClick={handleCopyPrompt}
               >
                 {copiedPrompt ? <Check size={12} /> : <Copy size={12} />}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -676,15 +632,15 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
                   <span className="mediagen-preview-error-title">
                     {t("mediaoutput.previewFailed")}
                   </span>
-                  <button
-                    type="button"
-                    className="ds-button ds-button--sm ds-button--secondary"
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     onClick={() => {
                       setRetryNonce((n) => n + 1);
                     }}
                   >
                     <RotateCcw size={12} /> {t("mediaoutput.retry")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -721,74 +677,48 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
 
             {/* Image Viewport: Comparison Mode */}
             {activeOutputUrl && isImage && isComparing && (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "var(--space-2)",
-                  width: "100%",
-                }}
-              >
+              <div className="media-compare">
                 {/* Comparison Control Toolbar */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: "var(--space-2)",
-                    fontSize: "var(--text-xs)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
-                    <button
-                      type="button"
-                      className="watermark-icon-btn"
+                <div className="media-compare__toolbar">
+                  <div className="media-compare__zoom-group">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
                       onClick={() => setCompareZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
                       disabled={compareZoom <= 0.5}
                       title={t("mediaoutput.zoomOut")}
                       aria-label={t("mediaoutput.zoomOut")}
                     >
                       <ZoomOut size={12} />
-                    </button>
-                    <span
-                      style={{
-                        minWidth: "40px",
-                        textAlign: "center",
-                        fontFamily: "var(--font-mono)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
+                    </Button>
+                    <span className="media-compare__zoom-pct">
                       {Math.round(compareZoom * 100)}%
                     </span>
-                    <button
-                      type="button"
-                      className="watermark-icon-btn"
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
                       onClick={() => setCompareZoom((z) => Math.min(3.0, +(z + 0.25).toFixed(2)))}
                       disabled={compareZoom >= 3.0}
                       title={t("mediaoutput.zoomIn")}
                       aria-label={t("mediaoutput.zoomIn")}
                     >
                       <ZoomIn size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="watermark-icon-btn"
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
                       onClick={() => setCompareZoom(1.0)}
                       title={t("mediaoutput.zoomReset")}
                       aria-label={t("mediaoutput.zoomReset")}
                     >
                       <RotateCcw size={11} />
-                    </button>
+                    </Button>
                   </div>
 
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "var(--space-2)",
-                      color: "var(--text-muted)",
-                    }}
-                  >
+                  <div className="media-compare__slider-group">
                     <span>{t("mediaoutput.before")}</span>
                     <input
                       type="range"
@@ -797,76 +727,41 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
                       value={compareSlider}
                       onChange={(e) => setCompareSlider(Number(e.target.value))}
                       aria-label={t("mediaoutput.splitSlider")}
-                      style={{ width: "90px", cursor: "pointer" }}
+                      className="media-compare__range"
                     />
                     <span>{t("mediaoutput.after")}</span>
                   </div>
                 </div>
 
                 {/* Comparison Image Container */}
-                <div
-                  style={{
-                    position: "relative",
-                    width: "100%",
-                    height: "230px",
-                    overflow: "hidden",
-                    borderRadius: "var(--radius-sm)",
-                    background: "var(--bg-canvas)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
+                <div className="media-compare__viewport">
                   <div
-                    style={{
-                      transform: `scale(${compareZoom})`,
-                      transformOrigin: "center center",
-                      position: "relative",
-                      display: "inline-block",
-                      transition: "transform var(--transition-fast)",
-                    }}
+                    className="media-compare__stage"
+                    style={{ transform: `scale(${compareZoom})` }}
                   >
                     {/* After image (base layer) */}
                     <img
                       src={activeOutputUrl}
                       alt={t("mediaoutput.altAfter")}
-                      style={{ maxHeight: "210px", maxWidth: "100%", display: "block" }}
+                      className="media-compare__img"
                     />
 
                     {/* Before image (clipped overlay) */}
                     {activeSourceUrl && (
                       <div
-                        style={{
-                          position: "absolute",
-                          top: 0,
-                          left: 0,
-                          width: "100%",
-                          height: "100%",
-                          overflow: "hidden",
-                          clipPath: `inset(0 ${100 - compareSlider}% 0 0)`,
-                          pointerEvents: "none",
-                        }}
+                        className="media-compare__before-overlay"
+                        style={{ clipPath: `inset(0 ${100 - compareSlider}% 0 0)` }}
                       >
                         <img
                           src={activeSourceUrl}
                           alt={t("mediaoutput.altBefore")}
-                          style={{ maxHeight: "210px", maxWidth: "100%", display: "block" }}
+                          className="media-compare__img"
                         />
                       </div>
                     )}
 
                     {/* Split line */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        bottom: 0,
-                        left: `${compareSlider}%`,
-                        width: "2px",
-                        backgroundColor: "var(--accent)",
-                        pointerEvents: "none",
-                      }}
-                    />
+                    <div className="media-compare__divider" style={{ left: `${compareSlider}%` }} />
                   </div>
                 </div>
               </div>
@@ -898,35 +793,38 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
             <div className="media-output-actions">
               {/* Compare toggle (only if source is available) */}
               {hasSource && isImage && (
-                <button
-                  type="button"
-                  className={`watermark-icon-btn ${isComparing ? "watermark-icon-btn--active" : ""}`}
+                <Button
+                  variant={isComparing ? "soft" : "ghost"}
+                  size="xs"
+                  iconOnly
                   title={t(isComparing ? "mediaoutput.closeCompare" : "mediaoutput.compare")}
                   aria-label={t(isComparing ? "mediaoutput.closeCompare" : "mediaoutput.compare")}
                   onClick={() => setIsComparing((c) => !c)}
                 >
                   <Eye size={13} />
-                </button>
+                </Button>
               )}
 
               {/* Send to Watermark (images only) */}
               {isImage && onSendToWatermark && (
-                <button
-                  type="button"
-                  className="watermark-icon-btn"
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
                   title={t("mediaoutput.sendToWatermark")}
                   aria-label={t("mediaoutput.sendToWatermark")}
                   onClick={() => onSendToWatermark(item.outputPath)}
                 >
                   <Sparkles size={13} />
-                </button>
+                </Button>
               )}
 
               {/* Ask AI Agent */}
               {onAskAgent && (
-                <button
-                  type="button"
-                  className="watermark-icon-btn"
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
                   title={t("mediaoutput.askAgent")}
                   aria-label={t("mediaoutput.askAgent")}
                   onClick={() =>
@@ -938,25 +836,27 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
                   }
                 >
                   <Bot size={13} />
-                </button>
+                </Button>
               )}
 
               {/* Copy Path */}
-              <button
-                type="button"
-                className="watermark-icon-btn"
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
                 title={copiedPath ? t("mediaoutput.copiedPath") : t("mediaoutput.copyPath")}
                 aria-label={t("mediaoutput.copyPath")}
                 onClick={handleCopyPath}
               >
                 {copiedPath ? <Check size={13} /> : <Copy size={13} />}
-              </button>
+              </Button>
 
               {/* Download */}
               {onDownload && (
-                <button
-                  type="button"
-                  className="watermark-icon-btn"
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
                   title={t("mediaoutput.download")}
                   aria-label={t("mediaoutput.download")}
                   onClick={onDownload}
@@ -967,7 +867,7 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
                   ) : (
                     <Download size={13} />
                   )}
-                </button>
+                </Button>
               )}
             </div>
           </div>

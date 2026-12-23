@@ -208,7 +208,7 @@ interface VideoGenState {
   setGenerateAudio: (v: boolean) => void;
   setSeed: (v: string) => void;
   setOutputDir: (v: string) => void;
-  generate: (spec?: Spec) => Promise<void>;
+  generate: (spec?: Spec, displayed?: { resolution: string; duration: number }) => Promise<void>;
   downloadResult: () => Promise<void>;
   clearError: () => void;
   reset: () => void;
@@ -246,7 +246,7 @@ export const useVideoGenStore = create<VideoGenState>((set, get) => ({
   setOutputDir: (outputDir) => set({ outputDir }),
   clearError: () => set({ error: null }),
 
-  generate: (spec) =>
+  generate: (spec, displayed) =>
     runMediaNode<VideoGenerateInput, VideoGenerateOutput>({
       nodeType: NodeTypes.VIDEO_GENERATE,
       setLoading: (loading) => set({ loading }),
@@ -260,6 +260,8 @@ export const useVideoGenStore = create<VideoGenState>((set, get) => ({
         const refImgs = s.refs.length > 0 ? await preparePickedImages(s.refs) : undefined;
         const specAspect = spec?.params?.find((p) => p.name === "aspect_ratio")?.default;
         const specRes = spec?.params?.find((p) => p.name === "resolution")?.default;
+        const resolution = displayed ? displayed.resolution : s.resolution || specRes;
+        const duration = displayed ? displayed.duration : s.duration;
         const parsedSeed = s.seed.trim() !== "" ? Number.parseInt(s.seed.trim(), 10) : undefined;
         return {
           ...(s.prompt.trim() ? { prompt: s.prompt.trim() } : {}),
@@ -268,8 +270,8 @@ export const useVideoGenStore = create<VideoGenState>((set, get) => ({
           ...(refImgs ? { reference_images: refImgs } : {}),
           ...(s.model ? { model: s.model } : {}),
           ...(s.aspectRatio || specAspect ? { aspect_ratio: s.aspectRatio || specAspect } : {}),
-          ...(s.resolution || specRes ? { resolution: s.resolution || specRes } : {}),
-          ...(s.duration && s.duration > 0 ? { duration: s.duration } : {}),
+          ...(resolution ? { resolution } : {}),
+          ...(duration && duration > 0 ? { duration } : {}),
           generate_audio: s.generateAudio,
           ...(Number.isFinite(parsedSeed) && (parsedSeed ?? -1) >= 0 ? { seed: parsedSeed } : {}),
           ...(s.outputDir.trim() ? { output_dir: s.outputDir.trim() } : {}),

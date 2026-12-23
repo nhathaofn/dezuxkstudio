@@ -1,0 +1,6 @@
+ok  	app/internal/runner	3.038s
+ok  	app/internal/paths	2.719s
+ok  	app/internal/tools/studio	5.459s
+ok  	app/internal/tools/editor	17.941s
+ok  	app/pkg/watermark	8.026s
+ok  	app/internal/storage/sqlite	18.657s

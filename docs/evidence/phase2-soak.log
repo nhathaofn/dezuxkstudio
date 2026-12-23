@@ -1,0 +1,62 @@
+task: [perf:soak] python scripts/performance.py soak --seconds 60
+C:\Users\PC\AppData\Local\DezuxkStudio\performance\20261223-141108-ui3urnb5
+TestPerformanceProject 1000
+TestPerformanceProject 5000
+TestPerformanceProject 10000
+TestPerformanceProject 50000
+TestPerformanceWatermark watermark
+TestKilledWriterRecovery recovery
+TestCrossTrackDelta delta
+TestMultiTrackNegotiation negotiation
+TestEditorWebSocketRoundTrip websocket
+TestExportNode_LiveFFmpegIfAvailable export
+TestExportNode_LiveFFmpeg_Phase23Matrix effects
+WebView2
+{
+  "version": 3,
+  "mode": "soak",
+  "seconds": 60,
+  "host": "admin",
+  "metrics": {
+    "libx265.roundtrip_s": 1.903119699999479,
+    "libx264.roundtrip_s": 0.27937000000019907,
+    "1000.test_s": 0.08,
+    "1000.open_ms": 7.4799,
+    "1000.save_ms": 9.3067,
+    "5000.test_s": 0.14,
+    "5000.open_ms": 14.3975,
+    "5000.save_ms": 15.6543,
+    "10000.test_s": 0.2,
+    "10000.open_ms": 22.2741,
+    "10000.save_ms": 24.1282,
+    "50000.test_s": 0.55,
+    "50000.open_ms": 89.0009,
+    "50000.save_ms": 50.3613,
+    "watermark.test_s": 0.67,
+    "watermark.detect_ms": 132.1442,
+    "recovery.test_s": 0.1,
+    "delta.test_s": 0.0,
+    "negotiation.test_s": 0.01,
+    "websocket.test_s": 0.58,
+    "export.test_s": 0.11,
+    "effects.test_s": 3.89,
+    "100.timeline500_ms": 0.161,
+    "1000.timeline500_ms": 0.154,
+    "5000.timeline500_ms": 0.193,
+    "10000.timeline500_ms": 0.187,
+    "1920.fps": 99.99120766967043,
+    "1920.p95ms": 10.200000000004366,
+    "1920.PeakDedicatedMiB": 329.35,
+    "1920.dropPercent": 0.0,
+    "1920.cpuPeak": 56,
+    "1920.ramPeak": 46,
+    "1920.gpuPeak": 30.83,
+    "1920.privateMiBPeak": 571.56,
+    "1920.growthMiB": 3.009999999999991
+  },
+  "commit": "12294a06b5dc687906b315e0ca9d3aaea4d53f15",
+  "dirty": true,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "baseline": "C:\\Users\\PC\\AppData\\Local\\DezuxkStudio\\performance\\v3-soak-60.json",
+  "first_run": true
+}

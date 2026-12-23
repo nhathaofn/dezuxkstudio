@@ -1,0 +1,2 @@
+task: [generate] go run ./cmd/contractgen
+contractgen: wrote frontend\src\contracts\generated.ts (124 actions, 19 events)

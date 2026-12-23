@@ -1,8 +1,11 @@
 package agent
 
 import (
+	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -166,75 +169,33 @@ func (s *Service) handleWorkspaceReadTextSlice(target string, info os.FileInfo, 
 	if info.Size() > maxPagedFileBytes {
 		return mcpError(fmt.Sprintf("file exceeds maximum paged readable size (%d bytes)", maxPagedFileBytes))
 	}
-	b, err := os.ReadFile(target)
+	file, err := os.Open(target)
 	if err != nil {
 		return mcpError(err.Error())
 	}
-	if !utf8.Valid(b) || strings.ContainsRune(string(b), 0) {
-		return mcpError("file is not a UTF-8 text file")
-	}
-
-	normalized := strings.ReplaceAll(string(b), "\r\n", "\n")
-	lines := strings.Split(normalized, "\n")
-	totalLines := len(lines)
+	defer func() { _ = file.Close() }()
 	start := max(startLine, 1)
+	page, err := readWorkspacePage(file, start, endLine)
+	if err != nil {
+		return mcpError(err.Error())
+	}
+	totalLines, lastIncluded := page.lines, page.last
 	if start > totalLines {
-		return mcpJSON(map[string]any{
-			"path":        target,
-			"size":        len(b),
-			"total_lines": totalLines,
-			"start_line":  start,
-			"end_line":    totalLines,
-			"has_more":    false,
-			"content":     "",
-		})
+		return mcpJSON(map[string]any{"path": target, "size": page.size, "total_lines": totalLines, "start_line": start, "end_line": totalLines, "has_more": false, "content": ""})
 	}
-	end := endLine
-	if end <= 0 || end > totalLines {
-		end = totalLines
-	}
-	if end < start {
+	if endLine > 0 && endLine < start {
 		return mcpError("end_line must be >= start_line")
 	}
+	hasMore := lastIncluded < totalLines
 
-	var sb strings.Builder
-	lastIncluded := start - 1
-	hasMore := false
-	for ln := start; ln <= end; ln++ {
-		line := lines[ln-1]
-		addLen := len(line)
-		if lastIncluded >= start {
-			addLen++
-		}
-		if sb.Len() > 0 && sb.Len()+addLen > maxWorkspaceReadBytes {
-			hasMore = true
-			break
-		}
-		if sb.Len() == 0 && len(line) > maxWorkspaceReadBytes {
-			line = truncateUTF8Bytes(line, maxWorkspaceReadBytes)
-			sb.WriteString(line)
-			lastIncluded = ln
-			hasMore = ln < totalLines
-			break
-		}
-		if lastIncluded >= start {
-			sb.WriteByte('\n')
-		}
-		sb.WriteString(line)
-		lastIncluded = ln
-	}
-	if lastIncluded < totalLines {
-		hasMore = true
-	}
-
-	chunk := sb.String()
+	chunk := page.content
 	nextStart := 0
 	if hasMore {
 		nextStart = lastIncluded + 1
 	}
 	return mcpJSON(map[string]any{
 		"path":            target,
-		"size":            len(b),
+		"size":            page.size,
 		"total_lines":     totalLines,
 		"start_line":      start,
 		"end_line":        lastIncluded,
@@ -242,6 +203,66 @@ func (s *Service) handleWorkspaceReadTextSlice(target string, info os.FileInfo, 
 		"next_start_line": nextStart,
 		"content":         chunk,
 	})
+}
+
+type workspacePage struct {
+	content           string
+	lines, last, size int
+}
+
+// Count and validate the entire input, retaining only the requested page.
+// A final newline creates a trailing empty line, matching strings.Split.
+func readWorkspacePage(src io.Reader, start, end int) (workspacePage, error) {
+	p := workspacePage{lines: 1, last: start - 1}
+	r := bufio.NewReaderSize(io.LimitReader(src, maxPagedFileBytes+1), 32<<10)
+	var out strings.Builder
+	var line []byte
+	full := false
+	for {
+		ch, n, err := r.ReadRune()
+		p.size += n
+		if p.size > maxPagedFileBytes {
+			return p, fmt.Errorf("file exceeds maximum paged readable size (%d bytes)", maxPagedFileBytes)
+		}
+		if err != nil && err != io.EOF {
+			return p, err
+		}
+		if err == nil && (ch == 0 || ch == utf8.RuneError && n == 1) {
+			return p, fmt.Errorf("file is not a UTF-8 text file")
+		}
+		if !full && p.lines >= start && (end <= 0 || p.lines <= end) {
+			if err == nil && ch != '\n' {
+				if len(line) <= maxWorkspaceReadBytes {
+					line = utf8.AppendRune(line, ch)
+				}
+				continue
+			}
+			if ch == '\n' && len(line) > 0 && line[len(line)-1] == '\r' {
+				line = line[:len(line)-1]
+			}
+			switch {
+			case p.lines == start:
+				full = len(line) > maxWorkspaceReadBytes
+				out.WriteString(truncateUTF8Bytes(string(line), maxWorkspaceReadBytes))
+				p.last = p.lines
+			case out.Len()+1+len(line) > maxWorkspaceReadBytes:
+				full = true
+			default:
+				out.WriteByte('\n')
+				out.Write(line)
+				p.last = p.lines
+			}
+			line = line[:0]
+		}
+		if err == io.EOF {
+			break
+		}
+		if ch == '\n' {
+			p.lines++
+		}
+	}
+	p.content = out.String()
+	return p, nil
 }
 
 func truncateUTF8Bytes(s string, maxBytes int) string {
@@ -363,7 +384,10 @@ func (s *Service) handleWorkspaceEditFile(in editFileToolInput) (*mcp.CallToolRe
 	return mcpJSON(map[string]any{"ok": true, "path": target, "mode": mode, "bytes": len(updated), "total_lines": totalLines})
 }
 
-func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallToolResult, any, error) {
+func (s *Service) handleWorkspaceSearchText(ctx context.Context, in searchTextToolInput) (*mcp.CallToolResult, any, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, nil, e
+	}
 	if strings.TrimSpace(in.Query) == "" {
 		return mcpError("query cannot be empty")
 	}
@@ -395,6 +419,9 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 	filesSearched := 0
 
 	walkErr := filepath.WalkDir(target, func(path string, d fs.DirEntry, err error) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
 		if err != nil {
 			return nil
 		}
@@ -430,8 +457,16 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 		if infoErr != nil || info.Size() > maxPagedFileBytes {
 			return nil
 		}
-		b, readErr := os.ReadFile(resolvedEntry)
-		if readErr != nil || !utf8.Valid(b) || strings.ContainsRune(string(b), 0) {
+		f, readErr := os.Open(resolvedEntry)
+		if readErr != nil {
+			return nil
+		}
+		defer f.Close()
+		b, readErr := io.ReadAll(io.LimitReader(searchReader{ctx, f}, maxPagedFileBytes+1))
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		if readErr != nil || len(b) > maxPagedFileBytes || !utf8.Valid(b) || strings.ContainsRune(string(b), 0) {
 			return nil
 		}
 		content := string(b)
@@ -442,8 +477,12 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 		}
 		rel = filepath.ToSlash(rel)
 
-		lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
-		for idx, line := range lines {
+		idx := -1
+		for line := range strings.SplitSeq(content, "\n") {
+			idx++
+			if e := ctx.Err(); e != nil {
+				return e
+			}
 			haystack := line
 			if !in.CaseSensitive {
 				haystack = strings.ToLower(haystack)
@@ -481,12 +520,12 @@ func (s *Service) handleWorkspaceSearchText(in searchTextToolInput) (*mcp.CallTo
 	})
 }
 
-func (s *Service) handleWorkspaceReadDocument(in readDocumentToolInput) (*mcp.CallToolResult, any, error) {
+func (s *Service) handleWorkspaceReadDocument(ctx context.Context, in readDocumentToolInput) (*mcp.CallToolResult, any, error) {
 	target, err := s.policy.ValidateDocumentRead(in.Path)
 	if err != nil {
 		return mcpError(err.Error())
 	}
-	format, fullText, sourceTruncated, err := docparse.ExtractTextBounded(target, docparse.MaxDocumentRunes)
+	format, fullText, sourceTruncated, err := docparse.ExtractTextBoundedContext(ctx, target, docparse.MaxDocumentRunes)
 	if err != nil {
 		return mcpError(err.Error())
 	}
@@ -527,4 +566,16 @@ func (s *Service) handleWorkspaceReadDocument(in readDocumentToolInput) (*mcp.Ca
 		"next_offset":      end,
 		"content":          string(runes[offset:end]),
 	})
+}
+
+type searchReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r searchReader) Read(buf []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.src.Read(buf[:min(len(buf), 32768)])
 }

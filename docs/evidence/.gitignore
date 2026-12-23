@@ -1,0 +1,5 @@
+!DZ-*.log
+!phase*.log
+*.log.jsonl
+*-stage.log
+*-clean-root.log

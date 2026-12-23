@@ -36,14 +36,14 @@ func (s *Service) submitKlingVideo(ctx context.Context, t targetSpec, req domain
 		subpath = "multi-image2video"
 		imgs := make([]map[string]any, len(in.refs))
 		for i, r := range in.refs {
-			imgs[i] = map[string]any{"image": r.Base64}
+			imgs[i] = map[string]any{"image": r.base64Text()}
 		}
 		payload["image_list"] = imgs
 	} else if in.start != nil {
 		subpath = "image2video"
-		payload["image"] = in.start.Base64
+		payload["image"] = in.start.base64Text()
 		if in.end != nil {
-			payload["image_tail"] = in.end.Base64
+			payload["image_tail"] = in.end.base64Text()
 		}
 	}
 

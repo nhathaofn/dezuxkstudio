@@ -88,6 +88,7 @@ export function ProviderActions({
           <Button
             type="button"
             variant="ghost"
+            size="sm"
             title={t("providers.activate")}
             aria-label={t("providers.activate")}
             disabled={disabled || busy || testing}
@@ -100,6 +101,7 @@ export function ProviderActions({
         <Button
           type="button"
           variant="ghost"
+          size="sm"
           title={t(testing ? "providers.testing" : "providers.test")}
           aria-label={t(testing ? "providers.testing" : "providers.test")}
           disabled={disabled || busy || testing}
@@ -111,6 +113,7 @@ export function ProviderActions({
         <Button
           type="button"
           variant="ghost"
+          size="sm"
           title={t("providers.edit")}
           aria-label={t("providers.edit")}
           disabled={disabled || busy || testing}
@@ -121,6 +124,7 @@ export function ProviderActions({
         </Button>
         <Button
           type="button"
+          size="sm"
           iconOnly
           variant="ghost"
           className="providers-danger"
@@ -141,11 +145,12 @@ export function ProviderActions({
           busy={busy}
           footer={
             <>
-              <Button disabled={busy} onClick={() => setConfirm(false)}>
+              <Button size="sm" disabled={busy} onClick={() => setConfirm(false)}>
                 {t("providers.cancel")}
               </Button>
               <Button
-                variant="primary"
+                variant="danger"
+                size="sm"
                 disabled={disabled || busy}
                 onClick={() =>
                   void run(async () => {

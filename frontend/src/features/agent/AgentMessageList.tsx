@@ -19,10 +19,19 @@ import { VirtualList, type VirtualListHandle } from "../../components/ui/Virtual
 import type { AgentProviderInfo, SubagentInvocation } from "../../contracts/generated";
 import { useFlash } from "../../lib/hooks/useFlash";
 import { translateServerMessage, useT, type MessageKey } from "../../lib/i18n";
-import { Markdown } from "./markdown";
+
 import { useScreenContextStore } from "./screenContext";
 import { toolLabel } from "./toolLabels";
 import { COPY_FEEDBACK_MS, useAgentStore, type AgentChatMessage } from "./useAgentStore";
+
+const Markdown = React.lazy(async () => ({ default: (await import("./markdown")).Markdown }));
+function MessageBody({ text }: { text: string }) {
+  return (
+    <React.Suspense fallback={<span>{text}</span>}>
+      <Markdown text={text} />
+    </React.Suspense>
+  );
+}
 
 /** Summary chip for a reply's tool calls; the list opens in the detail panel below the chips. */
 const ToolsChip: React.FC<{
@@ -135,7 +144,7 @@ const SubagentCard: React.FC<{ item: SubagentInvocation }> = ({ item }) => {
           {item.error && <div className="agent-subagent-card__error">{item.error}</div>}
           {item.text && (
             <div className={`agent-subagent-card__text${isRunning ? " is-streaming" : ""}`}>
-              <Markdown text={item.text} />
+              <MessageBody text={item.text} />
             </div>
           )}
         </div>
@@ -279,7 +288,7 @@ const ChatBubble: React.FC<ChatBubbleProps> = React.memo(
           ) : null
         ) : msg.text ? (
           <div className={`agent-msg__body${msg.streaming ? " is-streaming" : ""}`}>
-            <Markdown text={msg.text} />
+            <MessageBody text={msg.text} />
           </div>
         ) : msg.streaming && !msg.thought && !(msg.subagents && msg.subagents.length > 0) ? (
           <div className="agent-msg__body agent-typing">
@@ -418,7 +427,7 @@ export const AgentMessageList: React.FC<AgentMessageListProps> = ({
           innerClassName="agent-msg-list"
           role="log"
           renderItem={(m) => (
-            <div style={{ paddingBottom: "var(--space-2)" }}>
+            <div className="agent-msg-item">
               <ChatBubble
                 msg={m}
                 agentName={

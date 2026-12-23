@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -172,5 +173,32 @@ func TestRunnerCappedBuffer(t *testing.T) {
 	}
 	if strings.Contains(got, "should-not-append") {
 		t.Fatalf("unexpected write after truncation: %q", got)
+	}
+}
+
+type alwaysProgress struct{}
+
+func (alwaysProgress) ParseLine(line string) (float64, string, bool) { return 1, line, true }
+func TestSerializedProgress(t *testing.T) {
+	if os.Getenv("DZ_PROGRESS_CHILD") == "yes" {
+		for range 60 {
+			fmt.Println("out")
+			fmt.Fprintln(os.Stderr, "err")
+		}
+		return
+	}
+	t.Setenv("DZ_PROGRESS_CHILD", "yes")
+	var active, calls atomic.Int32
+	var overlap atomic.Bool
+	_, e := RunWithOptions(t.Context(), os.Args[0], []string{"-test.run=^TestSerializedProgress$"}, RunOptions{ProgressParser: alwaysProgress{}, OnProgress: func(float64, string) {
+		if active.Add(1) > 1 {
+			overlap.Store(true)
+		}
+		calls.Add(1)
+		time.Sleep(time.Millisecond)
+		active.Add(-1)
+	}})
+	if e != nil || calls.Load() < 120 || overlap.Load() {
+		t.Fatal(e, calls.Load(), overlap.Load())
 	}
 }

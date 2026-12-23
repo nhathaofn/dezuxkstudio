@@ -512,3 +512,15 @@ func TestAutoCheckUpdateCustomRechecks(t *testing.T) {
 		t.Fatal("new key must trigger a check")
 	}
 }
+
+func TestAutoCheckRejectsAfterClose(t *testing.T) {
+	e := newEnvAuto(t, time.Second, true)
+	var completions atomic.Int32
+	e.svc.auto.finished = func() { completions.Add(1) }
+	e.svc.Close()
+	e.svc.startAutoCheck("fixture")
+	e.svc.Wait()
+	if completions.Load() != 0 {
+		t.Error("admitted after close")
+	}
+}

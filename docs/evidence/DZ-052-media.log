@@ -1,0 +1,10 @@
+=== RUN   TestMediaServiceRegisterInputAndSignURL
+--- PASS: TestMediaServiceRegisterInputAndSignURL (0.01s)
+=== RUN   TestMediaServiceDynamicMediaDirAndRootRetention
+--- PASS: TestMediaServiceDynamicMediaDirAndRootRetention (0.02s)
+=== RUN   TestMediaServiceRegisterInputPopulatesProbeMetadata
+--- PASS: TestMediaServiceRegisterInputPopulatesProbeMetadata (0.02s)
+=== RUN   TestRevokeTrustedMediaRoot
+--- PASS: TestRevokeTrustedMediaRoot (0.01s)
+PASS
+ok  	app/internal/service/media	2.487s

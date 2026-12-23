@@ -11,6 +11,7 @@ import (
 	"app/internal/contracts"
 	domainmedia "app/internal/domain/mediagen"
 	domainstudio "app/internal/domain/studio"
+	"app/internal/engine"
 )
 
 func (s *Service) runQueuedWorkflowNode(ctx, runCtx context.Context, j domainstudio.Job, nodeType string, input any, out any) bool {
@@ -49,6 +50,12 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 	now := time.Now().UnixMilli()
 	runCtx, untrack := s.trackActiveJob(s.withWorkerGuard(ctx), j)
 	defer untrack()
+	if runCtx.Err() != nil {
+		return
+	}
+	if project, err := s.repo.GetProject(runCtx, j.ProjectID); err != nil || project.ID != j.ProjectID {
+		return
+	}
 
 	runCtx = domainmedia.ContextWithUsageMeta(runCtx, domainmedia.UsageMeta{
 		ProjectID:    j.ProjectID,
@@ -110,8 +117,9 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 			return
 		}
 		targetID := firstNonEmpty(j.AssetID, j.ShotID)
-		regID := s.registerMedia(ctx, "image", contracts.NodeTypeImageGenerate, out.Path, qReq.Input.OutputDir, 0)
-		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, qReq.TargetKind, targetID, out.Path, contracts.NodeTypeImageGenerate, qReq.Input.Prompt, j.ModelRef)
+		regID := firstNonEmpty(s.registerMedia(ctx, "image", contracts.NodeTypeImageGenerate, out.Path, qReq.Input.OutputDir, 0), out.AssetID)
+		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, qReq.TargetKind, targetID, regID, out.Path, contracts.NodeTypeImageGenerate, qReq.Input.Prompt, j.ModelRef, costUSD)
 		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, qReq.TargetKind, targetID, out.Path, regID, "queue_image_done"); aerr != nil {
 			s.log.WarnContext(ctx, "studio: failed to apply image output to target", "job_id", j.ID, "target_id", targetID, "error", aerr)
 		}
@@ -124,11 +132,31 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 			return
 		}
 		var out contracts.TTSGenerateOutput
-		if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeTTSGenerate, qReq.Input, &out) {
+		if len(qReq.Segments) > 1 {
+			var terr error
+			out, terr = s.synthesizeShotTTSSegments(runCtx, qReq.Input.OutputDir, fmt.Sprintf("shot_%s_dialogue", j.ShotID), qReq.Segments, func() bool {
+				return s.isJobCanceledOrPaused(ctx, j.ID)
+			})
+			if terr != nil {
+				if ctx.Err() != nil {
+					s.releaseInterruptedJobClaim(ctx, j)
+					return
+				}
+				if s.isJobCanceledOrPaused(ctx, j.ID) {
+					return
+				}
+				s.handleSubmitError(ctx, j, terr)
+				return
+			}
+			if s.isJobCanceledOrPaused(ctx, j.ID) {
+				return
+			}
+		} else if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeTTSGenerate, qReq.Input, &out) {
 			return
 		}
-		regID := s.registerMedia(ctx, "audio", contracts.NodeTypeTTSGenerate, out.Path, qReq.Input.OutputDir, 0)
-		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetDubAudio, j.ShotID, out.Path, contracts.NodeTypeTTSGenerate, qReq.Input.Text, j.ModelRef)
+		regID := firstNonEmpty(s.registerMedia(ctx, "audio", contracts.NodeTypeTTSGenerate, out.Path, qReq.Input.OutputDir, 0), out.AssetID)
+		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetDubAudio, j.ShotID, regID, out.Path, contracts.NodeTypeTTSGenerate, qReq.Input.Text, j.ModelRef, costUSD)
 		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetDubAudio, j.ShotID, out.Path, regID, "queue_tts_done"); aerr != nil {
 			s.log.WarnContext(ctx, "studio: failed to apply TTS output to shot", "job_id", j.ID, "shot_id", j.ShotID, "error", aerr)
 		}
@@ -144,8 +172,10 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 		if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeLipSyncGenerate, qReq.Input, &out) {
 			return
 		}
-		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetLipSyncVideo, j.ShotID, out.Path, contracts.NodeTypeLipSyncGenerate, qReq.Input.Prompt, j.ModelRef)
-		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetLipSyncVideo, j.ShotID, out.Path, out.AssetID, "queue_lipsync_done"); aerr != nil {
+		regID := firstNonEmpty(out.AssetID, s.registerMedia(ctx, "video", contracts.NodeTypeLipSyncGenerate, out.Path, qReq.Input.OutputDir, 0))
+		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetLipSyncVideo, j.ShotID, regID, out.Path, contracts.NodeTypeLipSyncGenerate, qReq.Input.Prompt, j.ModelRef, costUSD)
+		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetLipSyncVideo, j.ShotID, out.Path, regID, "queue_lipsync_done"); aerr != nil {
 			s.log.WarnContext(ctx, "studio: failed to apply lipsync output to shot", "job_id", j.ID, "shot_id", j.ShotID, "error", aerr)
 		}
 		s.succeedJob(ctx, j, out.Path)
@@ -156,12 +186,35 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 			s.failJob(ctx, j, err)
 			return
 		}
+		if strings.TrimSpace(qReq.Input.AudioPath.LocalURL) == "" && len(qReq.Segments) > 1 {
+			audOut, terr := s.synthesizeShotTTSSegments(runCtx, qReq.Input.OutputDir, fmt.Sprintf("shot_%s_dub", j.ShotID), qReq.Segments, func() bool {
+				return s.isJobCanceledOrPaused(ctx, j.ID)
+			})
+			if terr != nil {
+				if ctx.Err() != nil {
+					s.releaseInterruptedJobClaim(ctx, j)
+					return
+				}
+				if s.isJobCanceledOrPaused(ctx, j.ID) {
+					return
+				}
+				s.handleSubmitError(ctx, j, terr)
+				return
+			}
+			if s.isJobCanceledOrPaused(ctx, j.ID) {
+				return
+			}
+			qReq.Input.AudioPath = engine.InputRef(audOut.Path, engine.MediaAudio)
+			qReq.Input.Text = ""
+		}
 		var out contracts.TTSDubMuxOutput
 		if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeTTSDubMux, qReq.Input, &out) {
 			return
 		}
-		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, contracts.NodeTypeTTSDubMux, qReq.Input.Text, j.ModelRef)
-		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, out.AssetID, "queue_tts_dub_mux_done"); aerr != nil {
+		regID := firstNonEmpty(out.AssetID, s.registerMedia(ctx, "video", contracts.NodeTypeTTSDubMux, out.Path, qReq.Input.OutputDir, out.DurationSec))
+		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, regID, out.Path, contracts.NodeTypeTTSDubMux, qReq.Input.Text, j.ModelRef, costUSD)
+		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, regID, "queue_tts_dub_mux_done"); aerr != nil {
 			s.log.WarnContext(ctx, "studio: failed to apply tts_dub_mux output to shot", "job_id", j.ID, "shot_id", j.ShotID, "error", aerr)
 		}
 		s.succeedJob(ctx, j, out.Path)
@@ -172,13 +225,20 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 			s.failJob(ctx, j, err)
 			return
 		}
+		// Legacy persisted requests used an unsupported mode.
+		if qReq.Input.Mode == "auto" {
+			qReq.Input.Mode = "delogo"
+		}
 		var out contracts.VideoWatermarkRemoveOutput
 		if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeVideoWMRemove, qReq.Input, &out) {
 			return
 		}
-		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, contracts.NodeTypeVideoWMRemove, "", "")
-		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, out.AssetID, "queue_video_wm_done"); aerr != nil {
-			s.log.WarnContext(ctx, "studio: failed to apply video_wm_remove output to shot", "job_id", j.ID, "shot_id", j.ShotID, "error", aerr)
+		regID := firstNonEmpty(out.AssetID, s.registerMedia(ctx, "video", contracts.NodeTypeVideoWMRemove, out.Path, qReq.Input.OutputDir, 0))
+		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, regID, out.Path, contracts.NodeTypeVideoWMRemove, "", "", costUSD)
+		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, j.ShotID, out.Path, regID, "queue_video_wm_done"); aerr != nil {
+			s.failJob(ctx, j, aerr)
+			return
 		}
 		s.succeedJob(ctx, j, out.Path)
 
@@ -197,8 +257,10 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 		if !kind.Valid() {
 			kind = domainstudio.TargetKeyframe
 		}
-		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, kind, targetID, out.Path, contracts.NodeTypeMaskEdit, qReq.Input.Prompt, j.ModelRef)
-		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, kind, targetID, out.Path, out.AssetID, "queue_mask_edit_done"); aerr != nil {
+		regID := firstNonEmpty(out.AssetID, s.registerMedia(ctx, "image", contracts.NodeTypeMaskEdit, out.Path, qReq.Input.OutputDir, 0))
+		costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+		s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, kind, targetID, regID, out.Path, contracts.NodeTypeMaskEdit, qReq.Input.Prompt, j.ModelRef, costUSD)
+		if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, kind, targetID, out.Path, regID, "queue_mask_edit_done"); aerr != nil {
 			s.log.WarnContext(ctx, "studio: failed to apply mask_edit output to target", "job_id", j.ID, "target_id", targetID, "error", aerr)
 		}
 		s.succeedJob(ctx, j, out.Path)
@@ -213,9 +275,42 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 		if !s.runQueuedWorkflowNode(ctx, runCtx, j, contracts.NodeTypeGridSplit, qReq.Input, &out) {
 			return
 		}
+		targetID := firstNonEmpty(j.ShotID, j.AssetID, j.ProjectID)
+		targetKind := qReq.TargetKind
+		if !targetKind.Valid() {
+			targetKind = domainstudio.TargetGridPanel
+		}
 		firstPath := ""
-		if len(out.Panels) > 0 {
-			firstPath = out.Panels[0].Path
+		for _, panel := range out.Panels {
+			if firstPath == "" {
+				firstPath = panel.Path
+			}
+			metaBytes, _ := json.Marshal(map[string]any{"index": panel.Index, "row": panel.Row, "col": panel.Col})
+			if _, verr := s.repo.CreateMediaVersion(ctx, domainstudio.MediaVersion{
+				ProjectID:    j.ProjectID,
+				EpisodeID:    j.EpisodeID,
+				TargetKind:   targetKind,
+				TargetID:     targetID,
+				MediaPath:    panel.Path,
+				MediaAssetID: panel.AssetID,
+				SourceNode:   contracts.NodeTypeGridSplit,
+				MetadataJSON: string(metaBytes),
+				IsSelected:   false,
+			}); verr != nil {
+				s.log.WarnContext(ctx, "studio: failed to persist queued grid split panel version", "job_id", j.ID, "target_id", targetID, "panel_index", panel.Index, "error", verr)
+			}
+		}
+		if j.EpisodeID != "" {
+			var stage domainstudio.EpisodeStage
+			if ep, eerr := s.repo.GetEpisode(ctx, j.EpisodeID); eerr == nil {
+				stage = ep.Stage
+			}
+			s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
+				ProjectID: j.ProjectID,
+				EpisodeID: j.EpisodeID,
+				Stage:     stage,
+				Reason:    "grid_split_done",
+			})
 		}
 		s.succeedJob(ctx, j, firstPath)
 
@@ -235,7 +330,8 @@ func (s *Service) executeQueuedJob(ctx context.Context, j domainstudio.Job) {
 		}
 		targetShotID := firstNonEmpty(qReq.TargetShotID, j.ShotID)
 		if targetShotID != "" && out.LastFramePath != "" {
-			s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetKeyframe, targetShotID, out.LastFramePath, contracts.NodeTypeExtractFrames, "extracted last frame continuity", "")
+			assetID = firstNonEmpty(assetID, s.registerMedia(ctx, "image", contracts.NodeTypeExtractFrames, out.LastFramePath, qReq.Input.OutputDir, 0))
+			s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetKeyframe, targetShotID, assetID, out.LastFramePath, contracts.NodeTypeExtractFrames, "extracted last frame continuity", "", 0)
 			if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetKeyframe, targetShotID, out.LastFramePath, assetID, "queue_extract_frames_done"); aerr != nil {
 				s.log.WarnContext(ctx, "studio: failed to apply extracted frame to shot", "job_id", j.ID, "shot_id", targetShotID, "error", aerr)
 			}
@@ -306,6 +402,12 @@ func (s *Service) executePollJob(ctx context.Context, j domainstudio.Job) {
 	}
 	runCtx, untrack := s.trackActiveJob(s.withWorkerGuard(ctx), j)
 	defer untrack()
+	if runCtx.Err() != nil {
+		return
+	}
+	if project, err := s.repo.GetProject(runCtx, j.ProjectID); err != nil || project.ID != j.ProjectID {
+		return
+	}
 
 	runCtx = domainmedia.ContextWithUsageMeta(runCtx, domainmedia.UsageMeta{
 		ProjectID:    j.ProjectID,
@@ -393,7 +495,8 @@ func (s *Service) executePollJob(ctx context.Context, j domainstudio.Job) {
 	if j.ShotID != "" {
 		if sh, serr := s.repo.GetShot(ctx, j.ShotID); serr == nil {
 			regID = s.registerMedia(ctx, "video", contracts.NodeTypeVideoGenerate, outPath, tok.OutputDir, st.Result.Duration)
-			s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, sh.ID, outPath, contracts.NodeTypeVideoGenerate, sh.VideoPrompt, j.ModelRef)
+			costUSD := s.sumLedgerCostForJob(ctx, j.ID)
+			s.recordSelectedVersion(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, sh.ID, regID, outPath, contracts.NodeTypeVideoGenerate, sh.VideoPrompt, j.ModelRef, costUSD)
 			if _, aerr := s.applyMediaPathToTarget(ctx, j.ProjectID, j.EpisodeID, domainstudio.TargetVideo, sh.ID, outPath, regID, "queue_video_done"); aerr != nil {
 				s.log.WarnContext(ctx, "studio: failed to apply polled video to shot", "job_id", j.ID, "shot_id", sh.ID, "error", aerr)
 			}
@@ -484,11 +587,7 @@ func resolveShotVoiceConfig(sh domainstudio.Shot, overrideModel, defaultModel, o
 		return modelRef, voiceID
 	}
 	for _, d := range sh.Dialogues {
-		spk := strings.ToLower(strings.TrimSpace(d.Speaker))
-		if spk == "" {
-			continue
-		}
-		if ca, ok := voiceBySpeaker[spk]; ok {
+		if ca, ok := lookupSpeakerAsset(d.Speaker, voiceBySpeaker); ok {
 			if voiceID == "" && strings.TrimSpace(ca.VoiceID) != "" {
 				voiceID = ca.VoiceID
 			}

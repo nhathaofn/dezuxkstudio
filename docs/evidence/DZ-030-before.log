@@ -1,0 +1,45 @@
+=== RUN   TestCutEffectsAndRippleWords
+    cuts_test.go:25: split_clip right restarted effects
+    cuts_test.go:30: left effects
+    cuts_test.go:25: trim_clip right restarted effects
+    cuts_test.go:33: ripple &{Enabled:true Style:{FontFamily: FontSize:48 Color:#FFFFFF HighlightColor:#FACC15 BgColor: PosY:0.86} Blocks:[]}
+--- FAIL: TestCutEffectsAndRippleWords (0.00s)
+=== RUN   TestValidateAndNormalize
+--- PASS: TestValidateAndNormalize (0.00s)
+=== RUN   TestApplyOps_OverwriteAllFourCases
+--- PASS: TestApplyOps_OverwriteAllFourCases (0.00s)
+=== RUN   TestApplyOps_LinkedClipsSplitMoveTrimDeleteDetachAndRipple
+--- PASS: TestApplyOps_LinkedClipsSplitMoveTrimDeleteDetachAndRipple (0.00s)
+=== RUN   TestApplyOps_LockedTrackAndTracksMarkersInOut
+--- PASS: TestApplyOps_LockedTrackAndTracksMarkersInOut (0.00s)
+=== RUN   TestPhase23_GradeTransformSpeedAndCaptionSyncOps
+--- PASS: TestPhase23_GradeTransformSpeedAndCaptionSyncOps (0.00s)
+=== RUN   TestApplyOps_MissingSevenOps
+--- PASS: TestApplyOps_MissingSevenOps (0.00s)
+=== RUN   TestApplyOps_RetimedReversedSplitTrimOverwriteAndSpeedBounds
+--- PASS: TestApplyOps_RetimedReversedSplitTrimOverwriteAndSpeedBounds (0.00s)
+=== RUN   TestCaptions_SyncCloseGapsOverwriteClampAndSplitPrecedence
+--- PASS: TestCaptions_SyncCloseGapsOverwriteClampAndSplitPrecedence (0.00s)
+=== RUN   TestLinkedAndDetachedAudio_RetimingFadesAndHasAudioFalse
+--- PASS: TestLinkedAndDetachedAudio_RetimingFadesAndHasAudioFalse (0.00s)
+=== RUN   TestLUTIntensity_NilVsExplicitZeroAndClone
+--- PASS: TestLUTIntensity_NilVsExplicitZeroAndClone (0.00s)
+=== RUN   TestApplyOps_MissingOpsCoverage
+--- PASS: TestApplyOps_MissingOpsCoverage (0.00s)
+=== RUN   TestApplyOps_RetimedReversedTrimSplitOverwriteAndBounds
+--- PASS: TestApplyOps_RetimedReversedTrimSplitOverwriteAndBounds (0.00s)
+=== RUN   TestApplyOps_CaptionSyncAndLinkedAudioEdgeCases
+--- PASS: TestApplyOps_CaptionSyncAndLinkedAudioEdgeCases (0.00s)
+=== RUN   TestColorGrade_LUTIntensityNilVsZeroAndClone
+--- PASS: TestColorGrade_LUTIntensityNilVsZeroAndClone (0.00s)
+=== RUN   TestApplyOps_RippleMoveAndTrim
+--- PASS: TestApplyOps_RippleMoveAndTrim (0.00s)
+=== RUN   TestKeyframes_EvalSplitTrimAndValidation
+--- PASS: TestKeyframes_EvalSplitTrimAndValidation (0.00s)
+=== RUN   TestApplyOps_ManageMediaFoldersAndUndo
+--- PASS: TestApplyOps_ManageMediaFoldersAndUndo (0.00s)
+=== RUN   TestApplyOps_RollEditAndLinkedSync
+--- PASS: TestApplyOps_RollEditAndLinkedSync (0.00s)
+FAIL
+FAIL	app/internal/domain/editor	1.833s
+FAIL

@@ -254,6 +254,8 @@ function VirtualListInner<T>(
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollRafRef = useRef<number | null>(null);
   const pendingScrollTopRef = useRef<number>(0);
+  const observedRows = useRef(new Set<Element>());
+  const keysRef = useRef(new Set<string>());
   const rowObserverRef = useRef<ResizeObserver | null>(null);
   const [measuredHeights, setMeasuredHeights] = useState<Map<string | number, number>>(
     () => new Map()
@@ -269,10 +271,16 @@ function VirtualListInner<T>(
     const observer = new ResizeObserver((entries) => {
       setMeasuredHeights((prev) => {
         let next: Map<string | number, number> | null = null;
+        const keys = keysRef.current;
+        for (const key of prev.keys())
+          if (!keys.has(String(key))) {
+            if (!next) next = new Map(prev);
+            next.delete(key);
+          }
         for (const entry of entries) {
           const el = entry.target as HTMLElement;
           const rawKey = el.dataset.virtualMeasureKey;
-          if (!rawKey) continue;
+          if (!rawKey || !keys.has(rawKey)) continue;
           const measured = Math.ceil(
             entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
           );
@@ -286,20 +294,37 @@ function VirtualListInner<T>(
       });
     });
     rowObserverRef.current = observer;
+    const attached = observedRows.current;
     return () => {
       observer.disconnect();
+      attached.clear();
       rowObserverRef.current = null;
     };
   }, [variableHeight]);
 
-  const attachRowMeasure = useCallback(
-    (el: HTMLDivElement | null) => {
-      if (!variableHeight || !el || !rowObserverRef.current) return;
-      rowObserverRef.current.observe(el);
-    },
-    [variableHeight]
-  );
-
+  const placeholderVisible = items.length === 0 && Boolean(emptyPlaceholder);
+  useEffect(() => {
+    if (variableHeight)
+      keysRef.current = new Set(
+        items.map((item, i) => String(getItemKey ? getItemKey(item, i) : i))
+      );
+  }, [items, variableHeight, getItemKey]);
+  useEffect(() => {
+    const observer = rowObserverRef.current;
+    if (!observer) {
+      observedRows.current.clear();
+      return;
+    }
+    const rows = new Set<Element>(
+      containerRef.current?.querySelectorAll(
+        ":scope > .virtual-list__inner > [data-virtual-measure-key]"
+      ) ?? []
+    );
+    for (const el of observedRows.current) if (!rows.has(el)) observer.unobserve(el);
+    for (const el of rows) if (!observedRows.current.has(el)) observer.observe(el);
+    observedRows.current.clear();
+    for (const row of rows) observedRows.current.add(row);
+  });
   // Track viewport height changes on mount and resize
   useEffect(() => {
     const el = containerRef.current;
@@ -329,7 +354,7 @@ function VirtualListInner<T>(
 
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [height]);
+  }, [height, placeholderVisible]);
 
   useEffect(() => {
     return () => {
@@ -476,7 +501,7 @@ function VirtualListInner<T>(
           return (
             <div
               key={itemKey}
-              ref={variableHeight ? attachRowMeasure : undefined}
+
               data-virtual-index={index}
               data-virtual-measure-key={variableHeight ? String(itemKey) : undefined}
               style={{

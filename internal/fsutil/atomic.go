@@ -3,6 +3,7 @@ package fsutil
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -50,4 +51,12 @@ func WriteAtomic(path string, perm os.FileMode, write func(w io.Writer) error) (
 		return fmt.Errorf("fsutil: rename to %s: %w", path, err)
 	}
 	return nil
+}
+
+// PublishTemp promotes a complete, closed file within its destination directory.
+func PublishTemp(src, dst string) error {
+	if filepath.Dir(src) != filepath.Dir(dst) {
+		return errors.New("temporary file must be in destination directory")
+	}
+	return renameWithRetry(src, dst)
 }

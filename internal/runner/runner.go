@@ -2,6 +2,7 @@
 package runner
 
 import (
+	"app/internal/resources"
 	"bufio"
 	"bytes"
 	"context"
@@ -88,6 +89,13 @@ func Run(ctx context.Context, executable string, args ...string) (*RunResult, er
 
 // RunWithOptions executes a command with full lifecycle management, line streaming, and cancellation.
 func RunWithOptions(ctx context.Context, executable string, args []string, opts RunOptions) (*RunResult, error) {
+	if cost, ok := resources.FFmpegCost(executable, args); ok {
+		release, err := resources.App.Acquire(ctx, cost)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	// Same process setup as every other external tool (no console window, own process group,
 	// .cmd/.bat support); runner itself stops the tree when ctx ends.
 	if opts.ProgressParser != nil && opts.OnProgress == nil {
@@ -126,7 +134,14 @@ func RunWithOptions(ctx context.Context, executable string, args []string, opts 
 	stdoutBuf := cappedBuffer{limit: maxOut}
 	stderrBuf := cappedBuffer{limit: maxErr}
 	var wg sync.WaitGroup
-
+	var progressMu sync.Mutex
+	report := func(line string) {
+		progressMu.Lock()
+		defer progressMu.Unlock()
+		if pct, msg, ok := opts.ProgressParser.ParseLine(line); ok {
+			opts.OnProgress(pct, msg)
+		}
+	}
 	readLines := func(r io.Reader, buf *cappedBuffer, onLine func(string), checkProgress bool) error {
 		defer func() {
 			_, _ = io.Copy(io.Discard, r)
@@ -144,9 +159,7 @@ func RunWithOptions(ctx context.Context, executable string, args []string, opts 
 				onLine(line)
 			}
 			if checkProgress && opts.ProgressParser != nil && opts.OnProgress != nil {
-				if pct, msg, ok := opts.ProgressParser.ParseLine(line); ok {
-					opts.OnProgress(pct, msg)
-				}
+				report(line)
 			}
 		}
 		if err := scanner.Err(); err != nil {
@@ -237,11 +250,6 @@ type FFmpegProgressParser struct {
 	TotalDuration time.Duration
 }
 
-var (
-	ffmpegTimeRe  = binaries.FFmpegTimeRe
-	ffmpegSpeedRe = binaries.FFmpegSpeedRe
-)
-
 // ParseLine implements LineParser for FFmpeg.
 func (p *FFmpegProgressParser) ParseLine(line string) (float64, string, bool) {
 	matches := binaries.FFmpegTimeRe.FindStringSubmatch(line)
@@ -275,8 +283,6 @@ func (p *FFmpegProgressParser) ParseLine(line string) (float64, string, bool) {
 
 // YtDlpProgressParser parses progress from yt-dlp stdout output.
 type YtDlpProgressParser struct{}
-
-var ytDlpProgressRe = binaries.YtDlpProgressRe
 
 // ParseLine implements LineParser for yt-dlp.
 func (p *YtDlpProgressParser) ParseLine(line string) (float64, string, bool) {

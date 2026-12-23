@@ -1,0 +1,36 @@
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/core/timelineMath.test.ts (8 tests | 1 failed) 9ms
+   ❯ timelineMath (8)
+     × plays embedded audio once and respects explicit silence 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/core/timelineMath.test.ts > timelineMath > plays embedded audio once and respects explicit silence
+AssertionError: expected [] to deeply equal [ 'clip-1' ]
+
+- Expected
++ Received
+
+- [
+-   "clip-1",
+- ]
++ []
+
+ ❯ src/features/editor/core/timelineMath.test.ts:53:19
+     51|     });
+     52|     const ids = () => activeClipsAtTime(doc, 100).audios.map((a) => a.…
+     53|     expect(ids()).toEqual([clip.id]);
+       |                   ^
+     54|     for (const extra of [{ muted: true }, { freeze: true }, { link_id:…
+     55|       video.clips = [{ ...clip, ...extra }];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 7 passed (8)
+   Start at  11:45:08
+   Duration  187ms (transform 38%, import 34%, tests 17%, worker 10%)
+

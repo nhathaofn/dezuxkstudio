@@ -244,3 +244,44 @@ func TestTicketVerifyAndConsume_SingleUseDownloadVsReusablePreview(t *testing.T)
 		}
 	}
 }
+
+func TestNonceCapacityPreservesLiveClaims(t *testing.T) {
+	s := NewTicketSigner([]byte("fake"))
+	token, err := s.SignTicket("file", PurposeDownload, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.VerifyAndConsumeTicket(token, "file", PurposeDownload); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i < maxTrackedDownloadNonces; i++ {
+		s.usedNonces[string(rune(i))] = time.Now().Add(time.Hour).Unix()
+	}
+	if _, err = s.VerifyAndConsumeTicket(token, "file", PurposeDownload); !errors.Is(err, ErrTicketReplayed) {
+		t.Error("forgot live claim")
+	}
+	next, err := s.SignTicket("file", PurposeDownload, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.VerifyAndConsumeTicket(next, "file", PurposeDownload); err == nil {
+		t.Error("accepted ticket at capacity")
+	}
+}
+
+func TestEditorCacheTicketScopeAndExpiry(t *testing.T) {
+	s := NewTicketSigner([]byte("fake"))
+	now := time.Unix(1000, 0)
+	s.now = func() time.Time { return now }
+	token, err := s.SignTicket("file", PurposeEditorCache, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.VerifyTicket(token, "file", PurposePreview); !errors.Is(err, ErrPurposeMismatch) {
+		t.Fatal("wrong scope")
+	}
+	now = now.Add(2 * time.Second)
+	if _, err = s.VerifyTicket(token, "file", PurposeEditorCache); !errors.Is(err, ErrExpiredTicket) {
+		t.Fatal("wrong expiry")
+	}
+}

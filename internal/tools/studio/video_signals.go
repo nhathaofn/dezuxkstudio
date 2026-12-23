@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	"app/internal/apperr"
-	"app/internal/config"
 	"app/internal/contracts"
 	domainbinaries "app/internal/domain/binaries"
 	"app/internal/fsutil"
@@ -260,7 +258,3 @@ func roundSignalSec(v float64) float64 {
 	}
 	return math.Round(v*1000) / 1000
 }
-
-// ensureUnused imports kept clean
-var _ = apperr.CodeUnavailable
-var _ = config.ModeDesktop

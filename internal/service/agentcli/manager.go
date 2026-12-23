@@ -4,6 +4,7 @@
 package agentcli
 
 import (
+	"app/internal/config"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -73,7 +74,7 @@ func New(o Options) *Manager {
 		locks:        map[domainagent.ProviderID]*sync.Mutex{},
 	}
 	if m.client == nil {
-		m.client = &http.Client{}
+		m.client = httpclient.New(config.Default(config.ModeDesktop).Network)
 	}
 	if m.log == nil {
 		m.log = slog.New(slog.DiscardHandler)

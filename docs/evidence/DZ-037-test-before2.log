@@ -1,0 +1,67 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/webglCompositor.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts (5 tests | 1 failed) 18ms
+   ❯ webglCompositor (4)
+     × uploads 3D LUT texture, renders captions via textCanvas, and zeroes textCanvas on dispose 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/engine/webglCompositor.test.ts > webglCompositor > uploads 3D LUT texture, renders captions via textCanvas, and zeroes textCanvas on dispose
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 2 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      3553,
+      0,
+      0,
+      0,
+      6408,
+      5121,
+      <canvas
+        height="720"
+        width="1280"
+      />,
+    ]
+
+  2nd vi.fn() call:
+
+    Array [
+      3553,
+      0,
+      0,
+      0,
+      6408,
+      5121,
+      <canvas
+        height="720"
+        width="1280"
+      />,
+    ]
+
+
+Number of calls: 2
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts:404:38
+    402|     renderer.render(two);
+    403|     expect(mockGL.texImage2D).not.toHaveBeenCalled();
+    404|     expect(mockGL.texSubImage2D).not.toHaveBeenCalled();
+       |                                      ^
+    405|     renderer.resize(640, 360);
+    406|     renderer.render(layers);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  14:15:05
+   Duration  951ms (environment 93%, transform 2%, tests 2%, import 2%, worker 1%)
+

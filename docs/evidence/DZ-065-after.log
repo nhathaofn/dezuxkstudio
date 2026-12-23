@@ -1,0 +1,30 @@
+=== RUN   TestMigrations
+=== RUN   TestMigrations/FreshDatabase
+=== RUN   TestMigrations/UpgradeFromV1
+=== RUN   TestMigrations/UpgradeFromV2
+=== RUN   TestMigrations/UpgradeFromV3_DropsDynamicProviderTables
+=== RUN   TestMigrations/FutureVersionV8_ReturnsErrSchemaTooNew
+=== RUN   TestMigrations/UpgradeFromV13_RescuesOrphansAndEnforcesForeignKeys
+=== RUN   TestMigrations/UpgradeFromV13_SessionOnlyEmptyConversationID
+=== RUN   TestMigrations/UpgradeFromV24_DropsStudioTimelineAndCreatesEditorProjects
+--- PASS: TestMigrations (2.18s)
+    --- PASS: TestMigrations/FreshDatabase (0.05s)
+    --- PASS: TestMigrations/UpgradeFromV1 (0.10s)
+    --- PASS: TestMigrations/UpgradeFromV2 (0.11s)
+    --- PASS: TestMigrations/UpgradeFromV3_DropsDynamicProviderTables (0.20s)
+    --- PASS: TestMigrations/FutureVersionV8_ReturnsErrSchemaTooNew (0.02s)
+    --- PASS: TestMigrations/UpgradeFromV13_RescuesOrphansAndEnforcesForeignKeys (0.48s)
+    --- PASS: TestMigrations/UpgradeFromV13_SessionOnlyEmptyConversationID (0.44s)
+    --- PASS: TestMigrations/UpgradeFromV24_DropsStudioTimelineAndCreatesEditorProjects (0.78s)
+=== RUN   TestProviderIntegrity
+--- PASS: TestProviderIntegrity (0.05s)
+=== RUN   TestLinkTimestampReopen
+--- PASS: TestLinkTimestampReopen (0.06s)
+=== RUN   TestMigrationsAreIdempotent
+--- PASS: TestMigrationsAreIdempotent (0.06s)
+PASS
+ok  	app/internal/storage/sqlite	3.780s
+=== RUN   TestOpenDirectoryValidation
+--- PASS: TestOpenDirectoryValidation (0.00s)
+PASS
+ok  	app/internal/platform	1.296s

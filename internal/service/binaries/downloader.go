@@ -1,6 +1,8 @@
 package binaries
 
 import (
+	"app/internal/config"
+	"app/internal/httpclient"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -133,7 +135,7 @@ func verifyFileChecksum(path, name, expected string) error {
 // Download downloads the static build of the binary, extracts it into toolsDir, and verifies it.
 // Progress goes to the context's progress sink (internal/progress); each report re-arms the
 // action's idle timeout, which is what lets a large download run as long as data keeps flowing.
-func (s *Service) Download(ctx context.Context, id domainbinaries.BinaryID) (domainbinaries.BinaryInfo, error) {
+func (s *Service) Download(ctx context.Context, id domainbinaries.BinaryID) (result domainbinaries.BinaryInfo, downloadErr error) {
 	report := func(pct float64, key string, params map[string]string, text string) {
 		progress.Report(ctx, progress.Update{Percent: pct, Key: key, Params: params, Message: text})
 	}
@@ -177,6 +179,13 @@ func (s *Service) Download(ctx context.Context, id domainbinaries.BinaryID) (dom
 		_ = os.Remove(metaPath)
 	}
 
+	defer func() {
+		terminal := contracts.BinaryProgress{ID: id, Finished: true, Failed: downloadErr != nil}
+		if downloadErr == nil {
+			terminal.Percent = 100
+		}
+		s.emitProgress(terminal)
+	}()
 	report(0, domainbinaries.ProgressConnecting, map[string]string{"name": spec.Name}, fmt.Sprintf("Connecting to download %s...", spec.Name))
 	s.emitProgress(contracts.BinaryProgress{
 		ID:      id,
@@ -287,11 +296,6 @@ func (s *Service) Download(ctx context.Context, id domainbinaries.BinaryID) (dom
 	_ = os.Chmod(targetPath, 0755)
 
 	report(100, domainbinaries.ProgressInstalled, map[string]string{"name": spec.Name}, fmt.Sprintf("%s installed. Probing...", spec.Name))
-	s.emitProgress(contracts.BinaryProgress{
-		ID:      id,
-		Percent: 100,
-	})
-
 	return s.Probe(ctx, id)
 }
 
@@ -313,7 +317,7 @@ func (s *Service) downloadAttempt(
 
 	client := s.client
 	if client == nil {
-		client = http.DefaultClient
+		client = httpclient.New(config.Default(config.ModeDesktop).Network)
 	}
 
 	for retried416 := false; ; retried416 = true {
@@ -396,17 +400,14 @@ func (s *Service) downloadAttempt(
 		partFile *os.File
 		err      error
 	)
-	if isRangeRequest && resp.StatusCode == http.StatusPartialContent {
-		// HTTP 206 Partial Content: resume successful
-		isResume = true
-		if totalBytes <= 0 {
-			if cr := resp.Header.Get("Content-Range"); cr != "" {
-				totalBytes = parseContentRangeTotal(cr)
-			}
-			if totalBytes <= 0 && resp.ContentLength > 0 {
-				totalBytes = resumedFrom + resp.ContentLength
-			}
+	if resp.StatusCode == http.StatusPartialContent {
+		cr := resp.Header.Get("Content-Range")
+		total := parseContentRangeTotal(cr)
+		if !isRangeRequest || total <= resumedFrom || (totalBytes > 0 && total != totalBytes) || cr != fmt.Sprintf("bytes %d-%d/%d", resumedFrom, total-1, total) || (resp.ContentLength >= 0 && resp.ContentLength != total-resumedFrom) {
+			return apperr.Integrity("download returned mismatched Content-Range")
 		}
+		totalBytes = total
+		isResume = true
 		partFile, err = os.OpenFile(partPath, os.O_APPEND|os.O_WRONLY, 0644)
 		if err != nil {
 			return apperr.Wrap(apperr.CodeUnavailable, "could not create temporary download file", err)

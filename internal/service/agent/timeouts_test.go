@@ -201,3 +201,25 @@ func TestLimitsFromConfigFillsEveryField(t *testing.T) {
 		t.Fatalf("config values not used: %+v", got)
 	}
 }
+func TestCatalogAfterClose(t *testing.T) {
+	s := &Service{closing: true, models: newModelState(), repo: newFakeRepo(), log: slog.New(slog.DiscardHandler), limits: DefaultLimits()}
+	s.drivers = newDrivers(s)
+	s.refreshModelCatalogAsync(domainagent.ProviderClaude, slowCLI(t))
+	s.models.mu.Lock()
+	defer s.models.mu.Unlock()
+	if len(s.models.loading) > 0 {
+		t.Error("started during shutdown")
+	}
+}
+func TestSearchCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	r := searchReader{ctx, strings.NewReader(strings.Repeat("x", 100000))}
+	buf := make([]byte, 100000)
+	if n, e := r.Read(buf); e != nil || n != 32768 {
+		t.Fatal(n, e)
+	}
+	cancel()
+	if _, e := r.Read(buf); e != context.Canceled {
+		t.Fatal(e)
+	}
+}

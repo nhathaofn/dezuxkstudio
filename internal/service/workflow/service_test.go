@@ -311,10 +311,6 @@ func TestWorkflowRegistersStudioNodes(t *testing.T) {
 		studionodes.NodeTypeTTSDubMux,
 		studionodes.NodeTypeLipSyncGenerate,
 		studionodes.NodeTypeQCReview,
-		studionodes.NodeTypeTimelineAutoAssem,
-		studionodes.NodeTypeMediaPeaksThumbs,
-		studionodes.NodeTypeRenderTimeline,
-		studionodes.NodeTypeExportNLEDraft,
 		"tool.video_watermark_remove",
 	}
 	for _, want := range wantNodes {
@@ -333,8 +329,6 @@ func TestWorkflowWiresStudioConfigToSpecs(t *testing.T) {
 	cfg.Studio.MaxVideoDimension = 4096
 	cfg.Studio.DefaultFPS = 60
 	cfg.Studio.FFmpegCRF = 16
-	cfg.Studio.ExportLoudnormLUFS = -16
-	cfg.Studio.ExportSubtitleFontSize = 32
 	cfg.Studio.GridSplitMaxCount = 12
 	cfg.Studio.DefaultShotDurationSec = 7
 	cfg.Studio.MaxShotDurationSec = 45
@@ -386,18 +380,6 @@ func TestWorkflowWiresStudioConfigToSpecs(t *testing.T) {
 	if dur := findParam(studionodes.NodeTypeAuthorShotPrompts, "default_duration_sec"); dur.Default != "7" || dur.Max != 45 {
 		t.Fatalf("expected author_shot_prompts default=7 max=45, got default=%q max=%v", dur.Default, dur.Max)
 	}
-	if fps := findParam(studionodes.NodeTypeTimelineAutoAssem, "fps"); fps.Default != "60" {
-		t.Fatalf("expected timeline auto assemble fps default 60, got %q", fps.Default)
-	}
-	if lufs := findParam(studionodes.NodeTypeRenderTimeline, "loudnorm_lufs"); lufs.Default != "-16.0" {
-		t.Fatalf("expected timeline render loudnorm_lufs default -16.0, got %q", lufs.Default)
-	}
-	if crf := findParam(studionodes.NodeTypeRenderTimeline, "crf"); crf.Default != "16" {
-		t.Fatalf("expected timeline render crf default 16, got %q", crf.Default)
-	}
-	if subSize := findParam(studionodes.NodeTypeRenderTimeline, "subtitle_font_size"); subSize.Default != "32" {
-		t.Fatalf("expected timeline render subtitle_font_size default 32, got %q", subSize.Default)
-	}
 	if concatFPS := findParam(studionodes.NodeTypeVideoConcatBasic, "fps"); concatFPS.Default != "60" {
 		t.Fatalf("expected video_concat_basic fps default 60, got %q", concatFPS.Default)
 	}
@@ -438,8 +420,8 @@ func TestWorkflowService_Templates(t *testing.T) {
 		t.Fatalf("workflow.New: %v", err)
 	}
 	tpls := svc.Templates()
-	if len(tpls) != 3 {
-		t.Fatalf("expected 3 verified studio templates, got %d", len(tpls))
+	if len(tpls) != 2 {
+		t.Fatalf("expected 2 verified studio templates, got %d", len(tpls))
 	}
 	ids := map[string]bool{}
 	for _, tpl := range tpls {
@@ -448,7 +430,7 @@ func TestWorkflowService_Templates(t *testing.T) {
 			t.Fatalf("template %s has incomplete graph: %+v", tpl.ID, tpl.Graph)
 		}
 	}
-	for _, want := range []string{"studio.clean_and_inspect", "studio.dub_and_master", "studio.grid_to_timeline"} {
+	for _, want := range []string{"studio.clean_and_inspect", "studio.dub_and_master"} {
 		if !ids[want] {
 			t.Fatalf("missing template %q in %v", want, ids)
 		}

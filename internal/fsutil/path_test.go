@@ -61,3 +61,16 @@ func TestResolveSubpath(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptySubpaths(t *testing.T) {
+	for _, empty := range []string{"", "  ", "\t"} {
+		for _, pair := range [][2]string{{empty, "."}, {".", empty}, {empty, "child"}} {
+			if IsSubpath(pair[0], pair[1], false) {
+				t.Errorf("accepted %q", pair)
+			}
+			if _, _, err := ResolveSubpath(pair[0], pair[1], false); err == nil {
+				t.Errorf("resolved %q", pair)
+			}
+		}
+	}
+}

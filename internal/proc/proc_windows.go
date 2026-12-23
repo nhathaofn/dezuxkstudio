@@ -3,6 +3,7 @@
 package proc
 
 import (
+	"app/internal/config"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,6 +129,8 @@ func quoteCmdExeArg(s string) string {
 	return b.String()
 }
 
+func jobLimits() (uint32, uintptr) { return config.JobLimits() }
+
 func attachJob(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {
 		return
@@ -138,6 +141,11 @@ func attachJob(cmd *exec.Cmd) {
 	}
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	cpu, memory := jobLimits()
+	if memory != 0 {
+		info.BasicLimitInformation.LimitFlags |= windows.JOB_OBJECT_LIMIT_JOB_MEMORY
+		info.JobMemoryLimit = memory
+	}
 	if _, err := windows.SetInformationJobObject(
 		job,
 		windows.JobObjectExtendedLimitInformation,
@@ -146,6 +154,12 @@ func attachJob(cmd *exec.Cmd) {
 	); err != nil {
 		_ = windows.CloseHandle(job)
 		return
+	}
+	if cpu < 10000 {
+		// JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP
+		rate := [2]uint32{1 | 4, cpu}
+		// Some hosts disable CPU rate control. Keep the tree guard in that case.
+		_, _ = windows.SetInformationJobObject(job, windows.JobObjectCpuRateControlInformation, uintptr(unsafe.Pointer(&rate)), uint32(unsafe.Sizeof(rate)))
 	}
 	procHandle, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid))
 	if err != nil {
@@ -178,9 +192,12 @@ func releaseJob(cmd *exec.Cmd) {
 func killTree(cmd *exec.Cmd) {
 	jobsMu.Lock()
 	job, ok := jobs[cmd]
+	// Keep the handle live until termination returns. Avoid a second PID-based
+	// kill after the OS has already stopped every process in this job.
+	terminated := ok && job != 0 && windows.TerminateJobObject(job, 1) == nil
 	jobsMu.Unlock()
-	if ok && job != 0 {
-		_ = windows.TerminateJobObject(job, 1)
+	if terminated {
+		return
 	}
 	k := exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(cmd.Process.Pid))
 	k.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}

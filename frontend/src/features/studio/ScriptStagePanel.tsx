@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import { pickStudioFile } from "./pickStudioFile";
+import React, { useState } from "react";
 import { ArrowRight, FileText, Loader2, Save, Sparkles, Upload } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -27,16 +28,14 @@ export const ScriptStagePanel: React.FC<{
   const serverRaw = detail.raw_script ?? "";
   const [localDraft, setLocalDraft] = useState<string | null>(null);
   const draft = localDraft ?? serverRaw;
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const busy = saving || runningStage !== null;
   const parsed = detail.normalized_script;
   const scenes = parsed?.scenes ?? [];
   const beatTotal = scenes.reduce((acc, sc) => acc + (sc.beats ?? []).length, 0);
 
-  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const handleFileImport = async () => {
+    const file = await pickStudioFile("script");
     if (!file) return;
     const text = await file.text();
     setLocalDraft(text);
@@ -75,61 +74,52 @@ export const ScriptStagePanel: React.FC<{
       <Card
         icon={FileText}
         title={t("studio.script.rawTitle")}
+        className="card--flex-fill"
         actions={
           <div className="studio-toolbar">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".txt,.md,.markdown"
-              className="studio-hidden-input"
-              onChange={handleFileImport}
-            />
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={busy}
-            >
+            <Button variant="secondary" size="sm" onClick={handleFileImport} disabled={busy}>
               <Upload size={13} />
               {t("studio.script.importFile")}
             </Button>
           </div>
         }
+        footerSplit
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleSaveScript()}
+              disabled={busy || draft === serverRaw}
+            >
+              <Save size={13} />
+              {saving ? t("studio.common.saving") : t("studio.script.saveScript")}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void handleNormalize()}
+              disabled={busy || draft.trim().length === 0}
+              title={!hasTextProvider ? t("studio.agentDelegate.tooltip") : scriptSpec?.description}
+            >
+              {runningStage === "script_normalize" ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <Sparkles size={13} />
+              )}
+              {t("studio.script.normalize")}
+            </Button>
+          </>
+        }
       >
         <textarea
-          className="studio-textarea"
+          className="studio-textarea studio-textarea--script"
           value={draft}
           onChange={(e) => setLocalDraft(e.target.value)}
           placeholder={t("studio.script.placeholder")}
           aria-label={t("studio.script.rawTitle")}
           disabled={busy}
         />
-
-        <div className="studio-toolbar">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleSaveScript()}
-            disabled={busy || draft === serverRaw}
-          >
-            <Save size={13} />
-            {saving ? t("studio.common.saving") : t("studio.script.saveScript")}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleNormalize()}
-            disabled={busy || draft.trim().length === 0}
-            title={!hasTextProvider ? t("studio.agentDelegate.tooltip") : scriptSpec?.description}
-          >
-            {runningStage === "script_normalize" ? (
-              <Loader2 size={13} className="animate-spin" />
-            ) : (
-              <Sparkles size={13} />
-            )}
-            {t("studio.script.normalize")}
-          </Button>
-        </div>
       </Card>
 
       <Card

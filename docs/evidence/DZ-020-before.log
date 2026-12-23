@@ -1,0 +1,8 @@
+=== RUN   TestApprovalReplayAndDisconnect
+    approvals_test.go:824: only 0 approved replays
+    approvals_test.go:835: pending at capacity: 2 <nil>
+    approvals_test.go:842: pending after disconnect: 2 <nil>
+--- FAIL: TestApprovalReplayAndDisconnect (0.30s)
+FAIL
+FAIL	app/internal/service/agent	3.389s
+FAIL

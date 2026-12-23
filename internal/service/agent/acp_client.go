@@ -96,11 +96,11 @@ type ACPClient struct {
 	ownTools            map[string]bool
 	allowAllPermissions atomic.Bool
 
-	nextID   atomic.Int64
-	writeMu  sync.Mutex
-	pendMu   sync.Mutex
-	pending  map[string]chan rpcOutcome
-	closeMu  sync.Mutex
+	nextID  atomic.Int64
+	writeMu sync.Mutex
+	pendMu  sync.Mutex
+	pending map[string]chan rpcOutcome
+
 	closed   bool
 	doneCh   chan struct{}
 	exitOnce sync.Once
@@ -122,13 +122,19 @@ func SpawnACP(ctx context.Context, executable string, args []string, workDir str
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		_ = stdin.Close()
 		return nil, fmt.Errorf("acp: stdout pipe: %w", err)
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
 		return nil, fmt.Errorf("acp: stderr pipe: %w", err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		_ = stderr.Close()
 		return nil, fmt.Errorf("acp: start %s: %w", executable, err)
 	}
 
@@ -187,7 +193,11 @@ func (c *ACPClient) start() {
 		var waitErr error
 		if c.cmd != nil {
 			waitErr = c.cmd.Wait()
+			proc.Release(c.cmd)
 		}
+		c.pendMu.Lock()
+		c.closed = true
+		c.pendMu.Unlock()
 		c.failAllPending(errors.New("acp connection closed"))
 		close(c.doneCh)
 		if c.onExit != nil {
@@ -301,14 +311,14 @@ func (c *ACPClient) Cancel(sessionID string) error {
 
 // Close terminates the underlying transport and waits for reader shutdown.
 func (c *ACPClient) Close() error {
-	c.closeMu.Lock()
+	c.pendMu.Lock()
 	if c.closed {
-		c.closeMu.Unlock()
+		c.pendMu.Unlock()
 		<-c.doneCh
 		return nil
 	}
 	c.closed = true
-	c.closeMu.Unlock()
+	c.pendMu.Unlock()
 
 	if c.stdin != nil {
 		_ = c.stdin.Close()
@@ -336,9 +346,9 @@ func (c *ACPClient) Alive() bool {
 	case <-c.doneCh:
 		return false
 	default:
-		c.closeMu.Lock()
+		c.pendMu.Lock()
 		closed := c.closed
-		c.closeMu.Unlock()
+		c.pendMu.Unlock()
 		return !closed
 	}
 }

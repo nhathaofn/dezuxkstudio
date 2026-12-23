@@ -188,9 +188,7 @@ func (l *rateLimiter) recordBackoff(owner string, cap domainprovider.Capability,
 	if targetTime.After(b.backoffUntil) {
 		b.backoffUntil = targetTime
 	}
-	if targetTime.After(b.lastStart) {
-		b.lastStart = targetTime
-	}
+	// lastStart tracks actual admissions. The gap and Retry-After overlap.
 }
 
 // acquireLimit coordinates rate-limiter acquisition with domain limits and returns a scoped context + cleanup callback.

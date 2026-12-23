@@ -1,0 +1,9 @@
+goos: windows
+goarch: amd64
+pkg: app/internal/service/editor
+cpu: 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz
+BenchmarkDiffIDs/1000-12         	       3	   2582233 ns/op	 2370301 B/op	    8049 allocs/op
+BenchmarkDiffIDs/10000-12        	       3	  22398800 ns/op	23104437 B/op	   80176 allocs/op
+BenchmarkDiffIDs/50000-12        	       3	 126527667 ns/op	112892984 B/op	  400560 allocs/op
+PASS
+ok  	app/internal/service/editor	3.050s

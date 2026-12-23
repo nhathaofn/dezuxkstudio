@@ -31,6 +31,8 @@ func sqliteFileDSN(rawPath string, readOnly bool, busyTimeoutMs int64) string {
 		q.Add("_pragma", "query_only(1)")
 	} else {
 		q.Add("_pragma", "journal_mode(WAL)")
+		q.Add("_pragma", "journal_size_limit(16777216)")
+		q.Add("_txlock", "immediate")
 	}
 	q.Add("_pragma", "synchronous(NORMAL)")
 	u.RawQuery = q.Encode()
@@ -94,6 +96,12 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 		return nil, fmt.Errorf("sqlite: connect %s: %w", o.Path, err)
 	}
 
+	if mem {
+		if _, err := raw.ExecContext(ctx, fmt.Sprintf("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=%d", o.BusyTimeout.Milliseconds())); err != nil {
+			_ = raw.Close()
+			return nil, fmt.Errorf("sqlite: memory pragmas: %w", err)
+		}
+	}
 	db := &DB{sql: raw, reader: raw, path: o.Path, log: o.Logger}
 	if err := db.migrate(ctx, o.BackupDir, o.BackupsToKeep); err != nil {
 		_ = raw.Close()

@@ -1,0 +1,35 @@
+﻿[
+    {
+        "gpu":  "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "width":  1280,
+        "height":  720,
+        "frames":  951,
+        "fps":  99.99158850990453,
+        "p95ms":  10.100000000000364,
+        "ua":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+        "PeakDedicatedMiB":  148.87,
+        "SampleCount":  8
+    },
+    {
+        "gpu":  "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "width":  1920,
+        "height":  1080,
+        "frames":  951,
+        "fps":  99.99158850990452,
+        "p95ms":  10.100000000000364,
+        "ua":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+        "PeakDedicatedMiB":  257.18,
+        "SampleCount":  8
+    },
+    {
+        "gpu":  "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "width":  3840,
+        "height":  2160,
+        "frames":  950,
+        "fps":  99.99052721321138,
+        "p95ms":  10.100000000000364,
+        "ua":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+        "PeakDedicatedMiB":  725.58,
+        "SampleCount":  8
+    }
+]

@@ -166,7 +166,9 @@ export const VideoGenView: React.FC = () => {
       loading={loading}
       canRun={canRun}
       hasResult={Boolean(result)}
-      onGenerate={() => void generate(spec)}
+      onGenerate={() =>
+        void generate(spec, { resolution: activeResolution, duration: activeDuration })
+      }
       onReset={reset}
       progress={progress}
       error={error}
@@ -187,7 +189,11 @@ export const VideoGenView: React.FC = () => {
       }
       downloadingPath={downloadingPath}
       onDownload={() => void downloadResult()}
-      onRetry={canRun ? () => void generate(spec) : undefined}
+      onRetry={
+        canRun
+          ? () => void generate(spec, { resolution: activeResolution, duration: activeDuration })
+          : undefined
+      }
       onDismissError={clearError}
     >
       <MediaModelSelect purpose="video" value={model} onChange={setModel} disabled={loading} />
@@ -255,12 +261,6 @@ export const VideoGenView: React.FC = () => {
               ))
             )}
           </select>
-          <AspectRatioPresets
-            options={aspectOptions}
-            active={activeAspect}
-            disabled={loading}
-            onSelect={setAspectRatio}
-          />
         </div>
 
         <div className="form-group">
@@ -309,6 +309,13 @@ export const VideoGenView: React.FC = () => {
           </select>
         </div>
       </div>
+
+      <AspectRatioPresets
+        options={aspectOptions}
+        active={activeAspect}
+        disabled={loading}
+        onSelect={setAspectRatio}
+      />
 
       <div className="mediagen-switch-row">
         <div>

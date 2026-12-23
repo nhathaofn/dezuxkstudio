@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -328,21 +327,14 @@ func TestCore_StagingGCAndBinariesWiring(t *testing.T) {
 
 func createTestWorkspace(t *testing.T, name string) string {
 	t.Helper()
-	home, err := os.UserHomeDir()
-	var base string
-	if err == nil && home != "" {
-		docs := filepath.Join(home, "Documents")
-		if fi, err := os.Stat(docs); err == nil && fi.IsDir() {
-			base = docs
-		} else {
-			base = home
-		}
-	} else {
-		base = filepath.Join(os.TempDir(), "..", "..", "TestWorkspaces")
+	// Workspace validation rejects the system temp directory. Avoid protected Documents.
+	base, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
 	}
-	dir := filepath.Join(base, fmt.Sprintf("test_ws_%s_%d", name, time.Now().UnixNano()))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatalf("createTestWorkspace: %v", err)
+	dir, err := os.MkdirTemp(base, "test_ws_"+name+"_")
+	if err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_ = os.RemoveAll(dir)
@@ -709,6 +701,12 @@ func TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected(t *te
 	if err != nil {
 		t.Fatalf("core.New #1: %v", err)
 	}
+	closed := false
+	defer func() {
+		if !closed {
+			_ = c1.Close()
+		}
+	}()
 	if err := c1.Start(); err != nil {
 		t.Fatalf("core.Start #1: %v", err)
 	}
@@ -762,6 +760,7 @@ func TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected(t *te
 	}
 
 	ws1.CloseNow()
+	closed = true
 	if err := c1.Close(); err != nil {
 		t.Fatalf("core.Close #1: %v", err)
 	}

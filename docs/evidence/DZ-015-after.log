@@ -1,0 +1,147 @@
+=== RUN   TestRouterMediaAuthAndCORS
+--- PASS: TestRouterMediaAuthAndCORS (0.03s)
+=== RUN   TestRouterDynamicMediaDirAndStagingDir
+--- PASS: TestRouterDynamicMediaDirAndStagingDir (0.03s)
+=== RUN   TestRouterMediaUploadRateLimit
+--- PASS: TestRouterMediaUploadRateLimit (0.00s)
+=== RUN   TestServerLifecycleAndValidation
+--- PASS: TestServerLifecycleAndValidation (0.01s)
+PASS
+ok  	app/internal/server	4.642s
+=== RUN   TestEditorCacheHandler
+--- PASS: TestEditorCacheHandler (0.01s)
+=== RUN   TestEditorCacheHandler_RealServiceRangeCSP405AndCrossProject
+--- PASS: TestEditorCacheHandler_RealServiceRangeCSP405AndCrossProject (0.68s)
+=== RUN   TestMediaUploadAndDownloadRoundTrip
+--- PASS: TestMediaUploadAndDownloadRoundTrip (0.03s)
+=== RUN   TestMediaUploadRejectsInvalidInputs
+    media_test.go:158: oversized upload: expected 413, got 415
+--- FAIL: TestMediaUploadRejectsInvalidInputs (0.00s)
+=== RUN   TestMediaDownloadBlocksTraversalAndOutsidePaths
+--- PASS: TestMediaDownloadBlocksTraversalAndOutsidePaths (0.01s)
+=== RUN   TestCleanupStagingDirRespectsLatestFileModTime
+--- PASS: TestCleanupStagingDirRespectsLatestFileModTime (0.01s)
+=== RUN   TestMediaUploadFallbackForNonPositiveMaxBytes
+--- PASS: TestMediaUploadFallbackForNonPositiveMaxBytes (0.01s)
+=== RUN   TestRunStagingCleanupUsesConfiguredTTLAndInterval
+--- PASS: TestRunStagingCleanupUsesConfiguredTTLAndInterval (0.03s)
+=== RUN   TestRunStagingCleanupFallbackDefaults
+--- PASS: TestRunStagingCleanupFallbackDefaults (0.01s)
+=== RUN   TestMediaDownloadRangeRequest
+--- PASS: TestMediaDownloadRangeRequest (0.01s)
+=== RUN   TestMediaDownloadExpiredTicket
+--- PASS: TestMediaDownloadExpiredTicket (0.00s)
+=== RUN   TestMediaDownloadTamperedTicket
+--- PASS: TestMediaDownloadTamperedTicket (0.00s)
+=== RUN   TestMediaDownloadTokenQueryParameterRejected
+--- PASS: TestMediaDownloadTokenQueryParameterRejected (0.00s)
+=== RUN   TestMediaDownloadLoggerRedactsTicket
+--- PASS: TestMediaDownloadLoggerRedactsTicket (0.01s)
+=== RUN   TestMediaDownloadBearerAuthWithAssetID
+--- PASS: TestMediaDownloadBearerAuthWithAssetID (0.01s)
+=== RUN   TestMediaDownloadPurposePreviewVsDownload
+--- PASS: TestMediaDownloadPurposePreviewVsDownload (0.01s)
+=== RUN   TestMediaDownloadDynamicMediaDirAndAuthorizedRoots
+--- PASS: TestMediaDownloadDynamicMediaDirAndAuthorizedRoots (0.02s)
+=== RUN   TestMediaUploadAndStagingCleanupWithDedicatedStagingDir
+--- PASS: TestMediaUploadAndStagingCleanupWithDedicatedStagingDir (0.02s)
+=== RUN   TestStagingCleanupWhere_ProtectsGuardedEntries
+--- PASS: TestStagingCleanupWhere_ProtectsGuardedEntries (0.01s)
+=== RUN   TestMediaDownloadRejectsRestrictedFilesAndHonoursFileGuard
+--- PASS: TestMediaDownloadRejectsRestrictedFilesAndHonoursFileGuard (0.02s)
+=== RUN   TestMediaDownloadNoExistenceOracleJSONWhitelistAndSingleUseDownload
+--- PASS: TestMediaDownloadNoExistenceOracleJSONWhitelistAndSingleUseDownload (0.02s)
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mp4-isom
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mov-qt-mislabeled
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/m4v-brand
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/m4a-brand-or-user-ext
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/webm-doctype
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mkv-matroska
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/avi-riff
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/wav-riff
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/webp-riff
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/jpeg-keep-ext
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mp3-id3
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mp3-frame-sync
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/aac-adts-distinguished-from-mp3
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/ogg-vorbis
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/opus-head
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/flac
+--- PASS: TestMediaUploadAcceptsVideoAudioAndImages (0.10s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mp4-isom (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mov-qt-mislabeled (0.00s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/m4v-brand (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/m4a-brand-or-user-ext (0.00s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/webm-doctype (0.00s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mkv-matroska (0.00s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/avi-riff (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/wav-riff (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/webp-riff (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/jpeg-keep-ext (0.00s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mp3-id3 (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mp3-frame-sync (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/aac-adts-distinguished-from-mp3 (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/ogg-vorbis (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/opus-head (0.01s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/flac (0.01s)
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/html-as-mp4
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/doctype-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/bom-script-as-webm
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp4
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/elf-as-wav
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/zip-as-ogg
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/plain-text-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/utf16-bom-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/ascii-ftyp-text-as-mp4
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/unknown-binary-as-mp4
+--- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/html-as-mp4 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/doctype-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/bom-script-as-webm (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp4 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/elf-as-wav (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/zip-as-ogg (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/plain-text-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/utf16-bom-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/ascii-ftyp-text-as-mp4 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/unknown-binary-as-mp4 (0.00s)
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/cut.fcpxml
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/timeline.otio
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/subs.ass
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/subs.srt
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/subs.vtt
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/look.cube
+--- PASS: TestMediaDownload_CSPAndScriptableAttachment (0.03s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/cut.fcpxml (0.01s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/timeline.otio (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/subs.ass (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/subs.srt (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/subs.vtt (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/look.cube (0.00s)
+=== RUN   TestDownloadProbeAndInvalidRange
+--- PASS: TestDownloadProbeAndInvalidRange (0.01s)
+=== RUN   TestStreamingUpload
+    media_test.go:1193: upload buffered or deadlines not refreshed
+--- FAIL: TestStreamingUpload (0.24s)
+FAIL
+FAIL	app/internal/server/handlers	3.939s
+=== RUN   TestCORS
+--- PASS: TestCORS (0.00s)
+=== RUN   TestRequireTokenFailsClosed
+--- PASS: TestRequireTokenFailsClosed (0.00s)
+=== RUN   TestRequireAuth
+--- PASS: TestRequireAuth (0.00s)
+=== RUN   TestRequireJSON
+--- PASS: TestRequireJSON (0.00s)
+=== RUN   TestSanitizeURI
+--- PASS: TestSanitizeURI (0.00s)
+=== RUN   TestRequestLoggerRedactsTicketAndToken
+--- PASS: TestRequestLoggerRedactsTicketAndToken (0.00s)
+PASS
+ok  	app/internal/server/middleware	3.107s
+FAIL

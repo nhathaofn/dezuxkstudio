@@ -12,6 +12,7 @@ export const appConfig = {
     themeHint: "dezuxk.theme_hint",
     languageHint: "dezuxk.language_hint",
     agentDrawerWidth: "dezuxk-agent-drawer-width",
+    editorShortcuts: "dezuxk.editor.shortcuts.v1",
   },
   /** Reconnect backoff with full jitter. */
   reconnect: {
@@ -109,7 +110,7 @@ export const appConfig = {
     defaultItemHeight: 48,
     overscan: 5,
   },
-  /** AI Film Studio client UI geometry, canvas editor, and timeline interaction bounds. */
+  /** AI Film Studio client UI geometry and canvas editor bounds. */
   studio: {
     ui: {
       initialStageProgressPct: 15,
@@ -118,41 +119,7 @@ export const appConfig = {
       pricingStepUsd: 0.0001,
       summaryUsdDigits: 2,
       detailUsdDigits: 4,
-    },
-    timeline: {
-      defaultPxPerSec: 64,
-      minPxPerSec: 24,
-      maxPxPerSec: 180,
-      zoomStepPx: 16,
-      minDurationMs: 1000,
-      minLaneWidthPx: 520,
-      lanePaddingPx: 80,
-      minClipWidthPx: 26,
-      minSubClipWidthPx: 28,
-      rulerMediumThresholdPx: 40,
-      rulerDenseThresholdPx: 80,
-      rulerStepCoarseSec: 4,
-      rulerStepMediumSec: 2,
-      rulerStepFineSec: 1,
-      trimStepMs: 200,
-      minTrimSpanMs: 250,
-      splitGuardEdgeMs: 250,
-      subtitleDefaultDurMs: 3000,
-      playSeekToleranceSec: 0.25,
-      waveformWidthStepPx: 4,
-      waveformHeightPx: 20,
-      waveformBarWidthPx: 2,
-      waveformBarMinHeightPx: 2,
-      waveformBarMaxHeightPx: 18,
-      nudgeStepMs: 40,
-      scrubStepMs: 20,
-      minSpeed: 0.25,
-      maxSpeed: 4,
-      maxVolume: 2,
-      loudnormStepLufs: 0.5,
-      speedStep: 0.1,
-      volumeStep: 0.1,
-      transitionStepMs: 50,
+      episodeRefreshDebounceMs: 300,
     },
     maskEditor: {
       defaultWidthPx: 512,
@@ -166,5 +133,11 @@ export const appConfig = {
       maxWeightPct: 90,
       weightTotalPct: 100,
     },
+  },
+  /** Video Editor client UI tuning knobs. */
+  editor: {
+    agentHighlightMs: 2_600,
+    vuPollIntervalMs: 65,
+    lutCacheMaxEntries: 16,
   },
 } as const;

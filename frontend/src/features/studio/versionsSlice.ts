@@ -67,6 +67,16 @@ export function createVersionsSlice(
         set((s) => ({
           saving: false,
           episodeDetail: res.episode ? normalizeEpisodeDetail(res.episode) : s.episodeDetail,
+          versionDrawerTarget:
+            s.versionDrawerTarget &&
+            s.versionDrawerTarget.targetKind === res.version.target_kind &&
+            s.versionDrawerTarget.targetId === res.version.target_id
+              ? {
+                  ...s.versionDrawerTarget,
+                  mediaPath: res.version.media_path,
+                  mediaAssetId: res.version.media_asset_id,
+                }
+              : s.versionDrawerTarget,
           versionsByTarget: {
             ...s.versionsByTarget,
             [key]: (s.versionsByTarget[key] ?? []).map((v) => ({
@@ -119,13 +129,33 @@ export function createVersionsSlice(
     },
 
     applyMaskEdit: async (payload) => {
-      set({ saving: true, actionProgress: null, error: null });
-      try {
-        const res = await rtClient.request(Actions.STUDIO_MASK_EDIT, payload, {
-          onProgress: (p) => {
-            if (!p.heartbeat) set({ actionProgress: p });
+      const proj = get().projectDetail?.project;
+      if (proj && !proj.auto_approve_batches && !payload.approved) {
+        const preflight = await get().runBatchPreflight("mask_edit", payload.model_ref, 1);
+        if (!preflight) {
+          return false;
+        }
+        set({
+          pendingPreflight: {
+            mode: "mask_edit",
+            stage: "mask_edit",
+            opts: { ...payload },
+            preflight,
           },
         });
+        return false;
+      }
+      set({ saving: true, actionProgress: null, error: null });
+      try {
+        const res = await rtClient.request(
+          Actions.STUDIO_MASK_EDIT,
+          { ...payload, approved: payload.approved ?? true },
+          {
+            onProgress: (p) => {
+              if (!p.heartbeat) set({ actionProgress: p });
+            },
+          }
+        );
         set((s) => ({
           saving: false,
           actionProgress: null,

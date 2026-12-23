@@ -468,6 +468,8 @@ func (s *Service) ResolveApproval(ctx context.Context, id string, approve bool) 
 		}
 	} else if studioRes, handled, studioErr := s.executeApprovedStudioTool(guardedCtx, rec.ToolName, rec.InputJSON); handled {
 		res, execErr = studioRes, studioErr
+	} else if editorRes, handled, editorErr := s.executeApprovedEditorTool(guardedCtx, rec.ToolName, rec.InputJSON); handled {
+		res, execErr = editorRes, editorErr
 	} else {
 		execErr = fmt.Errorf("no executor available for approved action %s", rec.ToolName)
 	}
@@ -523,7 +525,10 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		}
 		p.Approved = true
 		res, err := s.studio.RunStage(guardedCtx, p)
-		return res, true, err
+		if err != nil {
+			return nil, true, err
+		}
+		return s.projectRunStageForMCP(res), true, nil
 	case "studio_queue_enqueue":
 		p2, ok := s.studio.(StudioPhase2Manager)
 		if !ok {
@@ -545,6 +550,7 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio mask edit input: %w", err)
 		}
+		p.Approved = true
 		res, err := ext.ApplyMaskEdit(guardedCtx, p)
 		return res, true, err
 	case "studio_project_update":
@@ -578,6 +584,13 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		}
 		res, err := s.studio.UpsertAsset(guardedCtx, p)
 		return res, true, err
+	case "studio_shot_upsert":
+		var p contracts.StudioShotUpsertPayload
+		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
+			return nil, true, fmt.Errorf("invalid studio shot upsert input: %w", err)
+		}
+		res, err := s.studio.UpsertShot(guardedCtx, p)
+		return res, true, err
 	case "studio_pricing_upsert":
 		ext, ok := s.studio.(StudioExtendedManager)
 		if !ok {
@@ -598,6 +611,7 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio queue control input: %w", err)
 		}
+		p.Approved = true
 		res, err := p2.ControlQueue(guardedCtx, p)
 		return res, true, err
 	case "studio_qc_review":
@@ -609,29 +623,8 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio QC review input: %w", err)
 		}
+		p.Approved = true
 		res, err := p2.RunQCReview(guardedCtx, p)
-		return res, true, err
-	case "studio_timeline_auto_assemble":
-		ext, ok := s.studio.(StudioExtendedManager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio timeline auto-assemble unavailable")
-		}
-		var p contracts.StudioTimelineAutoAssemblePayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio timeline auto-assemble input: %w", err)
-		}
-		res, err := ext.AutoAssembleTimeline(guardedCtx, p)
-		return res, true, err
-	case "studio_timeline_render":
-		ext, ok := s.studio.(StudioExtendedManager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio timeline render unavailable")
-		}
-		var p contracts.StudioTimelineRenderPayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio timeline render input: %w", err)
-		}
-		res, err := ext.RenderTimeline(guardedCtx, p)
 		return res, true, err
 	case "studio_project_create":
 		var p contracts.StudioProjectCreatePayload
@@ -639,29 +632,10 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 			return nil, true, fmt.Errorf("invalid studio project create input: %w", err)
 		}
 		res, err := s.studio.CreateProject(guardedCtx, p)
-		return res, true, err
-	case "studio_timeline_apply_ops":
-		p3, ok := s.studio.(StudioPhase3Manager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio timeline management unavailable")
+		if err != nil {
+			return nil, true, err
 		}
-		var p contracts.StudioTimelineApplyOpsPayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio timeline ops input: %w", err)
-		}
-		res, err := p3.ApplyTimelineOps(guardedCtx, p)
-		return res, true, err
-	case "studio_timeline_export_nle":
-		ext, ok := s.studio.(StudioExtendedManager)
-		if !ok {
-			return nil, true, fmt.Errorf("studio NLE export unavailable")
-		}
-		var p contracts.StudioTimelineExportNLEPayload
-		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
-			return nil, true, fmt.Errorf("invalid studio NLE export input: %w", err)
-		}
-		res, err := ext.ExportNLEDraft(guardedCtx, p)
-		return res, true, err
+		return s.projectProjectForMCP(res, nil), true, nil
 	case "studio_shots_batch_upsert":
 		t123, ok := s.studio.(StudioTier123Manager)
 		if !ok {
@@ -671,8 +645,16 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio batch shot upsert input: %w", err)
 		}
+		_, _, needsBeforeSnapshot := collectBatchTargetRefs(p)
+		var preExistingIDs map[string]bool
+		if needsBeforeSnapshot {
+			preExistingIDs = s.snapshotEpisodeShotIDs(guardedCtx, p.EpisodeID)
+		}
 		res, err := t123.BatchUpsertShots(guardedCtx, p)
-		return res, true, err
+		if err != nil {
+			return nil, true, err
+		}
+		return s.projectBatchUpsertPayloadResult(p, res, preExistingIDs, needsBeforeSnapshot, nil), true, nil
 	case "studio_asset_merge":
 		t123, ok := s.studio.(StudioTier123Manager)
 		if !ok {
@@ -782,4 +764,24 @@ func (s *Service) emitApprovals() {
 	if s.onApprovalsChanged != nil {
 		s.onApprovalsChanged(s.ListApprovals())
 	}
+}
+
+// Reject pending records from the departing provider before discarding local callbacks.
+func (s *Service) clearSessionApprovals(id domainagent.ProviderID) bool {
+	if s.approvalRepo != nil {
+		s.approvals.mu.Lock()
+		var ids []string
+		for key, item := range s.approvals.items {
+			if item.providerID == id {
+				ids = append(ids, key)
+			}
+		}
+		s.approvals.mu.Unlock()
+		for _, key := range ids {
+			if _, err := s.approvalRepo.UpdateApprovalStatus(context.Background(), key, contracts.ApprovalStatusPending, contracts.ApprovalStatusRejected, "disconnect", "", ""); err != nil {
+				s.log.Error("agent: failed to dismiss session approval", "id", key, "error", err)
+			}
+		}
+	}
+	return s.approvals.clearProvider(id)
 }

@@ -11,6 +11,9 @@ import (
 // IsSubpath reports whether target lies within baseDir.
 // When strict is true, target must be strictly inside baseDir (target != baseDir).
 func IsSubpath(baseDir, target string, strict bool) bool {
+	if strings.TrimSpace(baseDir) == "" || strings.TrimSpace(target) == "" {
+		return false
+	}
 	absBase, err := filepath.Abs(strings.TrimSpace(baseDir))
 	if err != nil {
 		absBase = filepath.Clean(baseDir)
@@ -48,6 +51,9 @@ func IsSubpath(baseDir, target string, strict bool) bool {
 // existing ancestor when target does not exist yet) and verifies that the resolved
 // target remains within the resolved baseDir.
 func ResolveSubpath(baseDir, target string, strict bool) (realTarget, realBase string, err error) {
+	if strings.TrimSpace(baseDir) == "" || strings.TrimSpace(target) == "" {
+		return "", "", fmt.Errorf("fsutil: base and target must be non-empty")
+	}
 	absBase, err := filepath.Abs(strings.TrimSpace(baseDir))
 	if err != nil {
 		return "", "", fmt.Errorf("fsutil: resolve base %q: %w", baseDir, err)

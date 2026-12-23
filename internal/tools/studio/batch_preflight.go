@@ -151,7 +151,7 @@ func NewBatchPreflightNode(opts Options) engine.Node {
 		}
 
 		unitPrice := capSpec.FallbackUnitPriceUSD
-		usedWildcard := true
+		usedGlobalFallback := true
 		if opts.CostEstimator != nil {
 			p, wc, err := opts.CostEstimator.EstimateUnitPriceUSD(ctx, out.ProviderID, out.ModelID, capName, unit)
 			if err != nil {
@@ -165,13 +165,13 @@ func NewBatchPreflightNode(opts Options) engine.Node {
 					)
 				}
 				addWarning("Pricing catalog lookup failed; using fallback rate", "studio.preflight.warn.fallback_rate", nil)
-				usedWildcard = false
+				usedGlobalFallback = false
 			} else if !math.IsNaN(p) && !math.IsInf(p, 0) && (p > 0 || (p == 0 && !wc)) {
 				unitPrice = p
-				usedWildcard = wc
+				usedGlobalFallback = wc
 			}
 		}
-		if usedWildcard {
+		if usedGlobalFallback {
 			addWarning("Using fallback catalog rate for preflight estimate", "studio.preflight.warn.fallback_rate", nil)
 		}
 		if itemCount >= warnCount {

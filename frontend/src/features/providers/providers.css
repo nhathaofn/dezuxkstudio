@@ -1,6 +1,6 @@
 /* Provider composition: shared token-based styles for panes and modal editors. */
 .providers-view {
-  --control-h: 32px;
+  --control-h: var(--control-h-sm);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -212,7 +212,6 @@
 .providers-add-custom {
   min-width: 0;
   max-width: 100%;
-  justify-content: center;
   white-space: nowrap;
   width: calc(100% - var(--space-4));
   margin: var(--space-2);
@@ -415,10 +414,20 @@
 }
 .providers-view .ds-button--icon,
 .providers-form .ds-button--icon {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+  width: var(--control-h, 32px);
+  height: var(--control-h, 32px);
+  min-width: var(--control-h, 32px);
   padding: 0;
+}
+.providers-latency {
+  opacity: 0.85;
+  font-weight: var(--weight-medium);
+}
+.providers-file-json-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 .providers-form,
 .providers-fieldset {

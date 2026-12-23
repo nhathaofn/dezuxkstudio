@@ -80,7 +80,9 @@ func TestDownloader_FullFromScratch(t *testing.T) {
 }
 
 // TestDownloader_Resume_206PartialContent tests successful resumption of a partial download via HTTP 206.
-func TestDownloader_Resume_206PartialContent(t *testing.T) {
+func TestDownloader_Resume_206PartialContent(t *testing.T) { testResumeOffset(t, 0) }
+func TestDownloader_Resume_WrongOffset(t *testing.T)       { testResumeOffset(t, 1) }
+func testResumeOffset(t *testing.T, delta int64) {
 	toolsDir := t.TempDir()
 
 	// 1000 bytes total content
@@ -107,7 +109,7 @@ func TestDownloader_Resume_206PartialContent(t *testing.T) {
 		ifRange := r.Header.Get("If-Range")
 
 		if rangeHdr == fmt.Sprintf("bytes=%d-", resumedOffset) && ifRange == etag {
-			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", resumedOffset, len(totalData)-1, len(totalData)))
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", resumedOffset+delta, len(totalData)-1, len(totalData)))
 			w.Header().Set("Content-Length", fmt.Sprintf("%d", len(totalData)-int(resumedOffset)))
 			w.Header().Set("ETag", etag)
 			w.WriteHeader(http.StatusPartialContent)
@@ -151,10 +153,15 @@ func TestDownloader_Resume_206PartialContent(t *testing.T) {
 	)
 
 	_, err := svc.Download(context.Background(), domainbinaries.IDFFmpeg)
-	if err != nil {
-		t.Fatalf("Download failed: %v", err)
+	if delta != 0 {
+		if err == nil {
+			t.Fatal("accepted mismatched range")
+		}
+		return
 	}
-
+	if err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	events := append([]contracts.BinaryProgress(nil), progressList...)
 	mu.Unlock()

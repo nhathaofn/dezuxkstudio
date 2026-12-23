@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -27,6 +28,7 @@ import (
 	"app/internal/config"
 	"app/internal/contracts"
 	"app/internal/core"
+	domaineditor "app/internal/domain/editor"
 	domainprovider "app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/paths"
@@ -96,13 +98,17 @@ type wsClient struct {
 	seq  int
 }
 
-func (h *harness) dial() *wsClient {
+func (h *harness) dial() *wsClient { return h.dialQuery("") }
+func (h *harness) dialQuery(query string) *wsClient {
 	h.t.Helper()
-	conn, _, err := websocket.Dial(context.Background(), h.core.WSURL(), &websocket.DialOptions{
+	conn, _, err := websocket.Dial(context.Background(), h.core.WSURL()+query, &websocket.DialOptions{
 		Subprotocols: []string{contracts.ProtocolVersion, contracts.AuthSubprotocolPrefix + h.token},
 	})
 	if err != nil {
 		h.t.Fatal(err)
+	}
+	if h.cfg != nil && h.cfg.Realtime.MaxMessageBytes > 0 {
+		conn.SetReadLimit(h.cfg.Realtime.MaxMessageBytes)
 	}
 	h.t.Cleanup(func() { _ = conn.CloseNow() })
 	return &wsClient{t: h.t, conn: conn}
@@ -1628,15 +1634,13 @@ func createSizedPNG(t *testing.T, targetPath string, width, height int, c color.
 	return data
 }
 
-// TestE2E_StudioPipeline_Phase1ToPhase3 verifies the full AI Film Studio pipeline end-to-end
-// over the real Core, SQLite database (migrations 018..022), Realtime WebSocket Hub, Workflow Engine,
+// TestE2E_StudioPipeline_Phase1ToPhase2 verifies the AI Film Studio pipeline end-to-end
+// over the real Core, SQLite database (migrations 018..025), Realtime WebSocket Hub, Workflow Engine,
 // and Agent MCP server:
 //  1. Phase 1: create project & episode, save script, upsert asset & shots, reorder shots, workspace retention.
 //  2. Phase 2: grid split -> versions list ("keyframe" & "video" + invalid target_kind rejection) -> version select,
-//     batch preflight & cost summary (gemini-aistudio / gemini-vertex Veo pricing from migration 022).
-//  3. Phase 3: timeline_get -> timeline_apply_ops -> expected_revision ERR_CONFLICT -> timeline_undo (rev 1 -> rev 0)
-//     -> timeline_redo (rev 0 -> rev 1) -> NLE export (.fcpxml & .otio) + MCP workspace_read_file parity.
-func TestE2E_StudioPipeline_Phase1ToPhase3(t *testing.T) {
+//     batch preflight & cost summary (gemini-aistudio / gemini-vertex Veo pricing from migration 022) + MCP workspace_read_file parity.
+func TestE2E_StudioPipeline_Phase1ToPhase2(t *testing.T) {
 	h := startCore(t, func(c *config.Config) {
 		c.Providers.AutoCheck = false
 		c.Providers.CheckOnStartup = false
@@ -1981,174 +1985,7 @@ func TestE2E_StudioPipeline_Phase1ToPhase3(t *testing.T) {
 		t.Fatalf("expected migration 022 gemini-aistudio & gemini-vertex Veo pricing rows in catalog, got %+v", costSum.Pricing)
 	}
 
-	// --- Phase 3: Timeline Get -> Apply Ops -> Conflict -> Undo (rev 1 -> 0) -> Redo -> NLE Export (.fcpxml & .otio) ---
-	tlGetResp, _ := clientA.call(contracts.ActionStudioTimelineGet, contracts.StudioIDPayload{ID: ep1ID})
-	if !tlGetResp.Success {
-		t.Fatalf("studio:timeline_get failed: %+v", tlGetResp.Error)
-	}
-	var tl0 contracts.StudioTimelineResult
-	if err := json.Unmarshal(tlGetResp.Data, &tl0); err != nil {
-		t.Fatalf("unmarshal timeline rev 0: %v", err)
-	}
-	if tl0.Revision != 0 || tl0.CanUndo || tl0.CanRedo {
-		t.Fatalf("expected initial rev 0 (can_undo=false, can_redo=false), got %+v", tl0)
-	}
-	var videoTrackID string
-	for _, tr := range tl0.Timeline.Tracks {
-		if tr.Kind == domainstudio.TrackVideo {
-			videoTrackID = tr.ID
-			break
-		}
-	}
-	if videoTrackID == "" {
-		t.Fatalf("expected default video track in initial timeline, got %+v", tl0.Timeline.Tracks)
-	}
-
-	applyResp, _ := clientA.call(contracts.ActionStudioTimelineApplyOps, contracts.StudioTimelineApplyOpsPayload{
-		EpisodeID:        ep1ID,
-		ExpectedRevision: 0,
-		Summary:          "Add opening shot clip, subtitle, and marker",
-		Ops: []contracts.StudioTimelineOp{
-			{
-				Op:      domainstudio.OpAddClip,
-				TrackID: videoTrackID,
-				Clip: &contracts.StudioTimelineClip{
-					ID:              "clip_ep1_1",
-					ShotID:          shot1Out.Shot.ID,
-					Label:           "Skyline Wide",
-					FilePath:        shot2StillPath,
-					TimelineStartMs: 0,
-					SourceInMs:      0,
-					SourceOutMs:     3000,
-					Speed:           1.0,
-					Volume:          1.0,
-					TransitionIn:    domainstudio.TransitionNone,
-				},
-			},
-			{
-				Op: domainstudio.OpAddSubtitle,
-				Subtitle: &contracts.StudioSubtitleCue{
-					ID:      "sub_1",
-					StartMs: 200,
-					EndMs:   2600,
-					Speaker: "Minh",
-					Text:    "We made it.",
-				},
-			},
-			{
-				Op: domainstudio.OpAddMarker,
-				Marker: &contracts.StudioTimelineMarker{
-					ID:     "mk_1",
-					TimeMs: 1000,
-					Label:  "Beat 1",
-				},
-			},
-		},
-	})
-	if !applyResp.Success {
-		t.Fatalf("studio:timeline_apply_ops failed: %+v", applyResp.Error)
-	}
-	var tl1 contracts.StudioTimelineResult
-	if err := json.Unmarshal(applyResp.Data, &tl1); err != nil {
-		t.Fatalf("unmarshal timeline rev 1: %v", err)
-	}
-	if tl1.Revision != 1 || !tl1.CanUndo || tl1.CanRedo || tl1.DurationMs != 3000 {
-		t.Fatalf("expected rev 1 (can_undo=true, can_redo=false, duration=3000), got %+v", tl1)
-	}
-
-	// Stale expected_revision MUST be rejected with ERR_CONFLICT.
-	conflictResp, _ := clientA.call(contracts.ActionStudioTimelineApplyOps, contracts.StudioTimelineApplyOpsPayload{
-		EpisodeID:        ep1ID,
-		ExpectedRevision: 0,
-		Summary:          "Stale write",
-		Ops: []contracts.StudioTimelineOp{
-			{
-				Op:       domainstudio.OpRemoveMarker,
-				MarkerID: "mk_1",
-			},
-		},
-	})
-	if conflictResp.Success || conflictResp.Error == nil || conflictResp.Error.Code != "ERR_CONFLICT" {
-		t.Fatalf("expected ERR_CONFLICT on stale expected_revision=0, got %+v", conflictResp)
-	}
-
-	// Undo rev 1 -> rev 0 baseline.
-	undoResp, _ := clientA.call(contracts.ActionStudioTimelineUndo, contracts.StudioTimelineRevisionNavPayload{
-		EpisodeID:        ep1ID,
-		ExpectedRevision: 1,
-	})
-	if !undoResp.Success {
-		t.Fatalf("studio:timeline_undo (rev 1 -> 0) failed: %+v", undoResp.Error)
-	}
-	var tlUndo contracts.StudioTimelineResult
-	if err := json.Unmarshal(undoResp.Data, &tlUndo); err != nil {
-		t.Fatalf("unmarshal timeline undo: %v", err)
-	}
-	if tlUndo.Revision != 0 || tlUndo.CanUndo || !tlUndo.CanRedo || tlUndo.DurationMs != 0 {
-		t.Fatalf("expected undo to restore rev 0 (can_undo=false, can_redo=true, duration=0), got %+v", tlUndo)
-	}
-
-	// Redo rev 0 -> rev 1.
-	redoResp, _ := clientA.call(contracts.ActionStudioTimelineRedo, contracts.StudioTimelineRevisionNavPayload{
-		EpisodeID:        ep1ID,
-		ExpectedRevision: 0,
-	})
-	if !redoResp.Success {
-		t.Fatalf("studio:timeline_redo (rev 0 -> 1) failed: %+v", redoResp.Error)
-	}
-	var tlRedo contracts.StudioTimelineResult
-	if err := json.Unmarshal(redoResp.Data, &tlRedo); err != nil {
-		t.Fatalf("unmarshal timeline redo: %v", err)
-	}
-	if tlRedo.Revision != 1 || !tlRedo.CanUndo || tlRedo.CanRedo || tlRedo.DurationMs != 3000 || len(tlRedo.Timeline.Subtitles) != 1 {
-		t.Fatalf("expected redo to restore rev 1 state, got %+v", tlRedo)
-	}
-
-	// Export NLE drafts in both FCPXML (.fcpxml) and OpenTimelineIO (.otio) formats.
-	includeMedia := false
-	fcpxmlResp, _ := clientA.call(contracts.ActionStudioTimelineExportNLE, contracts.StudioTimelineExportNLEPayload{
-		EpisodeID:        ep1ID,
-		Format:           domainstudio.NLEFormatFCPXML,
-		ProjectName:      "Neon Horizon Ep01",
-		IncludeMediaCopy: &includeMedia,
-	})
-	if !fcpxmlResp.Success {
-		t.Fatalf("studio:timeline_export_nle(fcpxml) failed: %+v", fcpxmlResp.Error)
-	}
-	var fcpxmlOut contracts.ExportNLEDraftOutput
-	if err := json.Unmarshal(fcpxmlResp.Data, &fcpxmlOut); err != nil {
-		t.Fatalf("unmarshal fcpxml export: %v", err)
-	}
-	if filepath.Ext(fcpxmlOut.ExportPath) != ".fcpxml" {
-		t.Fatalf("expected .fcpxml export path, got %q", fcpxmlOut.ExportPath)
-	}
-	fcpxmlBytes, err := os.ReadFile(fcpxmlOut.ExportPath)
-	if err != nil || !strings.Contains(string(fcpxmlBytes), "<fcpxml") {
-		t.Fatalf("expected valid <fcpxml document at %q, err=%v", fcpxmlOut.ExportPath, err)
-	}
-
-	otioResp, _ := clientA.call(contracts.ActionStudioTimelineExportNLE, contracts.StudioTimelineExportNLEPayload{
-		EpisodeID:        ep1ID,
-		Format:           domainstudio.NLEFormatOTIO,
-		ProjectName:      "Neon Horizon Ep01",
-		IncludeMediaCopy: &includeMedia,
-	})
-	if !otioResp.Success {
-		t.Fatalf("studio:timeline_export_nle(otio) failed: %+v", otioResp.Error)
-	}
-	var otioOut contracts.ExportNLEDraftOutput
-	if err := json.Unmarshal(otioResp.Data, &otioOut); err != nil {
-		t.Fatalf("unmarshal otio export: %v", err)
-	}
-	if filepath.Ext(otioOut.ExportPath) != ".otio" {
-		t.Fatalf("expected .otio export path, got %q", otioOut.ExportPath)
-	}
-	otioBytes, err := os.ReadFile(otioOut.ExportPath)
-	if err != nil || !strings.Contains(string(otioBytes), "Timeline.1") {
-		t.Fatalf("expected valid OTIO JSON at %q, err=%v", otioOut.ExportPath, err)
-	}
-
-	// Verify Agent MCP workspace_read_file can inspect both exported .fcpxml and .otio drafts.
+	// Verify Agent MCP workspace_read_file can inspect studio workspace JSON files.
 	ctx := context.Background()
 	if _, err := h.core.Agent().EnsureActiveConversation(ctx, "codex", "Studio Export Check"); err != nil {
 		t.Fatalf("ensure active conversation: %v", err)
@@ -2163,12 +2000,529 @@ func TestE2E_StudioPipeline_Phase1ToPhase3(t *testing.T) {
 	}
 	defer mcpClient.Close()
 
-	for _, exportedPath := range []string{fcpxmlOut.ExportPath, otioOut.ExportPath} {
-		readPayload, isReadErr := callE2EMCPTool(t, mcpClient, "workspace_read_file", map[string]any{
-			"path": exportedPath,
+	readPayload, isReadErr := callE2EMCPTool(t, mcpClient, "workspace_read_file", map[string]any{
+		"path": epDetail.Episode.ScriptJSONPath,
+	})
+	if isReadErr || readPayload["content"] == "" {
+		t.Fatalf("expected MCP workspace_read_file to read %q, got isErr=%v payload=%v", epDetail.Episode.ScriptJSONPath, isReadErr, readPayload)
+	}
+}
+
+func e2eFloatPtr(v float64) *float64 {
+	return &v
+}
+
+func TestEditorWebSocketRoundTrip(t *testing.T) {
+	h := startCore(t, func(c *config.Config) {
+		c.Providers.AutoCheck = false
+		c.Providers.CheckOnStartup = false
+	})
+	clientA, clientB := h.dial(), h.dial()
+
+	editorWorkspace := createE2EWorkspaceRoot(t, "EditorRoundTrip")
+	updResp, _ := clientA.call(contracts.ActionPreferencesUpdate, map[string]any{
+		"workspace_root":              editorWorkspace,
+		"onboarding_completed":        true,
+		"agent_skip_trusted_approval": true,
+	})
+	if !updResp.Success {
+		t.Fatalf("preferences:update failed: %+v", updResp.Error)
+	}
+	_ = clientB.waitForEvent(contracts.EventPreferencesUpdated, 5*time.Second)
+
+	// 1. Studio -> editor:open_from_studio -> import_media -> apply_ops (with CAS ERR_CONFLICT)
+	//    -> MCP agent edit (broadcast origin:"agent") + user WS editor:undo -> export.
+	studioProjResp, _ := clientA.call(contracts.ActionStudioProjectCreate, contracts.StudioProjectCreatePayload{
+		Title:               "Editor Bridge Film",
+		Genre:               domainstudio.GenreDrama,
+		ProductionMode:      domainstudio.ModeStoryboardI2V,
+		AspectRatio:         "16:9",
+		InitialEpisodeTitle: "Episode 1",
+	})
+	if !studioProjResp.Success {
+		t.Fatalf("studio:project_create failed: %+v", studioProjResp.Error)
+	}
+	var studioProj contracts.StudioProjectDetailResult
+	if err := json.Unmarshal(studioProjResp.Data, &studioProj); err != nil {
+		t.Fatalf("unmarshal studio project: %v", err)
+	}
+	_ = clientB.waitForEvent(contracts.EventStudioProjectChanged, 5*time.Second)
+
+	shotKeyframe := filepath.Join(studioProj.Project.RootDir, "episodes", "ep01", "media", "keyframes", "shot1.png")
+	createSizedPNG(t, shotKeyframe, 32, 32, color.RGBA{R: 50, G: 130, B: 230, A: 255})
+	dur2 := 2
+	narr := "Opening skyline beat"
+	shotResp, _ := clientA.call(contracts.ActionStudioShotUpsert, contracts.StudioShotUpsertPayload{
+		EpisodeID:     studioProj.ActiveEpisode.Episode.ID,
+		SceneCode:     "S01",
+		Title:         "Skyline Shot",
+		ShotMode:      domainstudio.ShotModeSingle,
+		DurationSec:   &dur2,
+		KeyframePath:  &shotKeyframe,
+		NarrationText: &narr,
+	})
+	if !shotResp.Success {
+		t.Fatalf("studio:shot_upsert failed: %+v", shotResp.Error)
+	}
+
+	openResp, _ := clientA.call(contracts.ActionEditorOpenFromStudio, contracts.EditorOpenFromStudioPayload{
+		EpisodeID: studioProj.ActiveEpisode.Episode.ID,
+	})
+	if !openResp.Success {
+		t.Fatalf("editor:open_from_studio failed: %+v", openResp.Error)
+	}
+	var studioSnap contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(openResp.Data, &studioSnap); err != nil {
+		t.Fatalf("unmarshal editor:open_from_studio: %v", err)
+	}
+	if studioSnap.Record.ID == "" || studioSnap.Record.StudioEpisodeID != studioProj.ActiveEpisode.Episode.ID ||
+		len(studioSnap.Document.MediaBin) != 1 || len(studioSnap.Document.Tracks) < 2 {
+		t.Fatalf("unexpected open_from_studio snapshot: %+v", studioSnap)
+	}
+	studioEdID := studioSnap.Record.ID
+
+	extraImg := filepath.Join(editorWorkspace, "broll_card.png")
+	createSizedPNG(t, extraImg, 32, 32, color.RGBA{R: 200, G: 90, B: 40, A: 255})
+	impResp, _ := clientA.call(contracts.ActionEditorImportMedia, contracts.EditorImportMediaPayload{
+		ProjectID: studioEdID,
+		Paths:     []string{extraImg},
+	})
+	if !impResp.Success {
+		t.Fatalf("editor:import_media failed: %+v", impResp.Error)
+	}
+	var impOut contracts.EditorImportMediaResult
+	if err := json.Unmarshal(impResp.Data, &impOut); err != nil {
+		t.Fatalf("unmarshal editor:import_media: %v", err)
+	}
+	if len(impOut.Added) != 1 || impOut.Snapshot.Document.Revision != 2 || len(impOut.Snapshot.Document.MediaBin) != 2 {
+		t.Fatalf("unexpected editor:import_media result: added=%d rev=%d bin=%d", len(impOut.Added), impOut.Snapshot.Document.Revision, len(impOut.Snapshot.Document.MediaBin))
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	// CAS ERR_CONFLICT check: stale expected_revision=1 must reject cleanly.
+	staleApplyResp, _ := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		ProjectID:        studioEdID,
+		ExpectedRevision: 1,
+		Origin:           domaineditor.OriginUser,
+		Ops: []domaineditor.EditOp{
+			{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip:    &domaineditor.Clip{ID: "stale-c", Kind: domaineditor.ClipSolid, Name: "Stale", StartMs: 2000, DurationMs: 500, SolidColor: "#000000"},
+			},
+		},
+	})
+	if staleApplyResp.Success || staleApplyResp.Error == nil || staleApplyResp.Error.Code != "ERR_CONFLICT" {
+		t.Fatalf("expected CAS ERR_CONFLICT on stale expected_revision, got %+v", staleApplyResp)
+	}
+
+	// Valid apply_ops at revision 2 adds a solid clip on v1.
+	clientDelta := h.dialQuery("?editor_delta=1")
+	validApplyResp, ownFrames := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		SkipSelfEvent:    true,
+		ProjectID:        studioEdID,
+		ExpectedRevision: impOut.Snapshot.Document.Revision,
+		Origin:           domaineditor.OriginUser,
+		Label:            "Add outro slate",
+		Ops: []domaineditor.EditOp{
+			{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip:    &domaineditor.Clip{ID: "e2e-solid", Kind: domaineditor.ClipSolid, Name: "Outro Slate", StartMs: 2000, DurationMs: 1000, SolidColor: "#1E293B"},
+			},
+		},
+	})
+	for _, frame := range ownFrames {
+		if frame.Event == contracts.EventEditorProjectUpdated {
+			t.Fatal("duplicate project update sent to requesting client")
+		}
+	}
+	if !validApplyResp.Success {
+		t.Fatalf("editor:apply_ops failed: %+v", validApplyResp.Error)
+	}
+	var afterSolid contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(validApplyResp.Data, &afterSolid); err != nil {
+		t.Fatalf("unmarshal apply_ops: %v", err)
+	}
+	if afterSolid.Document.Revision != 3 {
+		t.Fatalf("expected revision 3, got %d", afterSolid.Document.Revision)
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	deltaFrame := clientDelta.waitForEvent(contracts.EventEditorDelta, 5*time.Second)
+	var delta contracts.EditorDeltaEvent
+	if err := json.Unmarshal(deltaFrame.Data, &delta); err != nil || delta.BaseRevision != 2 || delta.Revision != 3 || delta.TrackID != "v1" || len(delta.Clips) != 1 || delta.Clips[0].ID != "e2e-solid" {
+		t.Fatalf("unexpected clip delta: %+v %v", delta, err)
+	}
+	_ = clientDelta.conn.CloseNow()
+
+	// MCP agent edit (broadcast origin:"agent") + User WS editor:undo with CAS expected_revision.
+	mcpCtx := context.Background()
+	if _, err := h.core.Agent().EnsureActiveConversation(mcpCtx, "codex", "Editor E2E"); err != nil {
+		t.Fatalf("ensure active conversation: %v", err)
+	}
+	serverT, clientT := mcp.NewInMemoryTransports()
+	if _, err := h.core.Agent().BuildMCPServer().Connect(mcpCtx, serverT, nil); err != nil {
+		t.Fatalf("connect mcp server: %v", err)
+	}
+	mcpClient, err := mcp.NewClient(&mcp.Implementation{Name: "e2e-editor-mcp"}, nil).Connect(mcpCtx, clientT, nil)
+	if err != nil {
+		t.Fatalf("connect mcp client: %v", err)
+	}
+	defer mcpClient.Close()
+
+	agentRes, isAgentErr := callE2EMCPTool(t, mcpClient, "editor_set_grade", map[string]any{
+		"project_id": studioEdID,
+		"clip_id":    "e2e-solid",
+		"look_id":    "cinematic",
+		"exposure":   0.35,
+	})
+	if isAgentErr {
+		t.Fatalf("MCP editor_set_grade failed: %+v", agentRes)
+	}
+	agentEvtFrame := clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+	var agentEvt contracts.EditorProjectUpdatedEvent
+	if err := json.Unmarshal(agentEvtFrame.Data, &agentEvt); err != nil {
+		t.Fatalf("unmarshal agent editor:project_updated: %v", err)
+	}
+	if agentEvt.ProjectID != studioEdID || agentEvt.Origin != domaineditor.OriginAgent || agentEvt.Revision != 4 {
+		t.Fatalf("expected origin=agent rev=4 broadcast, got origin=%q rev=%d", agentEvt.Origin, agentEvt.Revision)
+	}
+
+	// Stale expected_revision on editor:undo must fail with ERR_CONFLICT.
+	staleUndoResp, _ := clientA.call(contracts.ActionEditorUndo, contracts.EditorHistoryPayload{
+		ProjectID:        studioEdID,
+		Origin:           domaineditor.OriginUser,
+		ExpectedRevision: 3,
+	})
+	if staleUndoResp.Success || staleUndoResp.Error == nil || staleUndoResp.Error.Code != "ERR_CONFLICT" {
+		t.Fatalf("expected ERR_CONFLICT on stale editor:undo, got %+v", staleUndoResp)
+	}
+
+	userUndoResp, _ := clientA.call(contracts.ActionEditorUndo, contracts.EditorHistoryPayload{
+		ProjectID:        studioEdID,
+		Origin:           domaineditor.OriginUser,
+		ExpectedRevision: int64(agentEvt.Revision),
+	})
+	if !userUndoResp.Success {
+		t.Fatalf("user editor:undo of agent edit failed: %+v", userUndoResp.Error)
+	}
+	var undoneAgent contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(userUndoResp.Data, &undoneAgent); err != nil {
+		t.Fatalf("unmarshal user undo: %v", err)
+	}
+	if !undoneAgent.CanRedo || undoneAgent.Document.Revision != 5 {
+		t.Fatalf("expected CanRedo=true rev=5 after user undo, got rev=%d canRedo=%v", undoneAgent.Document.Revision, undoneAgent.CanRedo)
+	}
+	undoEvtFrame := clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+	var undoEvt contracts.EditorProjectUpdatedEvent
+	if err := json.Unmarshal(undoEvtFrame.Data, &undoEvt); err != nil {
+		t.Fatalf("unmarshal undo event: %v", err)
+	}
+	if undoEvt.Origin != domaineditor.OriginUser {
+		t.Fatalf("expected origin=user on WS undo broadcast, got %q", undoEvt.Origin)
+	}
+
+	// Export validation + live-if-available or fake-ffmpeg export on solid-only clip project.
+	badExportResp, _ := clientA.call(contracts.ActionEditorExport, contracts.EditorExportPayload{
+		ProjectID: studioEdID,
+		ReframeX:  e2eFloatPtr(1.5),
+	})
+	if badExportResp.Success || badExportResp.Error == nil || badExportResp.Error.Code != "ERR_VALIDATION" {
+		t.Fatalf("expected ERR_VALIDATION on out-of-range reframe_x, got %+v", badExportResp)
+	}
+
+	exportProjResp, _ := clientA.call(contracts.ActionEditorProjectCreate, contracts.EditorProjectCreatePayload{
+		Title:  "Solid Export Cut",
+		Width:  320,
+		Height: 240,
+		FPS:    24,
+	})
+	if !exportProjResp.Success {
+		t.Fatalf("editor:project_create for export failed: %+v", exportProjResp.Error)
+	}
+	var exportProj contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(exportProjResp.Data, &exportProj); err != nil {
+		t.Fatalf("unmarshal export project: %v", err)
+	}
+	solidAddResp, _ := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		ProjectID:        exportProj.Record.ID,
+		ExpectedRevision: 1,
+		Origin:           domaineditor.OriginUser,
+		Ops: []domaineditor.EditOp{
+			{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip:    &domaineditor.Clip{ID: "exp-solid", Kind: domaineditor.ClipSolid, Name: "Slate", StartMs: 0, DurationMs: 500, SolidColor: "#0F172A"},
+			},
+		},
+	})
+	if !solidAddResp.Success {
+		t.Fatalf("add solid clip for export failed: %+v", solidAddResp.Error)
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	if _, lookErr := exec.LookPath("ffmpeg"); lookErr != nil {
+		fakeBinDir := t.TempDir()
+		fakeFFmpeg := filepath.Join(fakeBinDir, "ffmpeg.cmd")
+		fakeScript := "@echo off\r\n" +
+			"if \"%~1\"==\"-version\" (\r\n" +
+			"  echo ffmpeg version 7.1-fake\r\n" +
+			"  exit /b 0\r\n" +
+			")\r\n" +
+			"if \"%~1\"==\"-hide_banner\" (\r\n" +
+			"  echo Encoders:\r\n" +
+			"  echo  V..... libx264              libx264 H.264 / AVC\r\n" +
+			"  exit /b 0\r\n" +
+			")\r\n" +
+			"set \"LAST=\"\r\n" +
+			":loop\r\n" +
+			"if \"%~1\"==\"\" goto done\r\n" +
+			"set \"LAST=%~1\"\r\n" +
+			"shift\r\n" +
+			"goto loop\r\n" +
+			":done\r\n" +
+			"if not \"%LAST%\"==\"\" (\r\n" +
+			"  echo fake-mp4>\"%LAST%\"\r\n" +
+			")\r\n" +
+			"exit /b 0\r\n"
+		if err := os.WriteFile(fakeFFmpeg, []byte(fakeScript), 0o755); err != nil {
+			t.Fatalf("write fake ffmpeg script: %v", err)
+		}
+		binSetResp, _ := clientA.call(contracts.ActionBinariesSetPath, contracts.BinarySetPathPayload{
+			ID:         "ffmpeg",
+			CustomPath: fakeFFmpeg,
 		})
-		if isReadErr || readPayload["content"] == "" {
-			t.Fatalf("expected MCP workspace_read_file to read %q, got isErr=%v payload=%v", exportedPath, isReadErr, readPayload)
+		if !binSetResp.Success {
+			t.Fatalf("binaries:set_path fake ffmpeg failed: %+v", binSetResp.Error)
+		}
+	}
+
+	expResp, _ := clientA.call(contracts.ActionEditorExport, contracts.EditorExportPayload{
+		ProjectID:  exportProj.Record.ID,
+		OutputDir:  filepath.Join(editorWorkspace, "e2e_exports"),
+		OutputName: "ws_roundtrip.mp4",
+		Encoder:    contracts.EditorEncoderX264,
+		Quality:    contracts.EditorQualityFast,
+	})
+	if !expResp.Success {
+		t.Fatalf("editor:export failed: %+v", expResp.Error)
+	}
+	var expOut contracts.EditorExportOutput
+	if err := json.Unmarshal(expResp.Data, &expOut); err != nil {
+		t.Fatalf("unmarshal editor:export: %v", err)
+	}
+	if expOut.EncoderUsed != "libx264" || expOut.FileSizeBytes <= 0 || expOut.OutputPath == "" {
+		t.Fatalf("unexpected editor:export output: %+v", expOut)
+	}
+	if st, err := os.Stat(expOut.OutputPath); err != nil || st.Size() <= 0 {
+		t.Fatalf("expected exported file on disk at %q: err=%v", expOut.OutputPath, err)
+	}
+
+	// 2. Standalone project create -> apply_ops -> undo -> redo -> rename -> get -> LUT -> grade/captions -> delete.
+	createResp, _ := clientA.call(contracts.ActionEditorProjectCreate, contracts.EditorProjectCreatePayload{
+		Title:  "Phase1 Cut",
+		Width:  1280,
+		Height: 720,
+		FPS:    24,
+	})
+	if !createResp.Success {
+		t.Fatalf("editor:project_create failed: %+v", createResp.Error)
+	}
+	var created contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(createResp.Data, &created); err != nil {
+		t.Fatalf("unmarshal editor:project_create: %v", err)
+	}
+	if created.Record.ID == "" || created.Document.Revision != 1 {
+		t.Fatalf("unexpected created project snapshot: id=%q rev=%d", created.Record.ID, created.Document.Revision)
+	}
+	projID := created.Record.ID
+
+	addResp, _ := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		ProjectID:        projID,
+		ExpectedRevision: 1,
+		Origin:           domaineditor.OriginUser,
+		Label:            "Add solid clip",
+		Ops: []domaineditor.EditOp{
+			{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip: &domaineditor.Clip{
+					ID:         "c1",
+					Kind:       domaineditor.ClipSolid,
+					Name:       "Slate",
+					StartMs:    0,
+					DurationMs: 2500,
+					SolidColor: "#112233",
+				},
+			},
+		},
+	})
+	if !addResp.Success {
+		t.Fatalf("editor:apply_ops failed: %+v", addResp.Error)
+	}
+	var afterAdd contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(addResp.Data, &afterAdd); err != nil {
+		t.Fatalf("unmarshal editor:apply_ops: %v", err)
+	}
+	if afterAdd.Document.Revision != 2 || !afterAdd.CanUndo || len(afterAdd.Document.Tracks[0].Clips) != 1 {
+		t.Fatalf("unexpected snapshot after apply_ops: rev=%d canUndo=%v clips=%d", afterAdd.Document.Revision, afterAdd.CanUndo, len(afterAdd.Document.Tracks[0].Clips))
+	}
+
+	updEvtFrame := clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+	var updEvt contracts.EditorProjectUpdatedEvent
+	if err := json.Unmarshal(updEvtFrame.Data, &updEvt); err != nil {
+		t.Fatalf("unmarshal editor:project_updated event: %v", err)
+	}
+	if updEvt.ProjectID != projID || updEvt.Revision != 2 || len(updEvt.AffectedClipIDs) != 1 {
+		t.Fatalf("unexpected editor:project_updated payload: %+v", updEvt)
+	}
+
+	undoResp, _ := clientA.call(contracts.ActionEditorUndo, contracts.EditorHistoryPayload{
+		ProjectID: projID,
+		Origin:    domaineditor.OriginUser,
+	})
+	if !undoResp.Success {
+		t.Fatalf("editor:undo failed: %+v", undoResp.Error)
+	}
+	var afterUndo contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(undoResp.Data, &afterUndo); err != nil {
+		t.Fatalf("unmarshal editor:undo: %v", err)
+	}
+	if len(afterUndo.Document.Tracks[0].Clips) != 0 || afterUndo.CanUndo || !afterUndo.CanRedo {
+		t.Fatalf("expected empty clips & CanRedo=true after undo, got %+v", afterUndo.Document.Tracks[0].Clips)
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	redoResp, _ := clientA.call(contracts.ActionEditorRedo, contracts.EditorHistoryPayload{
+		ProjectID: projID,
+		Origin:    domaineditor.OriginUser,
+	})
+	if !redoResp.Success {
+		t.Fatalf("editor:redo failed: %+v", redoResp.Error)
+	}
+	var afterRedo contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(redoResp.Data, &afterRedo); err != nil {
+		t.Fatalf("unmarshal editor:redo: %v", err)
+	}
+	if len(afterRedo.Document.Tracks[0].Clips) != 1 || !afterRedo.CanUndo {
+		t.Fatalf("expected clip restored after redo, got %+v", afterRedo.Document.Tracks[0].Clips)
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	renameResp, _ := clientA.call(contracts.ActionEditorProjectRename, contracts.EditorProjectRenamePayload{
+		ProjectID: projID,
+		Title:     "Phase1 Director Cut",
+	})
+	if !renameResp.Success {
+		t.Fatalf("editor:project_rename failed: %+v", renameResp.Error)
+	}
+	var renamedRec domaineditor.ProjectRecord
+	if err := json.Unmarshal(renameResp.Data, &renamedRec); err != nil {
+		t.Fatalf("unmarshal editor:project_rename: %v", err)
+	}
+	if renamedRec.Title != "Phase1 Director Cut" {
+		t.Fatalf("expected renamed title %q, got %q", "Phase1 Director Cut", renamedRec.Title)
+	}
+
+	getResp, _ := clientA.call(contracts.ActionEditorProjectGet, contracts.EditorIDPayload{ProjectID: projID})
+	if !getResp.Success {
+		t.Fatalf("editor:project_get failed: %+v", getResp.Error)
+	}
+	var fetched contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(getResp.Data, &fetched); err != nil {
+		t.Fatalf("unmarshal editor:project_get: %v", err)
+	}
+	if fetched.Record.Title != "Phase1 Director Cut" || len(fetched.Document.Tracks[0].Clips) != 1 {
+		t.Fatalf("unexpected editor:project_get result: title=%q clips=%d", fetched.Record.Title, len(fetched.Document.Tracks[0].Clips))
+	}
+
+	// Phase 2 & 3 WS round-trip: import .cube LUT -> HTTP GET signed cache -> grade/transform/captions + undo -> get_analysis & search_media.
+	cubePath := filepath.Join(editorWorkspace, "e2e_look.cube")
+	cubeData := "TITLE \"E2E\"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"
+	if err := os.WriteFile(cubePath, []byte(cubeData), 0o644); err != nil {
+		t.Fatalf("write e2e cube: %v", err)
+	}
+	lutResp, _ := clientA.call(contracts.ActionEditorImportLUT, contracts.EditorImportLUTPayload{
+		ProjectID: projID,
+		FilePath:  cubePath,
+	})
+	if !lutResp.Success {
+		t.Fatalf("editor:import_lut failed: %+v", lutResp.Error)
+	}
+	var lutRes contracts.EditorImportLUTResult
+	if err := json.Unmarshal(lutResp.Data, &lutRes); err != nil || lutRes.Size != 2 || lutRes.SignedURL == "" {
+		t.Fatalf("unexpected editor:import_lut result: err=%v res=%+v", err, lutRes)
+	}
+	lutHTTPRes, err := (&http.Client{Timeout: 5 * time.Second}).Get(h.httpURL(lutRes.SignedURL))
+	if err != nil {
+		t.Fatalf("GET signed LUT cache failed: %v", err)
+	}
+	_ = lutHTTPRes.Body.Close()
+	if lutHTTPRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK for signed LUT cache URL, got %d", lutHTTPRes.StatusCode)
+	}
+
+	cid := fetched.Document.Tracks[0].Clips[0].ID
+	capEnabled := true
+	scale := 1.2
+	p2Resp, _ := clientA.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		ProjectID: projID,
+		Origin:    domaineditor.OriginUser,
+		Label:     "phase2_grade_captions",
+		Ops: []domaineditor.EditOp{
+			{
+				Op:        domaineditor.OpUpdateClip,
+				ClipID:    cid,
+				Grade:     &domaineditor.ColorGrade{LookID: "cinematic", LUTPath: lutRes.LUTPath, LUTIntensity: e2eFloatPtr(0.8)},
+				Transform: &domaineditor.ClipTransform{Scale: scale},
+			},
+			{
+				Op:              domaineditor.OpUpdateCaptions,
+				CaptionsEnabled: &capEnabled,
+				CaptionBlocks:   []domaineditor.CaptionBlock{{ID: "cap-e2e", StartMs: 0, EndMs: 1200, Text: "Hello E2E"}},
+			},
+		},
+	})
+	if !p2Resp.Success {
+		t.Fatalf("phase 2/3 editor:apply_ops failed: %+v", p2Resp.Error)
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	gaResp, _ := clientA.call(contracts.ActionEditorGetAnalysis, contracts.EditorGetAnalysisPayload{ProjectID: projID})
+	if !gaResp.Success {
+		t.Fatalf("editor:get_analysis failed: %+v", gaResp.Error)
+	}
+	srResp, _ := clientA.call(contracts.ActionEditorSearchMedia, contracts.EditorSearchMediaPayload{ProjectID: projID, Query: "nonexistent"})
+	if !srResp.Success {
+		t.Fatalf("editor:search_media failed: %+v", srResp.Error)
+	}
+
+	undoP2Resp, _ := clientA.call(contracts.ActionEditorUndo, contracts.EditorHistoryPayload{
+		ProjectID: projID,
+		Origin:    domaineditor.OriginUser,
+	})
+	if !undoP2Resp.Success {
+		t.Fatalf("phase 2/3 editor:undo failed: %+v", undoP2Resp.Error)
+	}
+	_ = clientB.waitForEvent(contracts.EventEditorProjectUpdated, 5*time.Second)
+
+	delResp, _ := clientA.call(contracts.ActionEditorProjectDelete, contracts.EditorIDPayload{ProjectID: projID})
+	if !delResp.Success {
+		t.Fatalf("editor:project_delete failed: %+v", delResp.Error)
+	}
+
+	listResp, _ := clientA.call(contracts.ActionEditorProjectList, contracts.Empty{})
+	if !listResp.Success {
+		t.Fatalf("editor:project_list failed: %+v", listResp.Error)
+	}
+	var listed contracts.EditorProjectListResult
+	if err := json.Unmarshal(listResp.Data, &listed); err != nil {
+		t.Fatalf("unmarshal editor:project_list: %v", err)
+	}
+	for _, p := range listed.Projects {
+		if p.ID == projID {
+			t.Fatalf("deleted editor project %q still present in editor:project_list", projID)
 		}
 	}
 }

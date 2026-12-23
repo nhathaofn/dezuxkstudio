@@ -225,7 +225,7 @@ const AgentChatPane: React.FC<AgentChatTabProps> = ({ connectedToCore }) => {
         onScroll={onScroll}
         onPickSuggestion={pickSuggestion}
         onGoConnections={() => setActiveTab("connections")}
-        onRetry={() => void retryLast()}
+        onRetry={retryLast}
         onScrollToBottom={() => scrollToBottom(true)}
       />
       <AgentComposer

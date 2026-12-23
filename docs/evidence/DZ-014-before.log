@@ -1,0 +1,6 @@
+=== RUN   TestRedactChatMessages
+    agent_redact_test.go:84: redaction incomplete in title, metadata or approval
+--- FAIL: TestRedactChatMessages (0.22s)
+FAIL
+FAIL	app/internal/storage/sqlite	4.446s
+FAIL

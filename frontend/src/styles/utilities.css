@@ -1,13 +1,3 @@
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.card-title h2 {
-  margin: 0;
-}
-
 .card-title__icon {
   color: var(--accent);
   flex-shrink: 0;
@@ -193,4 +183,62 @@
   .animate-spin {
     animation-duration: 2.5s;
   }
+}
+
+/* Status & binary indicators */
+.status-icon--ok {
+  color: var(--status-ok-text);
+  flex-shrink: 0;
+}
+
+.status-icon--warn {
+  color: var(--status-warn-text);
+  flex-shrink: 0;
+}
+
+.status-icon--error {
+  color: var(--status-error-text);
+  flex-shrink: 0;
+}
+
+.status-icon--muted {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.text-danger {
+  color: var(--danger);
+}
+
+.connection-token-block {
+  margin-top: var(--space-3);
+}
+
+.binary-status-label--error {
+  color: var(--danger);
+}
+
+.binary-resumed-badge {
+  color: var(--accent);
+}
+
+.binary-progress-mb {
+  color: var(--text-secondary);
+}
+
+.binary-progress-pct {
+  color: var(--text-muted);
+}
+
+.binary-path-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--status-warn-text);
+}
+
+.binary-path-warning__icon {
+  flex-shrink: 0;
 }

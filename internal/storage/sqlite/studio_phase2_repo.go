@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"app/internal/config"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -27,7 +28,7 @@ const costCols = `id, project_id, episode_id, shot_id, job_id, provider_id, mode
 	capability, operation, input_units, output_units, unit, estimated_usd, actual_usd,
 	status, metadata_json, created_at`
 
-const versionCols = `id, project_id, episode_id, target_kind, target_id, version_num, media_path,
+const versionCols = `id, project_id, episode_id, target_kind, target_id, version_num, media_path, media_asset_id,
 	source_node, prompt_used, model_ref, seed, cost_usd, qc_status, is_selected,
 	metadata_json, created_at`
 
@@ -39,14 +40,14 @@ func (r *StudioRepository) defaultListLimit() int {
 	if r.cfg.DefaultListLimit > 0 {
 		return r.cfg.DefaultListLimit
 	}
-	return 200
+	return config.Default(config.ModeDesktop).Studio.DefaultListLimit
 }
 
 func (r *StudioRepository) defaultPollLeaseMs() int64 {
 	if ms := r.cfg.QueuePollLeaseMin.Milliseconds(); ms > 0 {
 		return ms
 	}
-	return 30_000
+	return config.Default(config.ModeDesktop).Studio.QueuePollLeaseMin.Milliseconds()
 }
 
 func scanJob(s rowScanner) (studio.Job, error) {
@@ -93,7 +94,7 @@ func scanMediaVersion(s rowScanner) (studio.MediaVersion, error) {
 	var seed sql.NullInt64
 	var selected int
 	if err := s.Scan(
-		&v.ID, &v.ProjectID, &v.EpisodeID, &kind, &v.TargetID, &v.VersionNum, &v.MediaPath,
+		&v.ID, &v.ProjectID, &v.EpisodeID, &kind, &v.TargetID, &v.VersionNum, &v.MediaPath, &v.MediaAssetID,
 		&v.SourceNode, &v.PromptUsed, &v.ModelRef, &seed, &v.CostUSD, &qc, &selected,
 		&v.MetadataJSON, &v.CreatedAt,
 	); err != nil {
@@ -246,6 +247,69 @@ func (r *StudioRepository) ListJobs(ctx context.Context, f studio.JobFilter) ([]
 	}
 	defer func() { _ = rows.Close() }()
 
+	return scanJobs(rows)
+}
+
+// QueueSnapshot counts the whole scope and reads bounded details from the same
+// SQLite snapshot. Intermediate polls only need counts while jobs are active.
+func (r *StudioRepository) QueueSnapshot(ctx context.Context, projectID, episodeID string, ids []string, limit int, final bool) (map[studio.JobStatus]int, []studio.Job, error) {
+	where := " FROM studio_jobs WHERE 1=1"
+	var args []any
+	if projectID != "" {
+		where += " AND project_id = ?"
+		args = append(args, projectID)
+	}
+	if episodeID != "" {
+		where += " AND episode_id = ?"
+		args = append(args, episodeID)
+	}
+	if len(ids) > 0 {
+		// One parameter avoids the SQLite variable limit on large selections.
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return nil, nil, err
+		}
+		where += " AND id IN (SELECT value FROM json_each(?))"
+		args = append(args, string(raw))
+	}
+	tx, err := r.db.read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, wrapStudioReadErr(err, "open queue snapshot")
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, "SELECT status, COUNT(*)"+where+" GROUP BY status", args...)
+	if err != nil {
+		return nil, nil, wrapStudioReadErr(err, "count studio jobs")
+	}
+	defer func() { _ = rows.Close() }()
+	counts := make(map[studio.JobStatus]int)
+	for rows.Next() {
+		var status studio.JobStatus
+		var n int
+		if err := rows.Scan(&status, &n); err != nil {
+			return nil, nil, wrapStudioReadErr(err, "scan queue counts")
+		}
+		counts[status] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, wrapStudioReadErr(err, "iterate queue counts")
+	}
+	if !final && counts[studio.JobQueued]+counts[studio.JobSubmitted]+counts[studio.JobPolling] > 0 {
+		return counts, nil, nil
+	}
+	if limit <= 0 {
+		limit = r.defaultListLimit()
+	}
+	details, err := tx.QueryContext(ctx, "SELECT "+jobCols+where+" ORDER BY created_at DESC, id ASC LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, nil, wrapStudioReadErr(err, "read queue details")
+	}
+	defer func() { _ = details.Close() }()
+	jobs, err := scanJobs(details)
+	return counts, jobs, err
+}
+
+func scanJobs(rows *sql.Rows) ([]studio.Job, error) {
 	out := []studio.Job{}
 	for rows.Next() {
 		j, err := scanJob(rows)
@@ -403,7 +467,7 @@ func (r *StudioRepository) UpdateJob(ctx context.Context, j studio.Job) (studio.
 			status = CASE WHEN status IN ('canceled', 'paused') THEN status ELSE ? END,
 			provider_job_id = ?, submit_token_json = ?, progress = ?,
 			attempts = ?, max_attempts = ?, next_poll_at = ?, output_path = ?, output_json = ?,
-			error_text = ?, estimated_usd = ?, actual_usd = ?, updated_at = ?, started_at = ?, finished_at = ?
+			error_text = ?, estimated_usd = ?, actual_usd = MAX(actual_usd, ?), updated_at = ?, started_at = ?, finished_at = ?
 		WHERE id = ?`,
 		string(j.Status), j.ProviderJobID, j.SubmitTokenJSON, j.Progress,
 		j.Attempts, j.MaxAttempts, j.NextPollAt, j.OutputPath, j.OutputJSON,
@@ -425,26 +489,35 @@ func (r *StudioRepository) TransitionJobControl(ctx context.Context, j studio.Jo
 	if err := j.ValidateWithMaxAttempts(r.cfg.QueueMaxAttempts); err != nil {
 		return studio.Job{}, err
 	}
-	j.UpdatedAt = time.Now().UnixMilli()
+	// Only update control fields. A worker may have persisted a provider
+	// submission or completed the job since the caller read its snapshot.
+	previous := j.UpdatedAt
+	j.UpdatedAt = max(time.Now().UnixMilli(), previous+1)
+	// A paused job can still receive a worker progress update. Resume only
+	// changes its status and polling schedule, retaining the worker's fields.
 	res, err := r.db.sql.ExecContext(ctx, `
-		UPDATE studio_jobs SET
-			status = ?, provider_job_id = ?, submit_token_json = ?, progress = ?,
-			attempts = ?, max_attempts = ?, next_poll_at = ?, output_path = ?, output_json = ?,
-			error_text = ?, estimated_usd = ?, actual_usd = ?, updated_at = ?, started_at = ?, finished_at = ?
-		WHERE id = ?`,
-		string(j.Status), j.ProviderJobID, j.SubmitTokenJSON, j.Progress,
-		j.Attempts, j.MaxAttempts, j.NextPollAt, j.OutputPath, j.OutputJSON,
-		j.ErrorText, j.EstimatedUSD, j.ActualUSD, j.UpdatedAt, j.StartedAt, j.FinishedAt, j.ID,
-	)
+  UPDATE studio_jobs SET status=?1, updated_at=MAX(updated_at+1,?2),
+    next_poll_at=CASE WHEN ?1='paused' THEN next_poll_at ELSE ?3 END,
+    attempts=CASE WHEN status IN ('failed','canceled') THEN ?4 ELSE attempts END,
+    error_text=CASE WHEN status IN ('failed','canceled') THEN ?5 ELSE error_text END,
+    started_at=CASE WHEN status IN ('failed','canceled') THEN ?6 ELSE started_at END,
+    finished_at=CASE WHEN status IN ('failed','canceled') THEN ?7 ELSE finished_at END
+  WHERE id=?8 AND provider_job_id=?9 AND (
+    (?1='paused' AND status IN ('queued','submitted','polling','paused') AND updated_at=?10)
+    OR (?1 IN ('queued','polling') AND (
+      status='paused' OR (status IN ('failed','canceled') AND updated_at=?10)
+    ))
+  )`, string(j.Status), j.UpdatedAt, j.NextPollAt, j.Attempts, j.ErrorText, j.StartedAt, j.FinishedAt, j.ID, j.ProviderJobID, previous)
 	if err != nil {
 		return studio.Job{}, wrapStudioWriteErr(err, "control studio job status", nil, nil)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return studio.Job{}, apperr.New(apperr.CodeNotFound, "Studio job not found").
-			WithDetails(map[string]any{"id": j.ID}).
-			WithMsg("errors.studio.job_not_found", nil)
+		if _, e := r.GetJob(ctx, j.ID); e != nil {
+			return studio.Job{}, e
+		}
+		return studio.Job{}, apperr.New(apperr.CodeConflict, "Studio job changed before control request")
 	}
-	return j, nil
+	return r.GetJob(ctx, j.ID)
 }
 
 func appendJobScopeWhere(pid, eid string) (string, []any) {
@@ -645,7 +718,12 @@ func (r *StudioRepository) RecordCost(ctx context.Context, c studio.CostLedgerEn
 	if c.CreatedAt <= 0 {
 		c.CreatedAt = time.Now().UnixMilli()
 	}
-	_, err := r.db.sql.ExecContext(ctx, `
+	tx, err := r.db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return studio.CostLedgerEntry{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO studio_cost_ledger (`+costCols+`)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		c.ID, c.ProjectID, c.EpisodeID, c.ShotID, c.JobID, c.ProviderID, c.ModelID,
@@ -654,6 +732,14 @@ func (r *StudioRepository) RecordCost(ctx context.Context, c studio.CostLedgerEn
 	)
 	if err != nil {
 		return studio.CostLedgerEntry{}, wrapStudioWriteErr(err, "record studio cost", nil, nil)
+	}
+	if c.JobID != "" && c.ActualUSD > 0 {
+		if _, err = tx.ExecContext(ctx, `UPDATE studio_jobs SET actual_usd=actual_usd+? WHERE id=? AND project_id=? AND episode_id=?`, c.ActualUSD, c.JobID, c.ProjectID, c.EpisodeID); err != nil {
+			return studio.CostLedgerEntry{}, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return studio.CostLedgerEntry{}, err
 	}
 	return c, nil
 }
@@ -728,8 +814,9 @@ func (r *StudioRepository) SummarizeCosts(ctx context.Context, projectID, episod
 	}
 
 	rows, err := r.db.read().QueryContext(ctx, `
-		SELECT capability, provider_id, estimated_usd, actual_usd
-		FROM studio_cost_ledger`+where, args...)
+		SELECT capability, provider_id, COUNT(*), SUM(estimated_usd), SUM(actual_usd),
+        SUM(CASE WHEN actual_usd=0 THEN estimated_usd ELSE actual_usd END)
+        FROM studio_cost_ledger`+where+" GROUP BY capability, provider_id", args...)
 	if err != nil {
 		return sum, wrapStudioReadErr(err, "summarize studio costs")
 	}
@@ -737,17 +824,15 @@ func (r *StudioRepository) SummarizeCosts(ctx context.Context, projectID, episod
 
 	for rows.Next() {
 		var capName, prov string
-		var est, act float64
-		if err := rows.Scan(&capName, &prov, &est, &act); err != nil {
+		var est, act, val float64
+		var count int
+		if err := rows.Scan(&capName, &prov, &count, &est, &act, &val); err != nil {
 			return sum, wrapStudioReadErr(err, "scan cost summary row")
 		}
-		sum.EntryCount++
+		sum.EntryCount += count
 		sum.EstimatedTotalUSD += est
 		sum.ActualTotalUSD += act
-		val := act
-		if val == 0 {
-			val = est
-		}
+
 		sum.ByCapability[capName] += val
 		sum.ByProvider[prov] += val
 	}
@@ -800,8 +885,8 @@ func (r *StudioRepository) CreateMediaVersion(ctx context.Context, v studio.Medi
 		}
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO studio_media_versions (`+versionCols+`)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			v.ID, v.ProjectID, v.EpisodeID, string(v.TargetKind), v.TargetID, v.VersionNum, v.MediaPath,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			v.ID, v.ProjectID, v.EpisodeID, string(v.TargetKind), v.TargetID, v.VersionNum, v.MediaPath, v.MediaAssetID,
 			v.SourceNode, v.PromptUsed, v.ModelRef, seedVal, v.CostUSD, string(v.QCStatus),
 			boolInt(v.IsSelected), v.MetadataJSON, v.CreatedAt,
 		)
@@ -895,6 +980,20 @@ func (r *StudioRepository) UpdateMediaVersionQC(ctx context.Context, id string, 
 	res, err := r.db.sql.ExecContext(ctx, `UPDATE studio_media_versions SET qc_status = ? WHERE id = ?`, string(status), strings.TrimSpace(id))
 	if err != nil {
 		return wrapStudioWriteErr(err, "update media version qc", nil, nil)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return apperr.New(apperr.CodeNotFound, "Studio media version not found").
+			WithDetails(map[string]any{"id": id}).
+			WithMsg("errors.studio.version_not_found", nil)
+	}
+	return nil
+}
+
+// UpdateMediaVersionAssetID sets media_asset_id on an existing media version row.
+func (r *StudioRepository) UpdateMediaVersionAssetID(ctx context.Context, id, mediaAssetID string) error {
+	res, err := r.db.sql.ExecContext(ctx, `UPDATE studio_media_versions SET media_asset_id = ? WHERE id = ?`, strings.TrimSpace(mediaAssetID), strings.TrimSpace(id))
+	if err != nil {
+		return wrapStudioWriteErr(err, "update media version asset id", nil, nil)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return apperr.New(apperr.CodeNotFound, "Studio media version not found").

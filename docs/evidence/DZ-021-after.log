@@ -1,0 +1,308 @@
+=== RUN   TestCompatible
+--- PASS: TestCompatible (0.00s)
+=== RUN   TestGraphRunOrderAndCycleDetection
+--- PASS: TestGraphRunOrderAndCycleDetection (0.09s)
+=== RUN   TestGraphValidationErrorsReturnCodeValidation
+--- PASS: TestGraphValidationErrorsReturnCodeValidation (0.00s)
+=== RUN   TestGraphParallelDiamondAndTiming
+--- PASS: TestGraphParallelDiamondAndTiming (0.06s)
+=== RUN   TestGraphUpstreamFailureSkipsAndCancelPropagates
+--- PASS: TestGraphUpstreamFailureSkipsAndCancelPropagates (0.03s)
+=== RUN   TestAssemblePreservesSinglePortTextArrayAndOneLevelNesting
+--- PASS: TestAssemblePreservesSinglePortTextArrayAndOneLevelNesting (0.00s)
+=== RUN   TestGraphValidationParity
+--- PASS: TestGraphValidationParity (0.00s)
+=== RUN   TestImageInputRef_UnmarshalAndMarshal
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/single_string_and_whitespace_trim
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/empty_and_whitespace_string_yields_zero_MediaRef
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/null_leaves_zero_value_without_error
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/MediaRef_object_normalizes_empty_kind_and_trims_localUrl
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/MediaRef_object_preserves_explicit_kind
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/MediaRef_object_with_blank_localUrl_stays_empty
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/invalid_JSON_types_return_error
+=== RUN   TestImageInputRef_UnmarshalAndMarshal/marshal_and_unmarshal_roundtrip_in_struct
+--- PASS: TestImageInputRef_UnmarshalAndMarshal (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/single_string_and_whitespace_trim (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/empty_and_whitespace_string_yields_zero_MediaRef (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/null_leaves_zero_value_without_error (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/MediaRef_object_normalizes_empty_kind_and_trims_localUrl (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/MediaRef_object_preserves_explicit_kind (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/MediaRef_object_with_blank_localUrl_stays_empty (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/invalid_JSON_types_return_error (0.00s)
+    --- PASS: TestImageInputRef_UnmarshalAndMarshal/marshal_and_unmarshal_roundtrip_in_struct (0.00s)
+=== RUN   TestImageInputRefs_UnmarshalJSON
+=== RUN   TestImageInputRefs_UnmarshalJSON/null_and_blank_strings
+=== RUN   TestImageInputRefs_UnmarshalJSON/single_string
+=== RUN   TestImageInputRefs_UnmarshalJSON/single_MediaRef_normalizes_empty_kind_and_trims_localUrl
+=== RUN   TestImageInputRefs_UnmarshalJSON/empty_array
+=== RUN   TestImageInputRefs_UnmarshalJSON/array_of_strings_skips_blanks
+=== RUN   TestImageInputRefs_UnmarshalJSON/array_of_MediaRefs_normalizes_empty_kind_and_skips_blank_localUrl
+=== RUN   TestImageInputRefs_UnmarshalJSON/mixed_array_of_strings,_MediaRefs,_nulls_and_blanks
+=== RUN   TestImageInputRefs_UnmarshalJSON/invalid_inputs_return_error
+--- PASS: TestImageInputRefs_UnmarshalJSON (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/null_and_blank_strings (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/single_string (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/single_MediaRef_normalizes_empty_kind_and_trims_localUrl (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/empty_array (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/array_of_strings_skips_blanks (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/array_of_MediaRefs_normalizes_empty_kind_and_skips_blank_localUrl (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/mixed_array_of_strings,_MediaRefs,_nulls_and_blanks (0.00s)
+    --- PASS: TestImageInputRefs_UnmarshalJSON/invalid_inputs_return_error (0.00s)
+=== RUN   TestResolveMediaPath
+=== RUN   TestResolveMediaPath/empty
+=== RUN   TestResolveMediaPath/whitespace_only
+=== RUN   TestResolveMediaPath/dot
+=== RUN   TestResolveMediaPath/dot_slash
+=== RUN   TestResolveMediaPath/sub_then_parent_collapses_to_dot
+=== RUN   TestResolveMediaPath/media_slash_only
+=== RUN   TestResolveMediaPath/media_bare_slash_only
+=== RUN   TestResolveMediaPath/media_dot
+=== RUN   TestResolveMediaPath/leading_slash_media_prefix
+=== RUN   TestResolveMediaPath/leading_backslash_media_prefix
+=== RUN   TestResolveMediaPath/relative_media_slash_prefix
+=== RUN   TestResolveMediaPath/relative_media_backslash_prefix
+=== RUN   TestResolveMediaPath/whitespace_around_media_prefix
+=== RUN   TestResolveMediaPath/double_slash_after_media_prefix
+=== RUN   TestResolveMediaPath/nested_media_folder_preserved
+=== RUN   TestResolveMediaPath/leading_double_dot_filename
+=== RUN   TestResolveMediaPath/leading_double_dot_filename_via_media_prefix
+=== RUN   TestResolveMediaPath/hidden_dot_filename
+=== RUN   TestResolveMediaPath/nested_leading_double_dot_filename
+=== RUN   TestResolveMediaPath/parent_cleaning_inside_mediaDir
+=== RUN   TestResolveMediaPath/dot_dot_rejected
+=== RUN   TestResolveMediaPath/parent_traversal_rejected
+=== RUN   TestResolveMediaPath/backslash_traversal_rejected
+=== RUN   TestResolveMediaPath/nested_traversal_rejected
+=== RUN   TestResolveMediaPath/media_prefix_traversal_rejected
+=== RUN   TestResolveMediaPath/relative_media_prefix_traversal_rejected
+=== RUN   TestResolveMediaPath/media_prefix_dot_dot_rejected
+=== RUN   TestResolveMediaPath/absolute_path_returned_cleaned
+=== RUN   TestResolveMediaPath/absolute_path_containing_media_segment_preserved
+=== RUN   TestResolveMediaPath/empty_mediaDir_relative_path
+=== RUN   TestResolveMediaPath/empty_mediaDir_strips_media_prefix
+=== RUN   TestResolveMediaPath/empty_mediaDir_leading_double_dot_filename
+=== RUN   TestResolveMediaPath/empty_mediaDir_rejects_empty_and_dot
+=== RUN   TestResolveMediaPath/empty_mediaDir_rejects_dot_dot
+=== RUN   TestResolveMediaPath/empty_mediaDir_rejects_traversal
+=== RUN   TestResolveMediaPath/empty_mediaDir_absolute_path
+--- PASS: TestResolveMediaPath (0.01s)
+    --- PASS: TestResolveMediaPath/empty (0.00s)
+    --- PASS: TestResolveMediaPath/whitespace_only (0.00s)
+    --- PASS: TestResolveMediaPath/dot (0.00s)
+    --- PASS: TestResolveMediaPath/dot_slash (0.00s)
+    --- PASS: TestResolveMediaPath/sub_then_parent_collapses_to_dot (0.00s)
+    --- PASS: TestResolveMediaPath/media_slash_only (0.00s)
+    --- PASS: TestResolveMediaPath/media_bare_slash_only (0.00s)
+    --- PASS: TestResolveMediaPath/media_dot (0.00s)
+    --- PASS: TestResolveMediaPath/leading_slash_media_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/leading_backslash_media_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/relative_media_slash_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/relative_media_backslash_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/whitespace_around_media_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/double_slash_after_media_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/nested_media_folder_preserved (0.00s)
+    --- PASS: TestResolveMediaPath/leading_double_dot_filename (0.00s)
+    --- PASS: TestResolveMediaPath/leading_double_dot_filename_via_media_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/hidden_dot_filename (0.00s)
+    --- PASS: TestResolveMediaPath/nested_leading_double_dot_filename (0.00s)
+    --- PASS: TestResolveMediaPath/parent_cleaning_inside_mediaDir (0.00s)
+    --- PASS: TestResolveMediaPath/dot_dot_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/parent_traversal_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/backslash_traversal_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/nested_traversal_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/media_prefix_traversal_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/relative_media_prefix_traversal_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/media_prefix_dot_dot_rejected (0.00s)
+    --- PASS: TestResolveMediaPath/absolute_path_returned_cleaned (0.00s)
+    --- PASS: TestResolveMediaPath/absolute_path_containing_media_segment_preserved (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_relative_path (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_strips_media_prefix (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_leading_double_dot_filename (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_rejects_empty_and_dot (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_rejects_dot_dot (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_rejects_traversal (0.00s)
+    --- PASS: TestResolveMediaPath/empty_mediaDir_absolute_path (0.00s)
+=== RUN   TestValidateSpecSecretRule
+--- PASS: TestValidateSpecSecretRule (0.00s)
+=== RUN   TestValidateSpecAcceptsACompleteSpec
+--- PASS: TestValidateSpecAcceptsACompleteSpec (0.00s)
+=== RUN   TestValidateSpecRejectsWhatTheAgentCannotUse
+--- PASS: TestValidateSpecRejectsWhatTheAgentCannotUse (0.00s)
+=== RUN   TestEngineSubstrateHardening
+--- PASS: TestEngineSubstrateHardening (0.18s)
+PASS
+ok  	app/internal/engine	3.421s
+=== RUN   TestProviderNodesRegisteredWhenServiceGiven
+--- PASS: TestProviderNodesRegisteredWhenServiceGiven (0.00s)
+=== RUN   TestNoProviderNodesWithoutService
+--- PASS: TestNoProviderNodesWithoutService (0.00s)
+=== RUN   TestWorkflowService_SpecsAndExecution
+--- PASS: TestWorkflowService_SpecsAndExecution (0.08s)
+=== RUN   TestWorkflowReportsProgressThroughContext
+--- PASS: TestWorkflowReportsProgressThroughContext (0.02s)
+=== RUN   TestWorkflowRegistersMediaGenNodes
+--- PASS: TestWorkflowRegistersMediaGenNodes (0.00s)
+=== RUN   TestWorkflowWiresWorkspaceTreeFunc
+--- PASS: TestWorkflowWiresWorkspaceTreeFunc (0.01s)
+=== RUN   TestWorkflowRegistersStudioNodes
+--- PASS: TestWorkflowRegistersStudioNodes (0.00s)
+=== RUN   TestWorkflowWiresStudioConfigToSpecs
+--- PASS: TestWorkflowWiresStudioConfigToSpecs (0.00s)
+=== RUN   TestWorkflowService_Templates
+--- PASS: TestWorkflowService_Templates (0.00s)
+PASS
+ok  	app/internal/service/workflow	2.944s
+=== RUN   TestSubmitVideoJobAndPollOnceAcrossRestart
+--- PASS: TestSubmitVideoJobAndPollOnceAcrossRestart (0.02s)
+=== RUN   TestImageMaskPathAndUnsupportedRejection
+--- PASS: TestImageMaskPathAndUnsupportedRejection (0.01s)
+=== RUN   TestGenerateLipSyncProtocolsAndUsage
+--- PASS: TestGenerateLipSyncProtocolsAndUsage (0.03s)
+=== RUN   TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing
+--- PASS: TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing (0.00s)
+=== RUN   TestReferenceImageWireFormats
+--- PASS: TestReferenceImageWireFormats (0.00s)
+=== RUN   TestImageGenerationAllProtocols
+=== RUN   TestImageGenerationAllProtocols/openai-t2i
+=== RUN   TestImageGenerationAllProtocols/openai-i2i
+=== RUN   TestImageGenerationAllProtocols/custom-chat-image
+=== RUN   TestImageGenerationAllProtocols/custom-openrouter-images
+=== RUN   TestImageGenerationAllProtocols/gemini-aistudio
+=== RUN   TestImageGenerationAllProtocols/gemini-vertex-imagen-cached-token
+=== RUN   TestImageGenerationAllProtocols/ark-agent-plan
+=== RUN   TestImageGenerationAllProtocols/dashscope
+=== RUN   TestImageGenerationAllProtocols/minimax
+=== RUN   TestImageGenerationAllProtocols/kling-jwt
+=== RUN   TestImageGenerationAllProtocols/vidu
+=== RUN   TestImageGenerationAllProtocols/grok
+=== RUN   TestImageGenerationAllProtocols/agnes
+--- PASS: TestImageGenerationAllProtocols (0.08s)
+    --- PASS: TestImageGenerationAllProtocols/openai-t2i (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/openai-i2i (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/custom-chat-image (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/custom-openrouter-images (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/gemini-vertex-imagen-cached-token (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/ark-agent-plan (0.00s)
+    --- PASS: TestImageGenerationAllProtocols/dashscope (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/minimax (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/kling-jwt (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/vidu (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/grok (0.01s)
+    --- PASS: TestImageGenerationAllProtocols/agnes (0.01s)
+=== RUN   TestVideoGenerationAllProtocols
+=== RUN   TestVideoGenerationAllProtocols/openai-sora
+=== RUN   TestVideoGenerationAllProtocols/gemini-aistudio
+=== RUN   TestVideoGenerationAllProtocols/gemini-vertex
+=== RUN   TestVideoGenerationAllProtocols/ark
+=== RUN   TestVideoGenerationAllProtocols/dashscope
+=== RUN   TestVideoGenerationAllProtocols/minimax-v1
+=== RUN   TestVideoGenerationAllProtocols/minimax-h3
+=== RUN   TestVideoGenerationAllProtocols/kling-i2v
+=== RUN   TestVideoGenerationAllProtocols/vidu-start-end
+=== RUN   TestVideoGenerationAllProtocols/grok
+=== RUN   TestVideoGenerationAllProtocols/agnes-video
+--- PASS: TestVideoGenerationAllProtocols (0.11s)
+    --- PASS: TestVideoGenerationAllProtocols/openai-sora (0.02s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-aistudio (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/gemini-vertex (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/ark (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/dashscope (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-v1 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/minimax-h3 (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/kling-i2v (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/vidu-start-end (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/grok (0.01s)
+    --- PASS: TestVideoGenerationAllProtocols/agnes-video (0.01s)
+=== RUN   TestVideoSaveFailure
+=== RUN   TestVideoSaveFailure/empty-data
+=== RUN   TestVideoSaveFailure/empty-file
+=== RUN   TestVideoSaveFailure/blocked
+=== RUN   TestVideoSaveFailure/cancel
+--- PASS: TestVideoSaveFailure (0.01s)
+    --- PASS: TestVideoSaveFailure/empty-data (0.00s)
+    --- PASS: TestVideoSaveFailure/empty-file (0.00s)
+    --- PASS: TestVideoSaveFailure/blocked (0.00s)
+    --- PASS: TestVideoSaveFailure/cancel (0.00s)
+=== RUN   TestTTSGenerationAndPCMToWAV
+=== RUN   TestTTSGenerationAndPCMToWAV/openai-tts-mp3
+=== RUN   TestTTSGenerationAndPCMToWAV/gemini-tts-pcm-wrapped-wav
+=== RUN   TestTTSGenerationAndPCMToWAV/dashscope-tts
+=== RUN   TestTTSGenerationAndPCMToWAV/minimax-tts-hex
+--- PASS: TestTTSGenerationAndPCMToWAV (0.03s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/openai-tts-mp3 (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/gemini-tts-pcm-wrapped-wav (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/dashscope-tts (0.01s)
+    --- PASS: TestTTSGenerationAndPCMToWAV/minimax-tts-hex (0.01s)
+=== RUN   TestSSRFMetadataBlockedAndSecurity
+--- PASS: TestSSRFMetadataBlockedAndSecurity (0.00s)
+=== RUN   TestRateLimiterCancellation
+--- PASS: TestRateLimiterCancellation (0.03s)
+=== RUN   TestVertexTokenCaching
+--- PASS: TestVertexTokenCaching (0.01s)
+=== RUN   TestNewDerivesDefaultsFromConfig
+--- PASS: TestNewDerivesDefaultsFromConfig (0.00s)
+=== RUN   TestMediaGenRedirectValidationAndHopCap
+=== RUN   TestMediaGenRedirectValidationAndHopCap/blocks_unsafe_redirect_target
+=== RUN   TestMediaGenRedirectValidationAndHopCap/enforces_10_redirect_hop_cap
+--- PASS: TestMediaGenRedirectValidationAndHopCap (0.01s)
+    --- PASS: TestMediaGenRedirectValidationAndHopCap/blocks_unsafe_redirect_target (0.00s)
+    --- PASS: TestMediaGenRedirectValidationAndHopCap/enforces_10_redirect_hop_cap (0.00s)
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status
+=== RUN   TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly
+--- PASS: TestSharedRetryHelper_503And429AndConnectionReset (0.07s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_503_Service_Unavailable_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_429_Too_Many_Requests_with_Retry-After_header (0.00s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/retries_on_connection_reset_network_error_and_succeeds (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/exhausts_retries_and_returns_final_error_or_status (0.02s)
+    --- PASS: TestSharedRetryHelper_503And429AndConnectionReset/context_cancellation_stops_retry_loop_promptly (0.02s)
+=== RUN   TestStartStagingGCAndPruneStaging
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_expired_unleased_files_are_deleted
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_unexpired_files_are_preserved
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_expired_files_WITH_active_lease_are_strictly_protected_from_deletion
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_context_cancellation_stops_the_GC_ticker_promptly_without_goroutine_leak
+=== RUN   TestStartStagingGCAndPruneStaging/confirms_active_generation_job_holds_lease_on_inputs_for_job_duration
+--- PASS: TestStartStagingGCAndPruneStaging (0.05s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_expired_unleased_files_are_deleted (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_unexpired_files_are_preserved (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_expired_files_WITH_active_lease_are_strictly_protected_from_deletion (0.00s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_context_cancellation_stops_the_GC_ticker_promptly_without_goroutine_leak (0.03s)
+    --- PASS: TestStartStagingGCAndPruneStaging/confirms_active_generation_job_holds_lease_on_inputs_for_job_duration (0.01s)
+=== RUN   TestMediaGenDynamicMediaDirAndStagingIsolation
+--- PASS: TestMediaGenDynamicMediaDirAndStagingIsolation (0.00s)
+=== RUN   TestMediaGenConcurrency
+--- PASS: TestMediaGenConcurrency (0.98s)
+=== RUN   TestStageStreamLimitsAndAssetCacheEviction
+--- PASS: TestStageStreamLimitsAndAssetCacheEviction (0.03s)
+=== RUN   TestRateLimiterGapRPMAnd429Backoff
+--- PASS: TestRateLimiterGapRPMAnd429Backoff (0.06s)
+=== RUN   TestMediaGenHardeningAuthHeadersAndGCSEscaping
+--- PASS: TestMediaGenHardeningAuthHeadersAndGCSEscaping (0.00s)
+=== RUN   TestMediaGenStageTraversalFileGuardAndStreamDownload
+--- PASS: TestMediaGenStageTraversalFileGuardAndStreamDownload (0.02s)
+=== RUN   TestLipSyncFileGuard
+--- PASS: TestLipSyncFileGuard (0.00s)
+=== RUN   TestRetryAfterDoesNotMoveRequestStart
+--- PASS: TestRetryAfterDoesNotMoveRequestStart (0.00s)
+=== RUN   TestTranscribeAudio_OpenAIAndGemini
+--- PASS: TestTranscribeAudio_OpenAIAndGemini (0.01s)
+=== RUN   TestTranscribeAudio_FileGuardAndExtensionAllowlist
+--- PASS: TestTranscribeAudio_FileGuardAndExtensionAllowlist (0.00s)
+=== RUN   TestTranscribeAudio_OpenAIWordCursorNoDuplication
+--- PASS: TestTranscribeAudio_OpenAIWordCursorNoDuplication (0.01s)
+=== RUN   TestReadReferenceImage_FileGuard
+--- PASS: TestReadReferenceImage_FileGuard (0.00s)
+=== RUN   TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON
+--- PASS: TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON (0.02s)
+=== RUN   TestGenerateTextAllProtocols
+--- PASS: TestGenerateTextAllProtocols (0.02s)
+=== RUN   TestGenerateTextRejectsMissingRequiredSchemaKeys
+--- PASS: TestGenerateTextRejectsMissingRequiredSchemaKeys (0.00s)
+=== RUN   TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout
+--- PASS: TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout (0.21s)
+PASS
+ok  	app/internal/service/mediagen	4.768s

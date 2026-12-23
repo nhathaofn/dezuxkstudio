@@ -13,8 +13,15 @@ import { ActionError, rtClient } from "../../lib/rtClient";
 import { usePreferencesStore } from "../preferences/usePreferencesStore";
 import { useNodeSpecsStore } from "../workflow/useNodeSpecs";
 import { StudioView } from "./StudioView";
-import { CreateProjectDialog, ScriptStagePanel, VideoShotsStagePanel } from "./StudioStages";
-import { TimelineWorkspace } from "./timeline/TimelineWorkspace";
+import {
+  AssetsStagePanel,
+  CreateProjectDialog,
+  ScriptStagePanel,
+  StoryboardStagePanel,
+  VideoShotsStagePanel,
+} from "./StudioStages";
+import { findStylePresetByPrompt, STUDIO_STYLE_PRESETS } from "./studioStyles";
+import { StylePresetPicker } from "./StylePresetPicker";
 import { targetVersionKey, useStudioStore } from "./useStudioStore";
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -55,7 +62,6 @@ const sampleEpisodeDetail: StudioEpisodeDetailResult = {
     script_json_path: "",
     assets_json_path: "",
     shots_json_path: "",
-    timeline_json_path: "",
     created_at: 1,
     updated_at: 2,
   },
@@ -347,57 +353,27 @@ describe("/studio feature MVP", () => {
     expect(studioHtml).toContain("Đang tạo ảnh tham chiếu tài sản (2/5)…");
     expect(studioHtml).not.toContain("raw English batch message");
     expect(studioHtml).toContain("Đồng bộ Ổ đĩa");
-    expect(studioHtml).toContain("Model TTS mặc định");
+    expect(studioHtml).not.toContain("Model TTS");
 
-    const emptyTimelineHtml = renderToStaticMarkup(
-      React.createElement(TimelineWorkspace, { detail: sampleEpisodeDetail })
-    );
-    expect(emptyTimelineHtml).not.toContain('value="1920x1080"');
-    expect(emptyTimelineHtml).toContain("Thêm Track");
-    expect(emptyTimelineHtml).toContain("Chèn Clip");
-    expect(emptyTimelineHtml).toContain("Gắn Marker");
-    expect(emptyTimelineHtml).toContain("Định dạng");
-    expect(emptyTimelineHtml).toContain("Đặt lại Timeline");
+    useStudioStore.setState({ projectSettingsTab: true });
+    const settingsHtml = renderToStaticMarkup(React.createElement(StudioView));
+    expect(settingsHtml).toContain("Cài đặt dự án");
+    expect(settingsHtml).toContain("Model TTS");
+    expect(settingsHtml).toContain("Model Kịch bản");
+    expect(settingsHtml).toContain("Người đóng (18)");
+    expect(settingsHtml).toContain("Tùy chỉnh");
+    useStudioStore.setState({ projectSettingsTab: false });
 
-    useNodeSpecsStore.setState({
-      specs: [
-        {
-          type: NodeTypes.VIDEO_CONCAT_BASIC,
-          provider: "studio",
-          label: "Video Concat",
-          description: "Concat shots",
-          inputs: [],
-          outputs: [],
-          params: [
-            {
-              name: "resolution",
-              label: "Resolution",
-              kind: "select",
-              options: ["1920x1080", "1280x720"],
-              default: "1920x1080",
-            },
-            {
-              name: "fps",
-              label: "FPS",
-              kind: "integer",
-              min: 12,
-              max: 60,
-              default: "24",
-            },
-          ],
-        },
-      ],
-    });
-    const timelineHtml = renderToStaticMarkup(
-      React.createElement(TimelineWorkspace, { detail: sampleEpisodeDetail })
-    );
-    expect(timelineHtml).toContain("Xuất NLE");
+    useStudioStore.setState({ activeStage: "export" });
+    const exportStageHtml = renderToStaticMarkup(React.createElement(StudioView));
+    expect(exportStageHtml).toContain("5. Xuất phim");
+    expect(exportStageHtml).toContain("Mở trong Video Editor");
+    useStudioStore.setState({ activeStage: "script" });
 
     // Boundary normalization + WS disconnect cleanup + reconnect resync
     useStudioStore.setState({
       saving: true,
       runningStage: "generate_videos",
-      timelineLoading: true,
       actionProgress: { percent: 50, message: "working" },
       batchProgress: {
         project_id: "proj-1",
@@ -603,27 +579,6 @@ describe("/studio feature MVP", () => {
           raw_script: id === "ep-2" ? "Episode 2 remote script" : sampleEpisodeDetail.raw_script,
         };
       }
-      if (action === Actions.STUDIO_TIMELINE_GET) {
-        return {
-          project_id: "proj-1",
-          episode_id: String(payload.id),
-          revision: 5,
-          can_undo: true,
-          can_redo: false,
-          duration_ms: 4000,
-          timeline: {
-            version: 1,
-            fps: 24,
-            width: 1920,
-            height: 1080,
-            tracks: [],
-            subtitles: [],
-            markers: [],
-          },
-          revisions: undefined,
-          updated_at: 10,
-        };
-      }
       if (action === Actions.STUDIO_VERSIONS_LIST) {
         return {
           versions: [
@@ -648,26 +603,18 @@ describe("/studio feature MVP", () => {
     await useStudioStore.getState().fetchProjects();
     expect(useStudioStore.getState().needsInitialConnectSync).toBe(false);
     expect(useStudioStore.getState().error).toBeNull();
+    expect(useStudioStore.getState().activeProjectId).toBeNull();
 
-    // 2. Switch to ep-2 on storyboard stage with cached export state -> cross-episode state resets
+    // Opening a saved project explicitly loads projectDetail & episodes
+    await useStudioStore.getState().selectProject("proj-1");
+    expect(useStudioStore.getState().activeProjectId).toBe("proj-1");
+
+    // 2. Switch to ep-2 on storyboard stage -> cross-episode state resets
     useStudioStore.setState({
-      lastRenderResult: {
-        output_path: "old.mp4",
-        duration_sec: 4,
-        episode: sampleEpisodeDetail,
-      },
-      lastNLEExport: {
-        export_path: "old.zip",
-        format: "capcut",
-        file_count: 1,
-        total_bytes: 10,
-      },
       probeMap: { "shot-1": { probe_json: "{}" } as ProbeMediaOutput },
     });
     await useStudioStore.getState().selectEpisode("ep-2");
     useStudioStore.getState().setActiveStage("storyboard");
-    expect(useStudioStore.getState().lastRenderResult).toBeNull();
-    expect(useStudioStore.getState().lastNLEExport).toBeNull();
     expect(useStudioStore.getState().probeMap).toEqual({});
 
     // 3. receiveProjectChanged (including workspace sync) preserves activeEpisodeId & activeStage
@@ -687,10 +634,9 @@ describe("/studio feature MVP", () => {
     );
     expect(scriptHtml).toContain("Episode 2 remote script");
 
-    // 5. resyncAfterReconnect refreshes Stage 5 timeline + open versionDrawerTarget, and handles deleted episode
+    // 5. resyncAfterReconnect preserves Stage 5 export tab & refreshes open versionDrawerTarget, and handles deleted episode
     useStudioStore.setState({
       activeStage: "export",
-      timelineResult: null,
       versionDrawerTarget: {
         projectId: "proj-1",
         episodeId: "ep-2",
@@ -701,8 +647,7 @@ describe("/studio feature MVP", () => {
       },
     });
     await useStudioStore.getState().resyncAfterReconnect();
-    expect(useStudioStore.getState().timelineResult?.revision).toBe(5);
-    expect(useStudioStore.getState().timelineResult?.revisions).toEqual([]);
+    expect(useStudioStore.getState().activeStage).toBe("export");
     expect(
       useStudioStore.getState().versionsByTarget[targetVersionKey("keyframe", "shot-1")]
     ).toHaveLength(1);
@@ -758,6 +703,42 @@ describe("/studio feature MVP", () => {
       if (action === Actions.STUDIO_EPISODE_GET) {
         return sampleEpisodeDetail;
       }
+      if (action === Actions.STUDIO_BATCH_PREFLIGHT) {
+        return {
+          report: "Preflight READY",
+          ready: true,
+          provider_id: "openai",
+          model_id: "tts-1",
+          capability: "tts",
+          item_count: 1,
+          unit: "call",
+          unit_price_usd: 0.02,
+          estimated_usd: 0.02,
+          estimated_sec: 4,
+          warnings: [],
+          warning_items: [],
+          blockers: [],
+          blocker_items: [],
+        };
+      }
+      if (action === Actions.STUDIO_SHOT_DUB_MUX) {
+        return {
+          path: "D:/out/dub_mux.mp4",
+          audio_path: "D:/out/dub.mp3",
+          asset_id: "asset-post-1",
+          episode: sampleEpisodeDetail,
+        };
+      }
+      if (action === Actions.STUDIO_SHOT_LIPSYNC) {
+        return {
+          path: "D:/out/lipsync.mp4",
+          asset_id: "asset-post-2",
+          episode: sampleEpisodeDetail,
+        };
+      }
+      if (action === Actions.STUDIO_VERSIONS_LIST) {
+        return { versions: [] };
+      }
       if (action === Actions.WORKFLOW_RUN_NODE) {
         const req = payload as { type: string };
         return {
@@ -796,16 +777,18 @@ describe("/studio feature MVP", () => {
         duckOriginal: true,
         originalVolume: 0.25,
       })
-    ).toBe(true);
+    ).toBe(false);
+    expect(useStudioStore.getState().pendingPreflight?.mode).toBe("dub_mux");
+    expect(await useStudioStore.getState().confirmPreflight()).toBe(true);
     expect(reqSpy).toHaveBeenCalledWith(
-      Actions.WORKFLOW_RUN_NODE,
+      Actions.STUDIO_SHOT_DUB_MUX,
       expect.objectContaining({
-        type: NodeTypes.TTS_DUB_MUX,
-        input: expect.objectContaining({
-          overflow_mode: "speed_up",
-          duck_original: true,
-          original_volume: 0.25,
-        }),
+        episode_id: shot.episode_id,
+        shot_id: shot.id,
+        overflow_mode: "speed_up",
+        duck_original: true,
+        original_volume: 0.25,
+        approved: true,
       }),
       expect.any(Object)
     );
@@ -816,15 +799,17 @@ describe("/studio feature MVP", () => {
         modelRef: "kling/lipsync",
         faceIndex: 1,
       })
-    ).toBe(true);
+    ).toBe(false);
+    expect(useStudioStore.getState().pendingPreflight?.mode).toBe("lipsync");
+    expect(await useStudioStore.getState().confirmPreflight()).toBe(true);
     expect(reqSpy).toHaveBeenCalledWith(
-      Actions.WORKFLOW_RUN_NODE,
+      Actions.STUDIO_SHOT_LIPSYNC,
       expect.objectContaining({
-        type: NodeTypes.LIPSYNC_GENERATE,
-        input: expect.objectContaining({
-          model_ref: "kling/lipsync",
-          face_index: 1,
-        }),
+        episode_id: shot.episode_id,
+        shot_id: shot.id,
+        model_ref: "kling/lipsync",
+        face_index: 1,
+        approved: true,
       }),
       expect.any(Object)
     );
@@ -838,5 +823,239 @@ describe("/studio feature MVP", () => {
     );
     expect(videoHtml).toContain("Dub &amp; Mux");
     expect(videoHtml).toContain("Lip-Sync");
+  });
+
+  it("renders Projects Lobby without auto-opening, hides model bars from stages, supports ArcReel style presets, stacked Script, and Master-Detail Reference Assets", () => {
+    usePreferencesStore.setState({ prefs: { theme: "light", language: "vi" } });
+    useStudioStore.setState({
+      projects: [sampleProject],
+      activeProjectId: null,
+      activeEpisodeId: null,
+      projectDetail: null,
+      episodeDetail: null,
+      projectSettingsTab: false,
+      loadingProjects: false,
+    });
+
+    const lobbyHtml = renderToStaticMarkup(React.createElement(StudioView));
+    expect(lobbyHtml).toContain("Dự án phim");
+    expect(lobbyHtml).toContain("Neon Courier");
+    expect(lobbyHtml).toContain("Mở dự án");
+    expect(lobbyHtml).not.toContain("studio-stepper");
+
+    // Stage views never render model override selectors inline
+    useStudioStore.setState({
+      activeProjectId: sampleProject.id,
+      activeEpisodeId: sampleEpisodeDetail.episode.id,
+      projectDetail: {
+        project: sampleProject,
+        episodes: [sampleEpisodeDetail.episode],
+        assets: sampleEpisodeDetail.assets,
+        active_episode: sampleEpisodeDetail,
+      },
+      episodeDetail: sampleEpisodeDetail,
+    });
+
+    for (const stage of ["script", "assets", "storyboard", "video"] as const) {
+      useStudioStore.getState().setActiveStage(stage);
+      const stageHtml = renderToStaticMarkup(React.createElement(StudioView));
+      expect(stageHtml).not.toContain("studio-model-bar");
+      expect(stageHtml).not.toContain("mediagen-model-");
+      expect(stageHtml).not.toContain('aria-label="Cài đặt dự án"');
+      expect(stageHtml).toContain("Xóa dự án");
+    }
+
+    // Stacked Script layout + updated Reference Assets button copy
+    useStudioStore.getState().setActiveStage("script");
+    const scriptHtml = renderToStaticMarkup(
+      React.createElement(ScriptStagePanel, {
+        detail: {
+          ...sampleEpisodeDetail,
+          normalized_script: {
+            title: "Neon Courier",
+            genre: "drama",
+            aspect_ratio: "16:9",
+            logline: "A midnight delivery.",
+            characters: ["@Minh"],
+            scenes: [
+              {
+                code: "S01",
+                title: "Rainy Street",
+                beats: [
+                  {
+                    code: "B01",
+                    description: "Courier steps inside.",
+                    duration_sec: 4,
+                    asset_tags: ["@Minh"],
+                    dialogues: [],
+                    narrations: [],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        modelOverride: "",
+      })
+    );
+    expect(scriptHtml).toContain("studio-textarea--script");
+    expect(scriptHtml).toContain("Sang bước Tham chiếu");
+
+    const pickerHtml = renderToStaticMarkup(
+      React.createElement(StylePresetPicker, {
+        stylePrompt: "",
+        onChangeStylePrompt: () => {},
+      })
+    );
+    expect(pickerHtml).toContain("Cổ trang Tiên hiệp");
+    expect(pickerHtml).toContain("Phim truyền hình cao cấp");
+
+    // Reference Assets (VI & EN) uses Master-Detail split layout and zero Asset Bible copy
+    const viAssetsHtml = renderToStaticMarkup(
+      React.createElement(AssetsStagePanel, {
+        detail: sampleEpisodeDetail,
+        textModel: "",
+        imageModel: "",
+      })
+    );
+    expect(viAssetsHtml).toContain("Tài sản tham chiếu");
+    expect(viAssetsHtml).toContain("Thêm tham chiếu");
+    expect(viAssetsHtml).toContain("Tham chiếu (1)");
+    expect(viAssetsHtml).toContain("studio-split-view--assets");
+    expect(viAssetsHtml).toContain("studio-ref-card");
+    expect(viAssetsHtml).not.toContain("Asset Bible");
+
+    usePreferencesStore.setState({ prefs: { theme: "light", language: "en" } });
+    const enAssetsHtml = renderToStaticMarkup(
+      React.createElement(AssetsStagePanel, {
+        detail: sampleEpisodeDetail,
+        textModel: "",
+        imageModel: "",
+      })
+    );
+    expect(enAssetsHtml).toContain("Reference Assets");
+    expect(enAssetsHtml).toContain("Add Reference");
+    expect(enAssetsHtml).toContain("References (1)");
+    expect(enAssetsHtml).not.toContain("Asset Bible");
+
+    // Style presets match 36 templates, contain English-only prompts (zero CJK), and resolve by prompt
+    expect(STUDIO_STYLE_PRESETS.length).toBe(36);
+    for (const preset of STUDIO_STYLE_PRESETS) {
+      expect(preset.prompt.trim().length).toBeGreaterThan(10);
+      expect(preset.prompt).not.toMatch(/[\u4e00-\u9fff]/);
+    }
+    const xianxia = findStylePresetByPrompt(
+      "Prestige live-action Xianxia fantasy drama style, luminous soft beauty filter, natural detailed skin texture, sculpted ethereal rim lighting, ultra-crisp HD cinematography"
+    );
+    expect(xianxia?.id).toBe("live_ancient_xianxia");
+
+    // closeProject clears open workspace cleanly back to Lobby
+    useStudioStore.getState().closeProject();
+    expect(useStudioStore.getState().activeProjectId).toBeNull();
+    expect(useStudioStore.getState().projectDetail).toBeNull();
+    expect(useStudioStore.getState().episodeDetail).toBeNull();
+  });
+
+  it("renders Storyboard seed & dialogues[], blocks dual-speech Save, summarizes dialogues on VideoShotsStagePanel, and debounces silent episode refresh", async () => {
+    const conflictDetail: StudioEpisodeDetailResult = {
+      ...sampleEpisodeDetail,
+      shots: [
+        {
+          ...sampleEpisodeDetail.shots[0],
+          seed: 42,
+          narration_text: "Voiceover text",
+          dialogues: [{ speaker: "@Minh", line: "Xin chào!", emotion: "warm" }],
+        },
+      ],
+    };
+
+    useStudioStore.setState({
+      activeProjectId: conflictDetail.project.id,
+      activeEpisodeId: conflictDetail.episode.id,
+      projectDetail: {
+        project: conflictDetail.project,
+        episodes: [conflictDetail.episode],
+        assets: conflictDetail.assets,
+        active_episode: conflictDetail,
+      },
+      episodeDetail: conflictDetail,
+    });
+
+    const sbHtml = renderToStaticMarkup(
+      React.createElement(StoryboardStagePanel, {
+        detail: conflictDetail,
+        textModel: "",
+        imageModel: "",
+      })
+    );
+    expect(sbHtml).toContain('value="42"');
+    expect(sbHtml).toContain('value="@Minh"');
+    expect(sbHtml).toContain('value="Xin chào!"');
+    expect(sbHtml).toContain('role="alert"');
+    // Save button must be disabled when both dialogues and narration_text are non-empty
+    expect(sbHtml).toMatch(/disabled=""[^>]*>.*?(?:Save|Lưu)/);
+    // Delete Shot icon button renders inside shot card header beside arrow buttons
+    expect(sbHtml).toMatch(/aria-label="(?:Delete|Xóa)"/);
+
+    const vsHtml = renderToStaticMarkup(
+      React.createElement(VideoShotsStagePanel, {
+        detail: conflictDetail,
+        videoModel: "",
+        ttsModel: "",
+      })
+    );
+    expect(vsHtml).toContain("@Minh:");
+    expect(vsHtml).toContain("Xin chào!");
+
+    // Silent selectEpisode uses refreshingEpisode without setting loadingEpisode (avoids skeleton flicker)
+    let resolveFetch!: (val: unknown) => void;
+    const reqSpy = vi.spyOn(rtClient, "request").mockImplementation((async (action: string) => {
+      if (action === Actions.STUDIO_EPISODE_GET) {
+        return new Promise((res) => {
+          resolveFetch = res;
+        });
+      }
+      return {};
+    }) as typeof rtClient.request);
+
+    const silentPromise = useStudioStore
+      .getState()
+      .selectEpisode(conflictDetail.episode.id, { silent: true });
+    expect(useStudioStore.getState().refreshingEpisode).toBe(true);
+    expect(useStudioStore.getState().loadingEpisode).toBe(false);
+    expect(useStudioStore.getState().episodeDetail?.episode.id).toBe(conflictDetail.episode.id);
+    resolveFetch(conflictDetail);
+    await silentPromise;
+    expect(useStudioStore.getState().refreshingEpisode).toBe(false);
+
+    // Debounced receiveEpisodeUpdated coalesces bursts into 1 silent STUDIO_EPISODE_GET
+    reqSpy.mockClear();
+    reqSpy.mockResolvedValue(conflictDetail as never);
+    vi.useFakeTimers();
+    try {
+      useStudioStore.getState().receiveEpisodeUpdated({
+        project_id: conflictDetail.project.id,
+        episode_id: conflictDetail.episode.id,
+        stage: "storyboard",
+        reason: "keyframes_ready",
+      });
+      useStudioStore.getState().receiveEpisodeUpdated({
+        project_id: conflictDetail.project.id,
+        episode_id: conflictDetail.episode.id,
+        stage: "video",
+        reason: "videos_ready",
+      });
+      expect(reqSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(400);
+      const episodeGetCalls = reqSpy.mock.calls.filter(
+        ([action]) => action === Actions.STUDIO_EPISODE_GET
+      );
+      expect(episodeGetCalls).toHaveLength(1);
+      expect(episodeGetCalls[0]?.[1]).toEqual({
+        id: conflictDetail.episode.id,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

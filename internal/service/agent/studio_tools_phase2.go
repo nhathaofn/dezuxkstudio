@@ -14,12 +14,16 @@ import (
 )
 
 type studioQueueEnqueueToolInput struct {
-	EpisodeID string   `json:"episode_id" jsonschema:"Studio episode ID"`
-	Stage     string   `json:"stage" jsonschema:"generate_assets|generate_keyframes|generate_videos|generate_tts|lipsync"`
-	AssetIDs  []string `json:"asset_ids,omitempty" jsonschema:"Optional asset IDs filter"`
-	ShotIDs   []string `json:"shot_ids,omitempty" jsonschema:"Optional shot IDs filter"`
-	Model     string   `json:"model,omitempty" jsonschema:"Optional provider/model override"`
-	Force     bool     `json:"force,omitempty" jsonschema:"Re-enqueue even if target already has output"`
+	EpisodeID    string   `json:"episode_id" jsonschema:"Studio episode ID"`
+	Stage        string   `json:"stage" jsonschema:"generate_assets|generate_keyframes|generate_videos|generate_tts|lipsync|tts_dub_mux|video_watermark_remove|mask_edit|grid_split|extract_frames|qc_review"`
+	AssetIDs     []string `json:"asset_ids,omitempty" jsonschema:"Optional asset IDs filter"`
+	ShotIDs      []string `json:"shot_ids,omitempty" jsonschema:"Optional shot IDs filter"`
+	Model        string   `json:"model,omitempty" jsonschema:"Optional provider/model override"`
+	Resolution   string   `json:"resolution,omitempty" jsonschema:"Optional resolution override e.g. 720p|1080p|1K|2K"`
+	Prompt       string   `json:"prompt,omitempty" jsonschema:"Optional prompt override (required for mask_edit if shot has no prompt)"`
+	MaskPath     string   `json:"mask_path,omitempty" jsonschema:"Trusted local mask PNG path (required for mask_edit stage)"`
+	TargetShotID string   `json:"target_shot_id,omitempty" jsonschema:"Optional destination shot ID when queueing single-shot extract_frames"`
+	Force        bool     `json:"force,omitempty" jsonschema:"Re-enqueue even if target already has output"`
 }
 
 type studioQueueListToolInput struct {
@@ -68,7 +72,7 @@ type studioQCReviewToolInput struct {
 type studioBatchPreflightToolInput struct {
 	ProjectID    string  `json:"project_id" jsonschema:"Studio project ID"`
 	EpisodeID    string  `json:"episode_id,omitempty" jsonschema:"Optional episode ID"`
-	Stage        string  `json:"stage" jsonschema:"generate_assets|generate_keyframes|generate_videos|generate_tts|lipsync"`
+	Stage        string  `json:"stage" jsonschema:"generate_assets|generate_keyframes|generate_videos|generate_tts|lipsync|tts_dub_mux|video_watermark_remove|mask_edit|grid_split|extract_frames|qc_review"`
 	Model        string  `json:"model,omitempty" jsonschema:"Optional provider/model override"`
 	ItemCount    int     `json:"item_count,omitempty" jsonschema:"Optional explicit item count"`
 	UnitsPerItem float64 `json:"units_per_item,omitempty" jsonschema:"Optional units per item override (e.g. seconds per clip or 1k chars)"`
@@ -168,12 +172,16 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 				return mcpError("studio phase 2 queue is unavailable")
 			}
 			p := contracts.StudioQueueEnqueuePayload{
-				EpisodeID: strings.TrimSpace(in.EpisodeID),
-				Stage:     strings.TrimSpace(in.Stage),
-				AssetIDs:  in.AssetIDs,
-				ShotIDs:   in.ShotIDs,
-				Model:     strings.TrimSpace(in.Model),
-				Force:     in.Force,
+				EpisodeID:    strings.TrimSpace(in.EpisodeID),
+				Stage:        strings.TrimSpace(in.Stage),
+				AssetIDs:     in.AssetIDs,
+				ShotIDs:      in.ShotIDs,
+				Model:        strings.TrimSpace(in.Model),
+				Resolution:   strings.TrimSpace(in.Resolution),
+				Prompt:       strings.TrimSpace(in.Prompt),
+				MaskPath:     strings.TrimSpace(in.MaskPath),
+				TargetShotID: strings.TrimSpace(in.TargetShotID),
+				Force:        in.Force,
 			}
 			if err := p.Validate(); err != nil {
 				return mcpError(err.Error())
@@ -189,6 +197,9 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 				AssetIDs:  p.AssetIDs,
 				ShotIDs:   p.ShotIDs,
 			})
+			if p.MaskPath != "" {
+				prep.Files = append(prep.Files, p.MaskPath)
+			}
 			if epDetail.Project.AutoApproveBatches && allFileTargetsTrusted(s.policy, prep) {
 				p.Approved = true
 				res, qerr := p2.EnqueueBatch(guardedCtx, p)
@@ -260,15 +271,10 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 						hasProj = true
 					}
 				} else if p.JobID != "" {
-					if jobs, err := p2.ListJobs(guardedCtx, contracts.StudioQueueListPayload{}); err == nil {
-						for _, j := range jobs.Jobs {
-							if j.ID == p.JobID && j.ProjectID != "" {
-								if pd, perr := s.studio.GetProject(guardedCtx, j.ProjectID); perr == nil {
-									proj = pd.Project
-									hasProj = true
-								}
-								break
-							}
+					if j, err := p2.GetJob(guardedCtx, p.JobID); err == nil && j.ProjectID != "" {
+						if pd, perr := s.studio.GetProject(guardedCtx, j.ProjectID); perr == nil {
+							proj = pd.Project
+							hasProj = true
 						}
 					}
 				}

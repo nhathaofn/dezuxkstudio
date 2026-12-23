@@ -55,6 +55,7 @@ func desktopOriginHostPort(cfg *config.Config) string {
 func contentSecurityPolicy(cfg *config.Config) string {
 	connect := []string{"'self'"}
 	script := []string{"'self'"}
+	style := []string{"'self'"}
 	mediaOrigins := []string{}
 
 	switch cfg.Mode {
@@ -75,9 +76,10 @@ func contentSecurityPolicy(cfg *config.Config) string {
 		mediaOrigins = append(mediaOrigins, "http://"+hp)
 	}
 	if buildinfo.IsDev() {
-		// Vite dev server: HMR socket and the inline React-refresh preamble.
+		// Vite dev server: HMR socket, inline React-refresh preamble, and <style> CSS injection.
 		connect = append(connect, "ws://localhost:*", "http://localhost:*")
 		script = append(script, "'unsafe-inline'")
+		style = append(style, "'unsafe-inline'")
 	}
 
 	imgSrc := []string{"'self'", "data:", "blob:"}
@@ -89,7 +91,7 @@ func contentSecurityPolicy(cfg *config.Config) string {
 	directives := []string{
 		"default-src 'self'",
 		"script-src " + strings.Join(script, " "),
-		"style-src 'self'",
+		"style-src " + strings.Join(style, " "),
 		"style-src-attr 'unsafe-inline'",
 		"img-src " + strings.Join(imgSrc, " "),
 		"media-src " + strings.Join(mediaSrc, " "),

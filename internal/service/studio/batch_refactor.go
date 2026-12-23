@@ -83,6 +83,10 @@ func (s *Service) BatchUpsertShots(ctx context.Context, p contracts.StudioShotsB
 		if item.DurationSec != nil {
 			cur.DurationSec = *item.DurationSec
 		}
+		if item.Seed != nil {
+			v := *item.Seed
+			cur.Seed = &v
+		}
 		if item.ImagePrompt != nil {
 			cur.ImagePrompt = *item.ImagePrompt
 		}
@@ -136,6 +140,9 @@ func (s *Service) BatchUpsertShots(ctx context.Context, p contracts.StudioShotsB
 				}
 			}
 			cur := applyItem(base, item, idx+1)
+			if err := domainstudio.ValidateShotSpeechExclusive(cur.NarrationText, cur.Dialogues); err != nil {
+				return contracts.StudioShotListResult{}, err
+			}
 			if err := cur.ValidateWithLimits(s.cfg.MaxShotDurationSec, s.cfg.DefaultShotDurationSec); err != nil {
 				return contracts.StudioShotListResult{}, err
 			}
@@ -162,6 +169,9 @@ func (s *Service) BatchUpsertShots(ctx context.Context, p contracts.StudioShotsB
 				nextSeq = base.Seq
 			}
 			cur := applyItem(base, item, nextSeq)
+			if err := domainstudio.ValidateShotSpeechExclusive(cur.NarrationText, cur.Dialogues); err != nil {
+				return contracts.StudioShotListResult{}, err
+			}
 			if err := cur.ValidateWithLimits(s.cfg.MaxShotDurationSec, s.cfg.DefaultShotDurationSec); err != nil {
 				return contracts.StudioShotListResult{}, err
 			}
@@ -365,6 +375,7 @@ func (s *Service) cascadeAssetTagRefactor(
 		}
 
 		scriptChanged, modShotIDs := domainstudio.RewriteAssetTagReferences(oldTag, newTag, oldSpeaker, newSpeaker, normScript, shots)
+
 		if !scriptChanged && len(modShotIDs) == 0 {
 			continue
 		}

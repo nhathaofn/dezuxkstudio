@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"app/internal/buildinfo"
 	"app/internal/config"
 )
 
@@ -16,8 +17,17 @@ func TestContentSecurityPolicyAndMiddleware(t *testing.T) {
 	cfg.Server.Port = 8080
 
 	csp := contentSecurityPolicy(cfg)
-	if !strings.Contains(csp, "style-src 'self'; style-src-attr 'unsafe-inline'") {
-		t.Fatalf("expected hardened style-src CSP in desktop mode, got: %s", csp)
+	if buildinfo.IsDev() {
+		if !strings.Contains(csp, "style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'") {
+			t.Fatalf("expected dev style-src CSP in desktop mode, got: %s", csp)
+		}
+	} else {
+		if !strings.Contains(csp, "style-src 'self'; style-src-attr 'unsafe-inline'") {
+			t.Fatalf("expected hardened style-src CSP in desktop mode, got: %s", csp)
+		}
+		if strings.Contains(csp, "style-src 'self' 'unsafe-inline'") {
+			t.Fatalf("expected hardened style-src CSP not to allow unsafe-inline in prod desktop mode, got: %s", csp)
+		}
 	}
 	if !strings.Contains(csp, "ws://127.0.0.1:8080") || !strings.Contains(csp, "http://127.0.0.1:8080") {
 		t.Fatalf("expected tightly pinned loopback port in CSP, got: %s", csp)

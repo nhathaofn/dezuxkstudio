@@ -90,7 +90,6 @@ function makeEpisodeDetail(autoApprove = false): StudioEpisodeDetailResult {
       script_json_path: "D:/studio/ep01/script.json",
       assets_json_path: "D:/studio/ep01/assets.json",
       shots_json_path: "D:/studio/ep01/shots.json",
-      timeline_json_path: "D:/studio/ep01/timeline.json",
       created_at: 1000,
       updated_at: 1000,
     },
@@ -421,7 +420,12 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
         case Actions.STUDIO_VERSIONS_LIST:
           return { versions: [version1], latest_qc: qcReport };
         case Actions.STUDIO_VERSION_SELECT:
-          return { version: { ...version1, is_selected: true }, episode: makeEpisodeDetail(false) };
+          return {
+            version: { ...version1, is_selected: true, media_asset_id: "lib-v1" },
+            episode: makeEpisodeDetail(false),
+          };
+        case Actions.STUDIO_BATCH_PREFLIGHT:
+          return samplePreflight;
         case Actions.STUDIO_GRID_SPLIT:
           return {
             panels: [
@@ -488,15 +492,30 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
     await store.controlQueue({ action: "pause", job_id: "job-1" });
     expect(useStudioStore.getState().jobs[0].status).toBe("paused");
 
-    // Versions + Select + QC
+    // Versions + Select (including versionDrawerTarget sync) + QC
+    useStudioStore.setState({
+      versionDrawerTarget: {
+        projectId: "proj-p2",
+        episodeId: "ep-1",
+        targetKind: "keyframe",
+        targetId: "shot-1",
+        label: "Shot 1",
+        mediaPath: "D:/studio/kf/old.png",
+        mediaAssetId: "old-asset",
+      },
+    });
     await store.fetchVersions("keyframe", "shot-1");
     expect(
       useStudioStore.getState().versionsByTarget[targetVersionKey("keyframe", "shot-1")]
     ).toHaveLength(1);
     await store.selectVersion("ver-1");
     expect(spy).toHaveBeenCalledWith(Actions.STUDIO_VERSION_SELECT, { version_id: "ver-1" });
+    expect(useStudioStore.getState().versionDrawerTarget?.mediaAssetId).toBe("lib-v1");
+    expect(useStudioStore.getState().versionDrawerTarget?.mediaPath).toBe(
+      "D:/studio/kf/shot1_v1.png"
+    );
 
-    // Grid split + Mask edit
+    // Grid split + Mask edit (preflight gate when auto_approve_batches is false)
     const splitOk = await store.splitGrid({
       project_id: "proj-p2",
       episode_id: "ep-1",
@@ -511,7 +530,7 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
       useStudioStore.getState().versionsByTarget[targetVersionKey("keyframe", "shot-1")]
     ).toHaveLength(2);
 
-    const maskOk = await store.applyMaskEdit({
+    const maskQueued = await store.applyMaskEdit({
       project_id: "proj-p2",
       episode_id: "ep-1",
       target_kind: "keyframe",
@@ -520,7 +539,19 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
       mask_data_base64: "data:image/png;base64,ABC",
       prompt: "silver visor",
     });
-    expect(maskOk).toBe(true);
+    expect(maskQueued).toBe(false);
+    expect(useStudioStore.getState().pendingPreflight?.mode).toBe("mask_edit");
+    expect(await useStudioStore.getState().confirmPreflight()).toBe(true);
+    expect(spy).toHaveBeenCalledWith(
+      Actions.STUDIO_MASK_EDIT,
+      expect.objectContaining({
+        episode_id: "ep-1",
+        target_id: "shot-1",
+        prompt: "silver visor",
+        approved: true,
+      }),
+      expect.any(Object)
+    );
     expect(useStudioStore.getState().maskModalTarget).toBeNull();
 
     // Extract Last Frame -> Next Keyframe
@@ -619,34 +650,34 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
     useStudioStore.setState({ activeStage: "video" });
     const videoHtml = renderToStaticMarkup(React.createElement(StudioView));
     expect(videoHtml).toContain("Queue &amp; Cost");
-    expect(videoHtml).toContain("Pending Studio Approvals");
+    expect(videoHtml).toContain("Pending Approvals");
     expect(videoHtml).toContain("Queue 2 shots (~$0.72)");
-    expect(videoHtml).toContain("Last Frame → Next Keyframe");
+    expect(videoHtml).toContain("Last Frame → Keyframe");
     expect(videoHtml).toContain("Queue Lip-Sync");
 
-    // Assets stage renders Character Voice Binding + Split Grid + Mask Edit
+    // Assets stage renders Character Voice + Split Grid + Mask Edit
     useStudioStore.setState({ activeStage: "assets" });
     const assetsHtml = renderToStaticMarkup(React.createElement(StudioView));
-    expect(assetsHtml).toContain("Character Voice Binding");
+    expect(assetsHtml).toContain("Character Voice");
     expect(assetsHtml).toContain("alloy");
     expect(assetsHtml).toContain("Split Grid");
     expect(assetsHtml).toContain("Mask Edit");
 
     // Standalone modal renders
     const queueHtml = renderToStaticMarkup(React.createElement(StudioQueueCostDrawer));
-    expect(queueHtml).toContain("Durable Queue &amp; Cost Ledger");
+    expect(queueHtml).toContain("Queue &amp; Cost");
     expect(queueHtml).toContain("Approve Video Batch");
     expect(queueHtml).toContain("Actual Spend");
 
     const preflightHtml = renderToStaticMarkup(React.createElement(StudioPreflightDialog));
-    expect(preflightHtml).toContain("Preflight &amp; Batch Approval Gate");
+    expect(preflightHtml).toContain("Batch Preflight");
     expect(preflightHtml).toContain("$0.7200");
 
     const verHtml = renderToStaticMarkup(React.createElement(StudioVersionDrawer));
-    expect(verHtml).toContain("Versions &amp; Visual QC");
+    expect(verHtml).toContain("Versions &amp; QC");
 
     const gridHtml = renderToStaticMarkup(React.createElement(StudioGridSplitterModal));
-    expect(gridHtml).toContain("Interactive Grid Splitter");
+    expect(gridHtml).toContain("Grid Splitter");
     expect(gridHtml).not.toContain('max="8"');
 
     // Also verifies grid splitter reads max bounds dynamically from workflow node spec
@@ -686,7 +717,7 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
     expect(customSpecGridHtml).toContain('max="12"');
 
     const maskHtml = renderToStaticMarkup(React.createElement(StudioMaskEditorModal));
-    expect(maskHtml).toContain("Mask &amp; Inpaint Editor");
+    expect(maskHtml).toContain("Mask Editor");
     expect(maskHtml).toContain("cybernetic helmet");
 
     // Server MsgKey/MsgParams i18n translation in Preflight warnings and QC issues
@@ -902,7 +933,7 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
     expect(blockerHtml).not.toContain("No active video provider");
   });
 
-  it("fails closed when runBatchPreflight fails and rejects stale receiveTimelineChanged revisions", async () => {
+  it("fails closed when runBatchPreflight fails", async () => {
     const detail = makeEpisodeDetail(false);
     useStudioStore.setState({
       activeProjectId: detail.project.id,
@@ -926,48 +957,85 @@ describe("Studio Phase 2 ArcReel helpers, store & modals", () => {
       expect(action).not.toBe(Actions.STUDIO_EPISODE_RUN_STAGE);
       expect(action).not.toBe(Actions.STUDIO_QUEUE_ENQUEUE);
     }
+  });
 
-    // Stale revision guard in receiveTimelineChanged
+  it("renders Version Drawer previews & fallback QC enablement, Queue stage selector, and enqueueNotice banner", async () => {
+    const detail = makeEpisodeDetail(true);
     useStudioStore.setState({
-      timelineResult: {
-        project_id: detail.project.id,
-        episode_id: detail.episode.id,
-        revision: 5,
-        can_undo: true,
-        can_redo: false,
-        duration_ms: 4000,
-        timeline: {
-          version: 1,
-          fps: 24,
-          width: 1280,
-          height: 720,
-          tracks: [],
-          subtitles: [],
-          markers: [],
-        },
-        revisions: [],
-        updated_at: 2000,
+      activeProjectId: detail.project.id,
+      activeEpisodeId: detail.episode.id,
+      projectDetail: { project: detail.project, episodes: [detail.episode], assets: detail.assets },
+      episodeDetail: detail,
+      versionDrawerTarget: {
+        projectId: detail.project.id,
+        episodeId: detail.episode.id,
+        targetKind: "keyframe",
+        targetId: "shot-1",
+        label: "Shot 1",
+        mediaPath: "D:/studio/kf/shot1.png",
+        mediaAssetId: "lib-kf-1",
       },
-    });
-    useStudioStore.getState().receiveTimelineChanged({
-      project_id: detail.project.id,
-      episode_id: detail.episode.id,
-      revision: 3,
-      can_undo: false,
-      can_redo: false,
-      duration_ms: 1000,
-      actor: "user",
-      summary: "stale",
-      timeline: {
-        version: 1,
-        fps: 24,
-        width: 1280,
-        height: 720,
-        tracks: [],
-        subtitles: [],
-        markers: [],
+      versionsByTarget: {
+        [targetVersionKey("keyframe", "shot-1")]: [
+          {
+            id: "ver-preview",
+            project_id: detail.project.id,
+            episode_id: detail.episode.id,
+            target_kind: "keyframe",
+            target_id: "shot-1",
+            version_num: 2,
+            media_path: "D:/studio/kf/shot1_v2.png",
+            media_asset_id: "lib-v2",
+            source_node: "tool.mask_edit",
+            cost_usd: 0.03,
+            qc_status: "pending",
+            is_selected: true,
+            created_at: 1010,
+          },
+        ],
       },
+      queueDrawerOpen: true,
     });
-    expect(useStudioStore.getState().timelineResult?.revision).toBe(5);
+
+    const versionHtml = renderToStaticMarkup(React.createElement(StudioVersionDrawer));
+    expect(versionHtml).toContain("studio-media-frame");
+    expect(versionHtml).not.toMatch(/disabled=""[^>]*>.*?Run QC/);
+
+    // QC remains enabled via versionDrawerTarget.mediaPath even with empty version history
+    useStudioStore.setState({
+      versionsByTarget: { [targetVersionKey("keyframe", "shot-1")]: [] },
+    });
+    const fallbackQcHtml = renderToStaticMarkup(React.createElement(StudioVersionDrawer));
+    expect(fallbackQcHtml).not.toMatch(/disabled=""[^>]*>.*?Run QC/);
+
+    const queueHtml = renderToStaticMarkup(React.createElement(StudioQueueCostDrawer));
+    expect(queueHtml).toContain('value="generate_assets"');
+    expect(queueHtml).toContain('value="generate_keyframes"');
+    expect(queueHtml).toContain('value="generate_videos"');
+    expect(queueHtml).toContain('value="generate_tts"');
+    expect(queueHtml).toContain('value="lipsync"');
+    expect(queueHtml).toContain('value="tts_dub_mux"');
+
+    // enqueueBatch sets enqueueNotice when jobs are returned, and StudioView renders "Open Queue"
+    vi.spyOn(rtClient, "request").mockImplementation((async (action: string) => {
+      if (action === Actions.STUDIO_BATCH_PREFLIGHT) return samplePreflight;
+      if (action === Actions.STUDIO_QUEUE_ENQUEUE) {
+        return {
+          summary: "Enqueued 2 generate_keyframes jobs",
+          jobs: [sampleJob],
+        };
+      }
+      return {};
+    }) as typeof rtClient.request);
+
+    expect(await useStudioStore.getState().enqueueBatch({ stage: "generate_keyframes" })).toBe(
+      true
+    );
+    expect(useStudioStore.getState().enqueueNotice).toContain("Enqueued 2 generate_keyframes jobs");
+
+    useStudioStore.setState({ queueDrawerOpen: false });
+    const studioHtml = renderToStaticMarkup(React.createElement(StudioView));
+    expect(studioHtml).toContain("Enqueued 2 generate_keyframes jobs");
+    expect(studioHtml).toContain("Open Queue");
   });
 });

@@ -90,4 +90,83 @@ describe("filePicker", () => {
     expect(mockBrowseExe).toHaveBeenCalledWith("Select Exe");
     expect(res.paths).toEqual(["C:\\ffmpeg.exe"]);
   });
+
+  it.each([
+    { kind: "video" as const, path: "C:\\clip.mp4", title: "Select Video" },
+    { kind: "audio" as const, path: "C:\\voice.wav", title: "Select Audio" },
+    { kind: "media" as const, path: "C:\\asset.mov", title: "Select Media" },
+  ])(
+    "routes single $kind kind through bridge.BrowseMedia and never BrowseExecutable",
+    async ({ kind, path, title }) => {
+      const mockBrowseMedia = vi.fn().mockResolvedValue(path);
+      const mockBrowseMediaFiles = vi.fn();
+      const mockBrowseExe = vi.fn();
+      (window as unknown as { go: { desktop: { Bridge: unknown } } }).go = {
+        desktop: {
+          Bridge: {
+            BrowseMedia: mockBrowseMedia,
+            BrowseMediaFiles: mockBrowseMediaFiles,
+            BrowseExecutable: mockBrowseExe,
+          },
+        },
+      };
+
+      const res = await pickMediaFiles({ kind, multiple: false, title });
+      expect(mockBrowseMedia).toHaveBeenCalledWith(title);
+      expect(mockBrowseMediaFiles).not.toHaveBeenCalled();
+      expect(mockBrowseExe).not.toHaveBeenCalled();
+      expect(res.paths).toEqual([path]);
+      expect(res.files).toEqual([]);
+    }
+  );
+
+  it.each([
+    { kind: "video" as const, paths: ["C:\\clip1.mp4", "C:\\clip2.webm"], title: "Select Videos" },
+    { kind: "audio" as const, paths: ["C:\\a1.mp3", "C:\\a2.flac"], title: "Select Audio Files" },
+    { kind: "media" as const, paths: ["C:\\m1.mp4", "C:\\m2.png"], title: "Select Media Files" },
+  ])(
+    "routes multiple $kind kind through bridge.BrowseMediaFiles and never BrowseExecutable",
+    async ({ kind, paths, title }) => {
+      const mockBrowseMedia = vi.fn();
+      const mockBrowseMediaFiles = vi.fn().mockResolvedValue(paths);
+      const mockBrowseExe = vi.fn();
+      (window as unknown as { go: { desktop: { Bridge: unknown } } }).go = {
+        desktop: {
+          Bridge: {
+            BrowseMedia: mockBrowseMedia,
+            BrowseMediaFiles: mockBrowseMediaFiles,
+            BrowseExecutable: mockBrowseExe,
+          },
+        },
+      };
+
+      const res = await pickMediaFiles({ kind, multiple: true, title });
+      expect(mockBrowseMediaFiles).toHaveBeenCalledWith(title);
+      expect(mockBrowseMedia).not.toHaveBeenCalled();
+      expect(mockBrowseExe).not.toHaveBeenCalled();
+      expect(res.paths).toEqual(paths);
+      expect(res.files).toEqual([]);
+    }
+  );
+
+  it("returns empty paths cleanly if user cancels BrowseMedia or BrowseMediaFiles", async () => {
+    const mockBrowseMedia = vi.fn().mockResolvedValue("");
+    const mockBrowseMediaFiles = vi.fn().mockResolvedValue([]);
+    (window as unknown as { go: { desktop: { Bridge: unknown } } }).go = {
+      desktop: {
+        Bridge: {
+          BrowseMedia: mockBrowseMedia,
+          BrowseMediaFiles: mockBrowseMediaFiles,
+        },
+      },
+    };
+
+    const single = await pickMediaFiles({ kind: "media", multiple: false, title: "Pick One" });
+    expect(single.paths).toEqual([]);
+    expect(single.files).toEqual([]);
+
+    const multi = await pickMediaFiles({ kind: "video", multiple: true, title: "Pick Many" });
+    expect(multi.paths).toEqual([]);
+    expect(multi.files).toEqual([]);
+  });
 });

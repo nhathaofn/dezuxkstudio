@@ -1,0 +1,7 @@
+=== RUN   TestAgentHostControlMatrix
+    agent_test.go:296: locked=true action=agent:login_cancel error=<nil>
+    agent_test.go:296: locked=true action=agent:disconnect error=<nil>
+--- FAIL: TestAgentHostControlMatrix (5.65s)
+FAIL
+FAIL	app/internal/realtime/modules	6.787s
+FAIL

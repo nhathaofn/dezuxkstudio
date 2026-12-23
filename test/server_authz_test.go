@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"image/color"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 
 	"app/internal/config"
 	"app/internal/contracts"
+	domaineditor "app/internal/domain/editor"
 	domainprovider "app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
 )
@@ -697,41 +700,6 @@ func TestServerModeAuthz_PreferencesProtocolRejection(t *testing.T) {
 	}
 }
 
-func TestServerModeAuthz_StudioOpenExportFolderLockdown(t *testing.T) {
-	t.Run("DefaultLocked", func(t *testing.T) {
-		h := startServerCore(t, false)
-		ws := h.dial()
-
-		resp, _ := ws.call(contracts.ActionStudioOpenExportFolder, contracts.StudioOpenExportFolderPayload{
-			EpisodeID: "ep-any",
-		})
-		assertUnavailableFrame(t, contracts.ActionStudioOpenExportFolder, resp, errHostAdminLocked)
-	})
-
-	t.Run("AllowHostAdminEnabled", func(t *testing.T) {
-		h := startServerCore(t, true)
-		ws := h.dial()
-
-		projResp, _ := ws.call(contracts.ActionStudioProjectCreate, contracts.StudioProjectCreatePayload{
-			Title: "Server Admin Film",
-		})
-		if !projResp.Success {
-			t.Fatalf("studio:project_create failed: %+v", projResp.Error)
-		}
-		var detail contracts.StudioProjectDetailResult
-		if err := json.Unmarshal(projResp.Data, &detail); err != nil {
-			t.Fatalf("unmarshal project detail: %v", err)
-		}
-
-		openResp, _ := ws.call(contracts.ActionStudioOpenExportFolder, contracts.StudioOpenExportFolderPayload{
-			EpisodeID: detail.ActiveEpisode.Episode.ID,
-		})
-		if !openResp.Success {
-			t.Fatalf("studio:open_export_folder failed with AllowHostAdmin=true: %+v", openResp.Error)
-		}
-	})
-}
-
 func TestServerModeAuthz_StudioAndMediaFileGuards(t *testing.T) {
 	h := startServerCore(t, false)
 	ws := h.dial()
@@ -965,5 +933,587 @@ func TestServerModeAuthz_StudioAndMediaFileGuards(t *testing.T) {
 		if rerr != nil || strings.HasPrefix(rel, "..") {
 			t.Fatalf("security violation: project RootDir %q escaped ProjectsDir %q", travDetail.Project.RootDir, projectsRoot)
 		}
+	}
+}
+
+func TestServerModeAuthz_EditorFileGuards(t *testing.T) {
+	h := startServerCore(t, false)
+	ws := h.dial()
+
+	createResp, _ := ws.call(contracts.ActionEditorProjectCreate, contracts.EditorProjectCreatePayload{
+		Title:  "Server Guard Project",
+		Width:  1280,
+		Height: 720,
+		FPS:    24,
+	})
+	if !createResp.Success {
+		t.Fatalf("editor:project_create failed: %+v", createResp.Error)
+	}
+	var created contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(createResp.Data, &created); err != nil {
+		t.Fatalf("unmarshal editor:project_create: %v", err)
+	}
+	projID := created.Record.ID
+	projRoot := created.Record.RootDir
+
+	createBResp, _ := ws.call(contracts.ActionEditorProjectCreate, contracts.EditorProjectCreatePayload{
+		Title:  "Server Guard Project B",
+		Width:  1280,
+		Height: 720,
+		FPS:    24,
+	})
+	if !createBResp.Success {
+		t.Fatalf("editor:project_create B failed: %+v", createBResp.Error)
+	}
+	var createdB contracts.EditorProjectSnapshot
+	if err := json.Unmarshal(createBResp.Data, &createdB); err != nil {
+		t.Fatalf("unmarshal editor:project_create B: %v", err)
+	}
+	projBID := createdB.Record.ID
+
+	addResp, _ := ws.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+		ProjectID:        projID,
+		ExpectedRevision: 1,
+		Origin:           domaineditor.OriginUser,
+		Ops: []domaineditor.EditOp{
+			{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip: &domaineditor.Clip{
+					ID:         "c1",
+					Kind:       domaineditor.ClipSolid,
+					Name:       "Guard Clip",
+					StartMs:    0,
+					DurationMs: 2000,
+					SolidColor: "#112233",
+				},
+			},
+		},
+	})
+	if !addResp.Success {
+		t.Fatalf("editor:apply_ops failed: %+v", addResp.Error)
+	}
+
+	outsideDir := createE2EWorkspaceRoot(t, "EditorServerOutside")
+	outsidePNG := filepath.Join(outsideDir, "secret.png")
+	createSizedPNG(t, outsidePNG, 4, 4, color.RGBA{R: 200, G: 10, B: 10, A: 255})
+	outsideLUT := filepath.Join(outsideDir, "escaped.cube")
+	_ = os.WriteFile(outsideLUT, []byte("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"), 0o644)
+
+	// Files placed directly in tree.Root (parent of tree.WorkspaceDir) exist at "../<name>" relative to WorkspaceDir,
+	// proving relative traversal escapes WorkspaceDir and never falls back to CWD.
+	tree := h.core.WorkspaceTree()
+	parentUntrustedPNG := filepath.Join(tree.Root, "parent_untrusted.png")
+	createSizedPNG(t, parentUntrustedPNG, 4, 4, color.RGBA{R: 10, G: 20, B: 200, A: 255})
+	parentUntrustedLUT := filepath.Join(tree.Root, "parent_untrusted.cube")
+	if err := os.WriteFile(parentUntrustedLUT, []byte("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	importResp, _ := ws.call(contracts.ActionEditorImportMedia, contracts.EditorImportMediaPayload{
+		ProjectID: projID,
+		Paths:     []string{outsidePNG},
+	})
+	if importResp.Success || importResp.Error == nil || importResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected editor:import_media outside workspace to fail with ERR_UNAUTHORIZED, got %+v", importResp)
+	}
+	if strings.Contains(importResp.Error.Message, outsideDir) {
+		t.Fatalf("error message leaked outside server path %q: %q", outsideDir, importResp.Error.Message)
+	}
+
+	exportResp, _ := ws.call(contracts.ActionEditorExport, contracts.EditorExportPayload{
+		ProjectID:  projID,
+		OutputDir:  outsideDir,
+		OutputName: "escaped.mp4",
+	})
+	if exportResp.Success || exportResp.Error == nil || exportResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected editor:export outside workspace to fail with ERR_UNAUTHORIZED, got %+v", exportResp)
+	}
+	if strings.Contains(exportResp.Error.Message, outsideDir) {
+		t.Fatalf("export error message leaked outside server path %q: %q", outsideDir, exportResp.Error.Message)
+	}
+
+	// Relative-path CWD bypass & relative traversal rejections across export / import_media / import_lut / apply_ops.
+	relExportResp, _ := ws.call(contracts.ActionEditorExport, contracts.EditorExportPayload{
+		ProjectID:  projID,
+		OutputDir:  "../untrusted_exports",
+		OutputName: "rel_escaped.mp4",
+	})
+	if relExportResp.Success || relExportResp.Error == nil || relExportResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected editor:export relative escape to fail with ERR_UNAUTHORIZED, got %+v", relExportResp)
+	}
+
+	// File existing in CWD ("server_authz_test.go") must NOT resolve via CWD; "../parent_untrusted.png" must fail ERR_UNAUTHORIZED.
+	cwdBypassImportResp, _ := ws.call(contracts.ActionEditorImportMedia, contracts.EditorImportMediaPayload{
+		ProjectID: projID,
+		Paths:     []string{"server_authz_test.go"},
+	})
+	if cwdBypassImportResp.Success {
+		t.Fatalf("expected CWD relative path import to fail, got success")
+	}
+	relImportResp, _ := ws.call(contracts.ActionEditorImportMedia, contracts.EditorImportMediaPayload{
+		ProjectID: projID,
+		Paths:     []string{"../parent_untrusted.png"},
+	})
+	if relImportResp.Success || relImportResp.Error == nil || relImportResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected editor:import_media relative escape to fail with ERR_UNAUTHORIZED, got %+v", relImportResp)
+	}
+
+	relLUTResp, _ := ws.call(contracts.ActionEditorImportLUT, contracts.EditorImportLUTPayload{
+		ProjectID: projID,
+		FilePath:  "../parent_untrusted.cube",
+	})
+	if relLUTResp.Success || relLUTResp.Error == nil || relLUTResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected editor:import_lut relative escape to fail with ERR_UNAUTHORIZED, got %+v", relLUTResp)
+	}
+
+	// apply_ops relative bypass & untrusted MediaPath / LUTPath smuggling.
+	for _, tc := range []struct {
+		name string
+		op   domaineditor.EditOp
+	}{
+		{
+			name: "rel_media_path",
+			op: domaineditor.EditOp{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip:    &domaineditor.Clip{ID: "smug1", Kind: domaineditor.ClipImage, StartMs: 3000, DurationMs: 500, MediaPath: "../parent_untrusted.png"},
+			},
+		},
+		{
+			name: "outside_media_path",
+			op: domaineditor.EditOp{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip:    &domaineditor.Clip{ID: "smug2", Kind: domaineditor.ClipImage, StartMs: 3000, DurationMs: 500, MediaPath: outsidePNG},
+			},
+		},
+		{
+			name: "rel_lut_path",
+			op: domaineditor.EditOp{
+				Op:     domaineditor.OpUpdateClip,
+				ClipID: "c1",
+				Grade:  &domaineditor.ColorGrade{LUTPath: "../parent_untrusted.cube"},
+			},
+		},
+		{
+			name: "outside_lut_path",
+			op: domaineditor.EditOp{
+				Op:     domaineditor.OpUpdateClip,
+				ClipID: "c1",
+				Grade:  &domaineditor.ColorGrade{LUTPath: outsideLUT},
+			},
+		},
+		{
+			name: "clip_embedded_outside_lut_path",
+			op: domaineditor.EditOp{
+				Op:      domaineditor.OpAddClip,
+				TrackID: "v1",
+				Clip: &domaineditor.Clip{
+					ID:         "smug3",
+					Kind:       domaineditor.ClipSolid,
+					StartMs:    3000,
+					DurationMs: 500,
+					Grade:      &domaineditor.ColorGrade{LUTPath: outsideLUT},
+				},
+			},
+		},
+	} {
+		resp, _ := ws.call(contracts.ActionEditorApplyOps, contracts.EditorApplyOpsPayload{
+			ProjectID:        projID,
+			ExpectedRevision: 2,
+			Origin:           domaineditor.OriginUser,
+			Ops:              []domaineditor.EditOp{tc.op},
+		})
+		if resp.Success || resp.Error == nil || resp.Error.Code != "ERR_UNAUTHORIZED" {
+			t.Fatalf("%s: expected ERR_UNAUTHORIZED, got %+v", tc.name, resp)
+		}
+		if strings.Contains(resp.Error.Message, outsideDir) || strings.Contains(resp.Error.Message, tree.Root) {
+			t.Fatalf("%s: error message leaked host path: %q", tc.name, resp.Error.Message)
+		}
+	}
+
+	// Valid-ticket /api/editor/cache tests + editor:sign_cache_url validation/authz.
+	waveFile := filepath.Join(projRoot, "cache", "waveforms", "wave.peaks.json")
+	waveContent := []byte(`{"peaks":[0.1,0.2,0.4,0.8,0.6,0.3,0.1],"sample_rate":8000}`)
+	if err := os.WriteFile(waveFile, waveContent, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lutCacheFile := filepath.Join(projRoot, "cache", "luts", "look.cube")
+	if err := os.WriteFile(lutCacheFile, []byte("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	analysisCacheFile := filepath.Join(projRoot, "cache", "analysis", "beats.json")
+	if err := os.WriteFile(analysisCacheFile, []byte(`{"bpm":120}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// editor:sign_cache_url validation & authz.
+	for _, badSign := range []struct {
+		name    string
+		payload contracts.EditorSignCacheURLPayload
+		code    string
+	}{
+		{"colon_project_id", contracts.EditorSignCacheURLPayload{ProjectID: "bad:id", Kind: contracts.EditorCacheWaveforms, File: "wave.peaks.json"}, "ERR_VALIDATION"},
+		{"dotdot_project_id", contracts.EditorSignCacheURLPayload{ProjectID: "../escape", Kind: contracts.EditorCacheWaveforms, File: "wave.peaks.json"}, "ERR_VALIDATION"},
+		{"dotdot_file", contracts.EditorSignCacheURLPayload{ProjectID: projID, Kind: contracts.EditorCacheWaveforms, File: "../wave.peaks.json"}, "ERR_VALIDATION"},
+		{"wrong_ext", contracts.EditorSignCacheURLPayload{ProjectID: projID, Kind: contracts.EditorCacheWaveforms, File: "wave.json"}, "ERR_VALIDATION"},
+		{"missing_project", contracts.EditorSignCacheURLPayload{ProjectID: "ed-missing", Kind: contracts.EditorCacheWaveforms, File: "wave.peaks.json"}, "ERR_NOT_FOUND"},
+	} {
+		r, _ := ws.call(contracts.ActionEditorSignCacheURL, badSign.payload)
+		if r.Success || r.Error == nil || string(r.Error.Code) != badSign.code {
+			t.Fatalf("sign_cache_url(%s): expected %s, got %+v", badSign.name, badSign.code, r)
+		}
+	}
+
+	signWaveResp, _ := ws.call(contracts.ActionEditorSignCacheURL, contracts.EditorSignCacheURLPayload{
+		ProjectID: projID,
+		Kind:      contracts.EditorCacheWaveforms,
+		File:      "wave.peaks.json",
+	})
+	if !signWaveResp.Success {
+		t.Fatalf("editor:sign_cache_url failed: %+v", signWaveResp.Error)
+	}
+	var signWaveOut contracts.EditorSignCacheURLResult
+	if err := json.Unmarshal(signWaveResp.Data, &signWaveOut); err != nil || signWaveOut.URL == "" {
+		t.Fatalf("unmarshal sign_cache_url: err=%v out=%+v", err, signWaveOut)
+	}
+	parsedSignedURL, err := url.Parse(signWaveOut.URL)
+	if err != nil {
+		t.Fatalf("parse signed url: %v", err)
+	}
+	validWaveTicket := parsedSignedURL.Query().Get("ticket")
+	if validWaveTicket == "" {
+		t.Fatalf("missing ticket in %q", signWaveOut.URL)
+	}
+
+	httpClient := &http.Client{Timeout: 5 * time.Second}
+	doCacheReq := func(method, pathAndQuery string, headers map[string]string) (*http.Response, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(method, h.httpURL(pathAndQuery), nil)
+		if err != nil {
+			t.Fatalf("new cache request: %v", err)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		res, err := httpClient.Do(req)
+		if err != nil {
+			t.Fatalf("do cache request: %v", err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		return res, body
+	}
+	getStatus := func(rawQuery string) int {
+		t.Helper()
+		res, _ := doCacheReq(http.MethodGet, "/api/editor/cache?"+rawQuery, nil)
+		return res.StatusCode
+	}
+
+	// Valid ticket GET 200 + security headers.
+	okRes, okBody := doCacheReq(http.MethodGet, signWaveOut.URL, nil)
+	if okRes.StatusCode != http.StatusOK || string(okBody) != string(waveContent) {
+		t.Fatalf("expected 200 + wave content, got %d body=%q", okRes.StatusCode, okBody)
+	}
+	if csp := okRes.Header.Get("Content-Security-Policy"); csp != "default-src 'none'; sandbox" {
+		t.Fatalf("expected strict CSP header on /api/editor/cache, got %q", csp)
+	}
+
+	// Valid ticket 206 Range request.
+	rangeRes, rangeBody := doCacheReq(http.MethodGet, signWaveOut.URL, map[string]string{"Range": "bytes=0-9"})
+	if rangeRes.StatusCode != http.StatusPartialContent || len(rangeBody) != 10 || string(rangeBody) != string(waveContent[:10]) {
+		t.Fatalf("expected 206 Partial Content with 10 bytes, got status=%d body=%q", rangeRes.StatusCode, rangeBody)
+	}
+
+	// 405 Method Not Allowed on POST /api/editor/cache.
+	postRes, _ := doCacheReq(http.MethodPost, signWaveOut.URL, nil)
+	if postRes.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 Method Not Allowed on POST /api/editor/cache, got %d", postRes.StatusCode)
+	}
+
+	// Valid ticket cross-project replay rejection (ticket for projA replayed against projB).
+	qReplay := url.Values{}
+	qReplay.Set("project_id", projBID)
+	qReplay.Set("kind", string(contracts.EditorCacheWaveforms))
+	qReplay.Set("file", "wave.peaks.json")
+	qReplay.Set("ticket", validWaveTicket)
+	if code := getStatus(qReplay.Encode()); code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on cross-project replay with valid ticket, got %d", code)
+	}
+
+	// Valid ticket traversal attempt must NOT return 200.
+	qTravValid := url.Values{}
+	qTravValid.Set("project_id", projID)
+	qTravValid.Set("kind", string(contracts.EditorCacheWaveforms))
+	qTravValid.Set("file", "../../app.db")
+	qTravValid.Set("ticket", validWaveTicket)
+	if code := getStatus(qTravValid.Encode()); code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on traversal /api/editor/cache with valid ticket, got %d", code)
+	}
+
+	// Valid ticket symlink escape rejection (or Windows directory junction fallback if SeCreateSymbolicLinkPrivilege unavailable).
+	outsideWave := filepath.Join(outsideDir, "escape.peaks.json")
+	if err := os.WriteFile(outsideWave, []byte(`{"peaks":[0.9]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	symTarget := filepath.Join(projRoot, "cache", "waveforms", "escape.peaks.json")
+	if symErr := os.Symlink(outsideWave, symTarget); symErr == nil {
+		// sign_cache_url must deny signing a symlinked file outside trusted workspace.
+		symSignResp, _ := ws.call(contracts.ActionEditorSignCacheURL, contracts.EditorSignCacheURLPayload{
+			ProjectID: projID,
+			Kind:      contracts.EditorCacheWaveforms,
+			File:      "escape.peaks.json",
+		})
+		if symSignResp.Success || symSignResp.Error == nil || symSignResp.Error.Code != "ERR_UNAUTHORIZED" {
+			t.Fatalf("expected editor:sign_cache_url to reject symlink escape with ERR_UNAUTHORIZED, got %+v", symSignResp)
+		}
+		// Even with a directly minted valid ticket, /api/editor/cache must reject symlink escape!
+		escapeURL, err := h.core.Editor().SignCacheURL(projID, "waveforms", "escape.peaks.json")
+		if err != nil {
+			t.Fatalf("SignCacheURL for symlink test: %v", err)
+		}
+		if code := getStatus(strings.TrimPrefix(escapeURL, "/api/editor/cache?")); code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 on symlink escape in /api/editor/cache with valid ticket, got %d", code)
+		}
+	} else {
+		// Windows unprivileged fallback: directory junction from luts -> outsideDir.
+		lutsDir := filepath.Join(projRoot, "cache", "luts")
+		_ = os.RemoveAll(lutsDir)
+		if jErr := exec.Command("cmd", "/c", "mklink", "/J", lutsDir, outsideDir).Run(); jErr == nil {
+			escapeURL, err := h.core.Editor().SignCacheURL(projID, "luts", "escaped.cube")
+			if err != nil {
+				t.Fatalf("SignCacheURL for junction test: %v", err)
+			}
+			if code := getStatus(strings.TrimPrefix(escapeURL, "/api/editor/cache?")); code != http.StatusUnauthorized {
+				t.Fatalf("expected 401 on directory junction escape in /api/editor/cache with valid ticket, got %d", code)
+			}
+			_ = os.Remove(lutsDir)
+			_ = os.MkdirAll(lutsDir, 0o755)
+		} else {
+			t.Logf("symlink and junction creation unavailable (%v / %v); skipping OS link subcheck", symErr, jErr)
+		}
+	}
+
+	qToken := url.Values{}
+	qToken.Set("project_id", projID)
+	qToken.Set("kind", string(contracts.EditorCacheWaveforms))
+	qToken.Set("file", "wave.peaks.json")
+	qToken.Set("ticket", validWaveTicket)
+	qToken.Set("token", h.token)
+	if code := getStatus(qToken.Encode()); code != http.StatusUnauthorized {
+		t.Fatalf("expected GET /api/editor/cache with ?token= to return 401, got %d", code)
+	}
+
+	qInvalidTicket := url.Values{}
+	qInvalidTicket.Set("project_id", projID)
+	qInvalidTicket.Set("kind", string(contracts.EditorCacheWaveforms))
+	qInvalidTicket.Set("file", "wave.peaks.json")
+	qInvalidTicket.Set("ticket", "invalid-ticket")
+	if code := getStatus(qInvalidTicket.Encode()); code != http.StatusUnauthorized {
+		t.Fatalf("expected GET /api/editor/cache with invalid ticket to return 401, got %d", code)
+	}
+
+	qMissing := url.Values{}
+	qMissing.Set("project_id", projID)
+	qMissing.Set("kind", string(contracts.EditorCacheWaveforms))
+	if code := getStatus(qMissing.Encode()); code != http.StatusBadRequest {
+		t.Fatalf("expected GET /api/editor/cache with missing params to return 400, got %d", code)
+	}
+
+	// Reject untrusted .cube LUT imports & verify valid-ticket cache fetch for luts/analysis.
+	lutGuardResp, _ := ws.call(contracts.ActionEditorImportLUT, contracts.EditorImportLUTPayload{
+		ProjectID: projID,
+		FilePath:  outsideLUT,
+	})
+	if lutGuardResp.Success || lutGuardResp.Error == nil || lutGuardResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected editor:import_lut outside trusted folders to fail with ERR_UNAUTHORIZED, got %+v", lutGuardResp)
+	}
+	if strings.Contains(lutGuardResp.Error.Message, outsideDir) {
+		t.Fatalf("editor:import_lut error leaked untrusted directory %q: %q", outsideDir, lutGuardResp.Error.Message)
+	}
+
+	for _, tc := range []struct {
+		kind contracts.EditorCacheKind
+		file string
+	}{
+		{contracts.EditorCacheLUTs, "look.cube"},
+		{contracts.EditorCacheAnalysis, "beats.json"},
+	} {
+		sResp, _ := ws.call(contracts.ActionEditorSignCacheURL, contracts.EditorSignCacheURLPayload{
+			ProjectID: projID,
+			Kind:      tc.kind,
+			File:      tc.file,
+		})
+		if !sResp.Success {
+			t.Fatalf("sign_cache_url(%s) failed: %+v", tc.kind, sResp.Error)
+		}
+		var sOut contracts.EditorSignCacheURLResult
+		_ = json.Unmarshal(sResp.Data, &sOut)
+		parsed, _ := url.Parse(sOut.URL)
+		tk := parsed.Query().Get("ticket")
+		if code := getStatus(parsed.RawQuery); code != http.StatusOK {
+			t.Fatalf("expected 200 on signed %s cache URL, got %d", tc.kind, code)
+		}
+		qCross := url.Values{}
+		qCross.Set("project_id", projBID)
+		qCross.Set("kind", string(tc.kind))
+		qCross.Set("file", tc.file)
+		qCross.Set("ticket", tk)
+		if code := getStatus(qCross.Encode()); code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 on cross-project replay for %s, got %d", tc.kind, code)
+		}
+	}
+
+	// open_from_studio poisoned timeline.json: unauthorized media_path/lut_path stripped before save.
+	stProjResp, _ := ws.call(contracts.ActionStudioProjectCreate, contracts.StudioProjectCreatePayload{
+		Title:               "Poisoned Legacy Studio",
+		InitialEpisodeTitle: "Ep 1",
+	})
+	if !stProjResp.Success {
+		t.Fatalf("studio:project_create failed: %+v", stProjResp.Error)
+	}
+	var stProj contracts.StudioProjectDetailResult
+	_ = json.Unmarshal(stProjResp.Data, &stProj)
+	poisonTimelinePath := filepath.Join(stProj.Project.RootDir, "episodes", stProj.ActiveEpisode.Episode.Code, "timeline.json")
+	if err := os.MkdirAll(filepath.Dir(poisonTimelinePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	poisonTimeline := map[string]any{
+		"version": 1,
+		"fps":     24,
+		"width":   1280,
+		"height":  720,
+		"tracks": []map[string]any{
+			{
+				"id": "v1", "kind": "video", "name": "Video",
+				"clips": []map[string]any{
+					{"id": "evil-media", "kind": "video", "media_path": outsidePNG, "start_ms": 0, "duration_ms": 1000},
+					{"id": "safe-solid", "kind": "solid", "start_ms": 1000, "duration_ms": 1000, "solid_color": "#000000", "grade": map[string]any{"lut_path": outsideLUT}},
+				},
+			},
+		},
+	}
+	poisonRaw, _ := json.Marshal(poisonTimeline)
+	if err := os.WriteFile(poisonTimelinePath, poisonRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	openStudioResp, _ := ws.call(contracts.ActionEditorOpenFromStudio, contracts.EditorOpenFromStudioPayload{
+		EpisodeID: stProj.ActiveEpisode.Episode.ID,
+	})
+	if !openStudioResp.Success {
+		t.Fatalf("editor:open_from_studio failed: %+v", openStudioResp.Error)
+	}
+	var openStudioSnap contracts.EditorProjectSnapshot
+	_ = json.Unmarshal(openStudioResp.Data, &openStudioSnap)
+	if len(openStudioSnap.Document.Tracks) == 0 || len(openStudioSnap.Document.Tracks[0].Clips) != 1 ||
+		openStudioSnap.Document.Tracks[0].Clips[0].ID != "safe-solid" {
+		t.Fatalf("expected poisoned evil-media clip stripped from timeline.json, got %+v", openStudioSnap.Document.Tracks)
+	}
+	if cl := openStudioSnap.Document.Tracks[0].Clips[0]; cl.Grade != nil && cl.Grade.LUTPath != "" {
+		t.Fatalf("expected poisoned LUTPath stripped from safe-solid clip, got %+v", cl.Grade)
+	}
+
+	// tool.editor_analyze untrusted whisper_model_path over workflow:run_node in server mode.
+	trustedWav := filepath.Join(tree.MediaDir, "voice.wav")
+	if err := os.WriteFile(trustedWav, []byte("RIFF\x00\x00\x00\x00WAVEfmt "), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	evilWhisperBin := filepath.Join(outsideDir, "evil-model.bin")
+	if err := os.WriteFile(evilWhisperBin, []byte("ggml"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	analyzeInput, _ := json.Marshal(map[string]any{
+		"mode":               "transcript",
+		"engine":             "whisper_cpp",
+		"media_path":         trustedWav,
+		"whisper_model_path": evilWhisperBin,
+	})
+	analyzeNodeResp, _ := ws.call(contracts.ActionWorkflowRunNode, contracts.WorkflowRunNodePayload{
+		Type:  contracts.NodeTypeEditorAnalyze,
+		Input: analyzeInput,
+	})
+	if analyzeNodeResp.Success || analyzeNodeResp.Error == nil || analyzeNodeResp.Error.Code != "ERR_UNAUTHORIZED" {
+		t.Fatalf("expected tool.editor_analyze untrusted whisper_model_path to fail with ERR_UNAUTHORIZED, got %+v", analyzeNodeResp)
+	}
+	if strings.Contains(analyzeNodeResp.Error.Message, outsideDir) {
+		t.Fatalf("tool.editor_analyze error leaked host path %q: %q", outsideDir, analyzeNodeResp.Error.Message)
+	}
+
+	// editor:extract_frame & editor:auto_level guards against poisoned project.json clips and invalid payloads.
+	poisonedDoc := openStudioSnap.Document
+	poisonedDoc.Tracks[0].Clips = append(poisonedDoc.Tracks[0].Clips, domaineditor.Clip{
+		ID: "poison-vis", TrackID: "v1", Kind: domaineditor.ClipImage, MediaPath: outsidePNG, StartMs: 2000, DurationMs: 1000,
+	})
+	poisonAudClip := domaineditor.Clip{
+		ID: "poison-aud", TrackID: "a1", Kind: domaineditor.ClipAudio, MediaPath: filepath.Join(outsideDir, "secret.wav"), StartMs: 0, DurationMs: 1000,
+	}
+	foundA1 := false
+	for ti := range poisonedDoc.Tracks {
+		if poisonedDoc.Tracks[ti].ID == "a1" {
+			poisonedDoc.Tracks[ti].Clips = append(poisonedDoc.Tracks[ti].Clips, poisonAudClip)
+			foundA1 = true
+			break
+		}
+	}
+	if !foundA1 {
+		poisonedDoc.Tracks = append(poisonedDoc.Tracks, domaineditor.Track{
+			ID: "a1", Kind: domaineditor.TrackAudio, Name: "Audio",
+			Clips: []domaineditor.Clip{poisonAudClip},
+		})
+	}
+	poisonedProjBytes, _ := json.Marshal(poisonedDoc)
+	if err := os.WriteFile(filepath.Join(openStudioSnap.Record.RootDir, "project.json"), poisonedProjBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	frameResp, _ := ws.call(contracts.ActionEditorExtractFrame, contracts.EditorExtractFramePayload{
+		ProjectID: openStudioSnap.Record.ID,
+		ClipID:    "poison-vis",
+	})
+	if frameResp.Success || frameResp.Error == nil || (frameResp.Error.Code != "ERR_VALIDATION" && frameResp.Error.Code != "ERR_UNAVAILABLE" && frameResp.Error.Code != "ERR_UNAUTHORIZED") {
+		t.Fatalf("expected editor:extract_frame on poisoned clip to fail safely, got err=%+v", frameResp.Error)
+	}
+	if strings.Contains(frameResp.Error.Message, outsideDir) {
+		t.Fatalf("extract_frame leaked host path %q: %q", outsideDir, frameResp.Error.Message)
+	}
+
+	autoLevelResp, _ := ws.call(contracts.ActionEditorAutoLevel, contracts.EditorAutoLevelPayload{
+		ProjectID: openStudioSnap.Record.ID,
+		ClipIDs:   []string{"poison-aud"},
+	})
+	if autoLevelResp.Success || autoLevelResp.Error == nil || autoLevelResp.Error.Code != "ERR_NOT_FOUND" {
+		t.Fatalf("expected editor:auto_level to reject stripped poison-aud clip with ERR_NOT_FOUND, got err=%+v", autoLevelResp.Error)
+	}
+	if strings.Contains(autoLevelResp.Error.Message, outsideDir) {
+		t.Fatalf("auto_level leaked host path %q: %q", outsideDir, autoLevelResp.Error.Message)
+	}
+
+	// .fcpxml on /api/media/download must include sandbox CSP and attachment disposition even on preview.
+	fcpxmlPath := filepath.Join(tree.MediaDir, "cut.fcpxml")
+	if err := os.WriteFile(fcpxmlPath, []byte(`<?xml version="1.0"?><fcpxml version="1.9"/>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	qFCP := url.Values{}
+	qFCP.Set("path", fcpxmlPath)
+	qFCP.Set("purpose", "preview")
+	fcpReq, err := http.NewRequest(http.MethodGet, h.httpURL("/api/media/download?"+qFCP.Encode()), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fcpReq.Header.Set("Authorization", "Bearer "+h.token)
+	fcpRes, err := httpClient.Do(fcpReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = fcpRes.Body.Close()
+	if fcpRes.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 downloading .fcpxml, got %d", fcpRes.StatusCode)
+	}
+	if csp := fcpRes.Header.Get("Content-Security-Policy"); csp != "default-src 'none'; sandbox" {
+		t.Fatalf("expected strict CSP header on .fcpxml download, got %q", csp)
+	}
+	if disp := fcpRes.Header.Get("Content-Disposition"); !strings.HasPrefix(disp, "attachment") {
+		t.Fatalf("expected attachment Content-Disposition on .fcpxml download even with purpose=preview, got %q", disp)
 	}
 }

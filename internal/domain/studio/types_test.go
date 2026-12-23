@@ -29,11 +29,7 @@ func TestSlugifyAndCodeTag(t *testing.T) {
 	}
 }
 
-func TestResolutionForAspectRatioAndBGMDefault(t *testing.T) {
-	if DefaultBGMVolume != 0.22 {
-		t.Fatalf("DefaultBGMVolume = %v, want 0.22", DefaultBGMVolume)
-	}
-
+func TestResolutionForAspectRatio(t *testing.T) {
 	cases := []struct {
 		aspect   string
 		fallback string
@@ -186,16 +182,7 @@ func TestJobValidationAndPricingCatalogParity(t *testing.T) {
 	}
 }
 
-func TestOverrunPolicyAndRewriteAssetTagReferences(t *testing.T) {
-	for _, p := range OverrunPolicies() {
-		if err := ValidateOverrunPolicy(p); err != nil {
-			t.Fatalf("ValidateOverrunPolicy(%q): %v", p, err)
-		}
-	}
-	if err := ValidateOverrunPolicy("drop"); !apperr.IsCode(err, apperr.CodeValidation) {
-		t.Fatalf("expected CodeValidation for invalid overrun policy, got %v", err)
-	}
-
+func TestRewriteAssetTagReferences(t *testing.T) {
 	script := &NormalizedScript{
 		Characters: []string{"Minh", "Lan"},
 		Scenes: []Scene{{
@@ -248,5 +235,94 @@ func TestOverrunPolicyAndRewriteAssetTagReferences(t *testing.T) {
 	}
 	if len(shots[0].RefAssetTags) != 1 || shots[0].RefAssetTags[0] != "@MinhPro" {
 		t.Fatalf("shot0 ref_asset_tags deduplication failed: %v", shots[0].RefAssetTags)
+	}
+}
+
+func TestMergeNormalizedScript(t *testing.T) {
+	// 1. Nil existing: preserves patch metadata/scenes and deduplicates characters.
+	first := MergeNormalizedScript(nil, NormalizedScript{
+		Title:       "Ep 1",
+		Genre:       GenreDrama,
+		AspectRatio: "16:9",
+		Logline:     "Initial logline",
+		Language:    "vi",
+		Characters:  []string{"Minh", " ", "minh", "Lan", "\t"},
+		Scenes: []Scene{
+			{Code: "S01", Title: "Intro", Beats: []Beat{{Code: "B01", Description: "Start", DurationSec: 4}}},
+		},
+	})
+	if first.Title != "Ep 1" || first.Genre != GenreDrama || first.AspectRatio != "16:9" || first.Logline != "Initial logline" || first.Language != "vi" {
+		t.Fatalf("unexpected metadata when existing is nil: %+v", first)
+	}
+	if len(first.Characters) != 2 || first.Characters[0] != "Minh" || first.Characters[1] != "Lan" {
+		t.Fatalf("Characters = %v, want [Minh Lan]", first.Characters)
+	}
+	if len(first.Scenes) != 1 || first.Scenes[0].Code != "S01" {
+		t.Fatalf("Scenes = %+v, want [S01]", first.Scenes)
+	}
+
+	// 2. Existing non-nil: metadata fallback/override, case-insensitive in-place scene update, append new scenes, character dedup.
+	existing := &NormalizedScript{
+		Title:       "Original Title",
+		Genre:       GenreDrama,
+		AspectRatio: "16:9",
+		Logline:     "Original logline",
+		Language:    "vi",
+		Characters:  []string{"Minh", "Lan"},
+		Scenes: []Scene{
+			{Code: "S01", Title: "Scene 1"},
+			{Code: "S02", Title: "Scene 2"},
+			{Code: "S03", Title: "Scene 3"},
+		},
+	}
+	patch := NormalizedScript{
+		Title:       "",
+		Genre:       "",
+		AspectRatio: "9:16",
+		Logline:     "   ",
+		Language:    "en",
+		Characters:  []string{"LAN", "Tuan", "", "tuan", " minh "},
+		Scenes: []Scene{
+			{Code: " s02 ", Title: "Scene 2 Updated"},
+			{Code: "S04", Title: "Scene 4"},
+			{Code: "", Title: "Unnumbered Scene"},
+		},
+	}
+	merged := MergeNormalizedScript(existing, patch)
+
+	if merged.Title != "Original Title" || merged.Genre != GenreDrama || merged.Logline != "Original logline" {
+		t.Fatalf("expected empty patch metadata to preserve existing, got %+v", merged)
+	}
+	if merged.AspectRatio != "9:16" || merged.Language != "en" {
+		t.Fatalf("expected non-empty patch metadata to override existing, got %+v", merged)
+	}
+	if len(merged.Characters) != 3 || merged.Characters[0] != "Minh" || merged.Characters[1] != "Lan" || merged.Characters[2] != "Tuan" {
+		t.Fatalf("Characters = %v, want [Minh Lan Tuan]", merged.Characters)
+	}
+	if len(merged.Scenes) != 5 {
+		t.Fatalf("len(Scenes) = %d, want 5: %+v", len(merged.Scenes), merged.Scenes)
+	}
+	if merged.Scenes[0].Title != "Scene 1" || merged.Scenes[1].Title != "Scene 2 Updated" || merged.Scenes[2].Title != "Scene 3" || merged.Scenes[3].Code != "S04" || merged.Scenes[4].Title != "Unnumbered Scene" {
+		t.Fatalf("unexpected merged scene order/content: %+v", merged.Scenes)
+	}
+	// Verify existing was not mutated.
+	if len(existing.Scenes) != 3 || existing.Scenes[1].Title != "Scene 2" || len(existing.Characters) != 2 {
+		t.Fatalf("existing script was mutated: %+v", existing)
+	}
+}
+
+func TestValidateShotSpeechExclusive(t *testing.T) {
+	if err := ValidateShotSpeechExclusive("Narration only", nil); err != nil {
+		t.Fatalf("narration only should pass: %v", err)
+	}
+	if err := ValidateShotSpeechExclusive("", []DialogueLine{{Speaker: "Minh", Line: "Xin chào"}}); err != nil {
+		t.Fatalf("dialogue only should pass: %v", err)
+	}
+	if err := ValidateShotSpeechExclusive("Narration only", []DialogueLine{{Speaker: "Minh", Line: "   "}}); err != nil {
+		t.Fatalf("blank dialogue line with narration should pass: %v", err)
+	}
+	err := ValidateShotSpeechExclusive("Narrator speaks", []DialogueLine{{Speaker: "Minh", Line: "Character speaks"}})
+	if !apperr.IsCode(err, apperr.CodeValidation) {
+		t.Fatalf("expected CodeValidation for dual speech conflict, got %v", err)
 	}
 }

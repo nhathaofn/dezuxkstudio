@@ -1,0 +1,6 @@
+--- FAIL: TestStudioPhase2JobsBillingVersionsQC (0.06s)
+    studio_repo_test.go:439: stale pause replaced success: <nil>
+    studio_repo_test.go:442: paused <nil>
+FAIL
+FAIL	app/internal/storage/sqlite	2.731s
+FAIL

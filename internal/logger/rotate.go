@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 const filePerm = 0o600
@@ -19,6 +20,7 @@ type RotatingWriter struct {
 	maxBackups int
 	file       *os.File
 	size       int64
+	retryAt    time.Time
 }
 
 // NewRotatingWriter opens (or creates) path for appending.
@@ -101,8 +103,9 @@ func (w *RotatingWriter) Write(p []byte) (int, error) {
 			return 0, err
 		}
 	}
-	if w.size > 0 && w.size+int64(len(p)) > w.maxBytes {
+	if w.size > 0 && w.size+int64(len(p)) > w.maxBytes && !time.Now().Before(w.retryAt) {
 		if err := w.rotate(); err != nil {
+			w.retryAt = time.Now().Add(time.Second)
 			fmt.Fprintf(os.Stderr, "log rotation failed: %v\n", err)
 		}
 	}

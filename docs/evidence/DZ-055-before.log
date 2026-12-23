@@ -1,0 +1,14 @@
+--- FAIL: TestSerializedProgress (1.03s)
+    runner_test.go:202: <nil> 121 true
+FAIL
+FAIL	app/internal/runner	3.370s
+--- FAIL: TestDownloader_Resume_WrongOffset (0.03s)
+    downloader_test.go:158: accepted mismatched range
+FAIL
+FAIL	app/internal/service/binaries	2.570s
+--- FAIL: TestProvenanceBound (0.00s)
+    cap_test.go:14: 5000
+FAIL
+FAIL	app/pkg/watermark	1.874s
+ok  	app/internal/tools/watermark	3.469s [no tests to run]
+FAIL

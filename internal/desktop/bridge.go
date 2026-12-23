@@ -4,8 +4,13 @@ package desktop
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -100,18 +105,17 @@ func (b *Bridge) BrowseImage(title string) (string, error) {
 
 // BrowseImages opens a native file picker to select multiple image files.
 func (b *Bridge) BrowseImages(title string) ([]string, error) {
-	ctx, err := b.requireContext()
-	if err != nil {
-		return nil, err
-	}
-	selected, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title:   defaultPickerTitle(title, "Select Images"),
-		Filters: pickerFilters(imageWindowsFilters()),
-	})
-	if err != nil {
-		return nil, apperr.Wrap(apperr.CodeInternal, "failed to open multiple files dialog", err)
-	}
-	return selected, nil
+	return b.browseFiles(title, "Select Images", imageWindowsFilters())
+}
+
+// BrowseMedia opens a native file picker to select a video, audio, or image file.
+func (b *Bridge) BrowseMedia(title string) (string, error) {
+	return b.browseFile(title, "Select Media", mediaWindowsFilters())
+}
+
+// BrowseMediaFiles opens a native file picker to select multiple video, audio, or image files.
+func (b *Bridge) BrowseMediaFiles(title string) ([]string, error) {
+	return b.browseFiles(title, "Select Media Files", mediaWindowsFilters())
 }
 
 // BrowseDirectory opens a native directory picker to select a folder.
@@ -154,6 +158,21 @@ func (b *Bridge) browseFile(title, defaultTitle string, windowsFilters []wailsru
 	return selected, nil
 }
 
+func (b *Bridge) browseFiles(title, defaultTitle string, windowsFilters []wailsruntime.FileFilter) ([]string, error) {
+	ctx, err := b.requireContext()
+	if err != nil {
+		return nil, err
+	}
+	selected, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
+		Title:   defaultPickerTitle(title, defaultTitle),
+		Filters: pickerFilters(windowsFilters),
+	})
+	if err != nil {
+		return nil, apperr.Wrap(apperr.CodeInternal, "failed to open multiple files dialog", err)
+	}
+	return selected, nil
+}
+
 func defaultPickerTitle(title, fallback string) string {
 	if title == "" {
 		return fallback
@@ -172,6 +191,19 @@ func pickerFilters(windowsFilters []wailsruntime.FileFilter) []wailsruntime.File
 
 func imageWindowsFilters() []wailsruntime.FileFilter {
 	return []wailsruntime.FileFilter{
+		{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+	}
+}
+
+func mediaWindowsFilters() []wailsruntime.FileFilter {
+	return []wailsruntime.FileFilter{
+		{
+			DisplayName: "Media Files (*.mp4;*.mov;*.webm;*.mkv;*.avi;*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac;*.png;*.jpg;*.jpeg;*.webp)",
+			Pattern:     "*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi;*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac;*.png;*.jpg;*.jpeg;*.webp",
+		},
+		{DisplayName: "Video Files (*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi)", Pattern: "*.mp4;*.mov;*.m4v;*.webm;*.mkv;*.avi"},
+		{DisplayName: "Audio Files (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac)", Pattern: "*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.opus;*.flac"},
 		{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
 		{DisplayName: "All Files (*.*)", Pattern: "*.*"},
 	}
@@ -209,4 +241,54 @@ func connectionInfo(cfg *config.Config, wsURL, token string) contracts.Connectio
 		PingIntervalMs:        cfg.Realtime.PingInterval.Milliseconds(),
 		CheckUpdatesOnStartup: cfg.Update.CheckOnStartup && cfg.Update.FeedURL != "",
 	}
+}
+
+// BrowseStudioFile reads only the file explicitly selected in the native dialog.
+// This also works when the Studio server runs on another machine.
+func (b *Bridge) BrowseStudioFile(kind string) ([]string, error) {
+	filters := imageWindowsFilters()
+	title := "Select Image"
+	limit := b.cfg.Server.MaxMediaUploadBytes
+	if limit <= 0 {
+		limit = config.Default(config.ModeDesktop).Server.MaxMediaUploadBytes
+	}
+	if kind == "script" {
+		filters = []wailsruntime.FileFilter{{DisplayName: "Text and Markdown", Pattern: "*.txt;*.md;*.markdown"}}
+		title = "Select Script"
+		limit = min(limit, 4<<20)
+	} else if kind != "image" {
+		return nil, apperr.Validation("unsupported Studio file type")
+	}
+	path, err := b.browseFile(title, title, filters)
+	if err != nil || path == "" {
+		return nil, err
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	if kind == "script" && ext != ".txt" && ext != ".md" && ext != ".markdown" {
+		return nil, apperr.Validation("expected text or markdown")
+	}
+	if kind == "image" {
+		switch ext {
+		case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif":
+		default:
+			return nil, apperr.Validation("expected an image file")
+		}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, apperr.Validation("invalid or oversized Studio file")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, apperr.Validation("Studio file too large")
+	}
+	return []string{filepath.Base(path), base64.StdEncoding.EncodeToString(data)}, nil
 }

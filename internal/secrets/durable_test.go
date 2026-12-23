@@ -194,3 +194,65 @@ func TestEncryptedFileDPAPIProtectionAndMigration(t *testing.T) {
 		t.Fatalf("got %q err=%v", got, err)
 	}
 }
+
+type mismatchStore struct{ *Memory }
+
+func (m mismatchStore) Get(k Key) (string, error) {
+	if k == "fake" {
+		return "wrong", nil
+	}
+	return m.Memory.Get(k)
+}
+func TestDurableVerifyBeforeCleanup(t *testing.T) {
+	dir := t.TempDir()
+	f, e := NewEncryptedFile(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = f.Set("fake", "sample"); e != nil {
+		t.Fatal(e)
+	}
+	migrate(f, mismatchStore{NewMemory()})
+	next, e := NewEncryptedFile(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if v, e := next.Get("fake"); v != "sample" || e != nil {
+		t.Fatal("unverified migration lost source")
+	}
+}
+func TestProbePreservesExistingKey(t *testing.T) {
+	m := NewMemory()
+	if e := m.Set(probeKey, "existing"); e != nil {
+		t.Fatal(e)
+	}
+	if e := probe(m); e != nil {
+		t.Fatal(e)
+	}
+	if v, _ := m.Get(probeKey); v != "existing" {
+		t.Fatal("probe collided")
+	}
+}
+func TestKeyringTwoSessions(t *testing.T) {
+	keyring.MockInit()
+	done := make(chan bool, 2)
+	for _, v := range []string{"a", "b"} {
+		go func() {
+			defer func() { done <- true }()
+			k := NewKeyring("fake")
+			for range 100 {
+				if e := k.Set("item", strings.Repeat(v, 5000)); e != nil {
+					t.Error(e)
+					return
+				}
+				got, e := k.Get("item")
+				if e != nil || len(got) != 5000 || got != strings.Repeat(got[:1], 5000) {
+					t.Error("partial read")
+					return
+				}
+			}
+		}()
+	}
+	<-done
+	<-done
+}

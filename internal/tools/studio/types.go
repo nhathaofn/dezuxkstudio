@@ -38,10 +38,6 @@ const (
 	NodeTypeTTSDubMux         = contracts.NodeTypeTTSDubMux
 	NodeTypeLipSyncGenerate   = contracts.NodeTypeLipSyncGenerate
 	NodeTypeQCReview          = contracts.NodeTypeQCReview
-	NodeTypeTimelineAutoAssem = contracts.NodeTypeTimelineAutoAssem
-	NodeTypeMediaPeaksThumbs  = contracts.NodeTypeMediaPeaksThumbs
-	NodeTypeRenderTimeline    = contracts.NodeTypeRenderTimeline
-	NodeTypeExportNLEDraft    = contracts.NodeTypeExportNLEDraft
 	NodeTypeVideoContactSheet = contracts.NodeTypeVideoContactSheet
 )
 
@@ -141,10 +137,6 @@ func NewNodes(opts Options) []engine.Node {
 		NewTTSDubMuxNode(opts),
 		NewLipSyncGenerateNode(opts),
 		NewQCReviewNode(opts),
-		NewTimelineAutoAssembleNode(opts),
-		NewMediaPeaksThumbsNode(opts),
-		NewRenderTimelineNode(opts),
-		NewExportNLEDraftNode(opts),
 		NewVideoContactSheetNode(opts),
 	}
 }
@@ -495,25 +487,6 @@ func commitTempMediaFile(tmpPath, finalPath string) error {
 		return ioUnavailableErr("Failed to finalize rendered media file", err)
 	}
 	return nil
-}
-
-func deduplicateOutputPath(path string, overwrite bool) string {
-	if overwrite {
-		return path
-	}
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return path
-	}
-	dir := filepath.Dir(path)
-	ext := filepath.Ext(path)
-	stem := strings.TrimSuffix(filepath.Base(path), ext)
-	for i := 1; i <= 10_000; i++ {
-		candidate := filepath.Join(dir, fmt.Sprintf("%s_%d%s", stem, i, ext))
-		if _, err := os.Stat(candidate); os.IsNotExist(err) {
-			return candidate
-		}
-	}
-	return path
 }
 
 func registerStudioAsset(ctx context.Context, opts Options, kind, sourceNode, filePath, rootDir string) string {

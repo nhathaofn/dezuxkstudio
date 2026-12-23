@@ -10,10 +10,12 @@ import (
 	"io/fs"
 	"log/slog"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -91,17 +93,9 @@ const (
 	// MediaStagingSubdir holds HTTP-uploaded inputs and their sibling outputs under MediaDir.
 	MediaStagingSubdir = "staging"
 
-	// maxMultipartMemory bounds in-memory multipart form buffering before Go spills upload parts to temp files.
-	maxMultipartMemory = 8 << 20
 	// maxFilenameRunes bounds sanitized upload stem length so Windows MAX_PATH limits are never exceeded in staging subdirs.
 	maxFilenameRunes = 80
 )
-
-var allowedImageContentTypes = map[string]string{
-	"image/png":  ".png",
-	"image/jpeg": ".jpg",
-	"image/webp": ".webp",
-}
 
 var downloadMimeByExt = map[string]string{
 	".png":    "image/png",
@@ -119,6 +113,7 @@ var downloadMimeByExt = map[string]string{
 	".webm":   "video/webm",
 	".mkv":    "video/x-matroska",
 	".avi":    "video/x-msvideo",
+	".mxf":    "application/mxf",
 	".mp3":    "audio/mpeg",
 	".wav":    "audio/wav",
 	".ogg":    "audio/ogg",
@@ -129,16 +124,26 @@ var downloadMimeByExt = map[string]string{
 	".zip":    "application/zip",
 	".fcpxml": "application/xml; charset=utf-8",
 	".otio":   "application/json; charset=utf-8",
+	".cube":   "text/plain; charset=utf-8",
 	".srt":    "text/plain; charset=utf-8",
 	".vtt":    "text/vtt; charset=utf-8",
 	".ass":    "text/plain; charset=utf-8",
+}
+
+// forceAttachmentExts lists scriptable/XML/subtitle/LUT formats that must never be rendered inline on preview.
+var forceAttachmentExts = map[string]bool{
+	".fcpxml": true,
+	".otio":   true,
+	".ass":    true,
+	".srt":    true,
+	".vtt":    true,
+	".cube":   true,
 }
 
 // allowedStudioJSONFilenames restricts downloadable .json files to non-secret studio project metadata.
 var allowedStudioJSONFilenames = map[string]bool{
 	"asset_bible.json":       true,
 	"shots.json":             true,
-	"timeline.json":          true,
 	"normalized_script.json": true,
 	"project.json":           true,
 }
@@ -166,27 +171,34 @@ func MediaUpload(mediaDir string, maxBytes int64) http.Handler {
 			return
 		}
 
-		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
-		if err := r.ParseMultipartForm(maxMultipartMemory); err != nil {
-			var maxErr *http.MaxBytesError
-			if errors.As(err, &maxErr) {
-				writeError(w, http.StatusRequestEntityTooLarge, apperr.Validation("uploaded file exceeds maximum size"))
+		if r.ContentLength > maxBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, apperr.Validation("uploaded file exceeds maximum size"))
+			return
+		}
+		ctl := http.NewResponseController(w)
+		body := &uploadBody{ReadCloser: r.Body, ctl: ctl, ctx: r.Context()}
+		r.Body = http.MaxBytesReader(w, body, maxBytes)
+		reader, err := r.MultipartReader()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, apperr.Validation("invalid multipart upload"))
+			return
+		}
+		var src *multipart.Part
+		for {
+			src, err = reader.NextPart()
+			if err != nil {
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					writeError(w, http.StatusRequestEntityTooLarge, apperr.Validation("uploaded file exceeds maximum size"))
+					return
+				}
+				writeError(w, http.StatusBadRequest, apperr.Validation("missing 'file' form field"))
 				return
 			}
-			writeError(w, http.StatusBadRequest, apperr.New(apperr.CodeBadRequest, "invalid multipart upload"))
-			return
+			if src.FormName() == "file" && src.FileName() != "" {
+				break
+			}
 		}
-		if r.MultipartForm != nil {
-			defer func() { _ = r.MultipartForm.RemoveAll() }()
-		}
-
-		src, hdr, err := r.FormFile("file")
-		if err != nil {
-			writeError(w, http.StatusBadRequest, apperr.Validation("missing 'file' form field"))
-			return
-		}
-		defer func() { _ = src.Close() }()
-
 		var sniff [512]byte
 		n, err := io.ReadFull(src, sniff[:])
 		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -203,15 +215,23 @@ func MediaUpload(mediaDir string, maxBytes int64) http.Handler {
 			return
 		}
 
-		mimeType := http.DetectContentType(sniff[:n])
-		canonicalExt, ok := allowedImageContentTypes[mimeType]
+		userExt := normalizedUploadExt(src.FileName())
+		mimeType, canonicalExt, ok := sniffUploadMedia(sniff[:n], userExt)
 		if !ok {
-			writeError(w, http.StatusUnsupportedMediaType, apperr.Validation("only PNG, JPEG, and WebP images are supported"))
+			writeError(w, http.StatusUnsupportedMediaType, apperr.Validation("unsupported media type: only PNG, JPEG, WebP, MP4, MOV, M4V, WebM, MKV, AVI, MXF, MP3, WAV, M4A, AAC, OGG, Opus, and FLAC files are supported"))
 			return
 		}
 
-		safeName := sanitizeMediaFilename(hdr.Filename, mimeType, canonicalExt)
+		safeName := sanitizeMediaFilename(src.FileName(), mimeType, canonicalExt)
+		uploadsMu.Lock()
 		destDir, destPath, err := allocateStagingPath(mediaDir, safeName)
+		if err == nil {
+			uploads[filepath.Base(destDir)] = true
+		}
+		uploadsMu.Unlock()
+		if err == nil {
+			defer func() { uploadsMu.Lock(); delete(uploads, filepath.Base(destDir)); uploadsMu.Unlock() }()
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, apperr.Wrap(apperr.CodeInternal, "failed to prepare staging directory", err))
 			return
@@ -221,7 +241,19 @@ func MediaUpload(mediaDir string, maxBytes int64) http.Handler {
 		writeErr := fsutil.WriteAtomic(destPath, 0o600, func(dst io.Writer) error {
 			var cerr error
 			written, cerr = io.Copy(dst, io.MultiReader(bytes.NewReader(sniff[:n]), src))
-			return cerr
+			if cerr != nil {
+				return cerr
+			}
+			// Check the remaining form against the same byte limit before committing.
+			for {
+				_, err := reader.NextPart()
+				if err == io.EOF {
+					return r.Context().Err()
+				}
+				if err != nil {
+					return err
+				}
+			}
 		})
 		if writeErr != nil {
 			_ = os.RemoveAll(destDir)
@@ -300,11 +332,11 @@ func MediaDownload(mediaDir string, opts ...MediaDownloadOption) http.Handler {
 					writeError(w, http.StatusBadRequest, apperr.Validation("invalid purpose; must be 'preview' or 'download'"))
 					return
 				}
-				claims, err = cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, purposeParam)
+				claims, err = cfg.ticketSigner.VerifyTicket(ticketStr, assetID, purposeParam)
 			} else {
-				claims, err = cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, security.PurposePreview)
+				claims, err = cfg.ticketSigner.VerifyTicket(ticketStr, assetID, security.PurposePreview)
 				if errors.Is(err, security.ErrPurposeMismatch) {
-					claims, err = cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, security.PurposeDownload)
+					claims, err = cfg.ticketSigner.VerifyTicket(ticketStr, assetID, security.PurposeDownload)
 				}
 			}
 
@@ -464,13 +496,14 @@ func MediaDownload(mediaDir string, opts ...MediaDownloadOption) http.Handler {
 		defer func() { _ = f.Close() }()
 
 		dispositionType := "attachment"
-		if purpose == security.PurposePreview {
+		if purpose == security.PurposePreview && !forceAttachmentExts[ext] {
 			dispositionType = "inline"
 		}
 
 		h := w.Header()
 		h.Set("Content-Type", contentType)
 		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		h.Set("Cache-Control", "no-store")
 		h.Set("Accept-Ranges", "bytes")
 		h.Set("Content-Disposition", mime.FormatMediaType(dispositionType, map[string]string{
@@ -479,6 +512,12 @@ func MediaDownload(mediaDir string, opts ...MediaDownloadOption) http.Handler {
 
 		// Extend write deadline when streaming large media files so http.Server.WriteTimeout does not truncate them.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+		if r.Method == http.MethodGet && ticketStr != "" && purpose == security.PurposeDownload {
+			w = &downloadResponse{ResponseWriter: w, consume: func() error {
+				_, err := cfg.ticketSigner.VerifyAndConsumeTicket(ticketStr, assetID, purpose)
+				return err
+			}}
+		}
 		http.ServeContent(w, r, filepath.Base(realTarget), info.ModTime(), f)
 	})
 }
@@ -567,7 +606,12 @@ func CleanupStagingDirWhereContext(ctx context.Context, stagingDir string, maxAg
 			continue
 		}
 		if latest.Before(cutoff) {
-			_ = os.RemoveAll(p)
+			uploadsMu.Lock()
+			busy := uploads[entry.Name()]
+			uploadsMu.Unlock()
+			if !busy && (shouldSkip == nil || !shouldSkip(p)) {
+				_ = os.RemoveAll(p)
+			}
 		}
 	}
 	return nil
@@ -637,6 +681,137 @@ func allocateStagingPath(dir, safeName string) (string, string, error) {
 	return destDir, destPath, nil
 }
 
+func normalizedUploadExt(raw string) string {
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
+	if idx := strings.LastIndexByte(normalized, '/'); idx >= 0 {
+		normalized = normalized[idx+1:]
+	}
+	return strings.ToLower(filepath.Ext(normalized))
+}
+
+func isDisallowedUploadBytes(b []byte) bool {
+	if len(b) == 0 {
+		return true
+	}
+	// Reject PE/DOS ("MZ"), ELF, Mach-O executables, shebang scripts, and ZIP archives.
+	if len(b) >= 2 && b[0] == 'M' && b[1] == 'Z' {
+		return true
+	}
+	if len(b) >= 4 && b[0] == 0x7F && b[1] == 'E' && b[2] == 'L' && b[3] == 'F' {
+		return true
+	}
+	if len(b) >= 2 && b[0] == '#' && b[1] == '!' {
+		return true
+	}
+	if len(b) >= 4 && (bytes.HasPrefix(b, []byte("PK\x03\x04")) || bytes.HasPrefix(b, []byte("PK\x05\x06")) || bytes.HasPrefix(b, []byte("PK\x07\x08"))) {
+		return true
+	}
+	if len(b) >= 4 {
+		if (b[0] == 0xFE && b[1] == 0xED && b[2] == 0xFA && (b[3] == 0xCE || b[3] == 0xCF)) ||
+			((b[0] == 0xCE || b[0] == 0xCF) && b[1] == 0xFA && b[2] == 0xED && b[3] == 0xFE) ||
+			(b[0] == 0xCA && b[1] == 0xFE && b[2] == 0xBA && b[3] == 0xBE) {
+			return true
+		}
+	}
+	// Reject HTML / XML / SVG / script payloads even with leading UTF-8 BOM or whitespace.
+	trimmed := bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
+	trimmed = bytes.TrimLeft(trimmed, " \t\r\n")
+	lowerPrefix := strings.ToLower(string(trimmed[:min(len(trimmed), 32)]))
+	for _, prefix := range []string{"<!doctype", "<html", "<script", "<svg", "<?xml", "<head", "<body"} {
+		if strings.HasPrefix(lowerPrefix, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func sniffUploadMedia(b []byte, userExt string) (mimeType, canonicalExt string, ok bool) {
+	if isDisallowedUploadBytes(b) {
+		return "", "", false
+	}
+
+	// PNG
+	if bytes.HasPrefix(b, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}) {
+		return "image/png", ".png", true
+	}
+	// JPEG
+	if len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF {
+		if userExt == ".jpeg" {
+			return "image/jpeg", ".jpeg", true
+		}
+		return "image/jpeg", ".jpg", true
+	}
+	// RIFF containers: WebP, WAV, AVI
+	if len(b) >= 12 && string(b[0:4]) == "RIFF" {
+		switch string(b[8:12]) {
+		case "WEBP":
+			return "image/webp", ".webp", true
+		case "WAVE":
+			return "audio/wav", ".wav", true
+		case "AVI ":
+			return "video/x-msvideo", ".avi", true
+		}
+	}
+	// ISO BMFF (MP4 / MOV / M4V / M4A)
+	if len(b) >= 12 && string(b[4:8]) == "ftyp" {
+		boxSize := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+		if boxSize == 0 || (boxSize >= 12 && boxSize <= 65536) {
+			outExt := ".mp4"
+			switch string(b[8:12]) {
+			case "qt  ":
+				outExt = ".mov"
+			case "M4A ":
+				outExt = ".m4a"
+			case "M4V ":
+				outExt = ".m4v"
+			}
+			switch userExt {
+			case ".mp4", ".mov", ".m4v", ".m4a":
+				outExt = userExt
+			}
+			return downloadMimeByExt[outExt], outExt, true
+		}
+	}
+	// EBML (WebM / MKV)
+	if len(b) >= 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3 {
+		if bytes.Contains(bytes.ToLower(b), []byte("webm")) || userExt == ".webm" {
+			return "video/webm", ".webm", true
+		}
+		return "video/x-matroska", ".mkv", true
+	}
+	// MXF (SMPTE KLV Partition Pack UL prefix)
+	if len(b) >= 4 && b[0] == 0x06 && b[1] == 0x0E && b[2] == 0x2B && b[3] == 0x34 && userExt == ".mxf" {
+		return "application/mxf", ".mxf", true
+	}
+	// OGG / Opus
+	if len(b) >= 4 && string(b[0:4]) == "OggS" {
+		if bytes.Contains(b, []byte("OpusHead")) || userExt == ".opus" {
+			return "audio/opus", ".opus", true
+		}
+		return "audio/ogg", ".ogg", true
+	}
+	// FLAC
+	if len(b) >= 4 && string(b[0:4]) == "fLaC" {
+		return "audio/flac", ".flac", true
+	}
+	// MP3 (ID3 tag or MPEG Layer III frame sync) vs ADTS AAC
+	if len(b) >= 3 && string(b[0:3]) == "ID3" {
+		return "audio/mpeg", ".mp3", true
+	}
+	if len(b) >= 4 && b[0] == 0xFF && (b[1]&0xE0) == 0xE0 {
+		// ADTS AAC has 12-bit sync 0xFFF and layer bits 00: (b[1]&0xF6) == 0xF0; sampling index < 13.
+		if (b[1]&0xF6) == 0xF0 && ((b[2]>>2)&0x0F) < 13 {
+			return "audio/aac", ".aac", true
+		}
+		// MPEG Layer III (MP3): layer == 01 ((b[1]&0xE6)==0xE2), version != reserved (0x08), valid bitrate/rate.
+		if (b[1]&0xE6) == 0xE2 && (b[1]&0x18) != 0x08 && (b[2]&0xF0) != 0xF0 && (b[2]&0x0C) != 0x0C {
+			return "audio/mpeg", ".mp3", true
+		}
+	}
+
+	return "", "", false
+}
+
 func sanitizeMediaFilename(raw, mimeType, fallbackExt string) string {
 	normalized := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
 	if idx := strings.LastIndexByte(normalized, '/'); idx >= 0 {
@@ -661,11 +836,14 @@ func sanitizeMediaFilename(raw, mimeType, fallbackExt string) string {
 	}
 	cleanStem := strings.Trim(b.String(), ". ")
 	if cleanStem == "" || cleanStem == "." || cleanStem == ".." {
-		cleanStem = "image"
+		if strings.HasPrefix(mimeType, "image/") {
+			cleanStem = "image"
+		} else {
+			cleanStem = "media"
+		}
 	}
 
-	// Keep .jpeg if user supplied it for image/jpeg; otherwise force the sniffed extension
-	// so mismatched or missing extensions cannot bypass extension checks downstream.
+	// Force the sniffed canonical extension so mismatched or missing extensions cannot bypass checks downstream.
 	outExt := fallbackExt
 	if mimeType == "image/jpeg" && ext == ".jpeg" {
 		outExt = ".jpeg"
@@ -679,4 +857,55 @@ func resolveExistingDir(dir string) (string, error) {
 		return "", err
 	}
 	return filepath.EvalSymlinks(filepath.Clean(abs))
+}
+
+// ServeContent decides conditional and Range status before streaming the file.
+// Consume atomically only when it commits a successful download.
+type downloadResponse struct {
+	http.ResponseWriter
+	consume func() error
+	denied  bool
+}
+
+func (w *downloadResponse) WriteHeader(status int) {
+	if status == http.StatusOK || status == http.StatusPartialContent {
+		if err := w.consume(); err != nil {
+			w.denied = true
+			for _, key := range []string{"Content-Length", "Content-Range", "Content-Disposition", "Content-Type"} {
+				w.Header().Del(key)
+			}
+			if errors.Is(err, security.ErrNonceCapacity) {
+				http.Error(w.ResponseWriter, "download capacity reached", http.StatusServiceUnavailable)
+			} else {
+				http.Error(w.ResponseWriter, "invalid download ticket", http.StatusForbidden)
+			}
+			return
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+func (w *downloadResponse) Write(p []byte) (int, error) {
+	if w.denied {
+		return 0, security.ErrInvalidTicket
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+var uploadsMu sync.Mutex
+var uploads = make(map[string]bool)
+
+type uploadBody struct {
+	io.ReadCloser
+	ctl *http.ResponseController
+	ctx context.Context
+}
+
+func (b *uploadBody) Read(p []byte) (int, error) {
+	if err := b.ctx.Err(); err != nil {
+		return 0, err
+	}
+	deadline := time.Now().Add(time.Minute)
+	_ = b.ctl.SetReadDeadline(deadline)
+	_ = b.ctl.SetWriteDeadline(deadline)
+	return b.ReadCloser.Read(p)
 }

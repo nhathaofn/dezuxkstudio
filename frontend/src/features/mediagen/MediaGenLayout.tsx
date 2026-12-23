@@ -62,29 +62,40 @@ export const MediaGenLayout: React.FC<MediaGenLayoutProps> = ({
 
   return (
     <div className="dashboard-layout watermark-layout">
-      <div className="dashboard-hero watermark-hero">
-        <div className="watermark-hero-title-group">
-          <h1 className="dashboard-hero-title watermark-hero-title">{title}</h1>
-          <div className="dashboard-hero-meta">
+      <header className="workspace-page-header">
+        <div className="workspace-page-header__title-group">
+          <h1 className="workspace-page-header__title">{title}</h1>
+          <div className="workspace-page-header__meta">
             <span>{subtitle}</span>
             {heroMeta}
           </div>
         </div>
-
-        <div className="watermark-hero-actions">
-          <Button variant="ghost" size="sm" onClick={onReset} disabled={loading && !hasResult}>
-            <RotateCcw size={13} />
-            {t("watermark.resetBtn")}
-          </Button>
-          <Button variant="primary" size="sm" onClick={onGenerate} disabled={!canRun}>
-            {loading ? <Loader2 size={13} className="animate-spin" /> : <ActionIcon size={13} />}
-            {loading ? t("mediagen.action.generating") : actionLabel}
-          </Button>
-        </div>
-      </div>
+      </header>
 
       <div className="watermark-grid">
-        <Card icon={settingsIcon} title={t("mediagen.card.settings")} className="card--flex-fill">
+        <Card
+          icon={settingsIcon}
+          title={t("mediagen.card.settings")}
+          className="card--flex-fill"
+          scrollableBody
+          footerSplit
+          footer={
+            <>
+              <Button variant="ghost" size="sm" onClick={onReset} disabled={loading && !hasResult}>
+                <RotateCcw size={13} />
+                {t("watermark.resetBtn")}
+              </Button>
+              <Button variant="primary" size="sm" onClick={onGenerate} disabled={!canRun}>
+                {loading ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <ActionIcon size={13} />
+                )}
+                {loading ? t("mediagen.action.generating") : actionLabel}
+              </Button>
+            </>
+          }
+        >
           <div className="watermark-config-stack">{children}</div>
         </Card>
 
@@ -123,21 +134,13 @@ export const AspectRatioPresets: React.FC<AspectRatioPresetsProps> = ({
   if (presets.length === 0) return null;
 
   return (
-    <div
-      className="mediagen-aspect-presets"
-      style={{
-        display: "flex",
-        gap: "var(--space-1)",
-        marginTop: "var(--space-1)",
-        flexWrap: "wrap",
-      }}
-    >
+    <div className="mediagen-aspect-presets">
       {presets.map((ratio) => (
         <Button
           key={ratio}
           type="button"
-          size="sm"
-          variant={active === ratio ? "primary" : "secondary"}
+          size="xs"
+          variant={active === ratio ? "soft" : "secondary"}
           disabled={disabled}
           onClick={() => onSelect(ratio)}
         >

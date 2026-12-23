@@ -1,3 +1,4 @@
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -31,50 +32,39 @@ function statusMeta(state: AgentConnectionState, t: (k: MessageKey) => string) {
   switch (state) {
     case "connected":
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: <CheckCircle2 size={13} style={{ color: "var(--status-connected)" }} />,
+        labelClass: "",
+        icon: <CheckCircle2 size={13} className="status-icon--ok" />,
         label: t("agent.status.connected"),
       };
     case "connecting":
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: (
-          <RefreshCw
-            size={13}
-            className="animate-spin"
-            style={{ color: "var(--status-connecting)" }}
-          />
-        ),
+        labelClass: "",
+        icon: <RefreshCw size={13} className="animate-spin status-icon--warn" />,
         label: t("agent.status.connecting"),
       };
     case "unauthenticated":
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: <AlertTriangle size={13} style={{ color: "var(--status-connecting)" }} />,
+        labelClass: "",
+        icon: <AlertTriangle size={13} className="status-icon--warn" />,
         label: t("agent.status.unauthenticated"),
       };
     case "missing":
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: <Search size={13} style={{ color: "var(--status-connecting)" }} />,
+        labelClass: "",
+        icon: <Search size={13} className="status-icon--warn" />,
         label: t("agent.status.missing"),
       };
     case "error":
       return {
-        color: "var(--status-disconnected)",
-        icon: <XCircle size={13} style={{ color: "var(--status-disconnected)" }} />,
+        labelClass: "agent-provider-status--error",
+        icon: <XCircle size={13} className="status-icon--error" />,
         label: t("agent.status.error"),
       };
     case "disconnected":
     default:
       return {
-        // label stays in the normal text colour; only errors are red
-        color: undefined,
-        icon: <Plug size={13} style={{ color: "var(--text-muted)" }} />,
+        labelClass: "",
+        icon: <Plug size={13} className="status-icon--muted" />,
         label: t("agent.status.disconnected"),
       };
   }
@@ -278,14 +268,8 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
   const isDirty = customDraft !== null && customDraft !== (provider.custom_path || "");
   const badge = provider.installing
     ? {
-        color: undefined,
-        icon: (
-          <RefreshCw
-            size={13}
-            className="animate-spin"
-            style={{ color: "var(--status-connecting)" }}
-          />
-        ),
+        labelClass: "",
+        icon: <RefreshCw size={13} className="animate-spin status-icon--warn" />,
         label: t("agent.status.installing", { percent: Math.round(provider.install_percent) }),
       }
     : statusMeta(provider.state, t);
@@ -301,10 +285,11 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
     }
   };
 
+  const { run: runAction, feedback } = useActionFeedback();
   const handleSavePath = async () => {
     setProbing(true);
     try {
-      await setCustomPath(provider.id, customInput.trim());
+      if (!(await runAction(() => setCustomPath(provider.id, customInput.trim())))) return;
       setCustomDraft(null);
     } finally {
       setProbing(false);
@@ -315,7 +300,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
     setCustomDraft(null);
     setProbing(true);
     try {
-      await setCustomPath(provider.id, "");
+      if (!(await runAction(() => setCustomPath(provider.id, "")))) return;
     } finally {
       setProbing(false);
     }
@@ -344,6 +329,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
 
   return (
     <div className={`agent-provider-card${provider.active ? " agent-provider-card--active" : ""}`}>
+      {feedback}
       <div className="agent-provider-card__top">
         <div className="agent-provider-card__identity">
           <div className="agent-provider-card__title-row">
@@ -357,7 +343,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
 
         <span className="agent-provider-card__status">
           {badge.icon}
-          <span style={{ color: badge.color }}>
+          <span className={badge.labelClass}>
             {provider.supported ? badge.label : t("agent.connections.authUnsupported")}
           </span>
         </span>
@@ -411,7 +397,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         )}
 
         <span className="agent-provider-meta__label">{t("agent.connections.billing")}:</span>
-        <span className="agent-provider-meta__val" style={{ fontWeight: "var(--weight-semibold)" }}>
+        <span className="agent-provider-meta__val agent-provider-meta__val--strong">
           {activeBillingSource}
         </span>
       </div>
@@ -457,20 +443,8 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
       )}
 
       {provider.active && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "var(--space-2) var(--space-3)",
-            background: "var(--bg-surface-elevated)",
-            border: "var(--border-width) solid var(--border-default)",
-            borderRadius: "var(--radius-sm)",
-            marginTop: "var(--space-2)",
-            fontSize: "var(--text-xs)",
-          }}
-        >
-          <span style={{ color: "var(--text-secondary)" }}>
+        <div className="agent-active-billing">
+          <span className="agent-active-billing__label">
             {t("agent.connections.activeSource")}:
           </span>
           <Badge>{activeBillingSource}</Badge>
@@ -489,10 +463,10 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
       )}
 
       {showKeyForm && (
-        <div className="agent-path-row">
+        <div className="input-action-row agent-path-row">
           <input
             type="password"
-            className="binary-path-input"
+            className="input-control input-control--mono"
             value={apiKeyDraft}
             onChange={(e) => setApiKeyDraft(e.target.value)}
             autoComplete="new-password"
@@ -515,10 +489,10 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         </div>
       )}
 
-      <div className="agent-path-row">
+      <div className="input-action-row agent-path-row">
         <input
           type="text"
-          className="binary-path-input"
+          className="input-control input-control--mono"
           value={customInput}
           onChange={(e) => setCustomDraft(e.target.value)}
           placeholder={t("agent.connections.pathPlaceholder")}

@@ -25,7 +25,6 @@ const (
 	BaselineVideoWidth  = 1920
 	BaselineVideoHeight = 1080
 	BaselineVideoFPS    = 24
-	DefaultBGMVolume    = 0.22
 
 	// MaxSlugLength bounds filesystem-safe project and episode directory slugs.
 	MaxSlugLength = 64
@@ -196,34 +195,6 @@ func EpisodeStages() []EpisodeStage {
 	}
 }
 
-// OverrunPolicy defines how timeline_auto_assemble handles speech audio longer than its video shot.
-type OverrunPolicy string
-
-const (
-	OverrunWarn            OverrunPolicy = "warn"
-	OverrunFreezeLastFrame OverrunPolicy = "freeze_last_frame"
-	OverrunSpeedFit        OverrunPolicy = "speed_fit"
-)
-
-// OverrunPolicies returns all supported timeline speech overrun policies.
-func OverrunPolicies() []OverrunPolicy {
-	return []OverrunPolicy{OverrunWarn, OverrunFreezeLastFrame, OverrunSpeedFit}
-}
-
-// Valid reports whether p is a supported OverrunPolicy.
-func (p OverrunPolicy) Valid() bool {
-	return slices.Contains(OverrunPolicies(), p)
-}
-
-// ValidateOverrunPolicy checks that p is a supported OverrunPolicy.
-func ValidateOverrunPolicy(p OverrunPolicy) error {
-	if !p.Valid() {
-		return apperr.Validation(fmt.Sprintf("unsupported overrun policy %q", p)).
-			WithMsg("errors.studio.invalid_overrun_policy", map[string]any{"value": string(p)})
-	}
-	return nil
-}
-
 // Project represents a film studio project backed by SQLite + workspace JSON/media files.
 type Project struct {
 	ID                 string         `json:"id"`
@@ -245,18 +216,17 @@ type Project struct {
 
 // Episode represents one episode within a project.
 type Episode struct {
-	ID               string       `json:"id"`
-	ProjectID        string       `json:"project_id"`
-	Code             string       `json:"code"`
-	Title            string       `json:"title"`
-	Stage            EpisodeStage `json:"stage"`
-	RawScriptPath    string       `json:"raw_script_path"`
-	ScriptJSONPath   string       `json:"script_json_path"`
-	AssetsJSONPath   string       `json:"assets_json_path"`
-	ShotsJSONPath    string       `json:"shots_json_path"`
-	TimelineJSONPath string       `json:"timeline_json_path"`
-	CreatedAt        int64        `json:"created_at"`
-	UpdatedAt        int64        `json:"updated_at"`
+	ID             string       `json:"id"`
+	ProjectID      string       `json:"project_id"`
+	Code           string       `json:"code"`
+	Title          string       `json:"title"`
+	Stage          EpisodeStage `json:"stage"`
+	RawScriptPath  string       `json:"raw_script_path"`
+	ScriptJSONPath string       `json:"script_json_path"`
+	AssetsJSONPath string       `json:"assets_json_path"`
+	ShotsJSONPath  string       `json:"shots_json_path"`
+	CreatedAt      int64        `json:"created_at"`
+	UpdatedAt      int64        `json:"updated_at"`
 }
 
 // NormalizedScript is the structured screenplay representation produced by tool.script_normalize.
@@ -333,6 +303,7 @@ type Shot struct {
 	Title           string         `json:"title"`
 	ShotMode        ShotMode       `json:"shot_mode"`
 	DurationSec     int            `json:"duration_sec"`
+	Seed            *int           `json:"seed,omitempty"`
 	ImagePrompt     string         `json:"image_prompt"`
 	VideoPrompt     string         `json:"video_prompt"`
 	NarrationText   string         `json:"narration_text"`
@@ -610,6 +581,20 @@ func (s *Shot) ValidateWithLimits(maxDurationSec, defaultDurationSec int) error 
 	return ValidateShotStatus(s.Status)
 }
 
+// ValidateShotSpeechExclusive enforces Hybrid Split discipline: a shot cannot combine non-empty narration_text and dialogues.
+func ValidateShotSpeechExclusive(narrationText string, dialogues []DialogueLine) error {
+	if strings.TrimSpace(narrationText) == "" {
+		return nil
+	}
+	for _, d := range dialogues {
+		if strings.TrimSpace(d.Line) != "" {
+			return apperr.Validation("shot cannot set both narration_text and dialogues; split narration and character dialogue onto separate shots").
+				WithMsg("errors.studio.dual_speech_conflict", nil)
+		}
+	}
+	return nil
+}
+
 // NormalizeCodeTag ensures an @Tag identifier is well-formed (e.g. "@Hero").
 func NormalizeCodeTag(tag, fallbackName string) string {
 	raw := strings.TrimSpace(tag)
@@ -820,6 +805,92 @@ func RewriteAssetTagReferences(oldTag, newTag, oldSpeaker, newSpeaker string, sc
 	return scriptModified, modifiedShotIDs
 }
 
+// MergeNormalizedScript merges patch onto an optional existing NormalizedScript without performing any I/O.
+// Existing metadata fields are preserved when empty in patch; non-empty patch metadata overrides existing values.
+// Characters are merged in order with case-insensitive deduplication (skipping blanks).
+// Scenes with matching non-empty case-insensitive Code replace existing scenes in place; new scenes are appended.
+func MergeNormalizedScript(existing *NormalizedScript, patch NormalizedScript) NormalizedScript {
+	var merged NormalizedScript
+	if existing != nil {
+		merged.Title = existing.Title
+		merged.Genre = existing.Genre
+		merged.AspectRatio = existing.AspectRatio
+		merged.Logline = existing.Logline
+		merged.Language = existing.Language
+	}
+
+	if v := strings.TrimSpace(patch.Title); v != "" {
+		merged.Title = v
+	}
+	if g := Genre(strings.TrimSpace(string(patch.Genre))); g != "" {
+		merged.Genre = g
+	}
+	if v := strings.TrimSpace(patch.AspectRatio); v != "" {
+		merged.AspectRatio = v
+	}
+	if v := strings.TrimSpace(patch.Logline); v != "" {
+		merged.Logline = v
+	}
+	if v := strings.TrimSpace(patch.Language); v != "" {
+		merged.Language = v
+	}
+
+	seenChars := make(map[string]bool)
+	var chars []string
+	appendChar := func(raw string) {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return
+		}
+		key := strings.ToLower(trimmed)
+		if seenChars[key] {
+			return
+		}
+		seenChars[key] = true
+		chars = append(chars, trimmed)
+	}
+	if existing != nil {
+		for _, ch := range existing.Characters {
+			appendChar(ch)
+		}
+	}
+	for _, ch := range patch.Characters {
+		appendChar(ch)
+	}
+	merged.Characters = chars
+
+	var existingCount int
+	if existing != nil {
+		existingCount = len(existing.Scenes)
+	}
+	scenes := make([]Scene, 0, existingCount+len(patch.Scenes))
+	sceneIdxByCode := make(map[string]int, existingCount+len(patch.Scenes))
+	if existing != nil {
+		for _, sc := range existing.Scenes {
+			codeKey := strings.ToLower(strings.TrimSpace(sc.Code))
+			if codeKey != "" {
+				if _, exists := sceneIdxByCode[codeKey]; !exists {
+					sceneIdxByCode[codeKey] = len(scenes)
+				}
+			}
+			scenes = append(scenes, sc)
+		}
+	}
+	for _, sc := range patch.Scenes {
+		codeKey := strings.ToLower(strings.TrimSpace(sc.Code))
+		if codeKey != "" {
+			if idx, exists := sceneIdxByCode[codeKey]; exists {
+				scenes[idx] = sc
+				continue
+			}
+			sceneIdxByCode[codeKey] = len(scenes)
+		}
+		scenes = append(scenes, sc)
+	}
+	merged.Scenes = scenes
+	return merged
+}
+
 // Slugify produces a lowercase kebab-case filesystem-safe slug from title.
 func Slugify(title string) string {
 	var b strings.Builder
@@ -929,6 +1000,7 @@ type Repository interface {
 	GetAsset(ctx context.Context, id string) (AssetEntry, error)
 	UpsertAsset(ctx context.Context, a AssetEntry) (AssetEntry, error)
 	ReplaceAssets(ctx context.Context, projectID string, assets []AssetEntry) ([]AssetEntry, error)
+	MergeAssets(ctx context.Context, projectID string, assets []AssetEntry) ([]AssetEntry, error)
 	DeleteAsset(ctx context.Context, id string) error
 
 	ListShots(ctx context.Context, episodeID string) ([]Shot, error)
@@ -936,7 +1008,7 @@ type Repository interface {
 	UpsertShot(ctx context.Context, s Shot) (Shot, error)
 	ReplaceShots(ctx context.Context, episodeID string, shots []Shot) ([]Shot, error)
 	ReorderShots(ctx context.Context, episodeID string, shotIDs []string) ([]Shot, error)
+	DeleteShot(ctx context.Context, id string) error
 
 	Phase2Repository
-	Phase3Repository
 }

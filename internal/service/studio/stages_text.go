@@ -177,7 +177,7 @@ func (s *Service) runExtractAssets(ctx context.Context, proj domainstudio.Projec
 
 	existingAssets, lerr := s.repo.ListAssets(ctx, proj.ID)
 	if lerr != nil {
-		s.log.WarnContext(ctx, "studio: failed to list existing assets before merge", "project_id", proj.ID, "error", lerr)
+		return contracts.StudioRunStageResult{}, lerr
 	}
 	byTag := make(map[string]domainstudio.AssetEntry, len(existingAssets))
 	for _, ea := range existingAssets {
@@ -188,9 +188,10 @@ func (s *Service) runExtractAssets(ctx context.Context, proj domainstudio.Projec
 	for _, a := range pkg.Assets {
 		a.ProjectID = proj.ID
 		a.Normalize()
-		if !p.Force {
-			if prev, ok := byTag[strings.ToLower(a.CodeTag)]; ok {
-				a.ID = prev.ID
+		a.ID = ""
+		if prev, ok := byTag[strings.ToLower(a.CodeTag)]; ok {
+			a.ID = prev.ID
+			if !p.Force {
 				a.PrimaryAssetID = prev.PrimaryAssetID
 				a.PrimaryPath = prev.PrimaryPath
 				if a.VoiceProvider == "" {
@@ -202,7 +203,7 @@ func (s *Service) runExtractAssets(ctx context.Context, proj domainstudio.Projec
 		}
 		merged = append(merged, a)
 	}
-	savedAssets, err := s.repo.ReplaceAssets(ctx, proj.ID, merged)
+	savedAssets, err := s.repo.MergeAssets(ctx, proj.ID, merged)
 	if err != nil {
 		return contracts.StudioRunStageResult{}, err
 	}

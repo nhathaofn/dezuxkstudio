@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -23,6 +24,7 @@ import (
 	"app/internal/engine"
 	studiosvc "app/internal/service/studio"
 	"app/internal/storage/sqlite"
+	"app/internal/tools/watermark"
 )
 
 type crashTestVideoDriver struct {
@@ -416,9 +418,14 @@ func TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup(t *
 	drv := &programmableVideoDriver{submitErr: apperr.Unavailable("transient upstream timeout")}
 	wf := &hookableQueueWorkflow{outDir: tmp}
 	svc := studiosvc.New(studiosvc.Options{
-		Repo:         sqlite.NewStudioRepository(db),
-		Workflow:     wf,
-		VideoMedia:   drv,
+		Repo:       sqlite.NewStudioRepository(db),
+		Workflow:   wf,
+		VideoMedia: drv,
+		AudioConcat: func(_ context.Context, outDir string, _ []studiosvc.AudioConcatItem, _ int, prefix string) (string, error) {
+			out := filepath.Join(outDir, prefix+".wav")
+			_ = os.WriteFile(out, []byte("WAV"), 0o600)
+			return out, nil
+		},
 		StudioConfig: cfg,
 		ProjectsDir:  filepath.Join(tmp, "projects"),
 		Logger:       slog.New(slog.DiscardHandler),
@@ -525,14 +532,16 @@ func TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup(t *
 		t.Fatal(cerr)
 	}
 
-	// 3. Multi-dialogue voice lookup resolves @Lan (second speaker) when @Minh has no voice,
+	// 3. Multi-dialogue drama TTS synthesizes @Minh (default fallback) and @Lan (explicit voice/model),
 	//    AND pause race guard prevents overwriting "paused" with "succeeded" or updating shot AudioPath.
 	var pauseJobID string
-	wf.onTTS = func(c context.Context, _ contracts.TTSGenerateInput) (contracts.TTSGenerateOutput, error) {
-		if pauseJobID != "" {
+	var ttsInputs []contracts.TTSGenerateInput
+	wf.onTTS = func(c context.Context, in contracts.TTSGenerateInput) (contracts.TTSGenerateOutput, error) {
+		ttsInputs = append(ttsInputs, in)
+		if pauseJobID != "" && len(ttsInputs) >= 2 {
 			_, _ = svc.ControlQueue(c, contracts.StudioQueueControlPayload{JobID: pauseJobID, Action: "pause"})
 		}
-		p := filepath.Join(tmp, "paused_tts.wav")
+		p := filepath.Join(tmp, fmt.Sprintf("paused_tts_%d.wav", len(ttsInputs)))
 		_ = os.WriteFile(p, []byte("WAV"), 0o600)
 		return contracts.TTSGenerateOutput{Path: p, MimeType: "audio/wav"}, nil
 	}
@@ -546,8 +555,8 @@ func TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup(t *
 	if !svc.StepQueueOnce(ctx) {
 		t.Fatal("expected StepQueueOnce to process TTS job")
 	}
-	if wf.lastTTSIn.Model != "openai/tts-1-hd" || wf.lastTTSIn.Voice != "nova" {
-		t.Fatalf("expected multi-dialogue voice lookup to resolve @Lan voice/model, got model=%q voice=%q", wf.lastTTSIn.Model, wf.lastTTSIn.Voice)
+	if len(ttsInputs) != 2 || ttsInputs[0].Model != "openai/tts-1" || wf.lastTTSIn.Model != "openai/tts-1-hd" || wf.lastTTSIn.Voice != "nova" {
+		t.Fatalf("expected multi-dialogue @Minh fallback + @Lan explicit voice/model, got %+v", ttsInputs)
 	}
 	jobs3, _ := svc.ListJobs(ctx, contracts.StudioQueueListPayload{ProjectID: projRes.Project.ID})
 	for _, j := range jobs3.Jobs {
@@ -788,6 +797,9 @@ func (w *allNodeStubWorkflow) RunNode(_ context.Context, nodeType string, raw js
 		_ = os.WriteFile(p, []byte("MP4DUB"), 0o600)
 		return contracts.TTSDubMuxOutput{Path: p, AudioPath: p, AssetID: "dub-1"}, nil
 	case contracts.NodeTypeVideoWMRemove:
+		if err := engine.ValidateNodeInput(watermark.NewVideoNode(watermark.Options{}).Spec(), raw); err != nil {
+			return nil, err
+		}
 		p := filepath.Join(w.outDir, "clean.mp4")
 		_ = os.WriteFile(p, []byte("MP4CLEAN"), 0o600)
 		return contracts.VideoWatermarkRemoveOutput{Path: p, AssetID: "wm-1"}, nil
@@ -866,8 +878,10 @@ func TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds(t *testing.T) {
 
 	// Create media artifacts for shot & enqueue remaining 6 JobKinds + test Retry approval gate
 	kf := filepath.Join(tmp, "kf.png")
+	mask := filepath.Join(tmp, "mask.png")
 	vid := filepath.Join(tmp, "vid.mp4")
 	_ = os.WriteFile(kf, []byte("PNG"), 0o600)
+	_ = os.WriteFile(mask, []byte("PNG"), 0o600)
 	_ = os.WriteFile(vid, []byte("MP4"), 0o600)
 	shotRes, err := svc.UpsertShot(ctx, contracts.StudioShotUpsertPayload{
 		EpisodeID:     epID,
@@ -875,6 +889,13 @@ func TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds(t *testing.T) {
 		NarrationText: ptrStr("Narration"),
 		KeyframePath:  ptrStr(kf),
 		VideoPath:     ptrStr(vid),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shot2Res, err := svc.UpsertShot(ctx, contracts.StudioShotUpsertPayload{
+		EpisodeID: epID,
+		Title:     "Shot 2",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -922,16 +943,23 @@ func TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds(t *testing.T) {
 	if err != nil || retried.Job == nil || retried.Job.Status != domainstudio.JobPolling {
 		t.Fatalf("expected approved Retry to resume polling, got %+v err=%v", retried, err)
 	}
+	if retried.Job.StartedAt <= pollJob.StartedAt {
+		t.Error("retry retained expired start")
+	}
 	// Cancel before running the 6 processing stages
 	_, _ = svc.ControlQueue(ctx, contracts.StudioQueueControlPayload{Action: contracts.QueueActionCancel, JobID: pollJob.ID})
 
 	// Enqueue & execute all 6 remaining JobKind stages end-to-end
-	for _, stage := range []string{"tts_dub_mux", "video_watermark_remove", "mask_edit", "grid_split", "extract_frames", "qc_review"} {
-		enq, eerr := svc.EnqueueBatch(ctx, contracts.StudioQueueEnqueuePayload{
+	for _, stage := range []string{"tts_dub_mux", "video_watermark_remove", "mask_edit", "grid_split", "qc_review", "extract_frames"} {
+		payload := contracts.StudioQueueEnqueuePayload{
 			EpisodeID: epID,
 			Stage:     stage,
 			Approved:  true,
-		})
+		}
+		if stage == "mask_edit" {
+			payload.MaskPath = mask
+		}
+		enq, eerr := svc.EnqueueBatch(ctx, payload)
 		if eerr != nil || len(enq.Jobs) != 1 {
 			t.Fatalf("EnqueueBatch(%s): %+v err=%v", stage, enq, eerr)
 		}
@@ -942,6 +970,10 @@ func TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds(t *testing.T) {
 		if gerr != nil || got.Status != domainstudio.JobSucceeded {
 			t.Fatalf("job %s (%s) status = %s err=%q gerr=%v", stage, got.ID, got.Status, got.ErrorText, gerr)
 		}
+	}
+	shot2After, err := repo.GetShot(ctx, shot2Res.Shot.ID)
+	if err != nil || shot2After.KeyframePath == "" {
+		t.Fatalf("expected extract_frames to bind keyframe onto shot 2, got %+v err=%v", shot2After, err)
 	}
 }
 

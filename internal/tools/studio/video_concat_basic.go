@@ -22,6 +22,11 @@ import (
 	"app/internal/service/media"
 )
 
+const (
+	minConcatFPS = 1
+	maxConcatFPS = 120
+)
+
 type manifestClip struct {
 	Path        string  `json:"path"`
 	DurationSec float64 `json:"duration_sec,omitempty"`
@@ -48,7 +53,7 @@ func NewVideoConcatBasicNode(opts Options) engine.Node {
 			{Name: "output_dir", Label: "Output directory (empty = workspace media/videos)", Kind: engine.ParamText, Role: engine.ParamRoleOutputDir},
 			{Name: "narration_audio_path", Label: "Optional narration/voiceover audio path", Kind: engine.ParamText},
 			{Name: "resolution", Label: "Target resolution (WxH)", Kind: engine.ParamText, Default: defaultRes},
-			{Name: "fps", Label: "Target frame rate (FPS)", Kind: engine.ParamInteger, Min: minTimelineFPS, Max: maxTimelineFPS, Default: strconv.Itoa(defaultFPS)},
+			{Name: "fps", Label: "Target frame rate (FPS)", Kind: engine.ParamInteger, Min: minConcatFPS, Max: maxConcatFPS, Default: strconv.Itoa(defaultFPS)},
 		},
 	}
 
@@ -70,9 +75,9 @@ func NewVideoConcatBasicNode(opts Options) engine.Node {
 		if err != nil {
 			return contracts.VideoConcatBasicOutput{}, err
 		}
-		if in.FPS < 0 || (in.FPS > 0 && (in.FPS < minTimelineFPS || in.FPS > maxTimelineFPS)) {
-			return contracts.VideoConcatBasicOutput{}, apperr.Validation(fmt.Sprintf("fps must be between %d and %d", minTimelineFPS, maxTimelineFPS)).
-				WithMsg("errors.studio.invalid_fps", map[string]any{"min": minTimelineFPS, "max": maxTimelineFPS})
+		if in.FPS < 0 || (in.FPS > 0 && (in.FPS < minConcatFPS || in.FPS > maxConcatFPS)) {
+			return contracts.VideoConcatBasicOutput{}, apperr.Validation(fmt.Sprintf("fps must be between %d and %d", minConcatFPS, maxConcatFPS)).
+				WithMsg("errors.studio.invalid_fps", map[string]any{"min": minConcatFPS, "max": maxConcatFPS})
 		}
 		fps := in.FPS
 		if fps == 0 {

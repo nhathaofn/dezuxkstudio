@@ -4,7 +4,9 @@ package mediagen
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -52,6 +54,7 @@ type ProviderResolver interface {
 
 // Options configures Service construction.
 type Options struct {
+	ProbeDuration           func(context.Context, string) float64
 	Providers               ProviderResolver
 	HTTPClient              *http.Client
 	MediaDir                string
@@ -76,6 +79,7 @@ type cachedVertexToken struct {
 
 // Service unifies media generation across built-in providers and custom provider endpoints.
 type Service struct {
+	probeDuration           func(context.Context, string) float64
 	providers               ProviderResolver
 	httpClient              *http.Client
 	mediaMu                 sync.RWMutex
@@ -154,6 +158,7 @@ func New(o Options) *Service {
 		stagingDir:              strings.TrimSpace(o.StagingDir),
 		registrar:               reg,
 		cfg:                     cfg,
+		probeDuration:           o.ProbeDuration,
 		maxVideoDurationSec:     maxVidDur,
 		defaultVideoDurationSec: defVidDur,
 		log:                     log,
@@ -433,10 +438,7 @@ func customProtocolFor(format domainprovider.DiscoveryFormat, ep domainprovider.
 }
 
 func (s *Service) getVertexToken(ctx context.Context, t targetSpec) (accessToken, projectID string, err error) {
-	cacheKey := t.credentialID
-	if cacheKey == "" {
-		cacheKey = t.vertexJSON
-	}
+	cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(t.credentialID+"\x00"+t.vertexJSON)))
 	s.vertexMu.Lock()
 	if cached, ok := s.vertexCache[cacheKey]; ok && time.Until(cached.expiresAt) > s.cfg.OAuthRefreshSkew {
 		s.vertexMu.Unlock()
@@ -453,6 +455,16 @@ func (s *Service) getVertexToken(ctx context.Context, t targetSpec) (accessToken
 		expiresIn = s.cfg.OAuthFallbackTTL
 	}
 	s.vertexMu.Lock()
+	if len(s.vertexCache) >= 64 {
+		var first string
+		var oldest time.Time
+		for k, v := range s.vertexCache {
+			if oldest.IsZero() || v.expiresAt.Before(oldest) {
+				first, oldest = k, v.expiresAt
+			}
+		}
+		delete(s.vertexCache, first)
+	}
 	s.vertexCache[cacheKey] = cachedVertexToken{
 		accessToken: tok,
 		projectID:   proj,

@@ -51,7 +51,7 @@ func (s *Service) SyncWorkspace(ctx context.Context, projectID string) (*contrac
 
 	var firstSynced *contracts.StudioProjectDetailResult
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".deleting-") {
 			continue
 		}
 		projRoot := filepath.Join(pDir, entry.Name())
@@ -263,7 +263,7 @@ func (s *Service) syncSingleProjectFromDisk(ctx context.Context, proj domainstud
 		}
 	}
 
-	// Sync episodes/*/storyboard/shots.json & timeline/timeline.json.
+	// Sync episodes/*/storyboard/shots.json.
 	epsDir := filepath.Join(projRoot, "episodes")
 	epEntries, err := os.ReadDir(epsDir)
 	if err == nil {
@@ -276,7 +276,7 @@ func (s *Service) syncSingleProjectFromDisk(ctx context.Context, proj domainstud
 			epByCode[ee.Code] = ee
 		}
 		for _, entry := range epEntries {
-			if !entry.IsDir() {
+			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".deleting-") {
 				continue
 			}
 			epCode := domainstudio.Slugify(entry.Name())
@@ -287,30 +287,20 @@ func (s *Service) syncSingleProjectFromDisk(ctx context.Context, proj domainstud
 			ep, exists := epByCode[epCode]
 			if !exists {
 				created, cerr := s.repo.CreateEpisode(ctx, domainstudio.Episode{
-					ProjectID:        proj.ID,
-					Code:             epCode,
-					Title:            strings.ToUpper(epCode),
-					Stage:            domainstudio.StageScript,
-					RawScriptPath:    filepath.Join(epRoot, "script", "raw_screenplay.txt"),
-					ScriptJSONPath:   filepath.Join(epRoot, "script", "normalized_script.json"),
-					AssetsJSONPath:   filepath.Join(epRoot, "assets", "asset_bible.json"),
-					ShotsJSONPath:    filepath.Join(epRoot, "storyboard", "shots.json"),
-					TimelineJSONPath: filepath.Join(epRoot, "timeline", "timeline.json"),
+					ProjectID:      proj.ID,
+					Code:           epCode,
+					Title:          strings.ToUpper(epCode),
+					Stage:          domainstudio.StageScript,
+					RawScriptPath:  filepath.Join(epRoot, "script", "raw_screenplay.txt"),
+					ScriptJSONPath: filepath.Join(epRoot, "script", "normalized_script.json"),
+					AssetsJSONPath: filepath.Join(epRoot, "assets", "asset_bible.json"),
+					ShotsJSONPath:  filepath.Join(epRoot, "storyboard", "shots.json"),
 				})
 				if cerr != nil {
 					s.log.WarnContext(ctx, "studio: failed to create episode during disk sync", "project_id", proj.ID, "code", epCode, "error", cerr)
 					continue
 				}
 				ep = created
-			}
-			timelinePath := filepath.Join(epRoot, "timeline", "timeline.json")
-			if ep.TimelineJSONPath == "" {
-				ep.TimelineJSONPath = timelinePath
-				if updatedEp, uerr := s.repo.UpdateEpisode(ctx, ep); uerr == nil {
-					ep = updatedEp
-				} else {
-					s.log.WarnContext(ctx, "studio: failed to update episode timeline path during sync", "episode_id", ep.ID, "error", uerr)
-				}
 			}
 			shotsDiskPath := filepath.Join(epRoot, "storyboard", "shots.json")
 			if engine.CheckFile(ctx, shotsDiskPath, false) == nil {
@@ -376,49 +366,6 @@ func (s *Service) syncSingleProjectFromDisk(ctx context.Context, proj domainstud
 						}
 						if _, rerr := s.repo.ReplaceShots(ctx, ep.ID, merged); rerr != nil {
 							s.log.WarnContext(ctx, "studio: failed to replace synced shots", "episode_id", ep.ID, "error", rerr)
-						}
-					}
-				}
-			}
-			if engine.CheckFile(ctx, timelinePath, false) == nil {
-				if tb, terr := os.ReadFile(timelinePath); terr == nil {
-					var diskTL domainstudio.EditTimeline
-					if json.Unmarshal(tb, &diskTL) == nil && len(diskTL.Tracks) > 0 {
-						for ti := range diskTL.Tracks {
-							filtered := make([]domainstudio.TimelineClip, 0, len(diskTL.Tracks[ti].Clips))
-							for _, cl := range diskTL.Tracks[ti].Clips {
-								hadFP := strings.TrimSpace(cl.FilePath) != ""
-								hadSP := strings.TrimSpace(cl.SpritePath) != ""
-								cl.FilePath = s.sanitizeSyncedPath(ctx, projRoot, proj.ID, cl.FilePath)
-								cl.SpritePath = s.sanitizeSyncedPath(ctx, projRoot, proj.ID, cl.SpritePath)
-								if hadFP && cl.FilePath == "" {
-									cl.AssetID = ""
-								}
-								if hadSP && cl.SpritePath == "" {
-									cl.SpriteAssetID = ""
-								}
-								if cl.FilePath == "" && cl.AssetID == "" {
-									continue
-								}
-								filtered = append(filtered, cl)
-							}
-							diskTL.Tracks[ti].Clips = filtered
-						}
-						diskTL.Normalize()
-						if verr := diskTL.ValidateWithMaxDim(s.cfg.MaxVideoDimension); verr == nil {
-							diskCanon, _ := json.Marshal(diskTL)
-							if curRec, rerr := s.repo.GetTimeline(ctx, ep.ID); rerr == nil {
-								curCanon, _ := json.Marshal(curRec.Timeline)
-								if string(diskCanon) != string(curCanon) {
-									if _, serr := s.repo.SaveTimelineRevision(ctx, ep.ID, curRec.Revision, domainstudio.ActorUser, "disk sync", diskTL); serr == nil {
-										s.log.DebugContext(ctx, "reconciled timeline.json from disk", "episode_id", ep.ID)
-									} else {
-										s.log.WarnContext(ctx, "studio: failed to save synced timeline revision", "episode_id", ep.ID, "error", serr)
-									}
-								}
-							}
-						} else {
-							s.log.WarnContext(ctx, "studio: skipped invalid timeline.json during disk sync", "episode_id", ep.ID, "error", verr)
 						}
 					}
 				}

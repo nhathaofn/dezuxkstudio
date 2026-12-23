@@ -1,0 +1,69 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/lib/hooks/useSignedMediaURL src/features/editor/EditorWorkspace.dom.test.tsx
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/lib/hooks/useSignedMediaURL.test.ts (10 tests | 2 failed) 20ms
+   ❯ SignedMediaSession & useSignedMediaURL logic (10)
+     × recovers media playback at currentTime on media error 5ms
+     × handles errors cleanly and supports manual renew 1ms
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx (18 tests | 1 failed) 1037ms
+   ❯ EditorWorkspace DOM behavior (18)
+     × cancels slider override on unmount 37ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > cancels slider override on unmount
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx:160:20
+    158|     fireEvent.change(view.getByRole("slider"), { target: { value: "4" …
+    159|     view.unmount();
+    160|     expect(cancel).toHaveBeenCalledOnce();
+       |                    ^
+    161|   });
+    162|   beforeEach(() => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/lib/hooks/useSignedMediaURL.test.ts > SignedMediaSession & useSignedMediaURL logic > recovers media playback at currentTime on media error
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array []
+
+
+Number of calls: 1
+
+ ❯ src/lib/hooks/useSignedMediaURL.test.ts:192:24
+    190|     expect(signMediaURLSpy).toHaveBeenCalledTimes(2);
+    191|     expect(session.getState().ticket).toBe("tok-recovered");
+    192|     expect(playFn).not.toHaveBeenCalled();
+       |                        ^
+    193|     Object.assign(mockMedia, { currentSrc: session.getState().url, cur…
+    194|     vi.mocked(mockMedia.addEventListener).mock.calls[0][1].call(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/lib/hooks/useSignedMediaURL.test.ts > SignedMediaSession & useSignedMediaURL logic > handles errors cleanly and supports manual renew
+ReferenceError: playFn is not defined
+ ❯ src/lib/hooks/useSignedMediaURL.test.ts:229:12
+    227|     expect(session.getState().error).toBeNull();
+    228|     expect(session.getState().ticket).toBe("tok-recovered");
+    229|     expect(playFn).not.toHaveBeenCalled();
+       |            ^
+    230|     Object.assign(mockMedia, { currentSrc: session.getState().url, cur…
+    231|     vi.mocked(mockMedia.addEventListener).mock.calls[0][1].call(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  3 failed | 26 passed (29)
+   Start at  14:43:41
+   Duration  2.65s (environment 44%, tests 28%, import 22%, transform 6%)
+

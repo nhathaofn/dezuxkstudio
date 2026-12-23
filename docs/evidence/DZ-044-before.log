@@ -1,0 +1,7 @@
+--- FAIL: TestDurableVerifyBeforeCleanup (0.03s)
+    durable_test.go:221: unverified migration lost source
+--- FAIL: TestProbePreservesExistingKey (0.00s)
+    durable_test.go:233: probe collided
+FAIL
+FAIL	app/internal/secrets	3.249s
+FAIL

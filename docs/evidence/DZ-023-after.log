@@ -1,0 +1,32 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+ Test Files  15 passed (15)
+      Tests  86 passed (86)
+   Start at  13:34:58
+   Duration  5.59s (environment 68%, transform 17%, tests 7%, import 7%, worker 1%)
+
+    Isolate  15 workers spawned · ~1.13s startup each (spawn + environment, per file)
+             at least ~410ms faster with isolate: false — reuses workers across files instead of one per file
+
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+

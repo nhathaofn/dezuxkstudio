@@ -1,0 +1,28 @@
+=== RUN   TestRealDubMapping
+=== RUN   TestRealDubMapping/false/0.6/freeze_last_frame
+=== RUN   TestRealDubMapping/false/0.6/trim
+=== RUN   TestRealDubMapping/false/0.6/speed_up
+=== RUN   TestRealDubMapping/false/1.4/freeze_last_frame
+=== RUN   TestRealDubMapping/false/1.4/trim
+=== RUN   TestRealDubMapping/false/1.4/speed_up
+=== RUN   TestRealDubMapping/true/0.6/freeze_last_frame
+=== RUN   TestRealDubMapping/true/0.6/trim
+=== RUN   TestRealDubMapping/true/0.6/speed_up
+=== RUN   TestRealDubMapping/true/1.4/freeze_last_frame
+=== RUN   TestRealDubMapping/true/1.4/trim
+=== RUN   TestRealDubMapping/true/1.4/speed_up
+--- PASS: TestRealDubMapping (1.92s)
+    --- PASS: TestRealDubMapping/false/0.6/freeze_last_frame (0.15s)
+    --- PASS: TestRealDubMapping/false/0.6/trim (0.13s)
+    --- PASS: TestRealDubMapping/false/0.6/speed_up (0.12s)
+    --- PASS: TestRealDubMapping/false/1.4/freeze_last_frame (0.14s)
+    --- PASS: TestRealDubMapping/false/1.4/trim (0.13s)
+    --- PASS: TestRealDubMapping/false/1.4/speed_up (0.12s)
+    --- PASS: TestRealDubMapping/true/0.6/freeze_last_frame (0.12s)
+    --- PASS: TestRealDubMapping/true/0.6/trim (0.13s)
+    --- PASS: TestRealDubMapping/true/0.6/speed_up (0.12s)
+    --- PASS: TestRealDubMapping/true/1.4/freeze_last_frame (0.15s)
+    --- PASS: TestRealDubMapping/true/1.4/trim (0.12s)
+    --- PASS: TestRealDubMapping/true/1.4/speed_up (0.12s)
+PASS
+ok  	app/internal/tools/studio	2.682s

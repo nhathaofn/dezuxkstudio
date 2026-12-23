@@ -17,13 +17,13 @@ import (
 )
 
 // ProtocolVersion is negotiated as a WebSocket subprotocol.
-const ProtocolVersion = "dezuxk.v1"
+const ProtocolVersion = "dezuxk.v2"
 
 // SupportedProtocolVersions lists every subprotocol the hub accepts, newest first. When a breaking
 // change bumps ProtocolVersion, the previous version stays here until older clients are gone
 // (architecture rule §13), so client/server mode keeps working across mixed versions.
 func SupportedProtocolVersions() []string {
-	return []string{ProtocolVersion}
+	return []string{ProtocolVersion, "dezuxk.v1"}
 }
 
 // AuthSubprotocolPrefix carries the access token as a second subprotocol ("auth.<token>"),

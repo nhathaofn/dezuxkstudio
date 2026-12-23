@@ -19,6 +19,7 @@ import (
 	"app/internal/engine"
 	"app/internal/fsutil"
 	"app/internal/security"
+	"app/internal/tools/mediautil"
 )
 
 // RegisterAssetParams contains input parameters for registering a media asset.
@@ -48,6 +49,7 @@ type Options struct {
 	StagingDir   string
 	AllowedRoots []string
 	OnChanged    func()
+	ProbeFunc    func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error)
 	Logger       *slog.Logger
 }
 
@@ -61,7 +63,9 @@ type Service struct {
 	stagingDir   string
 	mediaRoots   []string
 	allowedRoots []string
+	trustedRoots []string
 	onChanged    func()
+	probeFunc    func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error)
 	log          *slog.Logger
 	mu           sync.RWMutex
 }
@@ -70,7 +74,7 @@ var allowedInputMediaExts = map[string]bool{
 	".png": true, ".jpg": true, ".jpeg": true, ".webp": true, ".gif": true, ".bmp": true,
 	".tif": true, ".tiff": true, ".heic": true, ".heif": true, ".avif": true,
 	".mp4": true, ".m4v": true, ".mov": true, ".webm": true, ".mkv": true, ".avi": true,
-	".wmv": true, ".flv": true, ".mpg": true, ".mpeg": true, ".3gp": true,
+	".wmv": true, ".flv": true, ".mpg": true, ".mpeg": true, ".3gp": true, ".mxf": true,
 	".mp3": true, ".wav": true, ".m4a": true, ".aac": true, ".flac": true, ".ogg": true, ".opus": true, ".wma": true,
 }
 
@@ -139,8 +143,22 @@ func New(opts Options) *Service {
 		mediaRoots:   mediaRoots,
 		allowedRoots: roots,
 		onChanged:    opts.OnChanged,
+		probeFunc:    opts.ProbeFunc,
 		log:          log,
 	}
+}
+
+// SetProbeFunc configures an optional FFprobe metadata probe hook used during asset registration.
+func (s *Service) SetProbeFunc(fn func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.probeFunc = fn
+}
+
+func (s *Service) getProbeFunc() func(ctx context.Context, filePath string) (mediautil.FFprobeResult, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.probeFunc
 }
 
 func (s *Service) appendAllowedRootLocked(clean string) {
@@ -254,11 +272,11 @@ func (s *Service) isRootAuthorized(realRoot string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if len(s.allowedRoots) == 0 {
+	if len(s.allowedRoots)+len(s.trustedRoots) == 0 {
 		return false
 	}
 
-	for _, allowed := range s.allowedRoots {
+	for _, allowed := range s.currentRootsLocked() {
 		if fsutil.IsSubpath(allowed, realRoot, false) {
 			return true
 		}
@@ -272,7 +290,7 @@ func (s *Service) matchingAuthorizedRoot(realTarget string) string {
 	defer s.mu.RUnlock()
 
 	best := ""
-	for _, allowed := range s.allowedRoots {
+	for _, allowed := range s.currentRootsLocked() {
 		if fsutil.IsSubpath(allowed, realTarget, false) && len(allowed) > len(best) {
 			best = allowed
 		}
@@ -286,7 +304,7 @@ func (s *Service) IsPathAuthorized(target string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if len(s.allowedRoots) == 0 {
+	if len(s.allowedRoots)+len(s.trustedRoots) == 0 {
 		return false
 	}
 
@@ -296,7 +314,7 @@ func (s *Service) IsPathAuthorized(target string) bool {
 		cleanTarget = realTarget
 	}
 
-	for _, allowed := range s.allowedRoots {
+	for _, allowed := range s.currentRootsLocked() {
 		if fsutil.IsSubpath(allowed, cleanTarget, false) {
 			return true
 		}
@@ -363,6 +381,30 @@ func (s *Service) RegisterAsset(ctx context.Context, req RegisterAssetParams) (*
 		sourceNode = "user_input"
 	}
 
+	width := req.Width
+	height := req.Height
+	durationSec := req.DurationSec
+	if probeFn := s.getProbeFunc(); probeFn != nil && (kind == "video" || kind == "audio") && (durationSec <= 0 || (kind == "video" && (width <= 0 || height <= 0))) {
+		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		probed, probeErr := probeFn(probeCtx, realTarget)
+		cancel()
+		if probeErr == nil {
+			if durationSec <= 0 && probed.DurationSec > 0 {
+				durationSec = probed.DurationSec
+			}
+			if kind == "video" {
+				if width <= 0 && probed.Width > 0 {
+					width = probed.Width
+				}
+				if height <= 0 && probed.Height > 0 {
+					height = probed.Height
+				}
+			}
+		} else if s.log != nil && ctx.Err() == nil {
+			s.log.DebugContext(ctx, "media: probe skipped or failed during asset registration", "kind", kind, "error", probeErr)
+		}
+	}
+
 	record := domainmedia.AssetRecord{
 		ID:             req.ID,
 		Kind:           kind,
@@ -371,9 +413,9 @@ func (s *Service) RegisterAsset(ctx context.Context, req RegisterAssetParams) (*
 		RegisteredRoot: realRoot,
 		MIMEType:       mimeType,
 		SizeBytes:      size,
-		Width:          req.Width,
-		Height:         req.Height,
-		DurationSec:    req.DurationSec,
+		Width:          width,
+		Height:         height,
+		DurationSec:    durationSec,
 		MetadataJSON:   req.MetadataJSON,
 		CreatedAt:      time.Now().Unix(),
 		LastVerifiedAt: time.Now().Unix(),
@@ -612,6 +654,19 @@ func (s *Service) SignAssetURL(ctx context.Context, p contracts.MediaSignURLPayl
 		return contracts.MediaSignedURLResult{}, apperr.NotFound("media asset not found").WithDetails(map[string]any{"id": p.AssetID})
 	}
 
+	if err := engine.CheckFile(ctx, asset.FilePath, false); err != nil {
+		return contracts.MediaSignedURLResult{}, err
+	}
+	realTarget, root, err := evalSubpath(asset.FilePath, asset.RegisteredRoot)
+	if err != nil {
+		return contracts.MediaSignedURLResult{}, err
+	}
+	if !s.isRootAuthorized(root) {
+		return contracts.MediaSignedURLResult{}, apperr.New(apperr.CodeUnauthorized, "asset registered root is not authorized")
+	}
+	if err := engine.CheckFile(ctx, realTarget, false); err != nil {
+		return contracts.MediaSignedURLResult{}, err
+	}
 	purpose := p.Purpose
 	if purpose == "" {
 		purpose = security.PurposePreview
@@ -697,7 +752,14 @@ func (s *Service) ResolveAsset(ctx context.Context, assetID string) (filePath st
 	if asset == nil {
 		return "", "", apperr.NotFound("media asset not found").WithDetails(map[string]any{"id": assetID})
 	}
-	return asset.FilePath, asset.RegisteredRoot, nil
+	realTarget, root, err := evalSubpath(asset.FilePath, asset.RegisteredRoot)
+	if err != nil {
+		return "", "", err
+	}
+	if !s.isRootAuthorized(root) {
+		return "", "", apperr.New(apperr.CodeUnauthorized, "asset registered root is not authorized")
+	}
+	return realTarget, root, nil
 }
 
 // GetAsset returns a single media asset item by ID.
@@ -759,7 +821,7 @@ func detectMimeType(filePath string) string {
 		return "application/octet-stream"
 	}
 	ct := strings.Split(http.DetectContentType(buf[:n]), ";")[0]
-	if ct != "application/octet-stream" {
+	if ct != "application/octet-stream" && ct != "text/plain" {
 		return ct
 	}
 
@@ -771,20 +833,54 @@ func detectMimeType(filePath string) string {
 		return "image/jpeg"
 	case ".webp":
 		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	case ".bmp":
+		return "image/bmp"
+	case ".tif", ".tiff":
+		return "image/tiff"
+	case ".avif":
+		return "image/avif"
+	case ".heic":
+		return "image/heic"
+	case ".heif":
+		return "image/heif"
 	case ".mp4":
 		return "video/mp4"
+	case ".m4v":
+		return "video/x-m4v"
 	case ".webm":
 		return "video/webm"
 	case ".mov":
 		return "video/quicktime"
+	case ".mkv":
+		return "video/x-matroska"
+	case ".avi":
+		return "video/x-msvideo"
+	case ".wmv":
+		return "video/x-ms-wmv"
+	case ".flv":
+		return "video/x-flv"
+	case ".mpg", ".mpeg":
+		return "video/mpeg"
+	case ".3gp":
+		return "video/3gpp"
 	case ".wav":
 		return "audio/wav"
 	case ".mp3":
 		return "audio/mpeg"
+	case ".m4a":
+		return "audio/mp4"
+	case ".aac":
+		return "audio/aac"
 	case ".flac":
 		return "audio/flac"
 	case ".ogg":
 		return "audio/ogg"
+	case ".opus":
+		return "audio/opus"
+	case ".wma":
+		return "audio/x-ms-wma"
 	case ".zip":
 		return "application/zip"
 	case ".fcpxml":
@@ -793,6 +889,9 @@ func detectMimeType(filePath string) string {
 		return "application/json"
 	case ".srt", ".ass":
 		return "text/plain"
+	}
+	if ct != "" {
+		return ct
 	}
 	return "application/octet-stream"
 }
@@ -827,4 +926,23 @@ func toContract(r domainmedia.AssetRecord) contracts.MediaAssetItem {
 		CreatedAt:      r.CreatedAt,
 		LastVerifiedAt: r.LastVerifiedAt,
 	}
+}
+
+// SetTrustedRoots replaces only user grants; workspace and media roots have separate lifetimes.
+func (s *Service) SetTrustedRoots(dirs []string) {
+	var roots []string
+	for _, dir := range dirs {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			roots = append(roots, real)
+		}
+	}
+	s.mu.Lock()
+	s.trustedRoots = roots
+	s.mu.Unlock()
+}
+func (s *Service) currentRootsLocked() []string {
+	return append(s.allowedRoots[:len(s.allowedRoots):len(s.allowedRoots)], s.trustedRoots...)
 }

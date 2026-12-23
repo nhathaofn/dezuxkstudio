@@ -21,7 +21,7 @@ const (
 var textExtensions = map[string]bool{
 	".txt": true, ".md": true, ".markdown": true, ".json": true, ".jsonl": true,
 	".srt": true, ".vtt": true, ".ass": true, ".ssa": true, ".lrc": true, ".sbv": true,
-	".csv": true, ".tsv": true, ".xml": true, ".fcpxml": true, ".otio": true, ".log": true,
+	".csv": true, ".tsv": true, ".xml": true, ".fcpxml": true, ".otio": true, ".cube": true, ".log": true,
 }
 
 var imageExtensions = map[string]bool{
@@ -31,7 +31,7 @@ var imageExtensions = map[string]bool{
 
 var videoExtensions = map[string]bool{
 	".mp4": true, ".m4v": true, ".mov": true, ".webm": true, ".mkv": true, ".avi": true,
-	".wmv": true, ".flv": true, ".mpg": true, ".mpeg": true, ".ts": false, ".3gp": true,
+	".wmv": true, ".flv": true, ".mpg": true, ".mpeg": true, ".ts": false, ".3gp": true, ".mxf": true,
 }
 
 var audioExtensions = map[string]bool{
@@ -43,7 +43,7 @@ var documentExtensions = map[string]bool{
 	".odt": true, ".ods": true, ".odp": true, ".rtf": true, ".psd": true, ".ai": true, ".svg": false,
 	".zip": true, ".rar": true, ".7z": true, ".tar": true, ".gz": true,
 	".ttf": true, ".otf": true, ".woff": true, ".woff2": true,
-	".prproj": true, ".aep": true, ".drp": true, ".kdenlive": true, ".cube": true,
+	".prproj": true, ".aep": true, ".drp": true, ".kdenlive": true,
 }
 
 // readableDocumentExtensions are document formats whose plain text can be extracted via workspace_read_document.

@@ -17,7 +17,7 @@ import (
 	"app/internal/fsutil"
 )
 
-//go:embed profile/customizations/skills/*/* profile/customizations/subagents/*.md
+//go:embed profile/customizations/skills profile/customizations/subagents
 var embeddedCustomizationsFS embed.FS
 
 const (
@@ -35,8 +35,9 @@ type manifestRecord struct {
 }
 
 type customizationManifest struct {
-	Version int                       `json:"version"`
-	Entries map[string]manifestRecord `json:"entries"`
+	Version   int                       `json:"version"`
+	Entries   map[string]manifestRecord `json:"entries"`
+	Resources map[string]manifestRecord `json:"resources,omitempty"`
 }
 
 type builtinCustomization struct {
@@ -47,18 +48,27 @@ type builtinCustomization struct {
 	Hash    string
 }
 
+type builtinResource struct {
+	ParentSkill string
+	RelPath     string
+	Content     []byte
+	Hash        string
+}
+
 // customizationManager owns shared skills and subagents materialized under <data>/agent-customizations/.
 type customizationManager struct {
-	mu       sync.Mutex
-	rootDir  string
-	builtins map[string]builtinCustomization // relPath (slash) -> built-in file
+	mu               sync.Mutex
+	rootDir          string
+	builtins         map[string]builtinCustomization // relPath (slash) -> built-in file
+	builtinResources map[string]builtinResource      // relPath (slash) -> built-in companion resource
 }
 
 func newCustomizationManager(rootDir string) *customizationManager {
-	builtins := loadBuiltinCustomizations()
+	builtins, resources := loadBuiltinCustomizations()
 	return &customizationManager{
-		rootDir:  rootDir,
-		builtins: builtins,
+		rootDir:          rootDir,
+		builtins:         builtins,
+		builtinResources: resources,
 	}
 }
 
@@ -72,23 +82,45 @@ func normalizeCustomizationBytes(b []byte) []byte {
 	return []byte(s)
 }
 
-func loadBuiltinCustomizations() map[string]builtinCustomization {
-	out := make(map[string]builtinCustomization)
+func loadBuiltinCustomizations() (map[string]builtinCustomization, map[string]builtinResource) {
+	builtins := make(map[string]builtinCustomization)
+	resources := make(map[string]builtinResource)
 	_ = fs.WalkDir(embeddedCustomizationsFS, customizationsRootEmbed, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
 		rel := strings.TrimPrefix(p, customizationsRootEmbed+"/")
 		parts := strings.Split(rel, "/")
+		if len(parts) == 4 && parts[0] == "skills" && parts[2] == "references" && strings.HasSuffix(strings.ToLower(parts[3]), ".md") {
+			skillName := parts[1]
+			if validateCustomizationSlug(skillName) != nil {
+				return nil
+			}
+			raw, readErr := embeddedCustomizationsFS.ReadFile(p)
+			if readErr != nil {
+				return nil
+			}
+			norm := normalizeCustomizationBytes(raw)
+			resources[rel] = builtinResource{
+				ParentSkill: skillName,
+				RelPath:     rel,
+				Content:     norm,
+				Hash:        sha256HexBytes(norm),
+			}
+			return nil
+		}
 		var kind domainagent.CustomizationKind
 		var name string
 		if len(parts) == 3 && parts[0] == "skills" && parts[2] == "SKILL.md" {
 			kind = domainagent.CustomizationSkill
 			name = parts[1]
-		} else if len(parts) == 2 && parts[0] == "subagents" && strings.HasSuffix(parts[1], ".md") {
+		} else if len(parts) == 2 && parts[0] == "subagents" && strings.HasSuffix(strings.ToLower(parts[1]), ".md") {
 			kind = domainagent.CustomizationSubagent
-			name = strings.TrimSuffix(parts[1], ".md")
+			name = strings.TrimSuffix(parts[1], filepath.Ext(parts[1]))
 		} else {
+			return nil
+		}
+		if validateCustomizationSlug(name) != nil {
 			return nil
 		}
 		raw, readErr := embeddedCustomizationsFS.ReadFile(p)
@@ -96,7 +128,7 @@ func loadBuiltinCustomizations() map[string]builtinCustomization {
 			return nil
 		}
 		norm := normalizeCustomizationBytes(raw)
-		out[rel] = builtinCustomization{
+		builtins[rel] = builtinCustomization{
 			Kind:    kind,
 			Name:    name,
 			RelPath: rel,
@@ -105,7 +137,7 @@ func loadBuiltinCustomizations() map[string]builtinCustomization {
 		}
 		return nil
 	})
-	return out
+	return builtins, resources
 }
 
 func (m *customizationManager) manifestPath() string {
@@ -133,7 +165,11 @@ func (m *customizationManager) ensureDirsLocked() error {
 }
 
 func (m *customizationManager) loadManifestLocked() (customizationManifest, error) {
-	mf := customizationManifest{Version: 1, Entries: map[string]manifestRecord{}}
+	mf := customizationManifest{
+		Version:   1,
+		Entries:   map[string]manifestRecord{},
+		Resources: map[string]manifestRecord{},
+	}
 	if m.rootDir == "" {
 		return mf, nil
 	}
@@ -150,6 +186,9 @@ func (m *customizationManager) loadManifestLocked() (customizationManifest, erro
 	if mf.Entries == nil {
 		mf.Entries = map[string]manifestRecord{}
 	}
+	if mf.Resources == nil {
+		mf.Resources = map[string]manifestRecord{}
+	}
 	if mf.Version == 0 {
 		mf.Version = 1
 	}
@@ -165,6 +204,132 @@ func (m *customizationManager) saveManifestLocked(mf customizationManifest) erro
 		return err
 	}
 	return fsutil.WriteFileAtomic(m.manifestPath(), append(b, '\n'), 0o600)
+}
+
+type builtinSyncSpec struct {
+	kind             domainagent.CustomizationKind
+	name             string
+	rel              string
+	content          []byte
+	hash             string
+	parentTombstoned bool
+}
+
+func (m *customizationManager) reconcileBuiltinFileLocked(records map[string]manifestRecord, spec builtinSyncSpec) (bool, error) {
+	entry, tracked := records[spec.rel]
+	rawDisk, readErr := os.ReadFile(m.diskPath(spec.rel))
+	exists := readErr == nil
+	diskHash := ""
+	if exists {
+		diskHash = sha256HexBytes(normalizeCustomizationBytes(rawDisk))
+	}
+
+	next := entry
+	switch {
+	case spec.parentTombstoned && !exists:
+		// Never resurrect companion resources when their parent skill is tombstoned.
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: "",
+			State:     domainagent.CustomizationTombstone,
+		}
+	case !tracked && !exists:
+		if err := m.writeRelLocked(spec.rel, spec.content); err != nil {
+			return false, err
+		}
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: spec.hash,
+			State:     domainagent.CustomizationManaged,
+		}
+	case !tracked && exists:
+		st := domainagent.CustomizationManaged
+		if diskHash != spec.hash {
+			st = domainagent.CustomizationUserModified
+		}
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: diskHash,
+			State:     st,
+		}
+	case entry.State == domainagent.CustomizationTombstone && !exists:
+		// Keep user deletion respected across upgrades; refresh BaseHash for restore metadata.
+		next.Kind = spec.kind
+		next.Name = spec.name
+		next.RelPath = spec.rel
+		next.BaseHash = spec.hash
+		next.LocalHash = ""
+	case entry.State == domainagent.CustomizationTombstone && exists:
+		st := domainagent.CustomizationManaged
+		if diskHash != spec.hash {
+			st = domainagent.CustomizationUserModified
+		}
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: diskHash,
+			State:     st,
+		}
+	case !exists:
+		// File was previously materialized and removed on disk -> remember tombstone so it won't resurrect.
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: "",
+			State:     domainagent.CustomizationTombstone,
+		}
+	case diskHash == spec.hash:
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: diskHash,
+			State:     domainagent.CustomizationManaged,
+		}
+	case !spec.parentTombstoned && entry.State == domainagent.CustomizationManaged && diskHash == entry.BaseHash:
+		// Unmodified managed file with newer built-in content: fast-forward upgrade.
+		if err := m.writeRelLocked(spec.rel, spec.content); err != nil {
+			return false, err
+		}
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: spec.hash,
+			State:     domainagent.CustomizationManaged,
+		}
+	default:
+		// User customized a built-in file on disk or via UI: keep user's version intact.
+		next = manifestRecord{
+			Kind:      spec.kind,
+			Name:      spec.name,
+			RelPath:   spec.rel,
+			BaseHash:  spec.hash,
+			LocalHash: diskHash,
+			State:     domainagent.CustomizationUserModified,
+		}
+	}
+
+	if !tracked || next != entry {
+		records[spec.rel] = next
+		return true, nil
+	}
+	return false, nil
 }
 
 // EnsureSynced reconciles embedded built-in skills/subagents with user files on disk via SHA-256 manifest.
@@ -188,63 +353,43 @@ func (m *customizationManager) ensureSyncedLocked() error {
 	}
 	dirty := false
 
-	// 1. Reconcile every embedded built-in customization using the 15-state SHA-256 decision matrix.
+	// 1. Reconcile every embedded built-in customization using the SHA-256 decision matrix.
 	for rel, bi := range m.builtins {
-		entry, tracked := mf.Entries[rel]
-		abs := m.diskPath(rel)
-		rawDisk, readErr := os.ReadFile(abs)
-		exists := readErr == nil
-		diskHash := ""
-		if exists {
-			diskHash = sha256HexBytes(normalizeCustomizationBytes(rawDisk))
+		changed, err := m.reconcileBuiltinFileLocked(mf.Entries, builtinSyncSpec{
+			kind:    bi.Kind,
+			name:    bi.Name,
+			rel:     rel,
+			content: bi.Content,
+			hash:    bi.Hash,
+		})
+		if err != nil {
+			return err
 		}
-
-		next := entry
-		switch {
-		case !tracked && !exists:
-			if err := m.writeRelLocked(rel, bi.Content); err != nil {
-				return err
-			}
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: bi.Hash, State: domainagent.CustomizationManaged}
-		case !tracked && exists:
-			st := domainagent.CustomizationManaged
-			if diskHash != bi.Hash {
-				st = domainagent.CustomizationUserModified
-			}
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: diskHash, State: st}
-		case entry.State == domainagent.CustomizationTombstone && !exists:
-			// Keep user deletion respected across upgrades; refresh BaseHash for restore metadata.
-			next.BaseHash = bi.Hash
-			next.LocalHash = ""
-		case entry.State == domainagent.CustomizationTombstone && exists:
-			st := domainagent.CustomizationManaged
-			if diskHash != bi.Hash {
-				st = domainagent.CustomizationUserModified
-			}
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: diskHash, State: st}
-		case !exists:
-			// File was previously materialized and removed on disk -> remember tombstone so it won't resurrect.
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: "", State: domainagent.CustomizationTombstone}
-		case diskHash == bi.Hash:
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: diskHash, State: domainagent.CustomizationManaged}
-		case entry.State == domainagent.CustomizationManaged && diskHash == entry.BaseHash:
-			// Unmodified managed file with newer built-in content: fast-forward upgrade.
-			if err := m.writeRelLocked(rel, bi.Content); err != nil {
-				return err
-			}
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: bi.Hash, State: domainagent.CustomizationManaged}
-		default:
-			// User customized a built-in file on disk or via UI: keep user's version intact.
-			next = manifestRecord{Kind: bi.Kind, Name: bi.Name, RelPath: rel, BaseHash: bi.Hash, LocalHash: diskHash, State: domainagent.CustomizationUserModified}
-		}
-
-		if !tracked || next != entry {
-			mf.Entries[rel] = next
+		if changed {
 			dirty = true
 		}
 	}
 
-	// 2. Reconcile non-built-in entries tracked on disk.
+	// 2. Reconcile embedded built-in skill companion resources (references/*.md).
+	for rel, res := range m.builtinResources {
+		parentTombstoned := mf.Entries["skills/"+res.ParentSkill+"/SKILL.md"].State == domainagent.CustomizationTombstone
+		changed, err := m.reconcileBuiltinFileLocked(mf.Resources, builtinSyncSpec{
+			kind:             domainagent.CustomizationSkill,
+			name:             res.ParentSkill,
+			rel:              rel,
+			content:          res.Content,
+			hash:             res.Hash,
+			parentTombstoned: parentTombstoned,
+		})
+		if err != nil {
+			return err
+		}
+		if changed {
+			dirty = true
+		}
+	}
+
+	// 3. Reconcile non-built-in entries tracked on disk.
 	onDisk := m.scanDiskFilesLocked()
 	for rel, meta := range onDisk {
 		if _, isBuiltin := m.builtins[rel]; isBuiltin {
@@ -708,6 +853,27 @@ func (m *customizationManager) Delete(kind domainagent.CustomizationKind, name s
 	} else {
 		delete(mf.Entries, rel)
 	}
+	if kind == domainagent.CustomizationSkill {
+		prefix := "skills/" + name + "/"
+		for resRel, res := range m.builtinResources {
+			if res.ParentSkill == name {
+				mf.Resources[resRel] = manifestRecord{
+					Kind:     domainagent.CustomizationSkill,
+					Name:     name,
+					RelPath:  resRel,
+					BaseHash: res.Hash,
+					State:    domainagent.CustomizationTombstone,
+				}
+			}
+		}
+		for resRel := range mf.Resources {
+			if strings.HasPrefix(resRel, prefix) {
+				if _, isBuiltin := m.builtinResources[resRel]; !isBuiltin {
+					delete(mf.Resources, resRel)
+				}
+			}
+		}
+	}
 	return m.saveManifestLocked(mf)
 }
 
@@ -739,6 +905,29 @@ func (m *customizationManager) RestoreBuiltIn(kind domainagent.CustomizationKind
 		BaseHash:  bi.Hash,
 		LocalHash: bi.Hash,
 		State:     domainagent.CustomizationManaged,
+	}
+	if kind == domainagent.CustomizationSkill {
+		var resRels []string
+		for resRel, res := range m.builtinResources {
+			if res.ParentSkill == name {
+				resRels = append(resRels, resRel)
+			}
+		}
+		sort.Strings(resRels)
+		for _, resRel := range resRels {
+			res := m.builtinResources[resRel]
+			if err := m.writeRelLocked(resRel, res.Content); err != nil {
+				return err
+			}
+			mf.Resources[resRel] = manifestRecord{
+				Kind:      domainagent.CustomizationSkill,
+				Name:      name,
+				RelPath:   resRel,
+				BaseHash:  res.Hash,
+				LocalHash: res.Hash,
+				State:     domainagent.CustomizationManaged,
+			}
+		}
 	}
 	return m.saveManifestLocked(mf)
 }

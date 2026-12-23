@@ -1,17 +1,20 @@
+import { appConfig } from "../../config/appConfig";
 import {
   Actions,
   NodeTypes,
-  type LipSyncGenerateInput,
-  type LipSyncGenerateOutput,
   type ProbeMediaOutput,
   type StudioBatchStatus,
   type StudioProjectChangedAction,
-  type TTSDubMuxInput,
-  type TTSDubMuxOutput,
 } from "../../contracts/generated";
 import { rtClient, toActionError, uploadMediaFile } from "../../lib/rtClient";
 import { normalizeEpisodeDetail } from "./studioFormatters";
 import { isHeavyStudioStage, type StudioGet, type StudioSet, type StudioState } from "./storeTypes";
+
+const episodeRefreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+export function cancelEpisodeRefresh() {
+  for (const timer of episodeRefreshTimers.values()) clearTimeout(timer);
+  episodeRefreshTimers.clear();
+}
 
 export function createStageSlice(
   set: StudioSet,
@@ -196,10 +199,11 @@ export function createStageSlice(
           },
           {
             onProgress: (p) => {
-              if (!p.heartbeat) set({ actionProgress: p });
+              if (!p.heartbeat && epId === get().activeEpisodeId) set({ actionProgress: p });
             },
           }
         );
+        if (epId !== get().activeEpisodeId) return true;
         set({
           episodeDetail: normalizeEpisodeDetail(res.episode),
           runningStage: null,
@@ -263,8 +267,21 @@ export function createStageSlice(
           void get().selectProject(curPid, { preserveEpisode: true });
         }
       }
-      if (evt.episode_id && evt.episode_id === get().activeEpisodeId && !get().runningStage) {
-        void get().selectEpisode(evt.episode_id, { preserveStage: true });
+      if (evt.project_id === curPid && evt.episode_id && evt.episode_id === get().activeEpisodeId) {
+        if (!get().runningStage) {
+          const epId = evt.episode_id;
+          const prevTimer = episodeRefreshTimers.get(epId);
+          if (prevTimer) clearTimeout(prevTimer);
+          episodeRefreshTimers.set(
+            epId,
+            setTimeout(() => {
+              episodeRefreshTimers.delete(epId);
+              if (get().activeEpisodeId === epId && !get().runningStage) {
+                void get().selectEpisode(epId, { preserveStage: true, silent: true });
+              }
+            }, appConfig.studio.ui.episodeRefreshDebounceMs)
+          );
+        }
       }
     },
 
@@ -286,47 +303,77 @@ export function createStageSlice(
       overflowMode,
       duckOriginal,
       originalVolume,
+      approved,
     }) => {
       const vid = (videoPath ?? shot.video_path).trim();
       if (!vid) return false;
       const epId = get().activeEpisodeId ?? shot.episode_id;
       const aud = (audioPath ?? shot.audio_path ?? "").trim();
-      const spoken = (text ?? shot.narration_text ?? "").trim();
-      const input: TTSDubMuxInput = {
-        video_path: { localUrl: vid, kind: "video" },
-        ...(aud ? { audio_path: { localUrl: aud, kind: "audio" } } : {}),
-        ...(spoken ? { text: spoken } : {}),
-        ...(modelRef?.trim() ? { model_ref: modelRef.trim() } : {}),
-        ...(voice?.trim() ? { voice: voice.trim() } : {}),
-        ...(overflowMode ? { overflow_mode: overflowMode } : {}),
-        ...(duckOriginal !== undefined ? { duck_original: duckOriginal } : {}),
-        ...(originalVolume !== undefined && Number.isFinite(originalVolume)
-          ? { original_volume: originalVolume }
-          : {}),
-      };
+      const spoken = (
+        text ??
+        (shot.narration_text ||
+          shot.dialogues
+            ?.map((d) => d.line)
+            .filter(Boolean)
+            .join(" ")) ??
+        ""
+      ).trim();
+      const proj = get().projectDetail?.project;
+      if (proj && !proj.auto_approve_batches && !approved) {
+        const preflight = await get().runBatchPreflight("tts_dub_mux", modelRef, 1);
+        if (!preflight) {
+          return false;
+        }
+        set({
+          pendingPreflight: {
+            mode: "dub_mux",
+            stage: "tts_dub_mux",
+            opts: {
+              shot,
+              videoPath,
+              audioPath,
+              text: spoken || undefined,
+              modelRef,
+              voice,
+              overflowMode,
+              duckOriginal,
+              originalVolume,
+            },
+            preflight,
+          },
+        });
+        return false;
+      }
       set({ saving: true, actionProgress: null, error: null });
       try {
         const res = await rtClient.request(
-          Actions.WORKFLOW_RUN_NODE,
-          { type: NodeTypes.TTS_DUB_MUX, input },
+          Actions.STUDIO_SHOT_DUB_MUX,
+          {
+            episode_id: epId,
+            shot_id: shot.id,
+            ...(videoPath?.trim() ? { video_path: videoPath.trim() } : {}),
+            ...(aud ? { audio_path: aud } : {}),
+            ...(spoken ? { text: spoken } : {}),
+            ...(modelRef?.trim() ? { model_ref: modelRef.trim() } : {}),
+            ...(voice?.trim() ? { voice: voice.trim() } : {}),
+            ...(overflowMode ? { overflow_mode: overflowMode } : {}),
+            ...(duckOriginal !== undefined ? { duck_original: duckOriginal } : {}),
+            ...(originalVolume !== undefined && Number.isFinite(originalVolume)
+              ? { original_volume: originalVolume }
+              : {}),
+            approved: approved ?? true,
+          },
           { onProgress: (p) => !p.heartbeat && set({ actionProgress: p }) }
         );
-        const out = res.output as TTSDubMuxOutput;
-        const upserted = await rtClient.request(Actions.STUDIO_SHOT_UPSERT, {
-          id: shot.id,
-          episode_id: epId,
-          video_path: out.path,
-          ...(out.asset_id ? { video_asset_id: out.asset_id } : {}),
-          ...(out.audio_path ? { audio_path: out.audio_path } : {}),
-        });
         set((s) => ({
           saving: false,
           actionProgress: null,
-          episodeDetail: s.episodeDetail
-            ? normalizeEpisodeDetail({ ...s.episodeDetail, shots: upserted.shots ?? [] })
-            : s.episodeDetail,
-          lastSummary: out.path,
+          episodeDetail: res.episode ? normalizeEpisodeDetail(res.episode) : s.episodeDetail,
+          lastSummary: res.path,
         }));
+        if (res.version) {
+          await get().fetchVersions(res.version.target_kind, res.version.target_id);
+        }
         return true;
       } catch (err) {
         set({ saving: false, actionProgress: null, error: toActionError(err) });
@@ -334,40 +381,62 @@ export function createStageSlice(
       }
     },
 
-    runShotLipSync: async ({ shot, videoPath, audioPath, modelRef, faceIndex, prompt }) => {
+    runShotLipSync: async ({
+      shot,
+      videoPath,
+      audioPath,
+      modelRef,
+      faceIndex,
+      prompt,
+      approved,
+    }) => {
       const vid = (videoPath ?? shot.video_path).trim();
       const aud = (audioPath ?? shot.audio_path).trim();
       if (!vid || !aud) return false;
       const epId = get().activeEpisodeId ?? shot.episode_id;
-      const input: LipSyncGenerateInput = {
-        video_path: { localUrl: vid, kind: "video" },
-        audio_path: { localUrl: aud, kind: "audio" },
-        ...(modelRef?.trim() ? { model_ref: modelRef.trim() } : {}),
-        ...(faceIndex !== undefined && Number.isFinite(faceIndex) ? { face_index: faceIndex } : {}),
-        ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
-      };
+      const proj = get().projectDetail?.project;
+      if (proj && !proj.auto_approve_batches && !approved) {
+        const preflight = await get().runBatchPreflight("lipsync", modelRef, 1);
+        if (!preflight) {
+          return false;
+        }
+        set({
+          pendingPreflight: {
+            mode: "lipsync",
+            stage: "lipsync",
+            opts: { shot, videoPath, audioPath, modelRef, faceIndex, prompt },
+            preflight,
+          },
+        });
+        return false;
+      }
       set({ saving: true, actionProgress: null, error: null });
       try {
         const res = await rtClient.request(
-          Actions.WORKFLOW_RUN_NODE,
-          { type: NodeTypes.LIPSYNC_GENERATE, input },
+          Actions.STUDIO_SHOT_LIPSYNC,
+          {
+            episode_id: epId,
+            shot_id: shot.id,
+            ...(videoPath?.trim() ? { video_path: videoPath.trim() } : {}),
+            ...(audioPath?.trim() ? { audio_path: audioPath.trim() } : {}),
+            ...(modelRef?.trim() ? { model_ref: modelRef.trim() } : {}),
+            ...(faceIndex !== undefined && Number.isFinite(faceIndex)
+              ? { face_index: faceIndex }
+              : {}),
+            ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
+            approved: approved ?? true,
+          },
           { onProgress: (p) => !p.heartbeat && set({ actionProgress: p }) }
         );
-        const out = res.output as LipSyncGenerateOutput;
-        const upserted = await rtClient.request(Actions.STUDIO_SHOT_UPSERT, {
-          id: shot.id,
-          episode_id: epId,
-          video_path: out.path,
-          ...(out.asset_id ? { video_asset_id: out.asset_id } : {}),
-        });
         set((s) => ({
           saving: false,
           actionProgress: null,
-          episodeDetail: s.episodeDetail
-            ? normalizeEpisodeDetail({ ...s.episodeDetail, shots: upserted.shots ?? [] })
-            : s.episodeDetail,
-          lastSummary: out.path,
+          episodeDetail: res.episode ? normalizeEpisodeDetail(res.episode) : s.episodeDetail,
+          lastSummary: res.path,
         }));
+        if (res.version) {
+          await get().fetchVersions(res.version.target_kind, res.version.target_id);
+        }
         return true;
       } catch (err) {
         set({ saving: false, actionProgress: null, error: toActionError(err) });

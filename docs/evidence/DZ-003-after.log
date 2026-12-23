@@ -1,0 +1,11 @@
+=== RUN   TestDeleteRollback
+--- PASS: TestDeleteRollback (0.09s)
+=== RUN   TestDeleteInterrupted
+--- PASS: TestDeleteInterrupted (0.08s)
+=== RUN   TestDeleteWorkerAndOpenFile
+    delete_test.go:112: open handle: ERR_INTERNAL: stage project deletion: rename C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile2731437553\001\workspace\editor\busy C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile2731437553\001\workspace\editor\busy.deleting-ed-0ab8c509265f: Access is denied.
+--- PASS: TestDeleteWorkerAndOpenFile (0.07s)
+=== RUN   TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit
+--- PASS: TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit (0.55s)
+PASS
+ok  	app/internal/service/editor	2.717s

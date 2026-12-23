@@ -1,0 +1,3 @@
+ok  	app/internal/httpclient	3.022s
+ok  	app/internal/service/agentcli	2.066s
+ok  	app/internal/service/binaries	15.467s

@@ -32,7 +32,8 @@ func getROIBuffer(minBytes int) *[]byte {
 }
 
 func putROIBuffer(buf *[]byte) {
-	if buf == nil {
+	// Do not retain exceptional scratch buffers larger than 8 MiB per pool entry.
+	if buf == nil || cap(*buf) > 8<<20 {
 		return
 	}
 	roiPool.Put(buf)
@@ -192,10 +193,6 @@ func (e *Engine) smoothContourROI(roiRGBA *image.RGBA, match matchResult) {
 	}
 }
 
-func (e *Engine) smoothContour(rgba *image.RGBA, match matchResult) {
-	e.smoothContourROI(rgba, match)
-}
-
 func (e *Engine) denoiseInsideROI(roiRGBA *image.RGBA, match matchResult, gain float64) {
 	sz := match.size
 	rad := e.cfg.DenoiseRadius
@@ -275,10 +272,6 @@ func (e *Engine) denoiseInsideROI(roiRGBA *image.RGBA, match matchResult, gain f
 			dp[3] = 255
 		}
 	}
-}
-
-func (e *Engine) denoiseInside(rgba *image.RGBA, match matchResult, gain float64) {
-	e.denoiseInsideROI(rgba, match, gain)
 }
 
 func unblend(c uint8, a float64) uint8 {

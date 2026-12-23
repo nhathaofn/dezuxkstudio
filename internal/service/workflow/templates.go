@@ -63,33 +63,6 @@ func buildStudioTemplates(reg *engine.Registry) ([]contracts.WorkflowTemplate, e
 				},
 			},
 		},
-		{
-			ID:          "studio.grid_to_timeline",
-			Name:        "Grid Split & Timeline Render Pipeline",
-			Description: "Splits a storyboard grid image into individual panels and assembles + renders the episode EditTimeline into a loudness-normalized MP4.",
-			Category:    "assembly",
-			Params: []contracts.WorkflowTemplateParam{
-				{Name: "split.image_path", Description: "Storyboard grid image path", Required: true},
-				{Name: "split.rows", Description: "Grid rows", Default: "2"},
-				{Name: "split.cols", Description: "Grid cols", Default: "2"},
-				{Name: "assemble.shots_json", Description: "ShotPromptPackage or Shot[] JSON", Required: true},
-				{Name: "assemble.overrun_policy", Description: "warn | freeze_last_frame | speed_fit", Default: "warn"},
-				{Name: "render.output_dir", Description: "Export output folder"},
-			},
-			Graph: engine.Graph{
-				Nodes: []engine.GraphNode{
-					{ID: "split", Type: contracts.NodeTypeGridSplit},
-					{ID: "assemble", Type: contracts.NodeTypeTimelineAutoAssem},
-					{ID: "render", Type: contracts.NodeTypeRenderTimeline},
-				},
-				Edges: []engine.Edge{
-					{
-						From: engine.Endpoint{Node: "assemble", Port: "timeline_json"},
-						To:   engine.Endpoint{Node: "render", Port: "timeline_json"},
-					},
-				},
-			},
-		},
 	}
 
 	// Filter to templates whose node types are all registered (so minimal test registries without

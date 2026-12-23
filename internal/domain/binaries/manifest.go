@@ -7,16 +7,18 @@ import (
 
 // Supported binary version constants.
 const (
-	FFmpegVersion  = "7.1"
-	FFprobeVersion = "7.1"
-	YtDlpVersion   = "2025.01.26"
+	FFmpegVersion     = "7.1"
+	FFprobeVersion    = "7.1"
+	YtDlpVersion      = "2025.01.26"
+	WhisperCppVersion = "1.7.5"
 )
 
 // Centralized binary download URL constants.
 const (
-	FFmpegDownloadURL  = "https://github.com/GyanD/codexffmpeg/releases/download/" + FFmpegVersion + "/ffmpeg-" + FFmpegVersion + "-essentials_build.zip"
-	FFprobeDownloadURL = "https://github.com/GyanD/codexffmpeg/releases/download/" + FFprobeVersion + "/ffmpeg-" + FFprobeVersion + "-essentials_build.zip"
-	YtDlpDownloadURL   = "https://github.com/yt-dlp/yt-dlp/releases/download/" + YtDlpVersion + "/yt-dlp.exe"
+	FFmpegDownloadURL     = "https://github.com/GyanD/codexffmpeg/releases/download/" + FFmpegVersion + "/ffmpeg-" + FFmpegVersion + "-essentials_build.zip"
+	FFprobeDownloadURL    = "https://github.com/GyanD/codexffmpeg/releases/download/" + FFprobeVersion + "/ffmpeg-" + FFprobeVersion + "-essentials_build.zip"
+	YtDlpDownloadURL      = "https://github.com/yt-dlp/yt-dlp/releases/download/" + YtDlpVersion + "/yt-dlp.exe"
+	WhisperCppDownloadURL = "https://github.com/ggml-org/whisper.cpp/releases/download/v" + WhisperCppVersion + "/whisper-bin-x64.zip"
 )
 
 // Verified SHA256 checksums for binary release packages.
@@ -28,9 +30,10 @@ const (
 
 // Centralized regular expression patterns for version probing.
 const (
-	FFmpegVersionPattern  = `ffmpeg version ([^\s]+)`
-	FFprobeVersionPattern = `ffprobe version ([^\s]+)`
-	YtDlpVersionPattern   = `(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)`
+	FFmpegVersionPattern     = `ffmpeg version ([^\s]+)`
+	FFprobeVersionPattern    = `ffprobe version ([^\s]+)`
+	YtDlpVersionPattern      = `(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?)`
+	WhisperCppVersionPattern = `(?i)(?:whisper(?:\.cpp|-cli)?\s+v?|usage:\s*)(whisper-cli|[0-9]+\.[0-9]+(?:\.[0-9]+)?)`
 )
 
 // Centralized regular expression patterns for runner progress and output scraping.
@@ -42,9 +45,10 @@ const (
 
 // Precompiled regular expressions for version detection and progress parsing.
 var (
-	FFmpegVersionRe  = regexp.MustCompile(FFmpegVersionPattern)
-	FFprobeVersionRe = regexp.MustCompile(FFprobeVersionPattern)
-	YtDlpVersionRe   = regexp.MustCompile(YtDlpVersionPattern)
+	FFmpegVersionRe     = regexp.MustCompile(FFmpegVersionPattern)
+	FFprobeVersionRe    = regexp.MustCompile(FFprobeVersionPattern)
+	YtDlpVersionRe      = regexp.MustCompile(YtDlpVersionPattern)
+	WhisperCppVersionRe = regexp.MustCompile(WhisperCppVersionPattern)
 
 	FFmpegTimeRe    = regexp.MustCompile(FFmpegTimePattern)
 	FFmpegSpeedRe   = regexp.MustCompile(FFmpegSpeedPattern)
@@ -182,6 +186,30 @@ var Manifest = map[BinaryID]ManifestEntry{
 		ProgressRegex: ProgressPatterns{
 			Progress: YtDlpProgressRe,
 		},
+	},
+	IDWhisperCpp: {
+		ID:           IDWhisperCpp,
+		Name:         "whisper.cpp",
+		Version:      WhisperCppVersion,
+		Description:  "Local GPU/CPU speech-to-text transcription binary (whisper-cli) for word-level editor captions.",
+		Executable:   "whisper-cli",
+		ProbeArgs:    []string{"--help"},
+		VersionRegex: WhisperCppVersionRe,
+		Downloads: map[string]DownloadSpec{
+			PlatformWindowsAmd64: {
+				URL:           WhisperCppDownloadURL,
+				ArchiveFormat: ArchiveFormatZip,
+				ExtractFile:   "whisper-cli.exe",
+				SHA256:        "",
+			},
+			PlatformWindowsArm64: {
+				URL:           WhisperCppDownloadURL,
+				ArchiveFormat: ArchiveFormatZip,
+				ExtractFile:   "whisper-cli.exe",
+				SHA256:        "",
+			},
+		},
+		ProgressRegex: ProgressPatterns{},
 	},
 }
 

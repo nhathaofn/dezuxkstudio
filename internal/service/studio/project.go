@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -122,6 +123,26 @@ func (s *Service) GetProject(ctx context.Context, idOrSlug string) (contracts.St
 	if err != nil {
 		return contracts.StudioProjectDetailResult{}, err
 	}
+	if staged := s.stagedProject(proj); staged != "" {
+		s.jobMu.Lock()
+		deleting := s.deleting[proj.ID]
+		if !deleting {
+			if _, statErr := os.Lstat(proj.RootDir); os.IsNotExist(statErr) {
+				if info, stageErr := os.Lstat(staged); stageErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+					if err = engine.CheckFile(ctx, staged, true); err == nil {
+						err = engine.CheckFile(ctx, proj.RootDir, true)
+					}
+					if err == nil {
+						err = os.Rename(staged, proj.RootDir)
+					}
+				}
+			}
+		}
+		s.jobMu.Unlock()
+		if err != nil {
+			return contracts.StudioProjectDetailResult{}, err
+		}
+	}
 	episodes, err := s.repo.ListEpisodes(ctx, proj.ID)
 	if err != nil {
 		return contracts.StudioProjectDetailResult{}, err
@@ -231,27 +252,60 @@ func (s *Service) DeleteProject(ctx context.Context, p contracts.StudioProjectDe
 	if err != nil {
 		return err
 	}
-	if p.DeleteFiles && proj.RootDir != "" {
-		if pDir := s.ProjectsDir(); pDir != "" && isDirectOrSubpath(pDir, proj.RootDir) {
-			if cerr := engine.CheckFile(ctx, proj.RootDir, true); cerr != nil {
-				return cerr
+	staged := s.stagedProject(proj)
+	if p.DeleteFiles && staged != "" {
+		for _, path := range []string{proj.RootDir, staged} {
+			if err := engine.CheckFile(ctx, path, true); err != nil {
+				return err
 			}
-			s.cancelEpisodeActiveJobs(proj.ID, "")
-			s.waitProjectActiveJobs(proj.ID, time.Second)
-			if rerr := removeDirWithRetry(proj.RootDir); rerr != nil {
-				return apperr.Wrap(apperr.CodeUnavailable, "Failed to remove deleted project directory", rerr).
-					WithMsg("errors.studio.io_failed", nil)
-			}
-		} else {
-			s.cancelEpisodeActiveJobs(proj.ID, "")
-			s.waitProjectActiveJobs(proj.ID, time.Second)
 		}
-	} else {
-		s.cancelEpisodeActiveJobs(proj.ID, "")
-		s.waitProjectActiveJobs(proj.ID, time.Second)
+	}
+	s.jobMu.Lock()
+	if s.deleting == nil {
+		s.deleting = make(map[string]bool)
+	}
+	if s.deleting[proj.ID] {
+		s.jobMu.Unlock()
+		return apperr.Unavailable("project deletion in progress")
+	}
+	s.deleting[proj.ID] = true
+	s.jobMu.Unlock()
+	defer func() { s.jobMu.Lock(); delete(s.deleting, proj.ID); s.jobMu.Unlock() }()
+	s.cancelEpisodeActiveJobs(proj.ID, "")
+	if !s.waitProjectActiveJobs(proj.ID, time.Second) {
+		return apperr.Unavailable("project workers have not stopped")
+	}
+	fresh, err := s.repo.GetProject(ctx, proj.ID)
+	if err != nil {
+		return err
+	}
+	if fresh.ID != proj.ID || fresh.RootDir != proj.RootDir {
+		return apperr.Unavailable("project changed during deletion")
+	}
+	moved := false
+	if p.DeleteFiles && staged != "" {
+		if err := os.Rename(proj.RootDir, staged); err != nil {
+			if !os.IsNotExist(err) {
+				return apperr.Wrap(apperr.CodeUnavailable, "stage project deletion", err)
+			}
+			if _, err = os.Stat(staged); err != nil {
+				return err
+			}
+		}
+		moved = true
 	}
 	if err := s.repo.DeleteProject(ctx, proj.ID); err != nil {
+		if moved {
+			if restoreErr := os.Rename(staged, proj.RootDir); restoreErr != nil {
+				return fmt.Errorf("delete failed (%w), restore %s: %w", err, staged, restoreErr)
+			}
+		}
 		return err
+	}
+	if moved {
+		if err := removeDirWithRetry(staged); err != nil {
+			return apperr.Wrap(apperr.CodeUnavailable, "project deleted, staged files remain", err)
+		}
 	}
 	s.emit(contracts.EventStudioProjectChanged, contracts.StudioProjectChangedEvent{
 		ProjectID: proj.ID,
@@ -309,7 +363,7 @@ func (s *Service) createEpisodeInternal(ctx context.Context, proj domainstudio.P
 	}
 
 	epRoot := s.resolveEpisodeRoot(proj, code)
-	var rawPath, scriptJSONPath, assetsJSONPath, shotsJSONPath, timelineJSONPath string
+	var rawPath, scriptJSONPath, assetsJSONPath, shotsJSONPath string
 	if epRoot != "" {
 		if err := s.ensureGuardedEpisodeDirs(ctx, epRoot); err != nil {
 			return contracts.StudioEpisodeDetailResult{}, err
@@ -318,19 +372,17 @@ func (s *Service) createEpisodeInternal(ctx context.Context, proj domainstudio.P
 		scriptJSONPath = filepath.Join(epRoot, "script", "normalized_script.json")
 		assetsJSONPath = filepath.Join(epRoot, "assets", "asset_bible.json")
 		shotsJSONPath = filepath.Join(epRoot, "storyboard", "shots.json")
-		timelineJSONPath = filepath.Join(epRoot, "timeline", "timeline.json")
 	}
 
 	ep, err := s.repo.CreateEpisode(ctx, domainstudio.Episode{
-		ProjectID:        proj.ID,
-		Code:             code,
-		Title:            title,
-		Stage:            domainstudio.StageScript,
-		RawScriptPath:    rawPath,
-		ScriptJSONPath:   scriptJSONPath,
-		AssetsJSONPath:   assetsJSONPath,
-		ShotsJSONPath:    shotsJSONPath,
-		TimelineJSONPath: timelineJSONPath,
+		ProjectID:      proj.ID,
+		Code:           code,
+		Title:          title,
+		Stage:          domainstudio.StageScript,
+		RawScriptPath:  rawPath,
+		ScriptJSONPath: scriptJSONPath,
+		AssetsJSONPath: assetsJSONPath,
+		ShotsJSONPath:  shotsJSONPath,
 	})
 	if err != nil {
 		return contracts.StudioEpisodeDetailResult{}, err
@@ -430,6 +482,10 @@ func (s *Service) SaveScript(ctx context.Context, p contracts.StudioEpisodeSaveS
 	var normDomain *domainstudio.NormalizedScript
 	if p.NormalizedScript != nil {
 		converted := normalizedScriptFromDTO(*p.NormalizedScript)
+		if p.MergeScenes {
+			existing := s.readGuardedNormalizedScriptDomain(ctx, epRoot, ep.ScriptJSONPath)
+			converted = domainstudio.MergeNormalizedScript(existing, converted)
+		}
 		normDomain = &converted
 		if ep.ScriptJSONPath != "" {
 			data, merr := json.MarshalIndent(converted, "", "  ")
@@ -550,7 +606,7 @@ func (s *Service) UpsertAsset(ctx context.Context, p contracts.StudioAssetUpsert
 	return contracts.StudioAssetUpsertResult{Asset: &dtoAsset, Assets: assetsToDTO(assets)}, nil
 }
 
-// UpsertShot creates or updates an episode shot and syncs storyboard/shots.json.
+// UpsertShot creates, updates, or deletes an episode shot and syncs storyboard/shots.json.
 func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPayload) (contracts.StudioShotUpsertResult, error) {
 	if s.repo == nil {
 		return contracts.StudioShotUpsertResult{}, apperr.Unavailable("studio repository is unavailable").
@@ -559,6 +615,40 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 	if err := p.Validate(); err != nil {
 		return contracts.StudioShotUpsertResult{}, err
 	}
+
+	if p.Delete {
+		existing, err := s.repo.GetShot(ctx, strings.TrimSpace(p.ID))
+		if err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		if epID := strings.TrimSpace(p.EpisodeID); epID != "" && existing.EpisodeID != epID {
+			return contracts.StudioShotUpsertResult{}, domainstudio.ErrShotNotFound(p.ID)
+		}
+		ep, err := s.repo.GetEpisode(ctx, existing.EpisodeID)
+		if err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		proj, err := s.repo.GetProject(ctx, ep.ProjectID)
+		if err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		if err := s.repo.DeleteShot(ctx, existing.ID); err != nil {
+			return contracts.StudioShotUpsertResult{}, err
+		}
+		shots, serr := s.repo.ListShots(ctx, ep.ID)
+		if serr != nil {
+			s.log.WarnContext(ctx, "studio: failed to list shots after delete", "episode_id", ep.ID, "error", serr)
+		}
+		s.warnDiskMirror(ctx, "shots.json", s.syncEpisodeShotsToDisk(ctx, proj, ep, shots))
+		s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
+			ProjectID: proj.ID,
+			EpisodeID: ep.ID,
+			Stage:     ep.Stage,
+			Reason:    "shot_deleted",
+		})
+		return contracts.StudioShotUpsertResult{Shot: shotToDTO(existing), Shots: shotsToDTO(shots)}, nil
+	}
+
 	ep, err := s.repo.GetEpisode(ctx, strings.TrimSpace(p.EpisodeID))
 	if err != nil {
 		return contracts.StudioShotUpsertResult{}, err
@@ -606,6 +696,10 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 	if p.DurationSec != nil {
 		cur.DurationSec = *p.DurationSec
 	}
+	if p.Seed != nil {
+		v := *p.Seed
+		cur.Seed = &v
+	}
 	if p.ImagePrompt != nil {
 		cur.ImagePrompt = *p.ImagePrompt
 	}
@@ -646,6 +740,9 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 		cur.ErrorText = *p.ErrorText
 	}
 
+	if err := domainstudio.ValidateShotSpeechExclusive(cur.NarrationText, cur.Dialogues); err != nil {
+		return contracts.StudioShotUpsertResult{}, err
+	}
 	if err := cur.ValidateWithLimits(s.cfg.MaxShotDurationSec, s.cfg.DefaultShotDurationSec); err != nil {
 		return contracts.StudioShotUpsertResult{}, err
 	}
@@ -701,3 +798,11 @@ func (s *Service) ReorderShots(ctx context.Context, p contracts.StudioShotReorde
 }
 
 // SyncWorkspace reconciles JSON files in the projects directory (or one specific project) with SQLite.
+
+func (s *Service) stagedProject(proj domainstudio.Project) string {
+	dir := s.ProjectsDir()
+	if dir == "" || proj.RootDir == "" || !isDirectOrSubpath(dir, proj.RootDir) || filepath.Base(proj.ID) != proj.ID {
+		return ""
+	}
+	return filepath.Join(dir, ".deleting-"+proj.ID)
+}

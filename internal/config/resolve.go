@@ -133,7 +133,7 @@ func ResolveMediaConfig(cfg MediaConfig) MediaConfig {
 		cfg.TicketTTL = def.TicketTTL
 	}
 	if cfg.TicketRenewSkew <= 0 || cfg.TicketRenewSkew >= cfg.TicketTTL {
-		cfg.TicketRenewSkew = def.TicketRenewSkew
+		cfg.TicketRenewSkew = min(def.TicketRenewSkew, cfg.TicketTTL/2)
 	}
 	if cfg.RegisteredRootsMax <= 0 {
 		cfg.RegisteredRootsMax = def.RegisteredRootsMax
@@ -156,7 +156,8 @@ func (c *Config) StudioOrDefault() StudioConfig {
 }
 
 // ResolveStudioConfig fills unset fields on cfg from Default(ModeDesktop).Studio while preserving explicit valid zero values
-// such as FFmpegCRF == 0, TimelineDefaultTransitionMs == 0, TimelineDefaultBGMVolume == 0, and TimelineAudioDuckOrigVol == 0.
+// such as FFmpegCRF == 0, TimelineAudioDuckOrigVol == 0, AudioOverflowToleranceSec == 0,
+// and DramaTurnPauseMs == 0.
 func ResolveStudioConfig(cfg StudioConfig) StudioConfig {
 	def := Default(ModeDesktop).Studio
 	if cfg == (StudioConfig{}) {
@@ -297,50 +298,11 @@ func ResolveStudioConfig(cfg StudioConfig) StudioConfig {
 	if cfg.QueueMaxPollAge <= 0 {
 		cfg.QueueMaxPollAge = def.QueueMaxPollAge
 	}
-	if cfg.ExportMaxZipBytes <= 0 {
-		cfg.ExportMaxZipBytes = def.ExportMaxZipBytes
-	}
-	if cfg.ExportLoudnormLUFS == 0 {
-		cfg.ExportLoudnormLUFS = def.ExportLoudnormLUFS
-	}
-	if cfg.ExportSubtitleFontSize <= 0 {
-		cfg.ExportSubtitleFontSize = def.ExportSubtitleFontSize
-	}
-	if strings.TrimSpace(cfg.ExportSubtitleFontFamily) == "" {
-		cfg.ExportSubtitleFontFamily = def.ExportSubtitleFontFamily
-	}
-	if cfg.TimelineDefaultTransitionMs < 0 {
-		cfg.TimelineDefaultTransitionMs = def.TimelineDefaultTransitionMs
-	}
-	if math.IsNaN(cfg.TimelineDefaultBGMVolume) || math.IsInf(cfg.TimelineDefaultBGMVolume, 0) || cfg.TimelineDefaultBGMVolume < 0 || cfg.TimelineDefaultBGMVolume > 2 {
-		cfg.TimelineDefaultBGMVolume = def.TimelineDefaultBGMVolume
-	}
 	if cfg.TimelineAudioDuckThreshold <= 0 {
 		cfg.TimelineAudioDuckThreshold = def.TimelineAudioDuckThreshold
 	}
 	if math.IsNaN(cfg.TimelineAudioDuckOrigVol) || math.IsInf(cfg.TimelineAudioDuckOrigVol, 0) || cfg.TimelineAudioDuckOrigVol < 0 || cfg.TimelineAudioDuckOrigVol > 2 {
 		cfg.TimelineAudioDuckOrigVol = def.TimelineAudioDuckOrigVol
-	}
-	if cfg.TimelineThumbIntervalSec <= 0 {
-		cfg.TimelineThumbIntervalSec = def.TimelineThumbIntervalSec
-	}
-	if cfg.TimelineThumbHeight <= 0 {
-		cfg.TimelineThumbHeight = def.TimelineThumbHeight
-	}
-	if cfg.TimelineMaxStripThumbs <= 0 {
-		cfg.TimelineMaxStripThumbs = def.TimelineMaxStripThumbs
-	}
-	if cfg.TimelinePeakBins <= 0 {
-		cfg.TimelinePeakBins = def.TimelinePeakBins
-	}
-	if cfg.TimelineWaveSampleRate <= 0 {
-		cfg.TimelineWaveSampleRate = def.TimelineWaveSampleRate
-	}
-	if cfg.TimelineWaveBlockSamples <= 0 {
-		cfg.TimelineWaveBlockSamples = def.TimelineWaveBlockSamples
-	}
-	if cfg.TimelineRevisionLimit <= 0 {
-		cfg.TimelineRevisionLimit = def.TimelineRevisionLimit
 	}
 	if cfg.LongScriptChunkChars <= 0 {
 		cfg.LongScriptChunkChars = def.LongScriptChunkChars
@@ -375,15 +337,6 @@ func ResolveStudioConfig(cfg StudioConfig) StudioConfig {
 	if math.IsNaN(cfg.SignalSceneCutThresh) || math.IsInf(cfg.SignalSceneCutThresh, 0) || cfg.SignalSceneCutThresh <= 0 || cfg.SignalSceneCutThresh >= 1 {
 		cfg.SignalSceneCutThresh = def.SignalSceneCutThresh
 	}
-	switch strings.ToLower(strings.TrimSpace(cfg.TimelineOverrunPolicy)) {
-	case "warn", "freeze_last_frame", "speed_fit":
-		cfg.TimelineOverrunPolicy = strings.ToLower(strings.TrimSpace(cfg.TimelineOverrunPolicy))
-	default:
-		cfg.TimelineOverrunPolicy = def.TimelineOverrunPolicy
-	}
-	if math.IsNaN(cfg.TimelineMaxSpeedFitRatio) || math.IsInf(cfg.TimelineMaxSpeedFitRatio, 0) || cfg.TimelineMaxSpeedFitRatio < 1.0 || cfg.TimelineMaxSpeedFitRatio > 4.0 {
-		cfg.TimelineMaxSpeedFitRatio = def.TimelineMaxSpeedFitRatio
-	}
 	if cfg.QueueWaitMaxDuration <= 0 {
 		cfg.QueueWaitMaxDuration = def.QueueWaitMaxDuration
 	}
@@ -392,6 +345,32 @@ func ResolveStudioConfig(cfg StudioConfig) StudioConfig {
 	}
 	if cfg.QueueWaitPollInterval > cfg.QueueWaitMaxDuration {
 		cfg.QueueWaitPollInterval = cfg.QueueWaitMaxDuration
+	}
+	for _, f := range []struct {
+		v   *int
+		def int
+	}{
+		{&cfg.AuthorShotsChunkBeats, def.AuthorShotsChunkBeats},
+		{&cfg.ExtractAssetsChunkScenes, def.ExtractAssetsChunkScenes},
+		{&cfg.WorkflowPlanJobScanLimit, def.WorkflowPlanJobScanLimit},
+		{&cfg.MCPCompactShotThreshold, def.MCPCompactShotThreshold},
+		{&cfg.MCPDefaultShotPageSize, def.MCPDefaultShotPageSize},
+		{&cfg.MCPCompactTextPreviewChars, def.MCPCompactTextPreviewChars},
+		{&cfg.MCPInspectMaxShotsPerCall, def.MCPInspectMaxShotsPerCall},
+		{&cfg.MCPInspectMaxFramesPerCall, def.MCPInspectMaxFramesPerCall},
+	} {
+		if *f.v <= 0 {
+			*f.v = f.def
+		}
+	}
+	if cfg.MCPDefaultShotPageSize > cfg.MaxBatchShotsUpsert {
+		cfg.MCPDefaultShotPageSize = cfg.MaxBatchShotsUpsert
+	}
+	if cfg.MCPInspectMaxFramesPerCall < cfg.MCPInspectMaxShotsPerCall {
+		cfg.MCPInspectMaxFramesPerCall = cfg.MCPInspectMaxShotsPerCall
+	}
+	if cfg.DramaTurnPauseMs < 0 || cfg.DramaTurnPauseMs > 3000 {
+		cfg.DramaTurnPauseMs = def.DramaTurnPauseMs
 	}
 	return cfg
 }
@@ -470,6 +449,60 @@ func ResolveMediaGenConfig(cfg MediaGenConfig) MediaGenConfig {
 	}
 	if cfg.OAuthFallbackTTL <= 0 {
 		cfg.OAuthFallbackTTL = def.OAuthFallbackTTL
+	}
+	return cfg
+}
+
+// EditorOrDefault returns the configured EditorConfig with any unset fields populated from Default(ModeDesktop).Editor.
+func (c *Config) EditorOrDefault() EditorConfig {
+	if c == nil {
+		return Default(ModeDesktop).Editor
+	}
+	return ResolveEditorConfig(c.Editor)
+}
+
+// ResolveEditorConfig fills zero/unset fields on cfg from Default(ModeDesktop).Editor.
+func ResolveEditorConfig(cfg EditorConfig) EditorConfig {
+	def := Default(ModeDesktop).Editor
+	if cfg == (EditorConfig{}) {
+		return def
+	}
+	for _, f := range []struct {
+		v   *int
+		def int
+	}{
+		{&cfg.CacheWorkers, def.CacheWorkers},
+		{&cfg.CacheQueueCapacity, def.CacheQueueCapacity},
+		{&cfg.MaxUndoHistory, def.MaxUndoHistory},
+		{&cfg.WaveformSampleRateHz, def.WaveformSampleRateHz},
+		{&cfg.WaveformMaxBuckets, def.WaveformMaxBuckets},
+		{&cfg.FilmstripTileWidth, def.FilmstripTileWidth},
+		{&cfg.FilmstripTileHeight, def.FilmstripTileHeight},
+		{&cfg.FilmstripMaxCols, def.FilmstripMaxCols},
+		{&cfg.FilmstripMaxRows, def.FilmstripMaxRows},
+		{&cfg.MaxBeatMarkersPerApply, def.MaxBeatMarkersPerApply},
+	} {
+		if *f.v <= 0 {
+			*f.v = f.def
+		}
+	}
+	for _, f := range []struct {
+		v   *time.Duration
+		def time.Duration
+	}{
+		{&cfg.CacheTicketTTL, def.CacheTicketTTL},
+		{&cfg.FFprobeTimeout, def.FFprobeTimeout},
+		{&cfg.ExtractFrameTimeout, def.ExtractFrameTimeout},
+		{&cfg.WaveformTimeout, def.WaveformTimeout},
+		{&cfg.FilmstripTimeout, def.FilmstripTimeout},
+		{&cfg.ProxyTimeout, def.ProxyTimeout},
+	} {
+		if *f.v <= 0 {
+			*f.v = f.def
+		}
+	}
+	if cfg.MaxLUTFileBytes <= 0 {
+		cfg.MaxLUTFileBytes = def.MaxLUTFileBytes
 	}
 	return cfg
 }

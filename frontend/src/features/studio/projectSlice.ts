@@ -1,3 +1,4 @@
+import { cancelEpisodeRefresh } from "./stageSlice";
 import { Actions } from "../../contracts/generated";
 import { rtClient, toActionError } from "../../lib/rtClient";
 import { normalizeEpisodeDetail, normalizeProjectDetail } from "./studioFormatters";
@@ -12,8 +13,11 @@ export function createProjectSlice(
 ): Pick<
   StudioState,
   | "setActiveStage"
+  | "setProjectSettingsTab"
+  | "closeProject"
   | "toggleSelectedAssetId"
   | "clearError"
+  | "clearEnqueueNotice"
   | "clearTransientState"
   | "resyncAfterReconnect"
   | "fetchProjects"
@@ -26,7 +30,26 @@ export function createProjectSlice(
   | "syncWorkspace"
 > {
   return {
-    setActiveStage: (stage) => set({ activeStage: stage }),
+    setActiveStage: (stage) => set({ activeStage: stage, projectSettingsTab: false }),
+
+    setProjectSettingsTab: (open) => set({ projectSettingsTab: open }),
+
+    closeProject: () => {
+      cancelEpisodeRefresh();
+      projectReqSeq += 1;
+      episodeReqSeq += 1;
+      set({
+        activeProjectId: null,
+        activeEpisodeId: null,
+        projectDetail: null,
+        episodeDetail: null,
+        projectSettingsTab: false,
+        probeMap: {},
+        selectedAssetIds: [],
+        jobs: [],
+        costSummary: null,
+      });
+    },
 
     toggleSelectedAssetId: (assetId) =>
       set((s) => ({
@@ -37,23 +60,21 @@ export function createProjectSlice(
 
     clearError: () => set({ error: null }),
 
-    clearTransientState: () =>
+    clearEnqueueNotice: () => set({ enqueueNotice: null }),
+
+    clearTransientState: () => {
+      cancelEpisodeRefresh();
       set({
         saving: false,
         runningStage: null,
-        timelineLoading: false,
-        renderingTimeline: false,
-        exportingNLE: false,
         actionProgress: null,
         batchProgress: null,
-        peaksLoadingClipIds: {},
-      }),
+      });
+    },
 
     resyncAfterReconnect: async () => {
       const pid = get().activeProjectId;
       const epId = get().activeEpisodeId;
-      const prevStage = get().activeStage;
-      const hadTimeline = get().timelineResult?.episode_id === epId || prevStage === "export";
       const verTarget = get().versionDrawerTarget;
 
       await get().fetchProjects();
@@ -78,9 +99,6 @@ export function createProjectSlice(
 
         if (epStillExists) {
           await get().selectEpisode(epId, { preserveStage: true });
-          if (hadTimeline) {
-            await get().fetchTimeline(epId, { preserveError: true });
-          }
         } else {
           await get().selectProject(pid);
         }
@@ -105,17 +123,13 @@ export function createProjectSlice(
           if (!get().projectDetail || get().projectDetail?.project.id !== curId) {
             await get().selectProject(curId, { preserveEpisode: true });
           }
-        } else if (list.length > 0) {
-          await get().selectProject(list[0].id);
         } else {
           set({
             activeProjectId: null,
             activeEpisodeId: null,
             projectDetail: null,
             episodeDetail: null,
-            timelineResult: null,
-            lastRenderResult: null,
-            lastNLEExport: null,
+            projectSettingsTab: false,
             probeMap: {},
             selectedAssetIds: [],
           });
@@ -145,10 +159,6 @@ export function createProjectSlice(
           ? {
               selectedAssetIds: [],
               probeMap: {},
-              timelineResult: null,
-              lastRenderResult: null,
-              lastNLEExport: null,
-              peaksLoadingClipIds: {},
             }
           : {
               selectedAssetIds: s.selectedAssetIds,
@@ -187,6 +197,7 @@ export function createProjectSlice(
           activeProjectId: detail.project.id,
           activeEpisodeId: nextEpId,
           activeStage: keepPrevEp ? prevStage : (nextEpDetail?.episode.stage ?? prevStage),
+          projectSettingsTab: false,
           loadingEpisode: false,
         });
         void get().fetchQueue(detail.project.id, nextEpId ?? undefined);
@@ -210,11 +221,9 @@ export function createProjectSlice(
           activeProjectId: detail.project.id,
           activeEpisodeId: activeEp?.episode.id ?? null,
           activeStage: activeEp?.episode.stage ?? "script",
+          projectSettingsTab: false,
           selectedAssetIds: [],
           probeMap: {},
-          timelineResult: null,
-          lastRenderResult: null,
-          lastNLEExport: null,
           saving: false,
           lastSummary: detail.project.title,
         }));
@@ -274,18 +283,25 @@ export function createProjectSlice(
       const seq = ++episodeReqSeq;
       const prevEpId = get().activeEpisodeId;
       const switchingEpisode = prevEpId !== episodeId;
+      if (switchingEpisode) cancelEpisodeRefresh();
+      const silent = Boolean(opts?.silent && !switchingEpisode && get().episodeDetail);
 
       set({
-        loadingEpisode: true,
+        ...(silent
+          ? { refreshingEpisode: true }
+          : { loadingEpisode: true, refreshingEpisode: false }),
         error: null,
         activeEpisodeId: episodeId,
         ...(switchingEpisode
           ? {
+              jobs: [],
+              costSummary: null,
+              runningStage: null,
+              actionProgress: null,
+              batchProgress: null,
+              saving: false,
+              pendingPreflight: null,
               probeMap: {},
-              timelineResult: null,
-              lastRenderResult: null,
-              lastNLEExport: null,
-              peaksLoadingClipIds: {},
             }
           : {}),
       });
@@ -299,12 +315,13 @@ export function createProjectSlice(
           activeEpisodeId: detail.episode.id,
           activeStage: opts?.preserveStage ? s.activeStage : detail.episode.stage,
           loadingEpisode: false,
+          refreshingEpisode: false,
         }));
         void get().fetchQueue(detail.project.id, detail.episode.id);
         void get().fetchCostSummary(detail.project.id, detail.episode.id);
       } catch (err) {
         if (seq !== episodeReqSeq) return;
-        set({ error: toActionError(err), loadingEpisode: false });
+        set({ error: toActionError(err), loadingEpisode: false, refreshingEpisode: false });
       }
     },
 
@@ -326,10 +343,6 @@ export function createProjectSlice(
           activeEpisodeId: epDetail.episode.id,
           activeStage: epDetail.episode.stage,
           probeMap: {},
-          timelineResult: null,
-          lastRenderResult: null,
-          lastNLEExport: null,
-          peaksLoadingClipIds: {},
           saving: false,
         });
         return true;

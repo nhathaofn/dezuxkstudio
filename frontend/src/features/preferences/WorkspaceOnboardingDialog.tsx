@@ -80,6 +80,7 @@ export const WorkspaceOnboardingDialog: React.FC = () => {
           <Button
             type="button"
             variant="secondary"
+            size="sm"
             onClick={() => void handleUseDefault()}
             disabled={saving}
           >
@@ -88,6 +89,7 @@ export const WorkspaceOnboardingDialog: React.FC = () => {
           <Button
             type="button"
             variant="primary"
+            size="sm"
             onClick={() => void handleSave()}
             disabled={saving || !selectedPath.trim()}
           >
@@ -117,6 +119,7 @@ export const WorkspaceOnboardingDialog: React.FC = () => {
             <Button
               type="button"
               variant="secondary"
+              size="sm"
               onClick={() => void handleBrowse()}
               disabled={saving || !isDesktop()}
             >

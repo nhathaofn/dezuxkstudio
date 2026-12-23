@@ -1,5 +1,7 @@
+import { RouterNavigateBridge } from "../../components/RouterNavigateBridge";
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useEffect, useRef, useState } from "react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { useInRouterContext } from "react-router-dom";
 import {
   Bot,
   FolderPlus,
@@ -23,6 +25,7 @@ import { useConnectionStore } from "../connection/useConnectionStore";
 import { AgentChatTab } from "./AgentChatTab";
 import { AgentCustomizationsTab } from "./AgentCustomizationsTab";
 import { AgentProviderCard } from "./AgentProviderCard";
+import { useProvidersStore } from "../providers/useProvidersStore";
 import { getActiveBillingSource } from "./screenContext";
 import { useSystemStore } from "../system/useSystemStore";
 import { usePreferencesStore } from "../preferences/usePreferencesStore";
@@ -30,17 +33,8 @@ import { useAgentCustomizationsStore } from "./useAgentCustomizationsStore";
 import { useAgentDrawerStore } from "./useAgentDrawerStore";
 import { useAgentStore } from "./useAgentStore";
 
-const RouterNavigateBridge: React.FC<{
-  navRef: React.MutableRefObject<((path: string) => void) | null>;
-}> = ({ navRef }) => {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navRef.current = navigate;
-  }, [navigate, navRef]);
-  return null;
-};
-
 export const AgentDrawer: React.FC = () => {
+  const { run: runAction, feedback } = useActionFeedback();
   const t = useT();
   const inRouter = useInRouterContext();
   const navRef = useRef<((path: string) => void) | null>(null);
@@ -97,9 +91,14 @@ export const AgentDrawer: React.FC = () => {
     };
   }, []);
 
-  if (!panelOpen) return null;
-
   const activeProvider = providers.find((p) => p.active);
+  useAgentStore((s) => (activeProvider ? s.providerLinks[activeProvider.id] : undefined));
+  useProvidersStore((s) => s.data?.builtins);
+  useEffect(() => {
+    if (panelOpen && coreConnected && activeTab === "connections")
+      void useAgentStore.getState().fetchAllowedDirs();
+  }, [panelOpen, coreConnected, activeTab]);
+  if (!panelOpen) return null;
 
   const startResize = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -165,22 +164,38 @@ export const AgentDrawer: React.FC = () => {
 
       <div className="agent-drawer__header">
         <div className="agent-drawer__title-group">
-          <Bot size={16} className="agent-drawer__icon" />
-          <h2 className="agent-drawer__title">{t("agent.title")}</h2>
-          <Badge className={activeProvider ? "agent-badge-online" : ""}>
-            {activeProvider ? activeProvider.name : t("agent.status.disconnected")}
-          </Badge>
-          {activeProvider && (
-            <Badge title="Active Billing Source">
-              {getActiveBillingSource(activeProvider.id, activeProvider.compatible_providers)}
+          <span className="agent-drawer__brand">
+            <Bot size={16} className="agent-drawer__icon" />
+            <h2 className="agent-drawer__title">{t("agent.title")}</h2>
+          </span>
+          <div className="agent-drawer__badges">
+            <Badge className={activeProvider ? "agent-badge-online" : ""}>
+              {activeProvider ? activeProvider.name : t("agent.status.disconnected")}
             </Badge>
-          )}
-          {developerMode && <Badge className="agent-badge-dev">{t("agent.mode.developer")}</Badge>}
+            {activeProvider && (
+              <Badge
+                title={getActiveBillingSource(
+                  activeProvider.id,
+                  activeProvider.compatible_providers
+                )}
+              >
+                {getActiveBillingSource(
+                  activeProvider.id,
+                  activeProvider.compatible_providers,
+                  true
+                )}
+              </Badge>
+            )}
+            {developerMode && (
+              <Badge className="agent-badge-dev">{t("agent.mode.developer")}</Badge>
+            )}
+          </div>
         </div>
 
         <div className="agent-drawer__actions">
           {/* A new chat never deletes anything: earlier chats stay in History. */}
           <Button
+            variant="ghost"
             size="sm"
             iconOnly
             onClick={() => {
@@ -194,6 +209,7 @@ export const AgentDrawer: React.FC = () => {
             <Plus size={14} />
           </Button>
           <Button
+            variant={historyOpen ? "soft" : "ghost"}
             size="sm"
             iconOnly
             className={historyOpen ? "is-active" : ""}
@@ -210,6 +226,7 @@ export const AgentDrawer: React.FC = () => {
             <History size={14} />
           </Button>
           <Button
+            variant="ghost"
             size="sm"
             iconOnly
             onClick={closePanel}
@@ -254,18 +271,20 @@ export const AgentDrawer: React.FC = () => {
         </button>
       </div>
 
+      {feedback}
       {error && (
         <div className="agent-drawer__error">
           <ErrorText error={error} />
-          <button
-            type="button"
-            className="agent-drawer__error-dismiss"
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
             onClick={clearError}
             title={t("dialog.close")}
             aria-label={t("dialog.close")}
           >
             <X size={12} />
-          </button>
+          </Button>
         </div>
       )}
 
@@ -278,6 +297,7 @@ export const AgentDrawer: React.FC = () => {
           <div className="agent-connections-tab__bar">
             <p className="agent-connections-tab__subtitle">{t("agent.connections.subtitle")}</p>
             <Button
+              variant="ghost"
               size="sm"
               onClick={() => void fetchProviders()}
               disabled={!coreConnected || loadingProviders}
@@ -344,6 +364,7 @@ export const AgentDrawer: React.FC = () => {
                     </span>
                     {canEditFolders && (
                       <Button
+                        variant="ghost"
                         size="sm"
                         iconOnly
                         onClick={() => void removeAllowedDir(dir)}
@@ -376,7 +397,7 @@ export const AgentDrawer: React.FC = () => {
                   checked={skipTrustedApproval}
                   disabled={!canEditFolders || !coreConnected}
                   onCheckedChange={(checked) => {
-                    void updatePrefs({ agent_skip_trusted_approval: checked });
+                    void runAction(() => updatePrefs({ agent_skip_trusted_approval: checked }));
                   }}
                   aria-label={t("agent.approval.skipTrustedTitle")}
                 />

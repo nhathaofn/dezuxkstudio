@@ -36,7 +36,8 @@ type queuedImageJobRequest struct {
 }
 
 type queuedTTSJobRequest struct {
-	Input contracts.TTSGenerateInput `json:"input"`
+	Input    contracts.TTSGenerateInput `json:"input"`
+	Segments []dialogueTTSSegment       `json:"segments,omitempty"`
 }
 
 type queuedLipSyncJobRequest struct {
@@ -44,7 +45,8 @@ type queuedLipSyncJobRequest struct {
 }
 
 type queuedTTSDubMuxJobRequest struct {
-	Input contracts.TTSDubMuxInput `json:"input"`
+	Input    contracts.TTSDubMuxInput `json:"input"`
+	Segments []dialogueTTSSegment     `json:"segments,omitempty"`
 }
 
 type queuedVideoWatermarkJobRequest struct {
@@ -128,6 +130,11 @@ func (s *Service) trackActiveJob(ctx context.Context, j domainstudio.Job) (conte
 		done:      doneCh,
 	}
 	s.jobMu.Lock()
+	if s.deleting[j.ProjectID] {
+		s.jobMu.Unlock()
+		cancel()
+		return jobCtx, func() {}
+	}
 	if s.activeJobs == nil {
 		s.activeJobs = make(map[string]*activeJobEntry)
 	}
@@ -145,7 +152,7 @@ func (s *Service) trackActiveJob(ctx context.Context, j domainstudio.Job) (conte
 	}
 }
 
-func (s *Service) waitProjectActiveJobs(projectID string, timeout time.Duration) {
+func (s *Service) waitProjectActiveJobs(projectID string, timeout time.Duration) bool {
 	pID := strings.TrimSpace(projectID)
 	var waits []chan struct{}
 	s.jobMu.Lock()
@@ -160,7 +167,7 @@ func (s *Service) waitProjectActiveJobs(projectID string, timeout time.Duration)
 	}
 	s.jobMu.Unlock()
 	if len(waits) == 0 {
-		return
+		return true
 	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
@@ -168,9 +175,10 @@ func (s *Service) waitProjectActiveJobs(projectID string, timeout time.Duration)
 		select {
 		case <-ch:
 		case <-timer.C:
-			return
+			return false
 		}
 	}
+	return true
 }
 
 func (s *Service) recordPollError(jobID string) int {

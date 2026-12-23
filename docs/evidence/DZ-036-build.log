@@ -1,0 +1,77 @@
+
+> dezuxkstudio-client@0.1.0 build
+> npm run typecheck && vite build
+
+
+> dezuxkstudio-client@0.1.0 typecheck
+> tsc --noEmit && tsc -p tsconfig.node.json
+
+vite v8.4.5 building client environment for production...
+transforming...
+✓ 2344 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                               0.77 kB │ gzip:  0.42 kB
+dist/assets/Switch-DrnoqaMm.css               0.87 kB │ gzip:  0.40 kB
+dist/assets/SettingsView-DFJrcODM.css        16.30 kB │ gzip:  3.06 kB
+dist/assets/StudioView-B7gsPQYt.css          30.82 kB │ gzip:  4.32 kB
+dist/assets/EditorView-DBP-7-6O.css          51.99 kB │ gzip:  7.52 kB
+dist/assets/index-nKicpSXw.css              106.35 kB │ gzip: 15.90 kB
+dist/assets/plus-NtBP9xd1.js                  0.18 kB │ gzip:  0.16 kB
+dist/assets/arrow-down-R6-qXyVN.js            0.19 kB │ gzip:  0.17 kB
+dist/assets/arrow-left-DjzCCKtg.js            0.19 kB │ gzip:  0.17 kB
+dist/assets/arrow-right-B57wAVHk.js           0.19 kB │ gzip:  0.17 kB
+dist/assets/loader-circle-C5BfENUV.js         0.19 kB │ gzip:  0.18 kB
+dist/assets/Badge-4gCi2xjF.js                 0.21 kB │ gzip:  0.18 kB
+dist/assets/pause-5Bkh1xJE.js                 0.23 kB │ gzip:  0.18 kB
+dist/assets/copy-CL79JXdn.js                  0.26 kB │ gzip:  0.22 kB
+dist/assets/video-BbcHRCKr.js                 0.27 kB │ gzip:  0.23 kB
+dist/assets/external-link-Bzs2mjm1.js         0.27 kB │ gzip:  0.21 kB
+dist/assets/eye-BXoVSwtU.js                   0.28 kB │ gzip:  0.22 kB
+dist/assets/Switch-BmJXZB-J.js                0.29 kB │ gzip:  0.23 kB
+dist/assets/circle-alert-DKUlHpM4.js          0.30 kB │ gzip:  0.22 kB
+dist/assets/wrench-CqDqIEYs.js                0.33 kB │ gzip:  0.25 kB
+dist/assets/circle-check-DflqgY3-.js          0.33 kB │ gzip:  0.24 kB
+dist/assets/refresh-cw-24sgH_sD.js            0.34 kB │ gzip:  0.24 kB
+dist/assets/layout-grid--J6Jhpjz.js           0.37 kB │ gzip:  0.21 kB
+dist/assets/speech-DVgzdXsJ.js                0.38 kB │ gzip:  0.28 kB
+dist/assets/play-CyCBcxR_.js                  0.42 kB │ gzip:  0.28 kB
+dist/assets/square-kiv7530o.js                0.43 kB │ gzip:  0.30 kB
+dist/assets/file-headphone-B_33uecE.js        0.45 kB │ gzip:  0.29 kB
+dist/assets/layers-DTMBiT2E.js                0.47 kB │ gzip:  0.27 kB
+dist/assets/rotate-ccw-D7KWixcd.js            0.49 kB │ gzip:  0.31 kB
+dist/assets/pencil-yP9FzyTp.js                0.51 kB │ gzip:  0.31 kB
+dist/assets/trash-BLJ57HPy.js                 0.52 kB │ gzip:  0.31 kB
+dist/assets/message-square-Ck1_SQvn.js        0.58 kB │ gzip:  0.35 kB
+dist/assets/rolldown-runtime-Dl_DZoUm.js      0.59 kB │ gzip:  0.35 kB
+dist/assets/useFlash-Dd8KD8Nt.js              0.62 kB │ gzip:  0.33 kB
+dist/assets/cpu-DzXVtrUj.js                   0.67 kB │ gzip:  0.30 kB
+dist/assets/SegmentedControl-Bll96wIV.js      0.70 kB │ gzip:  0.43 kB
+dist/assets/eye-off-Ds9wa7j3.js               0.73 kB │ gzip:  0.38 kB
+dist/assets/shield-alert-RP7MSMHA.js          0.89 kB │ gzip:  0.47 kB
+dist/assets/wand-sparkles-AtZg9sOY.js         1.27 kB │ gzip:  0.56 kB
+dist/assets/filePicker-52iTzmyI.js            1.48 kB │ gzip:  0.64 kB
+dist/assets/MediaImagePicker-jEuPNqbr.js      1.62 kB │ gzip:  0.74 kB
+dist/assets/MediaModelSelect-ClYOT9QG.js      2.82 kB │ gzip:  1.25 kB
+dist/assets/SystemCard-5dhFUtTu.js            2.92 kB │ gzip:  1.22 kB
+dist/assets/MediaDropZone-hb8-fHol.js         3.06 kB │ gzip:  1.54 kB
+dist/assets/TTSGenView-BcuPy1-t.js            4.29 kB │ gzip:  1.48 kB
+dist/assets/ImageGenView-B5VB4Ksd.js          4.42 kB │ gzip:  1.62 kB
+dist/assets/useSignedMediaURL-BOKjqChO.js     5.08 kB │ gzip:  1.66 kB
+dist/assets/VirtualList-DvkzPDtp.js           5.40 kB │ gzip:  2.33 kB
+dist/assets/VideoGenView-CdoTa90S.js          6.51 kB │ gzip:  2.19 kB
+dist/assets/MediaLibraryDrawer-DhJAVl6n.js    7.28 kB │ gzip:  2.46 kB
+dist/assets/OverviewView-DYu5230L.js          7.87 kB │ gzip:  1.58 kB
+dist/assets/useMediaGenStores-6UzfbR_q.js     9.12 kB │ gzip:  2.88 kB
+dist/assets/MediaOutputNode-p9L9yWMW.js      14.41 kB │ gzip:  4.67 kB
+dist/assets/WatermarkView-CxQh3f6g.js        34.60 kB │ gzip:  9.08 kB
+dist/assets/AgentDrawer-UnISbIzr.js          57.35 kB │ gzip: 14.29 kB
+dist/assets/SettingsView-CrborTiK.js         66.61 kB │ gzip: 17.94 kB
+dist/assets/markdown-DnYnhs9Y.js             72.61 kB │ gzip: 24.44 kB
+dist/assets/index-Deh3wcHM.js                73.86 kB │ gzip: 25.76 kB
+dist/assets/StudioView-amlnX8Hw.js          132.59 kB │ gzip: 31.79 kB
+dist/assets/react-runtime-7AYrdxRZ.js       139.13 kB │ gzip: 45.00 kB
+dist/assets/i18n-8y7dWMIJ.js                295.16 kB │ gzip: 81.95 kB
+dist/assets/EditorView-DTFNi_-u.js          303.12 kB │ gzip: 79.68 kB
+
+✓ built in 407ms

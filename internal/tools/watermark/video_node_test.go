@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -215,7 +216,7 @@ func TestVideoWatermarkRemoveDefaultsCustomConfigRunGraphAndServerGuard(t *testi
 
 	argsBytes, _ := os.ReadFile(logPath)
 	argsStr := string(argsBytes)
-	if !strings.Contains(argsStr, "delogo=x=0:y=0:w=220:h=88") || !strings.Contains(argsStr, "crop=iw:ih-96") {
+	if !strings.Contains(argsStr, "delogo=x=1:y=1:w=220:h=88") || !strings.Contains(argsStr, "crop=iw:ih-96") {
 		t.Fatalf("expected custom WatermarkConfig defaults (220x88, crop 96) in FFmpeg args, got:\n%s", argsStr)
 	}
 }
@@ -278,5 +279,41 @@ func TestVideoNode_AudioCodecSelectionCropAndDelogoBounds(t *testing.T) {
 	}
 	if !strings.Contains(argsStr, "crop=iw-42:ih:42:0,pad=iw+42:ih:42:0:black,pad=ceil(iw/2)*2:ceil(ih/2)*2") {
 		t.Fatalf("expected symmetric even-aligned left crop filter, got:\n%s", argsStr)
+	}
+}
+
+func TestRealWatermarkModes(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "input.mp4")
+	if b, e := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360", "-f", "lavfi", "-i", "sine", "-t", "0.5", src).CombinedOutput(); e != nil {
+		t.Fatalf("%v %s", e, b)
+	}
+	ff, _ := exec.LookPath("ffmpeg")
+	fp, _ := exec.LookPath("ffprobe")
+	node := watermark.NewVideoNode(watermark.Options{MediaDir: dir, Binaries: &fakeVideoBins{ffmpeg: ff, ffprobe: fp}})
+	for _, mode := range []string{"", "delogo", "crop", "invalid-bounds"} {
+		in := map[string]any{"video_path": src, "output_dir": t.TempDir()}
+		if mode != "" {
+			in["mode"] = mode
+		}
+		if mode == "invalid-bounds" {
+			in["mode"] = "delogo"
+			in["x"] = 639
+		}
+		out, e := node.Run(context.Background(), mustJSON(t, in))
+		if mode == "invalid-bounds" {
+			if !apperr.IsCode(e, apperr.CodeValidation) {
+				t.Fatalf("bounds %v", e)
+			}
+			continue
+		}
+		if e != nil {
+			t.Fatalf("%q %v", mode, e)
+		}
+		b, e := exec.Command(fp, "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", out.(contracts.VideoWatermarkRemoveOutput).Path).CombinedOutput()
+		if e != nil || strings.Join(strings.Fields(string(b)), ",") != "video,audio" {
+			t.Fatalf("%s %v %s", mode, e, b)
+		}
+		t.Log(mode, string(b))
 	}
 }

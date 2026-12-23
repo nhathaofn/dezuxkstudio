@@ -1,0 +1,160 @@
+=== RUN   TestWatermarkRemoverNode_FileGuardDeniesRead
+--- PASS: TestWatermarkRemoverNode_FileGuardDeniesRead (0.93s)
+=== RUN   TestWatermarkRemoverNode_FileGuardDeniesWrite
+--- PASS: TestWatermarkRemoverNode_FileGuardDeniesWrite (3.49s)
+=== RUN   TestWatermarkRemoverNode_StreamingProgressAndOrder
+--- PASS: TestWatermarkRemoverNode_StreamingProgressAndOrder (9.27s)
+=== RUN   TestWatermarkRemoverNode_RelativeOutputDirAnchoredToMedia
+--- PASS: TestWatermarkRemoverNode_RelativeOutputDirAnchoredToMedia (2.09s)
+=== RUN   TestWatermarkRemoverNode_RelativeOutputDirWithoutMediaRejected
+--- PASS: TestWatermarkRemoverNode_RelativeOutputDirWithoutMediaRejected (0.49s)
+=== RUN   TestWatermarkRemoverNode_FileGuardReadErrorSanitizesDirAndReturnsUnavailable
+--- PASS: TestWatermarkRemoverNode_FileGuardReadErrorSanitizesDirAndReturnsUnavailable (0.52s)
+=== RUN   TestWatermarkRemoverNode_FileGuardWriteErrorSanitizesDirAndReturnsUnavailable
+--- PASS: TestWatermarkRemoverNode_FileGuardWriteErrorSanitizesDirAndReturnsUnavailable (2.15s)
+=== RUN   TestWatermarkRemoverNode_DirectRun
+--- PASS: TestWatermarkRemoverNode_DirectRun (0.01s)
+=== RUN   TestWatermarkRemoverNode_RelativePathWithMediaDir
+--- PASS: TestWatermarkRemoverNode_RelativePathWithMediaDir (0.01s)
+=== RUN   TestWatermarkRemoverNode_InEngineDAG
+--- PASS: TestWatermarkRemoverNode_InEngineDAG (0.01s)
+=== RUN   TestWatermarkRemoverNode_BatchMultiThreaded
+--- PASS: TestWatermarkRemoverNode_BatchMultiThreaded (0.03s)
+=== RUN   TestWatermarkRemoverNode_InPlaceAtomic
+--- PASS: TestWatermarkRemoverNode_InPlaceAtomic (4.01s)
+=== RUN   TestWatermarkRemoverNode_InPlaceAtomicWriteFailurePreservesOriginal
+--- PASS: TestWatermarkRemoverNode_InPlaceAtomicWriteFailurePreservesOriginal (2.47s)
+=== RUN   TestWatermarkRemoverNode_PathTraversalBlocked
+--- PASS: TestWatermarkRemoverNode_PathTraversalBlocked (0.00s)
+=== RUN   TestWatermarkRemoverNode_JPEGPreserved
+--- PASS: TestWatermarkRemoverNode_JPEGPreserved (1.23s)
+=== RUN   TestWatermarkRemoverNode_AllFailedReturnsError
+--- PASS: TestWatermarkRemoverNode_AllFailedReturnsError (0.00s)
+=== RUN   TestWatermarkRemoverNode_PartialFailureOmitsFailedRef
+--- PASS: TestWatermarkRemoverNode_PartialFailureOmitsFailedRef (0.01s)
+=== RUN   TestWatermarkRemoverNode_ContextCanceled
+--- PASS: TestWatermarkRemoverNode_ContextCanceled (0.00s)
+=== RUN   TestWatermarkRemoverNode_AllFailedReturnsUnavailableAndHidesDir
+--- PASS: TestWatermarkRemoverNode_AllFailedReturnsUnavailableAndHidesDir (0.00s)
+=== RUN   TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir
+=== RUN   TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/locked_in-place_write_failure
+=== RUN   TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/mkdir_failure_under_regular_file
+--- PASS: TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir (4.46s)
+    --- PASS: TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/locked_in-place_write_failure (2.48s)
+    --- PASS: TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/mkdir_failure_under_regular_file (1.98s)
+=== RUN   TestWatermarkRemoverNode_OutputDirValidationHidesInput
+--- PASS: TestWatermarkRemoverNode_OutputDirValidationHidesInput (0.01s)
+=== RUN   TestWatermarkRemoverNode_OutputDirFuncAndFallback
+--- PASS: TestWatermarkRemoverNode_OutputDirFuncAndFallback (4.42s)
+=== RUN   TestVideoWatermarkRemoveNodeSpecAndSiblingPreservation
+--- PASS: TestVideoWatermarkRemoveNodeSpecAndSiblingPreservation (0.00s)
+=== RUN   TestVideoWatermarkRemoveDelogoCropAndGuardSanitization
+--- PASS: TestVideoWatermarkRemoveDelogoCropAndGuardSanitization (0.14s)
+=== RUN   TestVideoWatermarkRemoveDefaultsCustomConfigRunGraphAndServerGuard
+--- PASS: TestVideoWatermarkRemoveDefaultsCustomConfigRunGraphAndServerGuard (0.52s)
+=== RUN   TestRealWatermarkModes
+    video_node_test.go:317:  video
+        audio
+        
+    video_node_test.go:317: delogo video
+        audio
+        
+    video_node_test.go:317: crop video
+        audio
+        
+--- PASS: TestRealWatermarkModes (0.97s)
+=== RUN   TestWatermarkRemoverNode_FileGuardDeniesRead
+--- PASS: TestWatermarkRemoverNode_FileGuardDeniesRead (0.53s)
+=== RUN   TestWatermarkRemoverNode_FileGuardDeniesWrite
+--- PASS: TestWatermarkRemoverNode_FileGuardDeniesWrite (2.06s)
+=== RUN   TestWatermarkRemoverNode_StreamingProgressAndOrder
+--- PASS: TestWatermarkRemoverNode_StreamingProgressAndOrder (7.64s)
+=== RUN   TestWatermarkRemoverNode_RelativeOutputDirAnchoredToMedia
+--- PASS: TestWatermarkRemoverNode_RelativeOutputDirAnchoredToMedia (2.06s)
+=== RUN   TestWatermarkRemoverNode_RelativeOutputDirWithoutMediaRejected
+--- PASS: TestWatermarkRemoverNode_RelativeOutputDirWithoutMediaRejected (0.51s)
+=== RUN   TestWatermarkRemoverNode_FileGuardReadErrorSanitizesDirAndReturnsUnavailable
+--- PASS: TestWatermarkRemoverNode_FileGuardReadErrorSanitizesDirAndReturnsUnavailable (0.52s)
+=== RUN   TestWatermarkRemoverNode_FileGuardWriteErrorSanitizesDirAndReturnsUnavailable
+--- PASS: TestWatermarkRemoverNode_FileGuardWriteErrorSanitizesDirAndReturnsUnavailable (2.06s)
+=== RUN   TestWatermarkRemoverNode_DirectRun
+--- PASS: TestWatermarkRemoverNode_DirectRun (0.01s)
+=== RUN   TestWatermarkRemoverNode_RelativePathWithMediaDir
+--- PASS: TestWatermarkRemoverNode_RelativePathWithMediaDir (0.01s)
+=== RUN   TestWatermarkRemoverNode_InEngineDAG
+--- PASS: TestWatermarkRemoverNode_InEngineDAG (0.01s)
+=== RUN   TestWatermarkRemoverNode_BatchMultiThreaded
+--- PASS: TestWatermarkRemoverNode_BatchMultiThreaded (0.03s)
+=== RUN   TestWatermarkRemoverNode_InPlaceAtomic
+--- PASS: TestWatermarkRemoverNode_InPlaceAtomic (4.13s)
+=== RUN   TestWatermarkRemoverNode_InPlaceAtomicWriteFailurePreservesOriginal
+--- PASS: TestWatermarkRemoverNode_InPlaceAtomicWriteFailurePreservesOriginal (2.45s)
+=== RUN   TestWatermarkRemoverNode_PathTraversalBlocked
+--- PASS: TestWatermarkRemoverNode_PathTraversalBlocked (0.00s)
+=== RUN   TestWatermarkRemoverNode_JPEGPreserved
+--- PASS: TestWatermarkRemoverNode_JPEGPreserved (1.24s)
+=== RUN   TestWatermarkRemoverNode_AllFailedReturnsError
+--- PASS: TestWatermarkRemoverNode_AllFailedReturnsError (0.00s)
+=== RUN   TestWatermarkRemoverNode_PartialFailureOmitsFailedRef
+--- PASS: TestWatermarkRemoverNode_PartialFailureOmitsFailedRef (0.01s)
+=== RUN   TestWatermarkRemoverNode_ContextCanceled
+--- PASS: TestWatermarkRemoverNode_ContextCanceled (0.00s)
+=== RUN   TestWatermarkRemoverNode_AllFailedReturnsUnavailableAndHidesDir
+--- PASS: TestWatermarkRemoverNode_AllFailedReturnsUnavailableAndHidesDir (0.00s)
+=== RUN   TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir
+=== RUN   TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/locked_in-place_write_failure
+=== RUN   TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/mkdir_failure_under_regular_file
+--- PASS: TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir (4.54s)
+    --- PASS: TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/locked_in-place_write_failure (2.48s)
+    --- PASS: TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir/mkdir_failure_under_regular_file (2.06s)
+=== RUN   TestWatermarkRemoverNode_OutputDirValidationHidesInput
+--- PASS: TestWatermarkRemoverNode_OutputDirValidationHidesInput (0.01s)
+=== RUN   TestWatermarkRemoverNode_OutputDirFuncAndFallback
+--- PASS: TestWatermarkRemoverNode_OutputDirFuncAndFallback (4.04s)
+=== RUN   TestVideoWatermarkRemoveNodeSpecAndSiblingPreservation
+--- PASS: TestVideoWatermarkRemoveNodeSpecAndSiblingPreservation (0.00s)
+=== RUN   TestVideoWatermarkRemoveDelogoCropAndGuardSanitization
+--- PASS: TestVideoWatermarkRemoveDelogoCropAndGuardSanitization (0.11s)
+=== RUN   TestVideoWatermarkRemoveDefaultsCustomConfigRunGraphAndServerGuard
+--- PASS: TestVideoWatermarkRemoveDefaultsCustomConfigRunGraphAndServerGuard (0.45s)
+=== RUN   TestRealWatermarkModes
+    video_node_test.go:317:  video
+        audio
+        
+    video_node_test.go:317: delogo video
+        audio
+        
+    video_node_test.go:317: crop video
+        audio
+        
+--- PASS: TestRealWatermarkModes (1.11s)
+PASS
+ok  	app/internal/tools/watermark	74.927s
+=== RUN   TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds
+--- PASS: TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds (1.66s)
+=== RUN   TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds
+--- PASS: TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds (1.14s)
+PASS
+ok  	app/internal/service/studio	7.462s
+=== RUN   TestSkipTrustedApproval_WatermarkAutoApproval
+--- PASS: TestSkipTrustedApproval_WatermarkAutoApproval (1.22s)
+=== RUN   TestListAfterRestoreShowsModels
+=== RUN   TestListAfterRestoreShowsModels/codex
+=== RUN   TestListAfterRestoreShowsModels/claude
+=== RUN   TestListAfterRestoreShowsModels/antigravity
+--- PASS: TestListAfterRestoreShowsModels (1.60s)
+    --- PASS: TestListAfterRestoreShowsModels/codex (0.64s)
+    --- PASS: TestListAfterRestoreShowsModels/claude (0.61s)
+    --- PASS: TestListAfterRestoreShowsModels/antigravity (0.35s)
+=== RUN   TestSkipTrustedApproval_WatermarkAutoApproval
+--- PASS: TestSkipTrustedApproval_WatermarkAutoApproval (0.90s)
+=== RUN   TestListAfterRestoreShowsModels
+=== RUN   TestListAfterRestoreShowsModels/codex
+=== RUN   TestListAfterRestoreShowsModels/claude
+=== RUN   TestListAfterRestoreShowsModels/antigravity
+--- PASS: TestListAfterRestoreShowsModels (1.35s)
+    --- PASS: TestListAfterRestoreShowsModels/codex (0.54s)
+    --- PASS: TestListAfterRestoreShowsModels/claude (0.51s)
+    --- PASS: TestListAfterRestoreShowsModels/antigravity (0.30s)
+PASS
+ok  	app/internal/service/agent	9.904s

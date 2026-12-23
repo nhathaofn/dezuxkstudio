@@ -1,0 +1,12 @@
+=== RUN   TestTransitionPixels
+    export_node_test.go:1610: fade [253 0 0] [253 0 0]
+    export_node_test.go:1614: transition [253 0 0] [127 0 126] [0 0 254] left [0 0 254]
+    export_node_test.go:1610: fade [253 0 0] [253 0 0]
+    export_node_test.go:1617: single frame [253 0 0]
+--- FAIL: TestTransitionPixels (0.25s)
+=== RUN   TestShortRamp
+    export_node_test.go:1625: expected one temporal slice
+--- FAIL: TestShortRamp (0.00s)
+FAIL
+FAIL	app/internal/tools/editor	2.591s
+FAIL

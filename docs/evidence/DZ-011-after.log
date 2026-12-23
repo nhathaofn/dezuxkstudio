@@ -1,0 +1,272 @@
+=== RUN   TestEncryptDecryptDPAPI_Roundtrip
+--- PASS: TestEncryptDecryptDPAPI_Roundtrip (0.00s)
+=== RUN   TestEncryptDecryptDPAPI_LargePayload
+--- PASS: TestEncryptDecryptDPAPI_LargePayload (0.08s)
+=== RUN   TestEncryptDecryptDPAPI_EmptyPayload
+--- PASS: TestEncryptDecryptDPAPI_EmptyPayload (0.00s)
+=== RUN   TestDecryptDPAPI_CorruptData
+--- PASS: TestDecryptDPAPI_CorruptData (0.00s)
+=== RUN   TestTicketSignAndVerify_Success
+--- PASS: TestTicketSignAndVerify_Success (0.00s)
+=== RUN   TestTicketVerify_ExpiredTicket
+--- PASS: TestTicketVerify_ExpiredTicket (0.00s)
+=== RUN   TestTicketVerify_WrongAssetID
+--- PASS: TestTicketVerify_WrongAssetID (0.00s)
+=== RUN   TestTicketVerify_WrongPurpose
+--- PASS: TestTicketVerify_WrongPurpose (0.00s)
+=== RUN   TestTicketVerify_TamperedSignature
+--- PASS: TestTicketVerify_TamperedSignature (0.00s)
+=== RUN   TestTicketVerify_TamperedPayload
+--- PASS: TestTicketVerify_TamperedPayload (0.00s)
+=== RUN   TestTicketVerify_InvalidFormats
+--- PASS: TestTicketVerify_InvalidFormats (0.00s)
+=== RUN   TestTicketSigner_InputValidation
+--- PASS: TestTicketSigner_InputValidation (0.00s)
+=== RUN   TestTicketSigner_NonceUniqueness
+--- PASS: TestTicketSigner_NonceUniqueness (0.00s)
+=== RUN   TestTicketVerifyAndConsume_SingleUseDownloadVsReusablePreview
+--- PASS: TestTicketVerifyAndConsume_SingleUseDownloadVsReusablePreview (0.00s)
+=== RUN   TestNonceCapacityPreservesLiveClaims
+--- PASS: TestNonceCapacityPreservesLiveClaims (0.01s)
+=== RUN   TestEditorCacheTicketScopeAndExpiry
+--- PASS: TestEditorCacheTicketScopeAndExpiry (0.00s)
+=== RUN   TestNewTokenIsRandomHex
+--- PASS: TestNewTokenIsRandomHex (0.00s)
+=== RUN   TestTokenEqual
+--- PASS: TestTokenEqual (0.00s)
+=== RUN   TestExtractors
+--- PASS: TestExtractors (0.00s)
+=== RUN   TestOriginAllowed
+--- PASS: TestOriginAllowed (0.00s)
+PASS
+ok  	app/internal/security	2.384s
+=== RUN   TestEditorCacheHandler
+--- PASS: TestEditorCacheHandler (0.01s)
+=== RUN   TestEditorCacheHandler_RealServiceRangeCSP405AndCrossProject
+--- PASS: TestEditorCacheHandler_RealServiceRangeCSP405AndCrossProject (1.35s)
+=== RUN   TestMediaUploadAndDownloadRoundTrip
+--- PASS: TestMediaUploadAndDownloadRoundTrip (0.07s)
+=== RUN   TestMediaUploadRejectsInvalidInputs
+--- PASS: TestMediaUploadRejectsInvalidInputs (0.00s)
+=== RUN   TestMediaDownloadBlocksTraversalAndOutsidePaths
+--- PASS: TestMediaDownloadBlocksTraversalAndOutsidePaths (0.01s)
+=== RUN   TestCleanupStagingDirRespectsLatestFileModTime
+--- PASS: TestCleanupStagingDirRespectsLatestFileModTime (0.01s)
+=== RUN   TestMediaUploadFallbackForNonPositiveMaxBytes
+--- PASS: TestMediaUploadFallbackForNonPositiveMaxBytes (0.03s)
+=== RUN   TestRunStagingCleanupUsesConfiguredTTLAndInterval
+--- PASS: TestRunStagingCleanupUsesConfiguredTTLAndInterval (0.03s)
+=== RUN   TestRunStagingCleanupFallbackDefaults
+--- PASS: TestRunStagingCleanupFallbackDefaults (0.01s)
+=== RUN   TestMediaDownloadRangeRequest
+--- PASS: TestMediaDownloadRangeRequest (0.02s)
+=== RUN   TestMediaDownloadExpiredTicket
+--- PASS: TestMediaDownloadExpiredTicket (0.01s)
+=== RUN   TestMediaDownloadTamperedTicket
+--- PASS: TestMediaDownloadTamperedTicket (0.00s)
+=== RUN   TestMediaDownloadTokenQueryParameterRejected
+--- PASS: TestMediaDownloadTokenQueryParameterRejected (0.00s)
+=== RUN   TestMediaDownloadLoggerRedactsTicket
+--- PASS: TestMediaDownloadLoggerRedactsTicket (0.01s)
+=== RUN   TestMediaDownloadBearerAuthWithAssetID
+--- PASS: TestMediaDownloadBearerAuthWithAssetID (0.01s)
+=== RUN   TestMediaDownloadPurposePreviewVsDownload
+--- PASS: TestMediaDownloadPurposePreviewVsDownload (0.02s)
+=== RUN   TestMediaDownloadDynamicMediaDirAndAuthorizedRoots
+--- PASS: TestMediaDownloadDynamicMediaDirAndAuthorizedRoots (0.05s)
+=== RUN   TestMediaUploadAndStagingCleanupWithDedicatedStagingDir
+--- PASS: TestMediaUploadAndStagingCleanupWithDedicatedStagingDir (0.04s)
+=== RUN   TestStagingCleanupWhere_ProtectsGuardedEntries
+--- PASS: TestStagingCleanupWhere_ProtectsGuardedEntries (0.01s)
+=== RUN   TestMediaDownloadRejectsRestrictedFilesAndHonoursFileGuard
+--- PASS: TestMediaDownloadRejectsRestrictedFilesAndHonoursFileGuard (0.03s)
+=== RUN   TestMediaDownloadNoExistenceOracleJSONWhitelistAndSingleUseDownload
+--- PASS: TestMediaDownloadNoExistenceOracleJSONWhitelistAndSingleUseDownload (0.03s)
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mp4-isom
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mov-qt-mislabeled
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/m4v-brand
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/m4a-brand-or-user-ext
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/webm-doctype
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mkv-matroska
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/avi-riff
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/wav-riff
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/webp-riff
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/jpeg-keep-ext
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mp3-id3
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/mp3-frame-sync
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/aac-adts-distinguished-from-mp3
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/ogg-vorbis
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/opus-head
+=== RUN   TestMediaUploadAcceptsVideoAudioAndImages/flac
+--- PASS: TestMediaUploadAcceptsVideoAudioAndImages (0.33s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mp4-isom (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mov-qt-mislabeled (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/m4v-brand (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/m4a-brand-or-user-ext (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/webm-doctype (0.03s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mkv-matroska (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/avi-riff (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/wav-riff (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/webp-riff (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/jpeg-keep-ext (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mp3-id3 (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/mp3-frame-sync (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/aac-adts-distinguished-from-mp3 (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/ogg-vorbis (0.02s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/opus-head (0.03s)
+    --- PASS: TestMediaUploadAcceptsVideoAudioAndImages/flac (0.02s)
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/html-as-mp4
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/doctype-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/bom-script-as-webm
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp4
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/elf-as-wav
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/zip-as-ogg
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/plain-text-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/utf16-bom-as-mp3
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/ascii-ftyp-text-as-mp4
+=== RUN   TestMediaUploadRejectsDisguisedDangerousPayloads/unknown-binary-as-mp4
+--- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads (0.01s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/html-as-mp4 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/doctype-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/bom-script-as-webm (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp4 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/mz-exe-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/elf-as-wav (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/zip-as-ogg (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/plain-text-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/utf16-bom-as-mp3 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/ascii-ftyp-text-as-mp4 (0.00s)
+    --- PASS: TestMediaUploadRejectsDisguisedDangerousPayloads/unknown-binary-as-mp4 (0.00s)
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/cut.fcpxml
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/timeline.otio
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/subs.ass
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/subs.srt
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/subs.vtt
+=== RUN   TestMediaDownload_CSPAndScriptableAttachment/look.cube
+--- PASS: TestMediaDownload_CSPAndScriptableAttachment (0.04s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/cut.fcpxml (0.01s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/timeline.otio (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/subs.ass (0.01s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/subs.srt (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/subs.vtt (0.00s)
+    --- PASS: TestMediaDownload_CSPAndScriptableAttachment/look.cube (0.00s)
+=== RUN   TestDownloadProbeAndInvalidRange
+--- PASS: TestDownloadProbeAndInvalidRange (0.01s)
+PASS
+ok  	app/internal/server/handlers	6.360s
+=== RUN   TestDeleteRollback
+--- PASS: TestDeleteRollback (1.07s)
+=== RUN   TestDeleteInterrupted
+--- PASS: TestDeleteInterrupted (1.34s)
+=== RUN   TestDeleteWorkerAndOpenFile
+    delete_test.go:112: open handle: ERR_INTERNAL: stage project deletion: rename C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile910617489\001\workspace\editor\busy C:\Users\PC\AppData\Local\Temp\TestDeleteWorkerAndOpenFile910617489\001\workspace\editor\busy.deleting-ed-d247a9f3530c: Access is denied.
+--- PASS: TestDeleteWorkerAndOpenFile (1.02s)
+=== RUN   TestCrossTrackDelta
+--- PASS: TestCrossTrackDelta (0.00s)
+=== RUN   TestBlockHistoryBranchAndEviction
+--- PASS: TestBlockHistoryBranchAndEviction (0.93s)
+=== RUN   TestDocumentCacheExternalEditAndIndexRecovery
+--- PASS: TestDocumentCacheExternalEditAndIndexRecovery (0.71s)
+=== RUN   TestRecordInterleaving
+=== RUN   TestRecordInterleaving/apply/rename-export
+=== RUN   TestRecordInterleaving/apply/delete
+=== RUN   TestRecordInterleaving/undo/rename-export
+=== RUN   TestRecordInterleaving/undo/delete
+=== RUN   TestRecordInterleaving/redo/rename-export
+=== RUN   TestRecordInterleaving/redo/delete
+=== RUN   TestRecordInterleaving/import/rename-export
+=== RUN   TestRecordInterleaving/import/delete
+--- PASS: TestRecordInterleaving (6.03s)
+    --- PASS: TestRecordInterleaving/apply/rename-export (0.73s)
+    --- PASS: TestRecordInterleaving/apply/delete (0.62s)
+    --- PASS: TestRecordInterleaving/undo/rename-export (0.62s)
+    --- PASS: TestRecordInterleaving/undo/delete (0.60s)
+    --- PASS: TestRecordInterleaving/redo/rename-export (0.69s)
+    --- PASS: TestRecordInterleaving/redo/delete (1.56s)
+    --- PASS: TestRecordInterleaving/import/rename-export (0.73s)
+    --- PASS: TestRecordInterleaving/import/delete (0.47s)
+=== RUN   TestJournalRecoveryAfterProcessExit
+    journal_test.go:46: journal 22326 bytes vs snapshot 588027
+--- PASS: TestJournalRecoveryAfterProcessExit (0.43s)
+=== RUN   TestJournalRejectsConflictsAndCorruption
+--- PASS: TestJournalRejectsConflictsAndCorruption (0.00s)
+=== RUN   TestKilledWriterRecovery
+--- PASS: TestKilledWriterRecovery (0.30s)
+=== RUN   TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking
+--- PASS: TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking (0.00s)
+=== RUN   TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume
+--- PASS: TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume (0.00s)
+=== RUN   TestDownsampleF32Peaks_Normalized
+--- PASS: TestDownsampleF32Peaks_Normalized (0.00s)
+=== RUN   TestNeedsProxyOrRemux
+--- PASS: TestNeedsProxyOrRemux (0.00s)
+=== RUN   TestSignAndResolveCacheFile
+--- PASS: TestSignAndResolveCacheFile (0.46s)
+=== RUN   TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation
+--- PASS: TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation (0.51s)
+=== RUN   TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs
+--- PASS: TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs (0.00s)
+=== RUN   TestResolveCacheFile_AllKindsExpiredAndCrossProject
+--- PASS: TestResolveCacheFile_AllKindsExpiredAndCrossProject (0.56s)
+=== RUN   TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit
+--- PASS: TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit (1.00s)
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/short_under_1s
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/one_second_floor
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/four_seconds
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/ten_seconds_3fps
+=== RUN   TestEnsureFilmstripCache_HighDensityAndVersionedFilename/long_video_clamped_96
+--- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename (1.43s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/short_under_1s (0.16s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/one_second_floor (0.19s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/four_seconds (0.17s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/ten_seconds_3fps (0.17s)
+    --- PASS: TestEnsureFilmstripCache_HighDensityAndVersionedFilename/long_video_clamped_96 (0.15s)
+=== RUN   TestPerformanceProject
+    performance_test.go:16: performance suite only
+--- SKIP: TestPerformanceProject (0.00s)
+=== RUN   TestPerformanceWatermark
+    performance_test.go:47: performance suite only
+--- SKIP: TestPerformanceWatermark (0.00s)
+=== RUN   TestService_ImportLUT_ValidationFileGuardAndSignedURL
+--- PASS: TestService_ImportLUT_ValidationFileGuardAndSignedURL (0.59s)
+=== RUN   TestService_AnalyzeSearchAutoLevelAndCutToBeat
+--- PASS: TestService_AnalyzeSearchAutoLevelAndCutToBeat (0.89s)
+=== RUN   TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS
+--- PASS: TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS (0.75s)
+=== RUN   TestService_ImportLUT_DomainMinMaxAndAnchoredPath
+--- PASS: TestService_ImportLUT_DomainMinMaxAndAnchoredPath (1.23s)
+=== RUN   TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging
+--- PASS: TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging (1.38s)
+=== RUN   TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping
+--- PASS: TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping (0.90s)
+=== RUN   TestProjectJSONCompactAndLegacy
+--- PASS: TestProjectJSONCompactAndLegacy (0.68s)
+=== RUN   TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo
+--- PASS: TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo (0.88s)
+=== RUN   TestService_ImportMedia_FolderOneLevelAndFileGuard
+--- PASS: TestService_ImportMedia_FolderOneLevelAndFileGuard (1.06s)
+=== RUN   TestService_OpenFromStudioEpisode_AndLegacyImport
+--- PASS: TestService_OpenFromStudioEpisode_AndLegacyImport (0.91s)
+=== RUN   TestService_AnchorPath_WorkspaceDirAndFileGuard
+--- PASS: TestService_AnchorPath_WorkspaceDirAndFileGuard (0.80s)
+=== RUN   TestService_MediaCachePool_ProcessJob_FileGuard
+--- PASS: TestService_MediaCachePool_ProcessJob_FileGuard (0.57s)
+=== RUN   TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio
+--- PASS: TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio (0.65s)
+=== RUN   TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin
+--- PASS: TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin (1.23s)
+=== RUN   TestService_ConcurrencyAndRaceStress
+--- PASS: TestService_ConcurrencyAndRaceStress (1.77s)
+=== RUN   TestService_ExtractFrame
+=== RUN   TestService_ExtractFrame/MissingFFmpeg
+--- PASS: TestService_ExtractFrame (0.88s)
+    --- PASS: TestService_ExtractFrame/MissingFFmpeg (0.01s)
+=== RUN   TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy
+--- PASS: TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy (0.66s)
+PASS
+ok  	app/internal/service/editor	34.974s

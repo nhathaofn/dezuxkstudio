@@ -375,7 +375,6 @@ func ensureEpisodeDirs(epRoot string) error {
 		filepath.Join(epRoot, "media", "videos"),
 		filepath.Join(epRoot, "media", "tts"),
 		filepath.Join(epRoot, "media", "thumbs"),
-		filepath.Join(epRoot, "timeline"),
 		filepath.Join(epRoot, "exports"),
 	} {
 		if err := os.MkdirAll(sub, 0o755); err != nil {
@@ -507,4 +506,26 @@ func removeDirWithRetry(dir string) error {
 		}
 	}
 	return err
+}
+
+func isWithinBaseDir(baseDir, target string) bool {
+	cleanBase := filepath.Clean(strings.TrimSpace(baseDir))
+	cleanTarget := filepath.Clean(strings.TrimSpace(target))
+	if cleanBase == "" || cleanTarget == "" {
+		return false
+	}
+	if !fsutil.IsSubpath(cleanBase, cleanTarget, true) {
+		return false
+	}
+	resolvedBase, err := filepath.EvalSymlinks(cleanBase)
+	if err != nil {
+		resolvedBase = cleanBase
+	}
+	if resolvedTarget, err := filepath.EvalSymlinks(cleanTarget); err == nil {
+		return fsutil.IsSubpath(resolvedBase, resolvedTarget, true)
+	}
+	if resolvedParent, err := filepath.EvalSymlinks(filepath.Dir(cleanTarget)); err == nil {
+		return fsutil.IsSubpath(resolvedBase, resolvedParent, false)
+	}
+	return true
 }

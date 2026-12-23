@@ -1,0 +1,90 @@
+=== RUN   TestEditorModule_RegistersAllActionsAndAppliesOps
+--- PASS: TestEditorModule_RegistersAllActionsAndAppliesOps (0.80s)
+=== RUN   TestEditorModule_UndoRedoCAS_And_SignCacheURLValidation
+--- PASS: TestEditorModule_UndoRedoCAS_And_SignCacheURLValidation (0.92s)
+=== RUN   TestEditorModule_Phase23ActionsAndFileGuard
+--- PASS: TestEditorModule_Phase23ActionsAndFileGuard (0.93s)
+=== RUN   TestAgentModule_LockedTrustedFoldersRefuseChanges
+--- PASS: TestAgentModule_LockedTrustedFoldersRefuseChanges (0.00s)
+=== RUN   TestAgentModule_HostAdminAndCustomizationsGuards
+=== RUN   TestAgentModule_HostAdminAndCustomizationsGuards/locked_host_admin_and_customizations_refuse_mutations_with_exact_ERR_UNAVAILABLE_messages
+=== RUN   TestAgentModule_HostAdminAndCustomizationsGuards/LockHostAdmin_and_LockCustomizations_act_independently
+=== RUN   TestAgentModule_HostAdminAndCustomizationsGuards/unlocked_host_admin_and_customizations_forward_to_service
+--- PASS: TestAgentModule_HostAdminAndCustomizationsGuards (1.81s)
+    --- PASS: TestAgentModule_HostAdminAndCustomizationsGuards/locked_host_admin_and_customizations_refuse_mutations_with_exact_ERR_UNAVAILABLE_messages (0.39s)
+    --- PASS: TestAgentModule_HostAdminAndCustomizationsGuards/LockHostAdmin_and_LockCustomizations_act_independently (0.50s)
+    --- PASS: TestAgentModule_HostAdminAndCustomizationsGuards/unlocked_host_admin_and_customizations_forward_to_service (0.92s)
+=== RUN   TestAgentModule_ResolveApprovalForwardsErrors
+--- PASS: TestAgentModule_ResolveApprovalForwardsErrors (0.09s)
+=== RUN   TestAgentHostControlMatrix
+--- PASS: TestAgentHostControlMatrix (0.72s)
+=== RUN   TestBinariesModule_SetPathGuard
+=== RUN   TestBinariesModule_SetPathGuard/locked_host_admin_refuses_binaries:set_path_without_mutating_repo
+=== RUN   TestBinariesModule_SetPathGuard/unlocked_host_admin_allows_binaries:set_path
+--- PASS: TestBinariesModule_SetPathGuard (0.11s)
+    --- PASS: TestBinariesModule_SetPathGuard/locked_host_admin_refuses_binaries:set_path_without_mutating_repo (0.06s)
+    --- PASS: TestBinariesModule_SetPathGuard/unlocked_host_admin_allows_binaries:set_path (0.05s)
+=== RUN   TestDiagnosticsMediaProvidersWorkflowModules
+--- PASS: TestDiagnosticsMediaProvidersWorkflowModules (0.53s)
+=== RUN   TestPreferencesModule_GetAndUpdate
+--- PASS: TestPreferencesModule_GetAndUpdate (0.00s)
+=== RUN   TestPreferencesModule_DesktopMode_AllowsAllFields
+--- PASS: TestPreferencesModule_DesktopMode_AllowsAllFields (0.00s)
+=== RUN   TestPreferencesModule_ServerMode_BlocksTrustedFolders
+--- PASS: TestPreferencesModule_ServerMode_BlocksTrustedFolders (0.00s)
+=== RUN   TestStudioModule_RegisterDispatchAndFileGuard
+--- PASS: TestStudioModule_RegisterDispatchAndFileGuard (0.61s)
+=== RUN   TestSystemModule_OpenFolderGuard
+=== RUN   TestSystemModule_OpenFolderGuard/locked_host_admin_refuses_open_folder_without_invoking_opener
+=== RUN   TestSystemModule_OpenFolderGuard/unlocked_host_admin_forwards_open_folder
+--- PASS: TestSystemModule_OpenFolderGuard (0.00s)
+    --- PASS: TestSystemModule_OpenFolderGuard/locked_host_admin_refuses_open_folder_without_invoking_opener (0.00s)
+    --- PASS: TestSystemModule_OpenFolderGuard/unlocked_host_admin_forwards_open_folder (0.00s)
+PASS
+ok  	app/internal/realtime/modules	10.674s
+=== RUN   TestCheckingFlagsCarriedIntoDTOs
+--- PASS: TestCheckingFlagsCarriedIntoDTOs (0.00s)
+=== RUN   TestDiscoverableFlagInDTO
+--- PASS: TestDiscoverableFlagInDTO (0.00s)
+=== RUN   TestProvidersListSettingSpecsAndDefaults
+--- PASS: TestProvidersListSettingSpecsAndDefaults (0.00s)
+=== RUN   TestProvidersListDiscoverable
+--- PASS: TestProvidersListDiscoverable (0.00s)
+=== RUN   TestProvidersListCustomAndJSONShape
+--- PASS: TestProvidersListCustomAndJSONShape (0.01s)
+=== RUN   TestProviderModelRoundTrip
+--- PASS: TestProviderModelRoundTrip (0.00s)
+=== RUN   TestSetDefaultAndSettingsPayloads
+--- PASS: TestSetDefaultAndSettingsPayloads (0.00s)
+=== RUN   TestContractsActionsEventsUniqueAndValid
+--- PASS: TestContractsActionsEventsUniqueAndValid (0.00s)
+=== RUN   TestPayloadValidationAndUnmarshalJSON
+--- PASS: TestPayloadValidationAndUnmarshalJSON (0.07s)
+=== RUN   TestEditorDTOValidationAndCatalog
+--- PASS: TestEditorDTOValidationAndCatalog (0.00s)
+=== RUN   TestEditorContractsWave1Hardening
+--- PASS: TestEditorContractsWave1Hardening (0.00s)
+PASS
+ok  	app/internal/contracts	2.035s
+=== RUN   TestCore_OptionsValidation
+--- PASS: TestCore_OptionsValidation (0.00s)
+=== RUN   TestCore_PreferencesAndWatermarkWiring
+--- PASS: TestCore_PreferencesAndWatermarkWiring (0.82s)
+=== RUN   TestCore_StagingGCAndBinariesWiring
+--- PASS: TestCore_StagingGCAndBinariesWiring (1.29s)
+=== RUN   TestCore_DynamicTreeResolution_DefaultAndCustom
+--- PASS: TestCore_DynamicTreeResolution_DefaultAndCustom (1.80s)
+=== RUN   TestCore_HotReloadPropagation_OnPreferencesUpdate
+--- PASS: TestCore_HotReloadPropagation_OnPreferencesUpdate (0.96s)
+=== RUN   TestCore_ServerMode_PreferencesLockdown
+--- PASS: TestCore_ServerMode_PreferencesLockdown (0.83s)
+=== RUN   TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected
+--- PASS: TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected (0.80s)
+=== RUN   TestCore_StudioWorkspaceRootHotReloadAndWorkflowGuard
+--- PASS: TestCore_StudioWorkspaceRootHotReloadAndWorkflowGuard (1.08s)
+=== RUN   TestCore_ServerModeBlocksMediaRegisterInputRootPoisoningAndDownload
+--- PASS: TestCore_ServerModeBlocksMediaRegisterInputRootPoisoningAndDownload (0.70s)
+=== RUN   TestCore_TicketSecretIndependentOfAuthTokenAndLoggerWired
+--- PASS: TestCore_TicketSecretIndependentOfAuthTokenAndLoggerWired (1.33s)
+PASS
+ok  	app/internal/core	13.385s

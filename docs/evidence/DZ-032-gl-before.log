@@ -1,0 +1,56 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/engine/webglCompositor.test.ts
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts (5 tests | 1 failed) 19ms
+   × renders outgoing geometry and grade separately during a dissolve 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/engine/webglCompositor.test.ts > renders outgoing geometry and grade separately during a dissolve
+AssertionError: expected "vi.fn()" to be called with arguments: [ { name: 'u_posOffset' }, 0.4, -0 ]
+
+Received:
+
+  1st vi.fn() call:
+
+  [
+    {
+-     "name": "u_posOffset",
++     "name": "u_fitScale",
+    },
+-   0.4,
+-   -0,
++   1,
++   1,
+  ]
+
+  2nd vi.fn() call:
+
+  [
+    {
+      "name": "u_posOffset",
+    },
+-   0.4,
+-   -0,
++   0,
++   0,
+  ]
+
+
+Number of calls: 2
+
+ ❯ src/features/editor/engine/webglCompositor.test.ts:414:23
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 4 passed (5)
+   Start at  13:53:12
+   Duration  1.00s (environment 93%, transform 2%, tests 2%, import 2%, worker 1%)
+

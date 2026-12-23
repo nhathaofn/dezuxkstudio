@@ -357,3 +357,24 @@ func TestAssemblePreservesSinglePortTextArrayAndOneLevelNesting(t *testing.T) {
 		t.Fatalf("dst output = %s", res.Nodes["dst"].Output)
 	}
 }
+
+func TestGraphValidationParity(t *testing.T) {
+	reg := NewRegistry()
+	spec := validSpec()
+	spec.Inputs = nil
+	called := false
+	if err := reg.Register(Typed(spec, func(ctx context.Context, in map[string]any) (map[string]any, error) { called = true; return nil, nil })); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{"workers":99}`, `{"corner":"invalid"}`} {
+		input := json.RawMessage(raw)
+		_, err := reg.Run(t.Context(), spec.Type, input)
+		if err == nil {
+			t.Fatal("single accepted invalid input")
+		}
+		result, gerr := reg.RunGraph(t.Context(), Graph{Nodes: []GraphNode{{ID: "one", Type: spec.Type, Params: input}}})
+		if gerr != nil || result.Done() || called || result.Nodes["one"].Code != CodeOf(err) || result.Nodes["one"].Error != err.Error() {
+			t.Errorf("graph failed to enforce validation: %v %+v called=%v", gerr, result, called)
+		}
+	}
+}

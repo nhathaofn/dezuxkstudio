@@ -1,6 +1,7 @@
 package mediagen
 
 import (
+	"app/internal/resources"
 	"context"
 	"fmt"
 	"mime/multipart"
@@ -30,13 +31,18 @@ func (s *Service) GenerateImage(ctx context.Context, req domainmedia.ImageReques
 	releaseLeases := s.leaseInputs(leasePaths...)
 	defer releaseLeases()
 
-	refs, err := s.readReferenceImages(norm.ReferenceImages)
+	release, err := resources.App.Acquire(ctx, resources.Cost{CPU: 1, MiB: 128 + 64*len(leasePaths)})
+	if err != nil {
+		return domainmedia.Result{}, err
+	}
+	defer release()
+	refs, err := s.readReferenceImages(ctx, norm.ReferenceImages)
 	if err != nil {
 		return domainmedia.Result{}, err
 	}
 	var mask *localImageData
 	if norm.MaskPath != "" {
-		m, err := s.readReferenceImage(norm.MaskPath)
+		m, err := s.readReferenceImage(ctx, norm.MaskPath)
 		if err != nil {
 			return domainmedia.Result{}, err
 		}
@@ -239,7 +245,7 @@ func (s *Service) genOpenAIChatImage(ctx context.Context, t targetSpec, req doma
 	for _, ref := range refs {
 		parts = append(parts, map[string]any{
 			"type":      "image_url",
-			"image_url": map[string]any{"url": ref.DataURI},
+			"image_url": map[string]any{"url": ref.dataURI()},
 		})
 	}
 	imgCfg := map[string]any{"aspect_ratio": req.AspectRatio}
@@ -316,7 +322,7 @@ func (s *Service) genOpenRouterImages(ctx context.Context, t targetSpec, req dom
 	if len(refs) > 0 {
 		refURIs := make([]string, len(refs))
 		for i, r := range refs {
-			refURIs[i] = r.DataURI
+			refURIs[i] = r.dataURI()
 		}
 		payload["input_references"] = refURIs
 	}
@@ -400,7 +406,7 @@ func (s *Service) genGeminiImage(ctx context.Context, t targetSpec, req domainme
 		parts = append(parts, map[string]any{
 			"inlineData": map[string]any{
 				"mimeType": ref.MimeType,
-				"data":     ref.Base64,
+				"data":     ref.base64Text(),
 			},
 		})
 	}
@@ -468,11 +474,11 @@ func (s *Service) genArkImage(ctx context.Context, t targetSpec, req domainmedia
 		"response_format": "b64_json",
 	}
 	if len(refs) == 1 {
-		payload["image"] = refs[0].DataURI
+		payload["image"] = refs[0].dataURI()
 	} else if len(refs) > 1 {
 		uris := make([]string, len(refs))
 		for i, r := range refs {
-			uris[i] = r.DataURI
+			uris[i] = r.dataURI()
 		}
 		payload["image"] = uris
 	}
@@ -497,7 +503,7 @@ func (s *Service) genDashScopeImage(ctx context.Context, t targetSpec, req domai
 
 	content := make([]map[string]any, 0, len(refs)+1)
 	for _, ref := range refs {
-		content = append(content, map[string]any{"image": ref.DataURI})
+		content = append(content, map[string]any{"image": ref.dataURI()})
 	}
 	content = append(content, map[string]any{"text": req.Prompt})
 
@@ -556,7 +562,7 @@ func (s *Service) genMiniMaxImage(ctx context.Context, t targetSpec, req domainm
 		for i, r := range refs {
 			subRefs[i] = map[string]any{
 				"type":       "character",
-				"image_file": r.DataURI,
+				"image_file": r.dataURI(),
 			}
 		}
 		payload["subject_reference"] = subRefs
@@ -606,7 +612,7 @@ func (s *Service) genKlingImage(ctx context.Context, t targetSpec, req domainmed
 		"n":            1,
 	}
 	if len(refs) > 0 {
-		payload["image"] = refs[0].Base64
+		payload["image"] = refs[0].base64Text()
 	}
 
 	var submitResp struct {
@@ -677,7 +683,7 @@ func (s *Service) genViduImage(ctx context.Context, t targetSpec, req domainmedi
 	if len(refs) > 0 {
 		imgs := make([]string, len(refs))
 		for i, r := range refs {
-			imgs[i] = r.DataURI
+			imgs[i] = r.dataURI()
 		}
 		payload["images"] = imgs
 	}
@@ -741,11 +747,11 @@ func (s *Service) genGrokImage(ctx context.Context, t targetSpec, req domainmedi
 		payload["resolution"] = "1k"
 	}
 	if len(refs) == 1 {
-		payload["image"] = map[string]any{"url": refs[0].DataURI, "type": "image_url"}
+		payload["image"] = map[string]any{"url": refs[0].dataURI(), "type": "image_url"}
 	} else if len(refs) > 1 {
 		imgs := make([]map[string]any, len(refs))
 		for i, r := range refs {
-			imgs[i] = map[string]any{"url": r.DataURI, "type": "image_url"}
+			imgs[i] = map[string]any{"url": r.dataURI(), "type": "image_url"}
 		}
 		payload["images"] = imgs
 	}
@@ -774,7 +780,7 @@ func (s *Service) genAgnesImage(ctx context.Context, t targetSpec, req domainmed
 	if len(refs) > 0 {
 		imgs := make([]string, len(refs))
 		for i, r := range refs {
-			imgs[i] = r.DataURI
+			imgs[i] = r.dataURI()
 		}
 		payload["image"] = imgs
 	}

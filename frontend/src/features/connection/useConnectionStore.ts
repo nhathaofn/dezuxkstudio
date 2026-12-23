@@ -30,12 +30,13 @@ interface ConnectionState {
   setFatal: (err: ActionError) => void;
 }
 
-async function fetchJson(path: string): Promise<unknown> {
-  const res = await fetch(path, { cache: "no-store" });
+async function fetchJson(path: string, signal: AbortSignal): Promise<unknown> {
+  const res = await fetch(path, { cache: "no-store", signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
+let resolving: AbortController | undefined;
 export const useConnectionStore = create<ConnectionState>((set, get) => ({
   status: rtClient.getStatus(),
   endpoint: null,
@@ -44,20 +45,25 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   fatal: null,
 
   connect: async () => {
+    resolving?.abort();
+    const controller = new AbortController();
+    resolving = controller;
     try {
       const endpoint = await resolveEndpoint({
+        signal: controller.signal,
         bridge: getBridge(),
         location: window.location,
         storage: { getItem: (k) => safeStorage.get(k) },
         sessionToken: safeSessionStorage.get(appConfig.storageKeys.remoteToken),
-        fetchJson,
+        fetchJson: (path) => fetchJson(path, controller.signal),
         dev: import.meta.env.DEV,
       });
+      if (controller.signal.aborted) return;
       set({ endpoint, resolved: true });
       if (endpoint) rtClient.connect(endpoint);
       else rtClient.disconnect();
     } catch (err) {
-      get().setFatal(toActionError(err));
+      if (!controller.signal.aborted) get().setFatal(toActionError(err));
     }
   },
 
@@ -87,6 +93,7 @@ export const useConnectionStore = create<ConnectionState>((set, get) => ({
   setLatency: (ms) => set({ latencyMs: ms }),
 
   setFatal: (err) => {
+    resolving?.abort();
     rtClient.disconnect();
     set({ fatal: err });
   },

@@ -96,6 +96,8 @@ export function Dialog({
         {dismissible && (
           <Button
             type="button"
+            variant="ghost"
+            size="sm"
             iconOnly
             title={t("dialog.close")}
             aria-label={t("dialog.close")}
@@ -119,8 +121,10 @@ export function Dialog({
           onClose={() => setConfirmDiscard(false)}
           footer={
             <>
-              <Button onClick={() => setConfirmDiscard(false)}>{t("dialog.keepEditing")}</Button>
-              <Button variant="primary" onClick={onClose}>
+              <Button size="sm" onClick={() => setConfirmDiscard(false)}>
+                {t("dialog.keepEditing")}
+              </Button>
+              <Button variant="danger" size="sm" onClick={onClose}>
                 {t("dialog.discard")}
               </Button>
             </>

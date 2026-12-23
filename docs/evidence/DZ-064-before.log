@@ -1,0 +1,6 @@
+--- FAIL: TestQueueFallbacks (0.00s)
+    query_perf_test.go:33: desktop 30000 15s
+    query_perf_test.go:33: server 30000 15s
+FAIL
+FAIL	app/internal/storage/sqlite	1.805s
+FAIL

@@ -1,6 +1,7 @@
 package mediagen
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/hex"
@@ -593,15 +594,72 @@ func TestVideoGenerationAllProtocols(t *testing.T) {
 			resolver.resolveFn = func(context.Context, domainprovider.Purpose, string) (domainprovider.ResolvedModel, error) {
 				return tc.resolved, nil
 			}
+			tmp := t.TempDir()
+			t.Setenv("TMP", tmp)
+			t.Setenv("TEMP", tmp)
 			res, err := svc.GenerateVideo(context.Background(), tc.req)
 			if err != nil {
 				t.Fatalf("GenerateVideo error: %v", err)
+			}
+			if got, err := os.ReadFile(res.Path); err != nil || !bytes.Equal(got, fakeMP4) {
+				t.Errorf("video = %x, want %x, err=%v", got, fakeMP4, err)
+			}
+			if files, err := filepath.Glob(filepath.Join(tmp, "mediagen-dl-*")); err != nil || len(files) != 0 {
+				t.Errorf("downloads left: %v, err=%v", files, err)
+			}
+			if files, err := filepath.Glob(filepath.Join(mediaDir, "mediagen-dl-*")); err != nil || len(files) != 0 {
+				t.Errorf("leftovers: %v %v", files, err)
 			}
 			if res.Duration != tc.wantDur {
 				t.Fatalf("Duration = %.0f, want %.0f", res.Duration, tc.wantDur)
 			}
 			if !strings.HasPrefix(res.Path, filepath.Join(mediaDir, "videos")) {
 				t.Fatalf("unexpected output dir: %s", res.Path)
+			}
+		})
+	}
+}
+
+func TestVideoSaveFailure(t *testing.T) {
+	for _, tc := range []string{"empty-data", "empty-file", "blocked", "cancel"} {
+		t.Run(tc, func(t *testing.T) {
+			dir := t.TempDir()
+			dest := filepath.Join(dir, "videos")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			out := mediaOutput{}
+			if tc != "empty-data" {
+				out.filePath = filepath.Join(dir, "download")
+				data := []byte("video")
+				if tc == "empty-file" {
+					data = nil
+				}
+				if err := os.WriteFile(out.filePath, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc == "blocked" {
+				if err := os.WriteFile(dest, []byte("keep"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc == "cancel" {
+				cancel()
+			}
+			if _, err := new(Service).saveMediaOutput(ctx, domainmedia.KindVideo, dest, "vid", ".mp4", out, targetSpec{}); err == nil {
+				t.Error("expected save error")
+			}
+			if out.filePath != "" {
+				if _, err := os.Stat(out.filePath); !os.IsNotExist(err) {
+					t.Errorf("download remained: %v", err)
+				}
+			}
+			if tc == "blocked" {
+				if b, err := os.ReadFile(dest); err != nil || string(b) != "keep" {
+					t.Fatal("existing file changed")
+				}
+			} else if files, err := os.ReadDir(dest); !os.IsNotExist(err) && (err != nil || len(files) != 0) {
+				t.Fatalf("unexpected output: %v, %v", files, err)
 			}
 		})
 	}
@@ -1572,9 +1630,28 @@ func TestMediaGenStageTraversalFileGuardAndStreamDownload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("downloadURLToFile failed: %v", err)
 	}
+	// On Windows os.Stat resolves the file ID lazily. Capture it before rename.
+	src, openErr := os.Open(out.filePath)
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	before, e := src.Stat()
+	src.Close()
+	if e != nil {
+		t.Fatal(e)
+	}
 	res, err := svc.saveMediaOutput(context.Background(), domainmedia.KindVideo, tmpDir, "vid", ".mp4", out, targetSpec{providerName: "test", modelID: "m"})
 	if err != nil {
 		t.Fatalf("saveMediaOutput failed: %v", err)
+	}
+	published, err := os.Open(res.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, e := published.Stat()
+	published.Close()
+	if e != nil || !os.SameFile(before, after) {
+		t.Error("duplicated download")
 	}
 	if res.SizeBytes != 8 {
 		t.Fatalf("SizeBytes = %d, want 8", res.SizeBytes)
@@ -1584,5 +1661,38 @@ func TestMediaGenStageTraversalFileGuardAndStreamDownload(t *testing.T) {
 	}
 	if _, err := svc.downloadURLToFile(context.Background(), srv.URL+"/big", nil); err == nil {
 		t.Fatal("expected size limit error for oversized stream")
+	}
+}
+
+func TestLipSyncFileGuard(t *testing.T) {
+	ctx := engine.WithFileGuard(t.Context(), func(string, bool) error { return errors.New("policy denial") })
+	_, err := new(Service).GenerateLipSync(ctx, domainmedia.LipSyncRequest{VideoPath: filepath.Join(t.TempDir(), "video.mp4"), AudioPath: filepath.Join(t.TempDir(), "audio.wav")})
+	if err == nil || !strings.Contains(err.Error(), "policy denial") {
+		t.Fatalf("expected denial before I/O, got %v", err)
+	}
+}
+
+func TestRetryAfterDoesNotMoveRequestStart(t *testing.T) {
+	l := newRateLimiter(time.Millisecond, 1)
+	const cap = domainprovider.CapabilityImage
+	key := limiterKey{owner: "fixture", cap: cap}
+	start := time.Unix(1000, 0)
+	l.getOrCreateBucketLocked(key).lastStart = start
+	l.recordBackoff("fixture", cap, time.Minute)
+	if l.buckets[key].lastStart != start {
+		t.Error("Retry-After moved start and would add a second gap")
+	}
+}
+func TestVertexRotation(t *testing.T) {
+	f := &fakeResolver{}
+	s, _ := testService(t, f)
+	for i := range 80 {
+		_, _, e := s.getVertexToken(t.Context(), targetSpec{credentialID: "same", vertexJSON: strings.Repeat("x", i+1)})
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	if f.vertexHit.Load() != 80 || len(s.vertexCache) > 64 {
+		t.Error("calls", f.vertexHit.Load(), "cache", len(s.vertexCache))
 	}
 }

@@ -1,0 +1,19 @@
+goos: windows
+goarch: amd64
+pkg: app/internal/tools/editor
+cpu: 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz
+BenchmarkLateCuts-12    	       1	 773132800 ns/op
+--- BENCH: BenchmarkLateCuts-12
+    late_test.go:27: 0 98550a1ad141c7be9f4613ff2ff5d1597fdb278479de945e6c74602ccd442f2a
+    late_test.go:27: 1 97a1691f4aa731a84c85fa811a771f24e989766614abea3ad4e92979ae42c908
+    late_test.go:27: 2 e129a30be9db9063db353ff653d816825b65819d5941fc51530f0e6c988cd625
+    late_test.go:27: 3 fb9f73c6296a27bb538dc295f7d6757eb2e8c59e9c20f2139a07f5c1e7a035ed
+    late_test.go:27: 4 bb4c13ee6e634a7134c0791942a2c74bd6929eab0a917353196c59aff23b25a3
+    late_test.go:27: 5 5288869aabc3dbd54e6883b68b8ecd30762db1ff823e105d6c2803271cb8bcb3
+    late_test.go:27: 6 4f56cc83e7e9faaf19fb730ff1ca9cdfb8a6a1ab3fd7e015bf3866dae10e8ca0
+    late_test.go:27: 7 4bc4156e1b537687a7dcbd22ba5d6600b90e17a98df410341c381607b8f5e856
+    late_test.go:27: 8 430940833716eceb210995c61fa6b7616bb3a692ce1b7621a6831c202af66800
+    late_test.go:27: 9 251285531fbfca291eed009dce867834498e484b9824c9173a9f18a7a58c33ae
+	... [output truncated]
+PASS
+ok  	app/internal/tools/editor	6.050s

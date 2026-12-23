@@ -1,9 +1,8 @@
 import React, { Suspense, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
-import { AgentDrawer } from "../features/agent/AgentDrawer";
-import { MediaLibraryDrawer } from "../features/media/MediaLibraryDrawer";
 import { useAgentDrawerStore } from "../features/agent/useAgentDrawerStore";
+import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
 import { useScreenContextStore } from "../features/agent/screenContext";
 import { useT } from "../lib/i18n";
 import { navRoutes, settingsRoute } from "./navigation";
@@ -15,7 +14,17 @@ import { AppHeader } from "./AppHeader";
 import { StatusBanner } from "./StatusBanner";
 import { appConfig } from "../config/appConfig";
 
+const AgentDrawer = React.lazy(async () => ({
+  default: (await import("../features/agent/AgentDrawer")).AgentDrawer,
+}));
+
+const MediaLibraryDrawer = React.lazy(async () => ({
+  default: (await import("../features/media/MediaLibraryDrawer")).MediaLibraryDrawer,
+}));
+
 export const MainLayout: React.FC = () => {
+  const showAgentDrawer = useAgentDrawerStore((s) => s.panelOpen);
+  const showMediaLibraryDrawer = useMediaLibraryStore((s) => s.drawerOpen);
   const { pathname } = useLocation();
   const connected = useConnectionStore((s) => s.status === "connected");
   const sysMode = useSystemStore((s) => s.info?.mode);
@@ -24,6 +33,24 @@ export const MainLayout: React.FC = () => {
   const showOnboarding = connected && sysMode === "desktop" && prefsLoaded && !onboardingCompleted;
   const screenContext = useScreenContextStore((s) => s.context);
   const t = useT();
+
+  // Keep the right-hand drawers mutually exclusive so workspace content keeps breathing room.
+  useEffect(() => {
+    const unsubAgent = useAgentDrawerStore.subscribe((state, prev) => {
+      if (state.panelOpen && !prev.panelOpen) {
+        useMediaLibraryStore.getState().closeDrawer();
+      }
+    });
+    const unsubMedia = useMediaLibraryStore.subscribe((state, prev) => {
+      if (state.drawerOpen && !prev.drawerOpen) {
+        useAgentDrawerStore.getState().closePanel();
+      }
+    });
+    return () => {
+      unsubAgent();
+      unsubMedia();
+    };
+  }, []);
 
   // Tell the agent what the user is looking at: route, screen name, and whatever the screen published
   // (loaded files, current settings, last result). Debounced so typing in a field does not spam the backend.
@@ -45,14 +72,24 @@ export const MainLayout: React.FC = () => {
     <div className="app-layout">
       <AppHeader />
       <div className="app-workspace">
-        <main className="app-content">
+        <main
+          className={pathname === "/editor" ? "app-content app-content--full-bleed" : "app-content"}
+        >
           <StatusBanner />
           <Suspense fallback={<LoadingSkeleton />}>
             <Outlet />
           </Suspense>
         </main>
-        <AgentDrawer />
-        <MediaLibraryDrawer />
+        {showAgentDrawer && (
+          <Suspense fallback={null}>
+            <AgentDrawer />
+          </Suspense>
+        )}
+        {showMediaLibraryDrawer && (
+          <Suspense fallback={null}>
+            <MediaLibraryDrawer />
+          </Suspense>
+        )}
         {showOnboarding && <WorkspaceOnboardingDialog />}
       </div>
     </div>

@@ -1,0 +1,7 @@
+goos: windows
+goarch: amd64
+pkg: app/internal/docparse
+cpu: 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz
+BenchmarkSharedFonts-12    	       3	  25745133 ns/op	25472405 B/op	  234121 allocs/op
+PASS
+ok  	app/internal/docparse	1.358s

@@ -1,0 +1,26 @@
+EE
+======================================================================
+ERROR: test_incompatible (test_performance_compare.Comparison.test_incompatible)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\nhathao\project\dezuxkstudio\scripts\test_performance_compare.py", line 19, in test_incompatible
+    compare({"version": 3}, {"version": 2})
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\nhathao\project\dezuxkstudio\scripts\performance_compare.py", line 2, in compare
+    metrics = report['metrics']
+              ~~~~~~^^^^^^^^^^^
+KeyError: 'metrics'
+
+======================================================================
+ERROR: test_signed_growth (test_performance_compare.Comparison.test_signed_growth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\nhathao\project\dezuxkstudio\scripts\test_performance_compare.py", line 12, in test_signed_growth
+    self.assertEqual(report["changes_mib"], {"growthMiB": round(-12.38-before, 2)})
+                     ~~~~~~^^^^^^^^^^^^^^^
+KeyError: 'changes_mib'
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.002s
+
+FAILED (errors=2)

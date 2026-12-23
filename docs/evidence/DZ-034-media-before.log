@@ -1,0 +1,93 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/studio src/components/ui/VirtualList
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/studio/SignedStudioMedia.test.tsx (2 tests | 2 failed) 57ms
+   × defers 50 offscreen image tickets 38ms
+   × retains playhead across renewal and releases on unmount 17ms
+Not implemented: HTMLMediaElement's pause() method
+Not implemented: HTMLMediaElement's load() method
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/studio/SignedStudioMedia.test.tsx > defers 50 offscreen image tickets
+AssertionError: expected 50 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 50
+
+ ❯ src/features/studio/SignedStudioMedia.test.tsx:17:32
+     15|  state.signed.clear()
+     16|  const tree=render(<>{Array.from({length:50},(_,i)=><SignedStudioImage…
+     17|  try{expect(state.signed.size).toBe(0)}finally{tree.unmount();vi.unstu…
+       |                                ^
+     18| })
+     19| it("retains playhead across renewal and releases on unmount",()=>{
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/features/studio/SignedStudioMedia.test.tsx > retains playhead across renewal and releases on unmount
+AssertionError: expected "pause" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st pause call:
+
+    Array []
+
+
+Number of calls: 1
+
+ ❯ src/features/studio/SignedStudioMedia.test.tsx:28:25
+     26|  state.url="two"
+     27|  tree.rerender(view())
+     28|  expect.soft(pause).not.toHaveBeenCalled()
+       |                         ^
+     29|  video.currentTime=0
+     30|  video.dispatchEvent(new Event("loadedmetadata"))
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/features/studio/SignedStudioMedia.test.tsx > retains playhead across renewal and releases on unmount
+AssertionError: expected +0 to be 7 // Object.is equality
+
+- Expected
++ Received
+
+- 7
++ 0
+
+ ❯ src/features/studio/SignedStudioMedia.test.tsx:31:33
+     29|  video.currentTime=0
+     30|  video.dispatchEvent(new Event("loadedmetadata"))
+     31|  expect.soft(video.currentTime).toBe(7)
+       |                                 ^
+     32|  tree.unmount()
+     33|  expect(pause).toHaveBeenCalledTimes(1)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/features/studio/SignedStudioMedia.test.tsx > retains playhead across renewal and releases on unmount
+AssertionError: expected "pause" to be called 1 times, but got 2 times
+ ❯ src/features/studio/SignedStudioMedia.test.tsx:33:16
+     31|  expect.soft(video.currentTime).toBe(7)
+     32|  tree.unmount()
+     33|  expect(pause).toHaveBeenCalledTimes(1)
+       |                ^
+     34|  vi.restoreAllMocks()
+     35| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed | 7 passed (8)
+      Tests  2 failed | 41 passed (43)
+   Start at  13:57:01
+   Duration  2.62s (environment 52%, import 32%, tests 9%, transform 6%, worker 1%)
+

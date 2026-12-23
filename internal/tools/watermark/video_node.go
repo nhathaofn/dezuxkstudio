@@ -414,6 +414,13 @@ func buildVideoWatermarkFilter(in contracts.VideoWatermarkRemoveInput, srcMeta m
 	if h == 0 {
 		h = defH
 	}
+	// FFmpeg delogo samples a one-pixel border on every side.
+	if in.X == 0 {
+		in.X = 1
+	}
+	if in.Y == 0 {
+		in.Y = 1
+	}
 	if in.X < 0 || in.X > maxDim || in.Y < 0 || in.Y > maxDim {
 		return "", apperr.Validation(fmt.Sprintf("delogo x and y must be between 0 and %d", maxDim)).
 			WithMsg("errors.watermark.invalid_delogo_bounds", nil)

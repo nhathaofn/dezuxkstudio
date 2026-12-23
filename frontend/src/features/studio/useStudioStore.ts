@@ -1,3 +1,4 @@
+import { projectStores } from "../../app/projectStores";
 import { create } from "zustand";
 import { createProjectSlice } from "./projectSlice";
 import { createQueueSlice } from "./queueSlice";
@@ -10,7 +11,6 @@ import {
   type StudioMaskModalTarget,
   type StudioPendingPreflight,
 } from "./storeTypes";
-import { createTimelineSlice } from "./timelineSlice";
 import { createVersionsSlice } from "./versionsSlice";
 
 export {
@@ -30,9 +30,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   activeProjectId: null,
   activeEpisodeId: null,
   activeStage: "script",
+  projectSettingsTab: false,
   selectedAssetIds: [],
   loadingProjects: false,
   loadingEpisode: false,
+  refreshingEpisode: false,
   needsInitialConnectSync: false,
   saving: false,
   runningStage: null,
@@ -48,19 +50,14 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   gridModalTarget: null,
   maskModalTarget: null,
   pendingPreflight: null,
-  timelineResult: null,
-  timelineLoading: false,
-  renderingTimeline: false,
-  exportingNLE: false,
-  lastRenderResult: null,
-  lastNLEExport: null,
-  peaksLoadingClipIds: {},
   error: null,
   lastSummary: "",
+  enqueueNotice: null,
 
   ...createProjectSlice(set, get),
   ...createStageSlice(set, get),
   ...createQueueSlice(set, get),
   ...createVersionsSlice(set, get),
-  ...createTimelineSlice(set, get),
 }));
+
+projectStores.studio = useStudioStore;

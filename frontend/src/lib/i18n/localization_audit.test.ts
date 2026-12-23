@@ -184,6 +184,7 @@ describe("Localization Audit (R1)", () => {
     it("simulates full UI language switching across major application modules", () => {
       const domainKeys: MessageKey[] = [
         "nav.overview",
+        "nav.editor",
         "nav.watermark",
         "nav.settings",
         "settings.title",
@@ -191,6 +192,34 @@ describe("Localization Audit (R1)", () => {
         "overview.quickActions",
         "tools.status.available",
         "tools.status.missing",
+        "studio.export.subtitle",
+        "studio.export.quickConcat",
+        "studio.export.openInEditor",
+        "studio.export.noVideo",
+        "studio.export.readyShots",
+        "studio.export.download",
+        "studio.export.openFolder",
+        "editor.lobby.title",
+        "editor.lobby.newProject",
+        "editor.workspace.backToLobby",
+        "editor.workspace.undo",
+        "editor.workspace.redo",
+        "editor.library.title",
+        "editor.library.import",
+        "editor.preview.title",
+        "editor.inspector.sequenceTitle",
+        "editor.inspector.clipTitle",
+        "editor.inspector.colorGrade",
+        "editor.timeline.split",
+        "editor.timeline.cutToBeat",
+        "editor.track.mute",
+        "editor.magic.title",
+        "editor.magic.send",
+        "editor.export.button",
+        "editor.export.title",
+        "editor.export.aspectRatio",
+        "editor.export.loudness",
+        "editor.shortcuts.title",
       ];
 
       for (const key of domainKeys) {
@@ -210,6 +239,53 @@ describe("Localization Audit (R1)", () => {
           VI_DIACRITICS_REGEX.test(enVal),
           `EN translation for ${key} must not have VI diacritics`
         ).toBe(false);
+      }
+    });
+
+    it("enforces distinct EN vs VI translations across all editor.* and studio.export.* keys (excluding technical badges)", () => {
+      const technicalTermsAllowlist = new Set<string>([
+        "editor.lobby.studioBadge",
+        "editor.preset.uhd",
+        "editor.library.tabStudio",
+        "editor.library.bpmBadge",
+        "editor.library.proxyBadge",
+        "editor.library.videoReadyBadge",
+        "editor.library.sttEngine.provider",
+        "editor.clipKind.video",
+        "editor.preview.modeWebgl2",
+        "editor.preview.mode2d",
+        "editor.preview.reframeBadge",
+        "editor.timeline.title",
+        "editor.timeline.toggle.strip",
+        "editor.timeline.markerName",
+        "editor.timeline.setIn",
+        "editor.timeline.setOut",
+        "editor.timeline.addVideoTrack",
+        "editor.timeline.addAudioTrack",
+        "editor.magic.button",
+        "editor.inspector.lutPath",
+        "editor.inspector.speedRamp.hero_ramp",
+        "editor.export.loudness.youtube",
+        "editor.export.loudness.podcast",
+      ]);
+
+      const scopedKeys = (Object.keys(en) as MessageKey[]).filter(
+        (k) => k === "nav.editor" || k.startsWith("editor.") || k.startsWith("studio.export.")
+      );
+      expect(scopedKeys.length).toBeGreaterThan(50);
+
+      for (const key of scopedKeys) {
+        const enVal = translate("en", key);
+        const viVal = translate("vi", key);
+        expect(enVal.length, `${key} EN should be non-empty`).toBeGreaterThan(0);
+        expect(viVal.length, `${key} VI should be non-empty`).toBeGreaterThan(0);
+        expect(
+          VI_DIACRITICS_REGEX.test(enVal),
+          `EN translation for ${key} must not contain VI diacritics`
+        ).toBe(false);
+        if (!technicalTermsAllowlist.has(key)) {
+          expect(enVal, `Key ${key} must have distinct EN vs VI translation`).not.toBe(viVal);
+        }
       }
     });
   });

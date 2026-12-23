@@ -1,0 +1,4 @@
+=== RUN   TestEpisodeAssetPreservationAndCleanVideo
+--- PASS: TestEpisodeAssetPreservationAndCleanVideo (0.33s)
+PASS
+ok  	app/internal/service/studio	1.450s

@@ -1,5 +1,6 @@
 import {
   Actions,
+  type StudioMaskEditPayload,
   type StudioQueueEnqueuePayload,
   type StudioRunStageAction,
 } from "../../contracts/generated";
@@ -24,8 +25,13 @@ export function createQueueSlice(
   | "receiveQueueUpdated"
   | "receiveCostUpdated"
 > {
+  let queueSeq = 0,
+    costSeq = 0;
+  const matches = (pid: string, ep?: string) =>
+    pid === get().activeProjectId && (!ep || ep === get().activeEpisodeId);
   return {
     receiveQueueUpdated: (evt) => {
+      if (!matches(evt.project_id, evt.episode_id || evt.job?.episode_id)) return;
       if (evt.project_id === get().activeProjectId && evt.job) {
         set((s) => {
           const idx = s.jobs.findIndex((j) => j.id === evt.job!.id);
@@ -41,7 +47,7 @@ export function createQueueSlice(
     },
 
     receiveCostUpdated: (evt) => {
-      if (evt.project_id === get().activeProjectId) {
+      if (matches(evt.project_id, evt.episode_id)) {
         void get().fetchCostSummary(evt.project_id, evt.episode_id);
       }
     },
@@ -68,6 +74,24 @@ export function createQueueSlice(
           approved: true,
         });
       }
+      if (pending.mode === "dub_mux") {
+        return get().runShotDubMux({
+          ...(pending.opts as Parameters<StudioState["runShotDubMux"]>[0]),
+          approved: true,
+        });
+      }
+      if (pending.mode === "lipsync") {
+        return get().runShotLipSync({
+          ...(pending.opts as Parameters<StudioState["runShotLipSync"]>[0]),
+          approved: true,
+        });
+      }
+      if (pending.mode === "mask_edit") {
+        return get().applyMaskEdit({
+          ...(pending.opts as unknown as StudioMaskEditPayload),
+          approved: true,
+        });
+      }
       return get().runStage(pending.stage as StudioRunStageAction, {
         ...pending.opts,
         approved: true,
@@ -75,12 +99,13 @@ export function createQueueSlice(
     },
 
     fetchQueue: async (projectId, episodeId) => {
+      const seq = ++queueSeq;
       try {
         const res = await rtClient.request(Actions.STUDIO_QUEUE_LIST, {
           project_id: projectId,
           episode_id: episodeId,
         });
-        set({ jobs: res.jobs ?? [] });
+        if (seq === queueSeq && matches(projectId, episodeId)) set({ jobs: res.jobs ?? [] });
       } catch (err) {
         set({ error: toActionError(err) });
       }
@@ -91,8 +116,14 @@ export function createQueueSlice(
       const proj = get().projectDetail?.project;
       if (!epId || !proj) return false;
       if (!proj.auto_approve_batches && !payload.approved) {
-        const preflight = await get().runBatchPreflight(payload.stage, payload.model, undefined);
-        if (!preflight) {
+        const itemCount =
+          payload.shot_ids && payload.shot_ids.length > 0
+            ? payload.shot_ids.length
+            : payload.asset_ids && payload.asset_ids.length > 0
+              ? payload.asset_ids.length
+              : undefined;
+        const preflight = await get().runBatchPreflight(payload.stage, payload.model, itemCount);
+        if (!preflight || epId !== get().activeEpisodeId) {
           return false;
         }
         set({
@@ -112,11 +143,14 @@ export function createQueueSlice(
           episode_id: epId,
           approved: payload.approved ?? true,
         });
+        if (epId !== get().activeEpisodeId) return true;
         const incoming = res.jobs ?? [];
+        const summary = res.summary ?? "";
         set((s) => ({
           saving: false,
           jobs: [...incoming, ...s.jobs.filter((x) => !incoming.some((n) => n.id === x.id))],
-          lastSummary: res.summary ?? "",
+          lastSummary: summary,
+          enqueueNotice: incoming.length > 0 ? summary || payload.stage : s.enqueueNotice,
         }));
         return true;
       } catch (err) {
@@ -138,12 +172,14 @@ export function createQueueSlice(
     },
 
     fetchCostSummary: async (projectId, episodeId, opts) => {
+      const seq = ++costSeq;
       try {
         const sum = await rtClient.request(Actions.STUDIO_COST_SUMMARY, {
           project_id: projectId,
           episode_id: episodeId,
         });
-        set({ costSummary: normalizeCostSummary(sum) });
+        if (seq === costSeq && matches(projectId, episodeId))
+          set({ costSummary: normalizeCostSummary(sum) });
       } catch (err) {
         if (opts?.quiet === false) {
           set({ error: toActionError(err) });

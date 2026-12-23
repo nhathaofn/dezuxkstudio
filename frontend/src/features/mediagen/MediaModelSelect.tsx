@@ -12,6 +12,11 @@ interface MediaModelSelectProps {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** Compact inline mode for horizontal toolbars (no top stacked label, 32px height aligned with buttons). */
+  inline?: boolean;
+  /** Optional custom label text replacing the default "Model / Provider" label. */
+  label?: string;
+  className?: string;
 }
 
 export const MediaModelSelect: React.FC<MediaModelSelectProps> = ({
@@ -19,6 +24,9 @@ export const MediaModelSelect: React.FC<MediaModelSelectProps> = ({
   value,
   onChange,
   disabled,
+  inline = false,
+  label,
+  className = "",
 }) => {
   const t = useT();
   const navigate = useNavigate();
@@ -41,33 +49,59 @@ export const MediaModelSelect: React.FC<MediaModelSelectProps> = ({
     : t("providers.nothingUsable");
 
   const hasUnavailableSelection = Boolean(value && !candidates.some((c) => c.ref === value));
+  const fieldText = label || t("mediagen.field.model");
+
+  const selectEl = (
+    <select
+      id={`mediagen-model-${purpose}`}
+      className={`input-control${inline ? " mediagen-inline-model__select" : ""}`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      disabled={disabled}
+      aria-label={fieldText}
+      title={fieldText}
+    >
+      <option value="">{t("providers.autoModel", { model: effectiveLabel })}</option>
+      {hasUnavailableSelection && (
+        <option value={value}>{t("providers.unavailableModel", { model: value })}</option>
+      )}
+      {candidates.map((c) => (
+        <option key={c.ref} value={c.ref}>
+          {c.provider_name} — {c.model.display_name || c.model.model_id}
+        </option>
+      ))}
+    </select>
+  );
+
+  if (inline) {
+    return (
+      <div className={`mediagen-inline-model${className ? ` ${className}` : ""}`}>
+        {selectEl}
+        {entry && candidates.length === 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate("/settings?tab=providers")}
+            title={t("providers.noCandidates")}
+          >
+            <AlertTriangle size={13} className="mediagen-provider-warning__icon" />
+            {t("providers.configureProvider")}
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="form-group">
+    <div className={`form-group${className ? ` ${className}` : ""}`}>
       <label
         className="field-label watermark-label-with-icon"
         htmlFor={`mediagen-model-${purpose}`}
       >
         <Cpu size={13} />
-        <span>{t("mediagen.field.model")}</span>
+        <span>{fieldText}</span>
       </label>
-      <select
-        id={`mediagen-model-${purpose}`}
-        className="input-control"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-      >
-        <option value="">{t("providers.autoModel", { model: effectiveLabel })}</option>
-        {hasUnavailableSelection && (
-          <option value={value}>{t("providers.unavailableModel", { model: value })}</option>
-        )}
-        {candidates.map((c) => (
-          <option key={c.ref} value={c.ref}>
-            {c.provider_name} — {c.model.display_name || c.model.model_id}
-          </option>
-        ))}
-      </select>
+      {selectEl}
 
       {entry && candidates.length === 0 && (
         <div className="mediagen-provider-warning" role="status">

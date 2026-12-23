@@ -1,0 +1,10 @@
+=== RUN   TestRealFilterPathsAndSource
+    export_node_test.go:1543: normal MD5=86e39757e165418dad7c8005da17ed83
+        
+    export_node_test.go:1543: Thử nghiệm MD5=86e39757e165418dad7c8005da17ed83
+        
+    export_node_test.go:1543: O'Brien, [1];a=b MD5=86e39757e165418dad7c8005da17ed83
+        
+--- PASS: TestRealFilterPathsAndSource (0.33s)
+PASS
+ok  	app/internal/tools/editor	1.677s

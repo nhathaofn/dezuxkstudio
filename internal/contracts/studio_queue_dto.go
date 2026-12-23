@@ -37,13 +37,18 @@ type StudioJob struct {
 
 // StudioQueueEnqueuePayload queues durable background jobs for an episode stage or target list.
 type StudioQueueEnqueuePayload struct {
-	EpisodeID string   `json:"episode_id"`
-	Stage     string   `json:"stage"` // generate_assets | generate_keyframes | generate_videos | generate_tts | lipsync
-	AssetIDs  []string `json:"asset_ids,omitempty"`
-	ShotIDs   []string `json:"shot_ids,omitempty"`
-	Model     string   `json:"model,omitempty"`
-	Force     bool     `json:"force,omitempty"`
-	Approved  bool     `json:"approved,omitempty"`
+	EpisodeID      string   `json:"episode_id"`
+	Stage          string   `json:"stage"` // generate_assets | generate_keyframes | generate_videos | generate_tts | lipsync | tts_dub_mux | video_watermark_remove | mask_edit | grid_split | extract_frames | qc_review
+	AssetIDs       []string `json:"asset_ids,omitempty"`
+	ShotIDs        []string `json:"shot_ids,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	Resolution     string   `json:"resolution,omitempty"`
+	Prompt         string   `json:"prompt,omitempty"`
+	MaskPath       string   `json:"mask_path,omitempty"`
+	MaskDataBase64 string   `json:"mask_data_base64,omitempty"`
+	TargetShotID   string   `json:"target_shot_id,omitempty"`
+	Force          bool     `json:"force,omitempty"`
+	Approved       bool     `json:"approved,omitempty"`
 }
 
 // StudioQueueStageActions returns the supported stage names for studio:queue_enqueue.
@@ -75,7 +80,79 @@ func (p StudioQueueEnqueuePayload) Validate() error {
 	if !slices.Contains(StudioQueueStageActions(), stage) {
 		return apperr.Validation(fmt.Sprintf("unsupported studio queue stage %q", p.Stage))
 	}
+	if stage == "mask_edit" && strings.TrimSpace(p.MaskPath) == "" && strings.TrimSpace(p.MaskDataBase64) == "" {
+		return apperr.Validation("mask_path or mask_data_base64 is required for mask_edit queue stage")
+	}
+	if strings.TrimSpace(p.TargetShotID) != "" && stage != "extract_frames" {
+		return apperr.Validation("target_shot_id is only supported for extract_frames queue stage")
+	}
 	return nil
+}
+
+// StudioShotDubMuxPayload runs tool.tts_dub_mux for a single shot with preflight, usage tracking, and media versioning.
+type StudioShotDubMuxPayload struct {
+	EpisodeID      string  `json:"episode_id"`
+	ShotID         string  `json:"shot_id"`
+	VideoPath      string  `json:"video_path,omitempty"`
+	AudioPath      string  `json:"audio_path,omitempty"`
+	Text           string  `json:"text,omitempty"`
+	ModelRef       string  `json:"model_ref,omitempty"`
+	Voice          string  `json:"voice,omitempty"`
+	OverflowMode   string  `json:"overflow_mode,omitempty"`
+	DuckOriginal   *bool   `json:"duck_original,omitempty"`
+	OriginalVolume float64 `json:"original_volume,omitempty"`
+	Approved       bool    `json:"approved,omitempty"`
+}
+
+// Validate checks StudioShotDubMuxPayload.
+func (p StudioShotDubMuxPayload) Validate() error {
+	if strings.TrimSpace(p.EpisodeID) == "" || strings.TrimSpace(p.ShotID) == "" {
+		return apperr.Validation("episode_id and shot_id are required")
+	}
+	if math.IsNaN(p.OriginalVolume) || math.IsInf(p.OriginalVolume, 0) || p.OriginalVolume < 0 {
+		return apperr.Validation("original_volume must be >= 0")
+	}
+	return nil
+}
+
+// StudioShotDubMuxResult returns the dubbed video path, asset/version metadata, and updated episode detail.
+type StudioShotDubMuxResult struct {
+	Path      string                     `json:"path"`
+	AssetID   string                     `json:"asset_id,omitempty"`
+	AudioPath string                     `json:"audio_path,omitempty"`
+	Version   *StudioMediaVersion        `json:"version,omitempty"`
+	Episode   *StudioEpisodeDetailResult `json:"episode,omitempty"`
+}
+
+// StudioShotLipSyncPayload runs tool.lipsync_generate for a single shot with preflight, usage tracking, and media versioning.
+type StudioShotLipSyncPayload struct {
+	EpisodeID string `json:"episode_id"`
+	ShotID    string `json:"shot_id"`
+	VideoPath string `json:"video_path,omitempty"`
+	AudioPath string `json:"audio_path,omitempty"`
+	ModelRef  string `json:"model_ref,omitempty"`
+	FaceIndex int    `json:"face_index,omitempty"`
+	Prompt    string `json:"prompt,omitempty"`
+	Approved  bool   `json:"approved,omitempty"`
+}
+
+// Validate checks StudioShotLipSyncPayload.
+func (p StudioShotLipSyncPayload) Validate() error {
+	if strings.TrimSpace(p.EpisodeID) == "" || strings.TrimSpace(p.ShotID) == "" {
+		return apperr.Validation("episode_id and shot_id are required")
+	}
+	if p.FaceIndex < 0 {
+		return apperr.Validation("face_index must be >= 0")
+	}
+	return nil
+}
+
+// StudioShotLipSyncResult returns the lip-synced video path, asset/version metadata, and updated episode detail.
+type StudioShotLipSyncResult struct {
+	Path    string                     `json:"path"`
+	AssetID string                     `json:"asset_id,omitempty"`
+	Version *StudioMediaVersion        `json:"version,omitempty"`
+	Episode *StudioEpisodeDetailResult `json:"episode,omitempty"`
 }
 
 // StudioQueueEnqueueResult returns queued jobs and preflight total cost.
@@ -260,5 +337,3 @@ type StudioCostUpdatedEvent struct {
 	EstimatedTotalUSD float64 `json:"estimated_total_usd"`
 	EntryCount        int     `json:"entry_count"`
 }
-
-// StudioTimelineClip is the transport DTO for one trimmed media clip on a timeline track.

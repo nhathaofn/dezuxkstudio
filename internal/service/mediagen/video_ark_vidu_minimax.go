@@ -22,21 +22,21 @@ func (s *Service) submitArkVideo(ctx context.Context, t targetSpec, req domainme
 	if in.start != nil {
 		content = append(content, map[string]any{
 			"type":      "image_url",
-			"image_url": map[string]any{"url": in.start.DataURI},
+			"image_url": map[string]any{"url": in.start.dataURI()},
 			"role":      "first_frame",
 		})
 	}
 	if in.end != nil {
 		content = append(content, map[string]any{
 			"type":      "image_url",
-			"image_url": map[string]any{"url": in.end.DataURI},
+			"image_url": map[string]any{"url": in.end.dataURI()},
 			"role":      "last_frame",
 		})
 	}
 	for _, r := range in.refs {
 		content = append(content, map[string]any{
 			"type":      "image_url",
-			"image_url": map[string]any{"url": r.DataURI},
+			"image_url": map[string]any{"url": r.dataURI()},
 			"role":      "reference_image",
 		})
 	}
@@ -110,7 +110,7 @@ func (s *Service) submitDashScopeVideo(ctx context.Context, t targetSpec, req do
 
 	inputObj := map[string]any{"prompt": req.Prompt}
 	if in.start != nil {
-		inputObj["img_url"] = in.start.DataURI
+		inputObj["img_url"] = in.start.dataURI()
 	}
 	params := map[string]any{
 		"duration":  req.DurationSec,
@@ -188,10 +188,10 @@ func (s *Service) submitMiniMaxVideo(ctx context.Context, t targetSpec, req doma
 		payload["aspect_ratio"] = req.AspectRatio
 	}
 	if in.start != nil {
-		payload["first_frame_image"] = in.start.DataURI
+		payload["first_frame_image"] = in.start.dataURI()
 	}
 	if in.end != nil {
-		payload["last_frame_image"] = in.end.DataURI
+		payload["last_frame_image"] = in.end.dataURI()
 	}
 
 	submitPath := "/v1/video_generation"
@@ -314,15 +314,15 @@ func (s *Service) submitViduVideo(ctx context.Context, t targetSpec, req domainm
 		subpath = "/reference2video"
 		imgs := make([]string, len(in.refs))
 		for i, r := range in.refs {
-			imgs[i] = r.DataURI
+			imgs[i] = r.dataURI()
 		}
 		payload["images"] = imgs
 	case in.start != nil && in.end != nil:
 		subpath = "/start-end2video"
-		payload["images"] = []string{in.start.DataURI, in.end.DataURI}
+		payload["images"] = []string{in.start.dataURI(), in.end.dataURI()}
 	case in.start != nil:
 		subpath = "/img2video"
-		payload["images"] = []string{in.start.DataURI}
+		payload["images"] = []string{in.start.dataURI()}
 	}
 
 	var submitResp struct {
@@ -379,7 +379,7 @@ func (s *Service) submitGrokVideo(ctx context.Context, t targetSpec, req domainm
 		"resolution":   req.Resolution,
 	}
 	if in.start != nil {
-		payload["image"] = map[string]any{"url": in.start.DataURI}
+		payload["image"] = map[string]any{"url": in.start.dataURI()}
 	}
 
 	var submitResp struct {
@@ -439,7 +439,7 @@ func (s *Service) submitAgnesVideo(ctx context.Context, t targetSpec, req domain
 		"aspect_ratio": req.AspectRatio,
 	}
 	if in.start != nil {
-		payload["image"] = in.start.DataURI
+		payload["image"] = in.start.dataURI()
 	}
 
 	var submitResp struct {

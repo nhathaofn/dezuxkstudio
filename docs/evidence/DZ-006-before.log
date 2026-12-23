@@ -1,0 +1,18 @@
+=== RUN   TestProjectDeleteConsistency
+=== RUN   TestProjectDeleteConsistency/sqlite
+    delete_test.go:73: GetFileAttributesEx C:\Users\PC\AppData\Local\Temp\TestProjectDeleteConsistencysqlite2063229615\001\projects\temp\project.json: The system cannot find the path specified.
+=== RUN   TestProjectDeleteConsistency/worker
+    delete_test.go:65: expected failure
+    delete_test.go:70: ERR_NOT_FOUND: Studio project not found
+    delete_test.go:73: GetFileAttributesEx C:\Users\PC\AppData\Local\Temp\TestProjectDeleteConsistencyworker336491994\001\projects\temp\project.json: The system cannot find the path specified.
+=== RUN   TestProjectDeleteConsistency/locked
+=== RUN   TestProjectDeleteConsistency/restart
+    delete_test.go:73: GetFileAttributesEx C:\Users\PC\AppData\Local\Temp\TestProjectDeleteConsistencyrestart4079349114\001\projects\temp\project.json: The system cannot find the path specified.
+--- FAIL: TestProjectDeleteConsistency (1.83s)
+    --- FAIL: TestProjectDeleteConsistency/sqlite (0.12s)
+    --- FAIL: TestProjectDeleteConsistency/worker (1.10s)
+    --- PASS: TestProjectDeleteConsistency/locked (0.52s)
+    --- FAIL: TestProjectDeleteConsistency/restart (0.09s)
+FAIL
+FAIL	app/internal/service/studio	2.823s
+FAIL

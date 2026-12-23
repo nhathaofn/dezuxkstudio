@@ -1,0 +1,13 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/lib/i18n
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+
+ Test Files  4 passed (4)
+      Tests  45 passed (45)
+   Start at  15:04:41
+   Duration  621ms (import 58%, transform 21%, tests 19%, worker 2%)
+

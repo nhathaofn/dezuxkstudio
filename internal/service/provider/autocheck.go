@@ -35,7 +35,9 @@ func newAutoCheck() *autoCheck {
 
 // Close stops background checks and waits for them. Call it before closing the database.
 func (s *Service) Close() {
+	s.auto.mu.Lock()
 	s.auto.cancel()
+	s.auto.mu.Unlock()
 	s.auto.wg.Wait()
 }
 
@@ -55,6 +57,10 @@ func (s *Service) startAutoCheck(id string) {
 		return
 	}
 	s.auto.mu.Lock()
+	if s.auto.ctx.Err() != nil {
+		s.auto.mu.Unlock()
+		return
+	}
 	if s.auto.running[id] {
 		s.auto.rerun[id] = true // data changed while a check runs: go again afterwards
 		s.auto.mu.Unlock()

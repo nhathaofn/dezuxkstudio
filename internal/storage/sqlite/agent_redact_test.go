@@ -54,12 +54,34 @@ func TestRedactChatMessages(t *testing.T) {
 	if got[0].Text != msgs[0].Text {
 		t.Fatalf("empty secret must be a no-op, got %q", got[0].Text)
 	}
+	if _, err = db.sql.ExecContext(ctx, "UPDATE agent_conversations SET title=?", secret); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"note":"` + secret + `"}`
+	if _, err = db.sql.ExecContext(ctx, "UPDATE agent_chat_messages SET metadata=? WHERE id='1'", data); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.InsertApproval(ctx, &AgentApproval{ID: "a", ConversationID: convID, InputJSON: data, ResultJSON: data, ErrorText: secret, Status: "completed"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.RedactChatMessages(ctx, secret, "[secret saved]"); err != nil {
 		t.Fatal(err)
 	}
 	got, err = repo.ListConversationMessages(ctx, convID, 10)
 	if err != nil || len(got) != 4 {
 		t.Fatalf("list: %v %d", err, len(got))
+	}
+	var title, metadata string
+	if err = db.sql.QueryRowContext(ctx, "SELECT title, metadata FROM agent_conversations c JOIN agent_chat_messages m ON m.conversation_id=c.id WHERE m.id='1'").Scan(&title, &metadata); err != nil {
+		t.Fatal(err)
+	}
+	a, err := repo.GetApproval(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := `{"note":"[secret saved]"}`
+	if title != "[secret saved]" || metadata != expected || a.InputJSON != expected || a.ResultJSON != expected || a.ErrorText != "[secret saved]" {
+		t.Error("redaction incomplete in title, metadata or approval")
 	}
 	if got[0].Text != "my key is [secret saved] ok" {
 		t.Fatalf("text = %q", got[0].Text)

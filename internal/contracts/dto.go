@@ -200,6 +200,8 @@ type ActionProgress struct {
 
 // BinaryProgress reports download progress details for managed external binaries.
 type BinaryProgress struct {
+	Finished         bool              `json:"finished,omitempty"`
+	Failed           bool              `json:"failed,omitempty"`
 	ID               binaries.BinaryID `json:"id"`
 	TotalBytes       int64             `json:"total_bytes"`
 	DownloadedBytes  int64             `json:"downloaded_bytes"`
@@ -809,4 +811,17 @@ func (p MediaRegisterInputPayload) Validate() error {
 		return apperr.Validation("file_path is required")
 	}
 	return nil
+}
+
+// AgentInfoForClient applies the same host visibility rules to events and replies.
+func AgentInfoForClient(in agent.ProviderInfo, locked bool) AgentProviderInfo {
+	out := NewAgentProviderInfo(in)
+	if locked {
+		out.ResolvedPath = ""
+		out.CustomPath = ""
+		out.IsolatedProfileDir = ""
+		out.LastError = ""
+		out.LastErrorParams = nil
+	}
+	return out
 }

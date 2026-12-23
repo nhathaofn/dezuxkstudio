@@ -17,11 +17,13 @@ import (
 
 // session is one connected WebSocket client.
 type session struct {
-	id     string
-	hub    *Hub
-	conn   *websocket.Conn
-	ctx    context.Context
-	cancel context.CancelFunc
+	editorDelta bool
+	multiDelta  bool
+	id          string
+	hub         *Hub
+	conn        *websocket.Conn
+	ctx         context.Context
+	cancel      context.CancelFunc
 
 	sendMu sync.RWMutex
 	send   chan []byte
@@ -191,10 +193,28 @@ func (s *session) handleAction(msg contracts.ClientMessage) {
 		return
 	}
 
+	// Bound both a single sender and the aggregate queue before spawning.
+	s.inflightMu.Lock()
+	overloaded := len(s.inflight) > max(16, 2*cap(s.hub.sem))
+	s.inflightMu.Unlock()
+	if !overloaded {
+		select {
+		case s.hub.admitted <- struct{}{}:
+		default:
+			overloaded = true
+		}
+	}
+	if overloaded {
+		s.untrackInflight(msg.ID)
+		cancelAction()
+		s.respondError(msg.ID, apperr.New(apperr.CodeConcurrencyLimit, "server busy, try again"))
+		return
+	}
 	// The session still holds a WaitGroup slot here, so Add cannot race with Hub.Close's Wait.
 	s.hub.wg.Add(1)
 	safego.Go("realtime.action", func() {
 		defer s.hub.wg.Done()
+		defer func() { <-s.hub.admitted }()
 		defer cancelAction()
 
 		if !s.hub.acquire(actionCtxBase) {

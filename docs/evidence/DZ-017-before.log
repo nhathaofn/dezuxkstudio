@@ -1,0 +1,39 @@
+=== RUN   TestParallelCodexInitialization
+    codex_appserver_test.go:487: started 6 processes
+--- FAIL: TestParallelCodexInitialization (0.41s)
+=== RUN   TestParallelACPShutdown
+==================
+WARNING: DATA RACE
+Write at 0x00c0002e0358 by goroutine 48:
+  app/internal/service/agent.(*ACPClient).Close()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/acp_client.go:317 +0x6f
+  app/internal/service/agent.TestParallelACPShutdown.func2()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/codex_appserver_test.go:499 +0x7b
+
+Previous read at 0x00c0002e0358 by goroutine 47:
+  app/internal/service/agent.(*ACPClient).call()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/acp_client.go:360 +0x15a
+  app/internal/service/agent.TestParallelACPShutdown.func1()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/codex_appserver_test.go:498 +0xf8
+
+Goroutine 48 (running) created at:
+  app/internal/service/agent.TestParallelACPShutdown()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/codex_appserver_test.go:499 +0x3b
+  testing.tRunner()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2195 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2260 +0x38
+
+Goroutine 47 (running) created at:
+  app/internal/service/agent.TestParallelACPShutdown()
+      D:/nhathao/project/dezuxkstudio/internal/service/agent/codex_appserver_test.go:498 +0x43c
+  testing.tRunner()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2195 +0x1ca
+  testing.(*T).Run.gowrap1()
+      C:/Users/PC/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.windows-amd64/src/testing/testing.go:2260 +0x38
+==================
+    testing.go:1867: race detected during execution of test
+--- FAIL: TestParallelACPShutdown (0.00s)
+FAIL
+FAIL	app/internal/service/agent	4.318s
+FAIL

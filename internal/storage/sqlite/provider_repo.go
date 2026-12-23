@@ -10,7 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	domainagent "app/internal/domain/agent"
+	"app/internal/apperr"
+
 	"app/internal/domain/provider"
 )
 
@@ -42,8 +43,9 @@ func scanCredential(s rowScanner) (provider.Credential, error) {
 	}
 	c.Values = map[string]string{}
 	c.SecretHints = map[string]string{}
-	_ = json.Unmarshal([]byte(values), &c.Values)
-	_ = json.Unmarshal([]byte(hints), &c.SecretHints)
+	if json.Unmarshal([]byte(values), &c.Values) != nil || json.Unmarshal([]byte(hints), &c.SecretHints) != nil {
+		return provider.Credential{}, apperr.Integrity("invalid provider credential JSON")
+	}
 	c.Active = active == 1
 	c.CreatedAt = time.UnixMilli(created)
 	c.UpdatedAt = time.UnixMilli(updated)
@@ -139,6 +141,9 @@ func (r *ProviderRepository) DeleteCredential(ctx context.Context, id string) er
 		}
 		if err != nil {
 			return fmt.Errorf("sqlite: load provider credential: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM agent_provider_links WHERE credential_id=?", id); err != nil {
+			return fmt.Errorf("sqlite: unlink credential: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM provider_credentials WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("sqlite: delete provider credential: %w", err)
@@ -260,7 +265,9 @@ func listModels(ctx context.Context, q querier, ownerID string) ([]provider.Mode
 		}
 		m.Capability, m.Endpoint = provider.Capability(capability), provider.Endpoint(endpoint)
 		m.Enabled, m.IsDefault, m.UserAdded = enabled == 1, def == 1, user == 1
-		_ = json.Unmarshal([]byte(facts), &m.Facts)
+		if json.Unmarshal([]byte(facts), &m.Facts) != nil {
+			return nil, apperr.Integrity("invalid provider model facts JSON")
+		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -309,7 +316,9 @@ func (r *ProviderRepository) ListAllModels(ctx context.Context) (map[string][]pr
 		}
 		m.Capability, m.Endpoint = provider.Capability(capability), provider.Endpoint(endpoint)
 		m.Enabled, m.IsDefault, m.UserAdded = enabled == 1, def == 1, user == 1
-		_ = json.Unmarshal([]byte(facts), &m.Facts)
+		if json.Unmarshal([]byte(facts), &m.Facts) != nil {
+			return nil, apperr.Integrity("invalid provider model facts JSON")
+		}
 		out[ownerID] = append(out[ownerID], m)
 	}
 	return out, rows.Err()
@@ -541,79 +550,4 @@ func (r *ProviderRepository) SetCustomHealth(ctx context.Context, id string, h p
 		return fmt.Errorf("sqlite: set custom health: %w", err)
 	}
 	return affected(res, id)
-}
-
-// AgentProviderLink aliases domainagent.ProviderLink for SQLite persistence.
-type AgentProviderLink = domainagent.ProviderLink
-
-var _ domainagent.ProviderLinkRepository = (*ProviderRepository)(nil)
-
-// GetProviderLink retrieves the opt-in provider link for agentProviderID.
-func (r *ProviderRepository) GetProviderLink(ctx context.Context, agentProviderID string) (AgentProviderLink, error) {
-	row := r.db.read().QueryRowContext(ctx,
-		`SELECT agent_provider_id, provider_id, credential_id, auth_method, updated_at
-		 FROM agent_provider_links WHERE agent_provider_id = ?`, agentProviderID)
-	var l AgentProviderLink
-	var updated int64
-	if err := row.Scan(&l.AgentProviderID, &l.ProviderID, &l.CredentialID, &l.AuthMethod, &updated); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return AgentProviderLink{}, provider.ErrNotFound(agentProviderID)
-		}
-		return AgentProviderLink{}, fmt.Errorf("sqlite: get agent provider link: %w", err)
-	}
-	l.UpdatedAt = time.UnixMilli(updated)
-	return l, nil
-}
-
-// ListProviderLinks returns all opt-in agent provider links.
-func (r *ProviderRepository) ListProviderLinks(ctx context.Context) ([]AgentProviderLink, error) {
-	rows, err := r.db.read().QueryContext(ctx,
-		`SELECT agent_provider_id, provider_id, credential_id, auth_method, updated_at
-		 FROM agent_provider_links ORDER BY agent_provider_id ASC`)
-	if err != nil {
-		return nil, fmt.Errorf("sqlite: list agent provider links: %w", err)
-	}
-	defer rows.Close()
-	var out []AgentProviderLink
-	for rows.Next() {
-		var l AgentProviderLink
-		var updated int64
-		if err := rows.Scan(&l.AgentProviderID, &l.ProviderID, &l.CredentialID, &l.AuthMethod, &updated); err != nil {
-			return nil, fmt.Errorf("sqlite: scan agent provider link: %w", err)
-		}
-		l.UpdatedAt = time.UnixMilli(updated)
-		out = append(out, l)
-	}
-	return out, rows.Err()
-}
-
-// SetProviderLink saves or updates the opt-in provider link for an agent provider.
-func (r *ProviderRepository) SetProviderLink(ctx context.Context, link AgentProviderLink) error {
-	now := time.Now().UnixMilli()
-	if !link.UpdatedAt.IsZero() {
-		now = link.UpdatedAt.UnixMilli()
-	}
-	_, err := r.db.sql.ExecContext(ctx,
-		`INSERT INTO agent_provider_links (agent_provider_id, provider_id, credential_id, auth_method, updated_at)
-		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(agent_provider_id) DO UPDATE SET
-		   provider_id = excluded.provider_id,
-		   credential_id = excluded.credential_id,
-		   auth_method = excluded.auth_method,
-		   updated_at = excluded.updated_at`,
-		link.AgentProviderID, link.ProviderID, link.CredentialID, link.AuthMethod, now)
-	if err != nil {
-		return fmt.Errorf("sqlite: set agent provider link: %w", err)
-	}
-	return nil
-}
-
-// DeleteProviderLink removes the opt-in provider link for agentProviderID.
-func (r *ProviderRepository) DeleteProviderLink(ctx context.Context, agentProviderID string) error {
-	_, err := r.db.sql.ExecContext(ctx,
-		`DELETE FROM agent_provider_links WHERE agent_provider_id = ?`, agentProviderID)
-	if err != nil {
-		return fmt.Errorf("sqlite: delete agent provider link: %w", err)
-	}
-	return nil
 }

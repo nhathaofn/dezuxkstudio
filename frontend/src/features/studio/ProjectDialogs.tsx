@@ -11,8 +11,8 @@ import {
   type StudioProject,
 } from "../../contracts/generated";
 import { isMessageKey, useT } from "../../lib/i18n";
-import { MediaModelSelect } from "../mediagen/MediaModelSelect";
 import { findParam, useNodeSpec } from "../workflow/useNodeSpecs";
+import { StylePresetPicker } from "./StylePresetPicker";
 import { useStudioStore } from "./useStudioStore";
 
 export const CreateProjectDialog: React.FC<{
@@ -36,7 +36,6 @@ export const CreateProjectDialog: React.FC<{
   const [genre, setGenre] = useState("");
   const [productionMode, setProductionMode] = useState("");
   const [aspectRatio, setAspectRatio] = useState("");
-  const [defaultTtsModel, setDefaultTtsModel] = useState("");
   const [stylePrompt, setStylePrompt] = useState("");
   const [autoApproveBatches, setAutoApproveBatches] = useState(false);
 
@@ -55,7 +54,6 @@ export const CreateProjectDialog: React.FC<{
       ...(effectiveGenre ? { genre: effectiveGenre } : {}),
       ...(effectiveProductionMode ? { production_mode: effectiveProductionMode } : {}),
       ...(effectiveAspectRatio ? { aspect_ratio: effectiveAspectRatio } : {}),
-      ...(defaultTtsModel ? { default_tts_model: defaultTtsModel } : {}),
       style_prompt: stylePrompt.trim(),
       auto_approve_batches: autoApproveBatches,
     });
@@ -67,6 +65,7 @@ export const CreateProjectDialog: React.FC<{
       title={t("studio.modal.newProject")}
       onClose={onClose}
       busy={saving}
+      size="lg"
       dirty={title.trim().length > 0 || stylePrompt.trim().length > 0}
       footer={(requestClose) => (
         <>
@@ -86,21 +85,41 @@ export const CreateProjectDialog: React.FC<{
     >
       <form className="studio-form-stack" onSubmit={handleSubmit}>
         <ErrorText error={error} onDismiss={clearError} />
-        <div className="form-group">
-          <label className="field-label" htmlFor="studio-new-title">
-            {t("studio.modal.projectTitle")}
-          </label>
-          <input
-            id="studio-new-title"
-            className="input-control"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={t("studio.modal.projectTitlePlaceholder")}
-            autoFocus
-          />
+        <div className="studio-settings-pair studio-settings-pair--title-aspect">
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-title">
+              {t("studio.modal.projectTitle")}
+            </label>
+            <input
+              id="studio-new-title"
+              className="input-control"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t("studio.modal.projectTitlePlaceholder")}
+              autoFocus
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-aspect">
+              {t("studio.modal.aspectRatio")}
+            </label>
+            <select
+              id="studio-new-aspect"
+              className="input-control"
+              value={aspectRatio ? aspectRatio : effectiveAspectRatio}
+              onChange={(e) => setAspectRatio(e.target.value)}
+            >
+              {aspectOptions.map((ar) => (
+                <option key={ar} value={ar}>
+                  {ar}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="studio-field-row">
+        <div className="studio-settings-pair">
           <div className="form-group">
             <label className="field-label" htmlFor="studio-new-genre">
               {t("studio.modal.genre")}
@@ -142,48 +161,15 @@ export const CreateProjectDialog: React.FC<{
               })}
             </select>
           </div>
-
-          <div className="form-group">
-            <label className="field-label" htmlFor="studio-new-aspect">
-              {t("studio.modal.aspectRatio")}
-            </label>
-            <select
-              id="studio-new-aspect"
-              className="input-control"
-              value={effectiveAspectRatio}
-              onChange={(e) => setAspectRatio(e.target.value)}
-            >
-              {aspectOptions.map((ar) => (
-                <option key={ar} value={ar}>
-                  {ar}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
 
-        <div className="form-group">
-          <span className="field-label">{t("studio.modal.defaultTtsModel")}</span>
-          <MediaModelSelect
-            purpose="tts"
-            value={defaultTtsModel}
-            onChange={setDefaultTtsModel}
-            disabled={saving}
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="field-label" htmlFor="studio-new-style">
-            {t("studio.modal.stylePrompt")}
-          </label>
-          <textarea
-            id="studio-new-style"
-            className="studio-textarea studio-textarea--compact"
-            value={stylePrompt}
-            onChange={(e) => setStylePrompt(e.target.value)}
-            placeholder={t("studio.modal.stylePromptPlaceholder")}
-          />
-        </div>
+        <StylePresetPicker
+          stylePrompt={stylePrompt}
+          onChangeStylePrompt={setStylePrompt}
+          disabled={saving}
+          textareaId="studio-new-style"
+          compact
+        />
 
         <div className="studio-switch-row">
           <span className="field-label">{t("studio.modal.autoApprove")}</span>
@@ -222,10 +208,10 @@ export const DeleteProjectDialog: React.FC<{
       size="sm"
       footer={(requestClose) => (
         <>
-          <Button variant="ghost" onClick={requestClose} disabled={saving}>
+          <Button variant="ghost" size="sm" onClick={requestClose} disabled={saving}>
             {t("studio.modal.cancel")}
           </Button>
-          <Button variant="primary" onClick={handleConfirm} disabled={saving}>
+          <Button variant="danger" size="sm" onClick={handleConfirm} disabled={saving}>
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
             {t("studio.common.delete")}
           </Button>

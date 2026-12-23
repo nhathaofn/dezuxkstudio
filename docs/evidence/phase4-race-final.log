@@ -1,0 +1,62 @@
+task: Task "gotmp" is up to date
+task: [test:race] go test -race -count=1 ./internal/... ./pkg/... ./test/... ./cmd/...
+ok  	app/internal/apperr	4.320s
+ok  	app/internal/buildinfo	5.331s
+ok  	app/internal/config	5.082s
+ok  	app/internal/contracts	5.948s
+ok  	app/internal/core	88.704s
+ok  	app/internal/desktop	10.573s
+ok  	app/internal/docparse	3.099s
+ok  	app/internal/domain/agent	2.884s
+ok  	app/internal/domain/binaries	3.053s
+ok  	app/internal/domain/editor	2.254s
+?   	app/internal/domain/media	[no test files]
+ok  	app/internal/domain/mediagen	2.573s
+ok  	app/internal/domain/preferences	2.707s
+ok  	app/internal/domain/provider	2.272s
+ok  	app/internal/domain/studio	2.494s
+ok  	app/internal/engine	3.229s
+ok  	app/internal/fsutil	4.607s
+ok  	app/internal/httpclient	3.385s
+ok  	app/internal/logger	4.827s
+ok  	app/internal/lookup	2.281s
+ok  	app/internal/paths	3.019s
+ok  	app/internal/platform	2.156s
+ok  	app/internal/proc	2.850s
+ok  	app/internal/progress	2.818s
+ok  	app/internal/realtime	4.762s
+ok  	app/internal/realtime/modules	45.320s
+ok  	app/internal/resources	3.369s
+ok  	app/internal/runner	5.561s
+ok  	app/internal/safego	2.299s
+ok  	app/internal/secrets	19.529s
+ok  	app/internal/security	3.156s
+ok  	app/internal/server	4.535s
+ok  	app/internal/server/handlers	18.695s
+ok  	app/internal/server/middleware	2.094s
+ok  	app/internal/service/agent	217.124s
+ok  	app/internal/service/agentcli	10.312s
+ok  	app/internal/service/binaries	21.271s
+ok  	app/internal/service/diagnostics	5.495s
+ok  	app/internal/service/editor	112.971s
+ok  	app/internal/service/media	4.400s
+ok  	app/internal/service/mediagen	35.938s
+ok  	app/internal/service/preferences	1.646s
+ok  	app/internal/service/provider	157.423s
+ok  	app/internal/service/studio	84.558s
+ok  	app/internal/service/system	1.987s
+ok  	app/internal/service/update	2.141s
+ok  	app/internal/service/workflow	2.311s
+ok  	app/internal/storage/sqlite	193.692s
+ok  	app/internal/tools/editor	29.412s
+ok  	app/internal/tools/mediagen	3.490s
+?   	app/internal/tools/mediautil	[no test files]
+ok  	app/internal/tools/provider	2.089s
+ok  	app/internal/tools/studio	20.592s
+ok  	app/internal/tools/watermark	74.191s
+ok  	app/pkg/watermark	64.207s
+ok  	app/test	157.071s
+?   	app/cmd/buildmeta	[no test files]
+ok  	app/cmd/contractgen	2.017s
+?   	app/cmd/previewbench	[no test files]
+?   	app/cmd/server	[no test files]

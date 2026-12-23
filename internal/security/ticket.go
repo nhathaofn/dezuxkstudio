@@ -23,6 +23,7 @@ var (
 	ErrAssetMismatch    = errors.New("security: ticket asset mismatch")
 	ErrPurposeMismatch  = errors.New("security: ticket purpose mismatch")
 	ErrInvalidSecret    = errors.New("security: ticket signing secret cannot be empty")
+	ErrNonceCapacity    = errors.New("security: download ticket capacity reached")
 	ErrTicketReplayed   = errors.New("security: download ticket already used")
 )
 
@@ -30,8 +31,9 @@ const maxTrackedDownloadNonces = 10000
 
 // Allowed purposes for signed media tickets.
 const (
-	PurposePreview  = "preview"
-	PurposeDownload = "download"
+	PurposePreview     = "preview"
+	PurposeDownload    = "download"
+	PurposeEditorCache = "editor_cache"
 )
 
 // TicketClaims contains the authenticated payload embedded in a signed media ticket.
@@ -44,6 +46,7 @@ type TicketClaims struct {
 
 // TicketSigner generates and verifies HMAC-SHA256 signed tickets for media streaming/download.
 type TicketSigner struct {
+	now        func() time.Time
 	secret     []byte
 	nonceMu    sync.Mutex
 	usedNonces map[string]int64
@@ -54,7 +57,7 @@ func NewTicketSigner(secret []byte) *TicketSigner {
 	s := make([]byte, len(secret))
 	copy(s, secret)
 	return &TicketSigner{
-		secret:     s,
+		now: time.Now, secret: s,
 		usedNonces: make(map[string]int64),
 	}
 }
@@ -67,8 +70,8 @@ func (s *TicketSigner) SignTicket(assetID, purpose string, ttl time.Duration) (s
 	if strings.TrimSpace(assetID) == "" {
 		return "", errors.New("security: asset_id cannot be empty")
 	}
-	if purpose != PurposePreview && purpose != PurposeDownload {
-		return "", fmt.Errorf("security: invalid purpose %q, must be %q or %q", purpose, PurposePreview, PurposeDownload)
+	if purpose != PurposePreview && purpose != PurposeDownload && purpose != PurposeEditorCache {
+		return "", fmt.Errorf("security: invalid purpose %q", purpose)
 	}
 	if ttl <= 0 {
 		return "", errors.New("security: ttl must be positive")
@@ -82,7 +85,7 @@ func (s *TicketSigner) SignTicket(assetID, purpose string, ttl time.Duration) (s
 	claims := TicketClaims{
 		AssetID:   assetID,
 		Purpose:   purpose,
-		ExpiresAt: time.Now().Add(ttl).Unix(),
+		ExpiresAt: s.now().Add(ttl).Unix(),
 		Nonce:     hex.EncodeToString(nonceBytes),
 	}
 
@@ -134,7 +137,7 @@ func (s *TicketSigner) VerifyTicket(ticketStr, expectedAssetID, expectedPurpose 
 		return nil, ErrInvalidTicket
 	}
 
-	now := time.Now().Unix()
+	now := s.now().Unix()
 	if now > claims.ExpiresAt {
 		return nil, ErrExpiredTicket
 	}
@@ -162,7 +165,7 @@ func (s *TicketSigner) VerifyAndConsumeTicket(ticketStr, expectedAssetID, expect
 		if claims.Nonce == "" {
 			return nil, ErrInvalidTicket
 		}
-		now := time.Now().Unix()
+		now := s.now().Unix()
 		s.nonceMu.Lock()
 		defer s.nonceMu.Unlock()
 		if s.usedNonces == nil {
@@ -174,12 +177,13 @@ func (s *TicketSigner) VerifyAndConsumeTicket(ticketStr, expectedAssetID, expect
 					delete(s.usedNonces, k)
 				}
 			}
-			if len(s.usedNonces) >= maxTrackedDownloadNonces {
-				s.usedNonces = make(map[string]int64)
-			}
+
 		}
 		if _, used := s.usedNonces[claims.Nonce]; used {
 			return nil, ErrTicketReplayed
+		}
+		if len(s.usedNonces) >= maxTrackedDownloadNonces {
+			return nil, ErrNonceCapacity
 		}
 		s.usedNonces[claims.Nonce] = claims.ExpiresAt
 	}

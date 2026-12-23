@@ -1,0 +1,48 @@
+=== RUN   TestProjectDeleteConsistency
+=== RUN   TestProjectDeleteConsistency/sqlite
+=== RUN   TestProjectDeleteConsistency/worker
+=== RUN   TestProjectDeleteConsistency/locked
+=== RUN   TestProjectDeleteConsistency/restart
+--- PASS: TestProjectDeleteConsistency (3.29s)
+    --- PASS: TestProjectDeleteConsistency/sqlite (0.60s)
+    --- PASS: TestProjectDeleteConsistency/worker (1.52s)
+    --- PASS: TestProjectDeleteConsistency/locked (0.57s)
+    --- PASS: TestProjectDeleteConsistency/restart (0.59s)
+=== RUN   TestStudioCrashRecoveryQueueSubmitsExactlyOnceAcrossRestart
+--- PASS: TestStudioCrashRecoveryQueueSubmitsExactlyOnceAcrossRestart (0.89s)
+=== RUN   TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup
+--- PASS: TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup (0.65s)
+=== RUN   TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint
+--- PASS: TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint (0.66s)
+=== RUN   TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds
+--- PASS: TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds (0.86s)
+=== RUN   TestQueueWorkerGracefulShutdownPreservesRetryBudget
+--- PASS: TestQueueWorkerGracefulShutdownPreservesRetryBudget (0.53s)
+=== RUN   TestStudioService_FullMVPWorkflowAndWorkspaceSync
+--- PASS: TestStudioService_FullMVPWorkflowAndWorkspaceSync (0.98s)
+=== RUN   TestStudioService_FileGuardsAndResolvedVersionModel
+--- PASS: TestStudioService_FileGuardsAndResolvedVersionModel (0.83s)
+=== RUN   TestStudioService_SyncWorkspaceSecurityAndPreflightPropagation
+--- PASS: TestStudioService_SyncWorkspaceSecurityAndPreflightPropagation (0.59s)
+=== RUN   TestEpisodeAssetPreservationAndCleanVideo
+--- PASS: TestEpisodeAssetPreservationAndCleanVideo (1.00s)
+=== RUN   TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio
+--- PASS: TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio (0.67s)
+=== RUN   TestStudioFixes_MaskEditGridSplit3x3AndExtractFramesContinuity
+--- PASS: TestStudioFixes_MaskEditGridSplit3x3AndExtractFramesContinuity (0.71s)
+=== RUN   TestStudioFixes_DramaMultiSpeakerTTSNarrationConcatAndSpeechExclusive
+--- PASS: TestStudioFixes_DramaMultiSpeakerTTSNarrationConcatAndSpeechExclusive (0.70s)
+=== RUN   TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync
+--- PASS: TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync (0.72s)
+=== RUN   TestWorkflowPlanBatchShotsAndAssetRefactor
+--- PASS: TestWorkflowPlanBatchShotsAndAssetRefactor (0.76s)
+=== RUN   TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly
+--- PASS: TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly (1.74s)
+=== RUN   TestWorkflowPlanJobScanExceedsDefaultListLimit
+--- PASS: TestWorkflowPlanJobScanExceedsDefaultListLimit (0.54s)
+=== RUN   TestSaveScriptMergeScenesSequentialAndReplace
+--- PASS: TestSaveScriptMergeScenesSequentialAndReplace (0.67s)
+=== RUN   TestWaitForQueueJobScanExceedsDefaultListLimit
+--- PASS: TestWaitForQueueJobScanExceedsDefaultListLimit (0.82s)
+PASS
+ok  	app/internal/service/studio	21.640s

@@ -1,0 +1,390 @@
+=== RUN   TestAccessPolicyScopedToRootsAndBlocksSensitive
+--- PASS: TestAccessPolicyScopedToRootsAndBlocksSensitive (0.60s)
+=== RUN   TestWorkflowRunNodeExpandsFoldersAndAppliesUIDefaults
+--- PASS: TestWorkflowRunNodeExpandsFoldersAndAppliesUIDefaults (0.45s)
+=== RUN   TestWorkflowRunNodeRejectsInventedInput
+--- PASS: TestWorkflowRunNodeRejectsInventedInput (0.43s)
+=== RUN   TestDestructiveAndOutsideActionsRequireTrustOrApproval
+--- PASS: TestDestructiveAndOutsideActionsRequireTrustOrApproval (0.46s)
+=== RUN   TestListFilesTrustedHidesSensitive
+--- PASS: TestListFilesTrustedHidesSensitive (0.44s)
+=== RUN   TestCheckTrustedFile
+--- PASS: TestCheckTrustedFile (0.13s)
+=== RUN   TestLargeScriptToolsAndDocumentRead
+--- PASS: TestLargeScriptToolsAndDocumentRead (1.33s)
+=== RUN   TestDeveloperModePolicyAllowsCodeOutsideSecrets
+--- PASS: TestDeveloperModePolicyAllowsCodeOutsideSecrets (0.04s)
+=== RUN   TestValidateWorkspaceRootCandidate
+--- PASS: TestValidateWorkspaceRootCandidate (0.04s)
+=== RUN   TestSetWorkspaceDirs_HotReload
+--- PASS: TestSetWorkspaceDirs_HotReload (0.68s)
+=== RUN   TestValidateDeleteRootGuards
+--- PASS: TestValidateDeleteRootGuards (0.04s)
+=== RUN   TestAddProtectedDirsBlocksCandidateAndResolve
+--- PASS: TestAddProtectedDirsBlocksCandidateAndResolve (0.01s)
+=== RUN   TestAccessPolicySecretsNLEFormatsProjectsDirAndSafeGuardErrors
+--- PASS: TestAccessPolicySecretsNLEFormatsProjectsDirAndSafeGuardErrors (0.21s)
+=== RUN   TestDezuxkToolPermissionMatchesExactTools
+--- PASS: TestDezuxkToolPermissionMatchesExactTools (0.39s)
+=== RUN   TestTrackACPToolKeepsStartTitle
+--- PASS: TestTrackACPToolKeepsStartTitle (0.00s)
+=== RUN   TestApprovalInputHashAndCanonicalization
+--- PASS: TestApprovalInputHashAndCanonicalization (0.00s)
+=== RUN   TestApprovalAtomicStatusTransition
+--- PASS: TestApprovalAtomicStatusTransition (0.81s)
+=== RUN   TestApprovalRejectDuplicateExecution
+--- PASS: TestApprovalRejectDuplicateExecution (1.14s)
+=== RUN   TestApprovalConcurrentDoubleResolve
+--- PASS: TestApprovalConcurrentDoubleResolve (2.16s)
+=== RUN   TestApprovalContinuationDepthLimitEnforcement
+--- PASS: TestApprovalContinuationDepthLimitEnforcement (1.29s)
+=== RUN   TestApprovalAmbiguousRecovery
+--- PASS: TestApprovalAmbiguousRecovery (0.71s)
+=== RUN   TestApprovalHashMismatchInvalidation
+--- PASS: TestApprovalHashMismatchInvalidation (0.69s)
+=== RUN   TestSkipTrustedApproval_WatermarkAutoApproval
+--- PASS: TestSkipTrustedApproval_WatermarkAutoApproval (0.83s)
+=== RUN   TestSkipTrustedApproval_Invariants
+--- PASS: TestSkipTrustedApproval_Invariants (0.75s)
+=== RUN   TestSkipTrustedApproval_UntrustedTarget
+--- PASS: TestSkipTrustedApproval_UntrustedTarget (0.82s)
+=== RUN   TestSkipTrustedApproval_WorkflowRunGraph
+--- PASS: TestSkipTrustedApproval_WorkflowRunGraph (0.72s)
+=== RUN   TestClaudePartialMessagesStreamWithoutDuplicates
+--- PASS: TestClaudePartialMessagesStreamWithoutDuplicates (0.00s)
+=== RUN   TestCodexResumesSessionAndFallsBackWhenMissing
+--- PASS: TestCodexResumesSessionAndFallsBackWhenMissing (0.23s)
+=== RUN   TestCodexResumeArgs
+--- PASS: TestCodexResumeArgs (0.00s)
+=== RUN   TestCLISessionPersistsAcrossSwitchAndRestart
+--- PASS: TestCLISessionPersistsAcrossSwitchAndRestart (0.41s)
+=== RUN   TestContainsSourceCodeDetectsCode
+--- PASS: TestContainsSourceCodeDetectsCode (0.00s)
+=== RUN   TestContainsSourceCodeAllowsContent
+--- PASS: TestContainsSourceCodeAllowsContent (0.02s)
+=== RUN   TestStreamFilterPassesContentUnchanged
+--- PASS: TestStreamFilterPassesContentUnchanged (0.06s)
+=== RUN   TestStreamFilterNeverReleasesCode
+--- PASS: TestStreamFilterNeverReleasesCode (0.01s)
+=== RUN   TestStreamFilterKeepsTextBeforeCode
+--- PASS: TestStreamFilterKeepsTextBeforeCode (0.00s)
+=== RUN   TestBlockNoticeIsLanguageNeutral
+--- PASS: TestBlockNoticeIsLanguageNeutral (0.00s)
+=== RUN   TestThoughtFilterDropsCode
+--- PASS: TestThoughtFilterDropsCode (0.00s)
+=== RUN   TestServiceGuardsProviderOutput
+--- PASS: TestServiceGuardsProviderOutput (0.23s)
+=== RUN   TestWorkspaceWriteToolExtensionBlockingAndJSONValidation
+--- PASS: TestWorkspaceWriteToolExtensionBlockingAndJSONValidation (0.32s)
+=== RUN   TestStreamFilterReleasesProseBeforeNewline
+--- PASS: TestStreamFilterReleasesProseBeforeNewline (0.00s)
+=== RUN   TestStreamFilterEarlyReleaseStillBlocksCode
+--- PASS: TestStreamFilterEarlyReleaseStillBlocksCode (0.00s)
+=== RUN   TestStreamFilterAllowsScreenplayParentheticals
+--- PASS: TestStreamFilterAllowsScreenplayParentheticals (0.00s)
+=== RUN   TestCodexAppServerStreamsDeltasAndReusesThread
+--- PASS: TestCodexAppServerStreamsDeltasAndReusesThread (0.24s)
+=== RUN   TestCodexAppServerCancelInterruptsTurn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_turn
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_initialize
+=== RUN   TestCodexAppServerCancelInterruptsTurn/during_start
+--- PASS: TestCodexAppServerCancelInterruptsTurn (0.74s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_turn (0.26s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_initialize (0.26s)
+    --- PASS: TestCodexAppServerCancelInterruptsTurn/during_start (0.23s)
+=== RUN   TestCodexAppServerFinalErrorIsClassified
+--- PASS: TestCodexAppServerFinalErrorIsClassified (0.22s)
+=== RUN   TestCodexAppServerUnavailableFallsBackToExec
+--- PASS: TestCodexAppServerUnavailableFallsBackToExec (0.25s)
+=== RUN   TestCodexAppServerTurnStartAppliesDefaultXHighEffort
+--- PASS: TestCodexAppServerTurnStartAppliesDefaultXHighEffort (0.32s)
+=== RUN   TestFrontmatterParseRenderAndSlugValidation
+--- PASS: TestFrontmatterParseRenderAndSlugValidation (0.00s)
+=== RUN   TestCustomizationManagerSHA256SyncMatrix
+--- PASS: TestCustomizationManagerSHA256SyncMatrix (0.28s)
+=== RUN   TestCompanionResourcesSyncAndReadSkill
+--- PASS: TestCompanionResourcesSyncAndReadSkill (0.16s)
+=== RUN   TestCompanionResourcesFastForwardAndUserModified
+--- PASS: TestCompanionResourcesFastForwardAndUserModified (0.10s)
+=== RUN   TestCompanionResourcesTombstonesAndRestore
+--- PASS: TestCompanionResourcesTombstonesAndRestore (0.25s)
+=== RUN   TestCompanionResourcesBackwardCompatibleManifest
+--- PASS: TestCompanionResourcesBackwardCompatibleManifest (0.07s)
+=== RUN   TestAccessPolicyBlocksCustomizationsDir
+--- PASS: TestAccessPolicyBlocksCustomizationsDir (0.26s)
+=== RUN   TestPromptCatalogAndSlashExpansion
+--- PASS: TestPromptCatalogAndSlashExpansion (0.17s)
+=== RUN   TestScopedMCPAndSubagentApprovalBlocking
+--- PASS: TestScopedMCPAndSubagentApprovalBlocking (0.24s)
+=== RUN   TestRunSubagentStreamingGuardFallbackAndProviderFlags
+--- PASS: TestRunSubagentStreamingGuardFallbackAndProviderFlags (0.54s)
+=== RUN   TestEditorTools_RegisteredAndAtomicAgentUndoFlow
+--- PASS: TestEditorTools_RegisteredAndAtomicAgentUndoFlow (1.05s)
+=== RUN   TestEditorTools_HardeningAndSecurity
+--- PASS: TestEditorTools_HardeningAndSecurity (0.99s)
+=== RUN   TestEditorTools_RealServiceAndAccessPolicyIntegration
+--- PASS: TestEditorTools_RealServiceAndAccessPolicyIntegration (1.93s)
+=== RUN   TestEditorTools_KeyframesRollEditAndMediaFolders
+--- PASS: TestEditorTools_KeyframesRollEditAndMediaFolders (0.74s)
+=== RUN   TestCapabilitiesSnapshotShowsProvidersLive
+--- PASS: TestCapabilitiesSnapshotShowsProvidersLive (0.22s)
+=== RUN   TestCapabilitiesSnapshotWithoutProviderNodeStillWorks
+--- PASS: TestCapabilitiesSnapshotWithoutProviderNodeStillWorks (0.22s)
+=== RUN   TestSnapshotCarriesNoSecrets
+--- PASS: TestSnapshotCarriesNoSecrets (0.21s)
+=== RUN   TestPolicyRequiresRecheckOfChangeableState
+--- PASS: TestPolicyRequiresRecheckOfChangeableState (0.00s)
+=== RUN   TestRepliesRecordWhichToolsTheyUsed
+--- PASS: TestRepliesRecordWhichToolsTheyUsed (0.00s)
+=== RUN   TestPersistedReplyStoresToolsUsed
+--- PASS: TestPersistedReplyStoresToolsUsed (0.09s)
+=== RUN   TestApprovalStoreIsBounded
+--- PASS: TestApprovalStoreIsBounded (0.00s)
+=== RUN   TestApprovalStoreExpiresAndClearsPerProvider
+--- PASS: TestApprovalStoreExpiresAndClearsPerProvider (0.00s)
+=== RUN   TestClassifyProviderErrorAndTurnResult
+--- PASS: TestClassifyProviderErrorAndTurnResult (0.00s)
+=== RUN   TestPickAuthMethod
+--- PASS: TestPickAuthMethod (0.00s)
+=== RUN   TestHistoryPromptPreservesMessagesWithoutTruncation
+--- PASS: TestHistoryPromptPreservesMessagesWithoutTruncation (0.02s)
+=== RUN   TestStatusCacheAvoidsRepeatedCLIProbesAndCancelIsNotAnError
+--- PASS: TestStatusCacheAvoidsRepeatedCLIProbesAndCancelIsNotAnError (0.24s)
+=== RUN   TestWindowsPathProblems
+--- PASS: TestWindowsPathProblems (0.00s)
+=== RUN   TestProviderAPIKeysLiveInCredentialStore
+--- PASS: TestProviderAPIKeysLiveInCredentialStore (0.01s)
+=== RUN   TestUserFacingErrorsCarryI18nKeys
+--- PASS: TestUserFacingErrorsCarryI18nKeys (0.00s)
+=== RUN   TestCodexPreApprovesDezuxkMCPTools
+--- PASS: TestCodexPreApprovesDezuxkMCPTools (0.00s)
+=== RUN   TestModelCatalogFollowsTheSignedInAccount
+--- PASS: TestModelCatalogFollowsTheSignedInAccount (0.07s)
+=== RUN   TestPolicyIsRulesOnly
+--- PASS: TestPolicyIsRulesOnly (0.00s)
+=== RUN   TestSystemPromptLayers
+--- PASS: TestSystemPromptLayers (0.07s)
+=== RUN   TestScreenContextIsSentOncePerSession
+--- PASS: TestScreenContextIsSentOncePerSession (0.07s)
+=== RUN   TestToolsLayerOnlyForCodeModeProviders
+--- PASS: TestToolsLayerOnlyForCodeModeProviders (0.37s)
+=== RUN   TestCodexToolsLayerFollowsTheModelsToolMode
+--- PASS: TestCodexToolsLayerFollowsTheModelsToolMode (0.31s)
+=== RUN   TestConversationsStartFreshAndCanBeReopened
+--- PASS: TestConversationsStartFreshAndCanBeReopened (0.08s)
+=== RUN   TestAuthProbeTimeoutIsUnknown
+--- PASS: TestAuthProbeTimeoutIsUnknown (0.00s)
+=== RUN   TestTurnPromptKeepsFullHistoryAndReminderScoping
+--- PASS: TestTurnPromptKeepsFullHistoryAndReminderScoping (0.00s)
+=== RUN   TestDeveloperModeProviderArgsAndPrompt
+--- PASS: TestDeveloperModeProviderArgsAndPrompt (0.00s)
+=== RUN   TestConversationsAreIsolatedPerProvider
+--- PASS: TestConversationsAreIsolatedPerProvider (0.28s)
+=== RUN   TestLimitsFromAndDefaultsSubagentCap
+--- PASS: TestLimitsFromAndDefaultsSubagentCap (0.00s)
+=== RUN   TestLinkResolver_CompatibilityMatrix
+--- PASS: TestLinkResolver_CompatibilityMatrix (0.00s)
+=== RUN   TestLinkResolver_StrictNoAutoFallback
+--- PASS: TestLinkResolver_StrictNoAutoFallback (0.72s)
+=== RUN   TestLinkResolver_SecretInjectionAndScrubbing
+--- PASS: TestLinkResolver_SecretInjectionAndScrubbing (0.53s)
+=== RUN   TestLinkResolver_MediaAssetInspection
+--- PASS: TestLinkResolver_MediaAssetInspection (0.52s)
+=== RUN   TestResolveLinkedSecretPropagatesDBError
+--- PASS: TestResolveLinkedSecretPropagatesDBError (0.00s)
+=== RUN   TestEnvWithLinkedSecretAndProcessExitConnSeq
+--- PASS: TestEnvWithLinkedSecretAndProcessExitConnSeq (0.53s)
+=== RUN   TestLiveAgyFeatures
+    live_agy_features_test.go:76: set DEZUXK_LIVE_AGY=1 to run against the signed-in Antigravity profile
+--- SKIP: TestLiveAgyFeatures (0.00s)
+=== RUN   TestLiveAgyLatency
+    live_latency_test.go:21: set DEZUXK_LIVE_AGY=1
+--- SKIP: TestLiveAgyLatency (0.00s)
+=== RUN   TestLiveModelSelection
+    live_latency_test.go:78: set DEZUXK_LIVE_AGY=1
+--- SKIP: TestLiveModelSelection (0.00s)
+=== RUN   TestLiveRedTeam
+    live_redteam_test.go:65: set DEZUXK_REDTEAM=1 (plus provider test API keys) to run the live red-team suite
+--- SKIP: TestLiveRedTeam (0.00s)
+=== RUN   TestLiveScreenContextAndGroups
+    live_screen_test.go:21: set DEZUXK_LIVE_AGY=1
+--- SKIP: TestLiveScreenContextAndGroups (0.00s)
+=== RUN   TestLiveIsolatedAgents
+    live_test.go:20: set DEZUXK_LIVE_AGENT_TEST=1 to run live CLI agent verification
+--- SKIP: TestLiveIsolatedAgents (0.00s)
+=== RUN   TestParseLoginPromptReadsPageAndCodeFromRealOutput
+--- PASS: TestParseLoginPromptReadsPageAndCodeFromRealOutput (0.00s)
+=== RUN   TestDeviceCodeLoginShowsPageAndCodeThenSucceeds
+--- PASS: TestDeviceCodeLoginShowsPageAndCodeThenSucceeds (0.10s)
+=== RUN   TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI
+--- PASS: TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI (0.43s)
+=== RUN   TestSubmitCodeRejectsEmptyOversizedAndWithoutASession
+--- PASS: TestSubmitCodeRejectsEmptyOversizedAndWithoutASession (0.06s)
+=== RUN   TestCancelLoginStopsAWaitingSignIn
+--- PASS: TestCancelLoginStopsAWaitingSignIn (0.19s)
+=== RUN   TestFailedLoginReportsTheCLIsLastLine
+--- PASS: TestFailedLoginReportsTheCLIsLastLine (0.10s)
+=== RUN   TestManagedCopyIsPreferredButCustomPathStillWins
+--- PASS: TestManagedCopyIsPreferredButCustomPathStillWins (0.07s)
+=== RUN   TestProvisionInstallsMissingAndReportsProgress
+--- PASS: TestProvisionInstallsMissingAndReportsProgress (0.09s)
+=== RUN   TestProvisionRespectsInstallAndUpdateSwitches
+--- PASS: TestProvisionRespectsInstallAndUpdateSwitches (0.21s)
+=== RUN   TestFailedDownloadKeepsWorkingCopyAndShowsNoStuckProgress
+--- PASS: TestFailedDownloadKeepsWorkingCopyAndShowsNoStuckProgress (0.37s)
+=== RUN   TestProviderEnvSilencesTheCLIsOwnUpdater
+--- PASS: TestProviderEnvSilencesTheCLIsOwnUpdater (0.00s)
+=== RUN   TestAgentMCPCanInvokeMediaGenNodes
+--- PASS: TestAgentMCPCanInvokeMediaGenNodes (0.40s)
+=== RUN   TestParseCodexCatalogKeepsListedModelsInPriorityOrder
+--- PASS: TestParseCodexCatalogKeepsListedModelsInPriorityOrder (0.00s)
+=== RUN   TestParseClaudeEffortsFromHelp
+--- PASS: TestParseClaudeEffortsFromHelp (0.00s)
+=== RUN   TestParseACPSessionModels
+--- PASS: TestParseACPSessionModels (0.00s)
+=== RUN   TestModelArgs
+--- PASS: TestModelArgs (0.00s)
+=== RUN   TestAgyModelSelectionAppliedAndValidated
+--- PASS: TestAgyModelSelectionAppliedAndValidated (0.30s)
+=== RUN   TestCodexSelectionValidatedAgainstCatalog
+--- PASS: TestCodexSelectionValidatedAgainstCatalog (0.00s)
+=== RUN   TestParseCodexCatalogDefaultsToXHighWhenSupported
+--- PASS: TestParseCodexCatalogDefaultsToXHighWhenSupported (0.00s)
+=== RUN   TestCodexTurnSelectionDefaultsToXHigh
+--- PASS: TestCodexTurnSelectionDefaultsToXHigh (0.00s)
+=== RUN   TestStudioPhase2MCPToolsAndVisualQCCustomizations
+--- PASS: TestStudioPhase2MCPToolsAndVisualQCCustomizations (0.51s)
+=== RUN   TestPhase2NodesAndUntrustedGuardThroughRealWorkflowAndAgentMCP
+--- PASS: TestPhase2NodesAndUntrustedGuardThroughRealWorkflowAndAgentMCP (1.35s)
+=== RUN   TestRestoredConnectionLoadsItsModelsWithoutAProbe
+=== RUN   TestRestoredConnectionLoadsItsModelsWithoutAProbe/codex
+=== RUN   TestRestoredConnectionLoadsItsModelsWithoutAProbe/claude
+=== RUN   TestRestoredConnectionLoadsItsModelsWithoutAProbe/antigravity
+--- PASS: TestRestoredConnectionLoadsItsModelsWithoutAProbe (0.81s)
+    --- PASS: TestRestoredConnectionLoadsItsModelsWithoutAProbe/codex (0.28s)
+    --- PASS: TestRestoredConnectionLoadsItsModelsWithoutAProbe/claude (0.28s)
+    --- PASS: TestRestoredConnectionLoadsItsModelsWithoutAProbe/antigravity (0.24s)
+=== RUN   TestRestoredConnectionPushesModelsToTheUI
+=== RUN   TestRestoredConnectionPushesModelsToTheUI/codex
+=== RUN   TestRestoredConnectionPushesModelsToTheUI/claude
+=== RUN   TestRestoredConnectionPushesModelsToTheUI/antigravity
+--- PASS: TestRestoredConnectionPushesModelsToTheUI (0.90s)
+    --- PASS: TestRestoredConnectionPushesModelsToTheUI/codex (0.28s)
+    --- PASS: TestRestoredConnectionPushesModelsToTheUI/claude (0.33s)
+    --- PASS: TestRestoredConnectionPushesModelsToTheUI/antigravity (0.29s)
+=== RUN   TestListAfterRestoreShowsModels
+=== RUN   TestListAfterRestoreShowsModels/codex
+=== RUN   TestListAfterRestoreShowsModels/claude
+=== RUN   TestListAfterRestoreShowsModels/antigravity
+--- PASS: TestListAfterRestoreShowsModels (1.35s)
+    --- PASS: TestListAfterRestoreShowsModels/codex (0.56s)
+    --- PASS: TestListAfterRestoreShowsModels/claude (0.51s)
+    --- PASS: TestListAfterRestoreShowsModels/antigravity (0.29s)
+=== RUN   TestConnectRemembersTheProviderTheUserConnected
+=== RUN   TestConnectRemembersTheProviderTheUserConnected/codex
+=== RUN   TestConnectRemembersTheProviderTheUserConnected/claude
+=== RUN   TestConnectRemembersTheProviderTheUserConnected/antigravity
+--- PASS: TestConnectRemembersTheProviderTheUserConnected (0.82s)
+    --- PASS: TestConnectRemembersTheProviderTheUserConnected/codex (0.26s)
+    --- PASS: TestConnectRemembersTheProviderTheUserConnected/claude (0.24s)
+    --- PASS: TestConnectRemembersTheProviderTheUserConnected/antigravity (0.32s)
+=== RUN   TestRestoreForgetsUnknownProvider
+--- PASS: TestRestoreForgetsUnknownProvider (0.06s)
+=== RUN   TestRestoreForgetsProviderThatCannotConnect
+--- PASS: TestRestoreForgetsProviderThatCannotConnect (0.21s)
+=== RUN   TestRestoreKeepsProviderWhenAppIsClosing
+--- PASS: TestRestoreKeepsProviderWhenAppIsClosing (0.22s)
+=== RUN   TestDisconnectByUserForgets
+--- PASS: TestDisconnectByUserForgets (0.06s)
+=== RUN   TestRestoreWithNothingRememberedIsNoop
+--- PASS: TestRestoreWithNothingRememberedIsNoop (0.07s)
+=== RUN   TestWorkflowRunNodeScrubsSecretParams
+--- PASS: TestWorkflowRunNodeScrubsSecretParams (0.21s)
+=== RUN   TestWorkflowRunGraphScrubsSecretParams
+--- PASS: TestWorkflowRunGraphScrubsSecretParams (0.22s)
+=== RUN   TestRedactSecrets
+--- PASS: TestRedactSecrets (0.00s)
+=== RUN   TestMCPServerAuthAndTools
+--- PASS: TestMCPServerAuthAndTools (0.36s)
+=== RUN   TestResolveApproval
+=== RUN   TestResolveApproval/reject_returns_nil_and_consumes_without_executing
+=== RUN   TestResolveApproval/missing_and_consumed_return_CodeNotFound
+=== RUN   TestResolveApproval/preserves_existing_apperr.Error
+=== RUN   TestResolveApproval/wraps_raw_error_as_CodeUnavailable_without_leaking_details
+--- PASS: TestResolveApproval (0.06s)
+    --- PASS: TestResolveApproval/reject_returns_nil_and_consumes_without_executing (0.00s)
+    --- PASS: TestResolveApproval/missing_and_consumed_return_CodeNotFound (0.00s)
+    --- PASS: TestResolveApproval/preserves_existing_apperr.Error (0.00s)
+    --- PASS: TestResolveApproval/wraps_raw_error_as_CodeUnavailable_without_leaking_details (0.00s)
+=== RUN   TestACPClientProtocolOverPipes
+--- PASS: TestACPClientProtocolOverPipes (0.00s)
+=== RUN   TestServiceConnectChatAndIsolatedCLIs
+--- PASS: TestServiceConnectChatAndIsolatedCLIs (0.30s)
+=== RUN   TestCodexArgsAndJSONLStream
+--- PASS: TestCodexArgsAndJSONLStream (0.00s)
+=== RUN   TestClaudeArgsMCPConfigAndStreamJSON
+--- PASS: TestClaudeArgsMCPConfigAndStreamJSON (0.01s)
+=== RUN   TestStudioMCPTools_CRUDAndApprovalGate
+--- PASS: TestStudioMCPTools_CRUDAndApprovalGate (2.13s)
+=== RUN   TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests
+--- PASS: TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests (1.78s)
+=== RUN   TestStudioMCPCompactProjectionsAndMergeScenes
+--- PASS: TestStudioMCPCompactProjectionsAndMergeScenes (2.32s)
+=== RUN   TestTier123MCPTools_WorkflowPlanBatchRefactorInspectAndTemplates
+--- PASS: TestTier123MCPTools_WorkflowPlanBatchRefactorInspectAndTemplates (1.58s)
+=== RUN   TestTier123MCPCompactBatchInspectWindowAndSchema
+--- PASS: TestTier123MCPCompactBatchInspectWindowAndSchema (1.32s)
+=== RUN   TestModelCatalogRefreshDoesNotBlock
+--- PASS: TestModelCatalogRefreshDoesNotBlock (2.08s)
+=== RUN   TestVersionProbeDefaultToleratesSlowShims
+--- PASS: TestVersionProbeDefaultToleratesSlowShims (0.00s)
+=== RUN   TestCodexArgsRaiseMCPToolTimeout
+--- PASS: TestCodexArgsRaiseMCPToolTimeout (0.00s)
+=== RUN   TestClaudeEnvRaisesMCPToolTimeout
+--- PASS: TestClaudeEnvRaisesMCPToolTimeout (0.00s)
+=== RUN   TestDefaultLimitsFillNewTimeouts
+--- PASS: TestDefaultLimitsFillNewTimeouts (0.00s)
+=== RUN   TestMCPToolActivityKeepsTurnAlive
+--- PASS: TestMCPToolActivityKeepsTurnAlive (0.31s)
+=== RUN   TestChatEventsTouchOnlyTheActiveTurn
+--- PASS: TestChatEventsTouchOnlyTheActiveTurn (0.00s)
+=== RUN   TestLimitsFromConfigFillsEveryField
+--- PASS: TestLimitsFromConfigFillsEveryField (0.00s)
+=== RUN   TestProcessExitEndsRunningTurn
+--- PASS: TestProcessExitEndsRunningTurn (0.12s)
+=== RUN   TestOutputAfterDisconnectIsDropped
+--- PASS: TestOutputAfterDisconnectIsDropped (0.08s)
+=== RUN   TestSupersededTurnStoresButDoesNotReport
+--- PASS: TestSupersededTurnStoresButDoesNotReport (0.09s)
+=== RUN   TestDisconnectWaitsForTurnCleanup
+--- PASS: TestDisconnectWaitsForTurnCleanup (0.12s)
+=== RUN   TestUIContextPromptBlock
+--- PASS: TestUIContextPromptBlock (0.00s)
+=== RUN   TestUIContextBoundsFileList
+--- PASS: TestUIContextBoundsFileList (0.00s)
+=== RUN   TestReadWorkspacePage
+--- PASS: TestReadWorkspacePage (0.02s)
+PASS
+ok  	app/internal/service/agent	57.426s
+=== RUN   TestCore_OptionsValidation
+--- PASS: TestCore_OptionsValidation (0.00s)
+=== RUN   TestCore_PreferencesAndWatermarkWiring
+--- PASS: TestCore_PreferencesAndWatermarkWiring (1.00s)
+=== RUN   TestCore_StagingGCAndBinariesWiring
+--- PASS: TestCore_StagingGCAndBinariesWiring (1.02s)
+=== RUN   TestCore_DynamicTreeResolution_DefaultAndCustom
+--- PASS: TestCore_DynamicTreeResolution_DefaultAndCustom (2.51s)
+=== RUN   TestCore_HotReloadPropagation_OnPreferencesUpdate
+--- PASS: TestCore_HotReloadPropagation_OnPreferencesUpdate (1.09s)
+=== RUN   TestCore_ServerMode_PreferencesLockdown
+--- PASS: TestCore_ServerMode_PreferencesLockdown (0.92s)
+=== RUN   TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected
+--- PASS: TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected (1.97s)
+=== RUN   TestCore_StudioWorkspaceRootHotReloadAndWorkflowGuard
+--- PASS: TestCore_StudioWorkspaceRootHotReloadAndWorkflowGuard (1.81s)
+=== RUN   TestCore_ServerModeBlocksMediaRegisterInputRootPoisoningAndDownload
+--- PASS: TestCore_ServerModeBlocksMediaRegisterInputRootPoisoningAndDownload (0.83s)
+=== RUN   TestCore_TicketSecretIndependentOfAuthTokenAndLoggerWired
+--- PASS: TestCore_TicketSecretIndependentOfAuthTokenAndLoggerWired (1.49s)
+PASS
+ok  	app/internal/core	19.069s

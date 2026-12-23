@@ -19,7 +19,7 @@ import (
 // StudioRepoOption configures a StudioRepository.
 type StudioRepoOption func(*StudioRepository)
 
-// WithStudioConfig configures StudioRepository limits and timeline defaults from cfg.
+// WithStudioConfig configures StudioRepository shot duration limits and defaults from cfg.
 func WithStudioConfig(cfg config.StudioConfig) StudioRepoOption {
 	resolved := config.ResolveStudioConfig(cfg)
 	return func(r *StudioRepository) {
@@ -54,12 +54,12 @@ const projectCols = `id, slug, title, genre, production_mode, aspect_ratio, styl
 	created_at, updated_at`
 
 const episodeCols = `id, project_id, code, title, stage, raw_script_path, script_json_path,
-	assets_json_path, shots_json_path, timeline_json_path, created_at, updated_at`
+	assets_json_path, shots_json_path, created_at, updated_at`
 
 const assetCols = `id, project_id, kind, name, code_tag, description, prompt,
 	primary_asset_id, primary_path, voice_provider, voice_id, voice_style, updated_at`
 
-const shotCols = `id, episode_id, seq, scene_code, title, shot_mode, duration_sec,
+const shotCols = `id, episode_id, seq, scene_code, title, shot_mode, duration_sec, seed,
 	image_prompt, video_prompt, narration_text, dialogue_json, ref_asset_tags_json,
 	keyframe_asset_id, keyframe_path, video_asset_id, video_path, audio_asset_id, audio_path,
 	status, error_text, updated_at`
@@ -82,7 +82,7 @@ func scanEpisode(s rowScanner) (studio.Episode, error) {
 	var e studio.Episode
 	if err := s.Scan(
 		&e.ID, &e.ProjectID, &e.Code, &e.Title, &e.Stage, &e.RawScriptPath, &e.ScriptJSONPath,
-		&e.AssetsJSONPath, &e.ShotsJSONPath, &e.TimelineJSONPath, &e.CreatedAt, &e.UpdatedAt,
+		&e.AssetsJSONPath, &e.ShotsJSONPath, &e.CreatedAt, &e.UpdatedAt,
 	); err != nil {
 		return studio.Episode{}, err
 	}
@@ -102,14 +102,19 @@ func scanAsset(s rowScanner) (studio.AssetEntry, error) {
 
 func scanShot(s rowScanner) (studio.Shot, error) {
 	var sh studio.Shot
+	var seed sql.NullInt64
 	var dlgJSON, tagsJSON string
 	if err := s.Scan(
-		&sh.ID, &sh.EpisodeID, &sh.Seq, &sh.SceneCode, &sh.Title, &sh.ShotMode, &sh.DurationSec,
+		&sh.ID, &sh.EpisodeID, &sh.Seq, &sh.SceneCode, &sh.Title, &sh.ShotMode, &sh.DurationSec, &seed,
 		&sh.ImagePrompt, &sh.VideoPrompt, &sh.NarrationText, &dlgJSON, &tagsJSON,
 		&sh.KeyframeAssetID, &sh.KeyframePath, &sh.VideoAssetID, &sh.VideoPath, &sh.AudioAssetID, &sh.AudioPath,
 		&sh.Status, &sh.ErrorText, &sh.UpdatedAt,
 	); err != nil {
 		return studio.Shot{}, err
+	}
+	if seed.Valid {
+		val := int(seed.Int64)
+		sh.Seed = &val
 	}
 	if strings.TrimSpace(dlgJSON) != "" {
 		if err := json.Unmarshal([]byte(dlgJSON), &sh.Dialogues); err != nil {
@@ -352,9 +357,9 @@ func (r *StudioRepository) CreateEpisode(ctx context.Context, ep studio.Episode)
 	ep.UpdatedAt = now
 	_, err := r.db.sql.ExecContext(ctx, `
 		INSERT INTO studio_episodes (`+episodeCols+`)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
 		ep.ID, ep.ProjectID, ep.Code, ep.Title, string(ep.Stage), ep.RawScriptPath, ep.ScriptJSONPath,
-		ep.AssetsJSONPath, ep.ShotsJSONPath, ep.TimelineJSONPath, ep.CreatedAt, ep.UpdatedAt,
+		ep.AssetsJSONPath, ep.ShotsJSONPath, ep.CreatedAt, ep.UpdatedAt,
 	)
 	if err != nil {
 		return studio.Episode{}, wrapStudioWriteErr(err, "create studio episode", func() error {
@@ -376,10 +381,10 @@ func (r *StudioRepository) UpdateEpisode(ctx context.Context, ep studio.Episode)
 	res, err := r.db.sql.ExecContext(ctx, `
 		UPDATE studio_episodes SET
 			code = ?, title = ?, stage = ?, raw_script_path = ?, script_json_path = ?,
-			assets_json_path = ?, shots_json_path = ?, timeline_json_path = ?, updated_at = ?
+			assets_json_path = ?, shots_json_path = ?, updated_at = ?
 		WHERE id = ?`,
 		ep.Code, ep.Title, string(ep.Stage), ep.RawScriptPath, ep.ScriptJSONPath,
-		ep.AssetsJSONPath, ep.ShotsJSONPath, ep.TimelineJSONPath, ep.UpdatedAt, ep.ID,
+		ep.AssetsJSONPath, ep.ShotsJSONPath, ep.UpdatedAt, ep.ID,
 	)
 	if err != nil {
 		return studio.Episode{}, wrapStudioWriteErr(err, "update studio episode", func() error {
@@ -478,6 +483,15 @@ func (r *StudioRepository) UpsertAsset(ctx context.Context, a studio.AssetEntry)
 
 // ReplaceAssets atomically replaces all assets of a project in one WAL transaction.
 func (r *StudioRepository) ReplaceAssets(ctx context.Context, projectID string, assets []studio.AssetEntry) ([]studio.AssetEntry, error) {
+	return r.writeAssets(ctx, projectID, assets, true)
+}
+
+// MergeAssets updates extracted tags without removing assets from other episodes.
+func (r *StudioRepository) MergeAssets(ctx context.Context, projectID string, assets []studio.AssetEntry) ([]studio.AssetEntry, error) {
+	return r.writeAssets(ctx, projectID, assets, false)
+}
+
+func (r *StudioRepository) writeAssets(ctx context.Context, projectID string, assets []studio.AssetEntry, replace bool) ([]studio.AssetEntry, error) {
 	pid := strings.TrimSpace(projectID)
 	now := time.Now().UnixMilli()
 	normalized := make([]studio.AssetEntry, 0, len(assets))
@@ -494,10 +508,29 @@ func (r *StudioRepository) ReplaceAssets(ctx context.Context, projectID string, 
 	}
 
 	err := r.db.inTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM studio_assets WHERE project_id = ?`, pid); err != nil {
-			return err
+		if replace {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM studio_assets WHERE project_id = ?`, pid); err != nil {
+				return err
+			}
 		}
 		for _, a := range normalized {
+			if !replace && a.ID != "" {
+				res, err := tx.ExecContext(ctx, `UPDATE studio_assets SET
+					kind=?,name=?,code_tag=?,description=?,prompt=?,primary_asset_id=?,primary_path=?,
+					voice_provider=?,voice_id=?,voice_style=?,updated_at=? WHERE project_id=? AND id=?`,
+					string(a.Kind), a.Name, a.CodeTag, a.Description, a.Prompt, a.PrimaryAssetID, a.PrimaryPath,
+					a.VoiceProvider, a.VoiceID, a.VoiceStyle, a.UpdatedAt, pid, a.ID)
+				if err != nil {
+					return err
+				}
+				exists, err := res.RowsAffected()
+				if err != nil {
+					return err
+				}
+				if exists != 0 {
+					continue
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO studio_assets (`+assetCols+`)
 				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -528,6 +561,60 @@ func (r *StudioRepository) DeleteAsset(ctx context.Context, id string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return studio.ErrAssetNotFound(id)
+	}
+	return nil
+}
+
+// DeleteShot deletes a single storyboard shot by ID and renumbers remaining shots sequentially.
+func (r *StudioRepository) DeleteShot(ctx context.Context, id string) error {
+	trimmed := strings.TrimSpace(id)
+	now := time.Now().UnixMilli()
+	err := r.db.inTx(ctx, func(tx *sql.Tx) error {
+		var epID string
+		if qerr := tx.QueryRowContext(ctx, `SELECT episode_id FROM studio_shots WHERE id = ?`, trimmed).Scan(&epID); qerr != nil {
+			if errors.Is(qerr, sql.ErrNoRows) {
+				return studio.ErrShotNotFound(id)
+			}
+			return qerr
+		}
+		res, derr := tx.ExecContext(ctx, `DELETE FROM studio_shots WHERE id = ?`, trimmed)
+		if derr != nil {
+			return derr
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return studio.ErrShotNotFound(id)
+		}
+		rows, rerr := tx.QueryContext(ctx,
+			`SELECT id FROM studio_shots WHERE episode_id = ? ORDER BY seq ASC, id ASC`, epID)
+		if rerr != nil {
+			return rerr
+		}
+		var remaining []string
+		for rows.Next() {
+			var sid string
+			if serr := rows.Scan(&sid); serr != nil {
+				_ = rows.Close()
+				return serr
+			}
+			remaining = append(remaining, sid)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		_ = rows.Close()
+		for idx, sid := range remaining {
+			if _, uerr := tx.ExecContext(ctx,
+				`UPDATE studio_shots SET seq = ?, updated_at = ? WHERE id = ? AND episode_id = ?`,
+				idx+1, now, sid, epID,
+			); uerr != nil {
+				return uerr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return wrapStudioWriteErr(err, "delete studio shot", nil, nil)
 	}
 	return nil
 }
@@ -605,15 +692,19 @@ func (r *StudioRepository) UpsertShot(ctx context.Context, s studio.Shot) (studi
 		if qerr != nil && !errors.Is(qerr, sql.ErrNoRows) {
 			return qerr
 		}
+		var seedVal any
+		if s.Seed != nil {
+			seedVal = *s.Seed
+		}
 		if existing != "" {
 			_, uerr := tx.ExecContext(ctx, `
 				UPDATE studio_shots SET
-					seq = ?, scene_code = ?, title = ?, shot_mode = ?, duration_sec = ?,
+					seq = ?, scene_code = ?, title = ?, shot_mode = ?, duration_sec = ?, seed = ?,
 					image_prompt = ?, video_prompt = ?, narration_text = ?, dialogue_json = ?, ref_asset_tags_json = ?,
 					keyframe_asset_id = ?, keyframe_path = ?, video_asset_id = ?, video_path = ?,
 					audio_asset_id = ?, audio_path = ?, status = ?, error_text = ?, updated_at = ?
 				WHERE id = ?`,
-				s.Seq, s.SceneCode, s.Title, string(s.ShotMode), s.DurationSec,
+				s.Seq, s.SceneCode, s.Title, string(s.ShotMode), s.DurationSec, seedVal,
 				s.ImagePrompt, s.VideoPrompt, s.NarrationText, dlgJSON, tagsJSON,
 				s.KeyframeAssetID, s.KeyframePath, s.VideoAssetID, s.VideoPath,
 				s.AudioAssetID, s.AudioPath, string(s.Status), s.ErrorText, s.UpdatedAt, s.ID,
@@ -629,8 +720,8 @@ func (r *StudioRepository) UpsertShot(ctx context.Context, s studio.Shot) (studi
 		}
 		_, ierr := tx.ExecContext(ctx, `
 			INSERT INTO studio_shots (`+shotCols+`)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			s.ID, s.EpisodeID, s.Seq, s.SceneCode, s.Title, string(s.ShotMode), s.DurationSec,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			s.ID, s.EpisodeID, s.Seq, s.SceneCode, s.Title, string(s.ShotMode), s.DurationSec, seedVal,
 			s.ImagePrompt, s.VideoPrompt, s.NarrationText, dlgJSON, tagsJSON,
 			s.KeyframeAssetID, s.KeyframePath, s.VideoAssetID, s.VideoPath,
 			s.AudioAssetID, s.AudioPath, string(s.Status), s.ErrorText, s.UpdatedAt,
@@ -676,10 +767,14 @@ func (r *StudioRepository) ReplaceShots(ctx context.Context, episodeID string, s
 			if merr != nil {
 				return merr
 			}
+			var seedVal any
+			if sh.Seed != nil {
+				seedVal = *sh.Seed
+			}
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO studio_shots (`+shotCols+`)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-				sh.ID, sh.EpisodeID, sh.Seq, sh.SceneCode, sh.Title, string(sh.ShotMode), sh.DurationSec,
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				sh.ID, sh.EpisodeID, sh.Seq, sh.SceneCode, sh.Title, string(sh.ShotMode), sh.DurationSec, seedVal,
 				sh.ImagePrompt, sh.VideoPrompt, sh.NarrationText, dlgJSON, tagsJSON,
 				sh.KeyframeAssetID, sh.KeyframePath, sh.VideoAssetID, sh.VideoPath,
 				sh.AudioAssetID, sh.AudioPath, string(sh.Status), sh.ErrorText, sh.UpdatedAt,

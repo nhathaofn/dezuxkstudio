@@ -184,12 +184,6 @@ export const ImageGenView: React.FC = () => {
               ))
             )}
           </select>
-          <AspectRatioPresets
-            options={aspectOptions}
-            active={activeAspect}
-            disabled={loading}
-            onSelect={setAspectRatio}
-          />
         </div>
 
         <div className="form-group">
@@ -215,6 +209,13 @@ export const ImageGenView: React.FC = () => {
           </select>
         </div>
       </div>
+
+      <AspectRatioPresets
+        options={aspectOptions}
+        active={activeAspect}
+        disabled={loading}
+        onSelect={setAspectRatio}
+      />
 
       <div className="form-group">
         <label className="field-label" htmlFor="mediagen-image-seed">

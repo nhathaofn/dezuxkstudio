@@ -1,0 +1,35 @@
+=== RUN   TestRealDubMapping
+=== RUN   TestRealDubMapping/false/0.6/freeze_last_frame
+=== RUN   TestRealDubMapping/false/0.6/trim
+=== RUN   TestRealDubMapping/false/0.6/speed_up
+=== RUN   TestRealDubMapping/false/1.4/freeze_last_frame
+    real_mux_test.go:38: exit status 0xffffffea [out#0/mp4 @ 0000017dd9e5f840] Output with label '1:a' does not exist in any defined filter graph, or was already used elsewhere.
+        Error opening output file C:\Users\PC\AppData\Local\Temp\TestRealDubMappingfalse1.4freeze_last_frame45255230\001\out.mp4.
+        Error opening output files: Invalid argument
+=== RUN   TestRealDubMapping/false/1.4/trim
+=== RUN   TestRealDubMapping/false/1.4/speed_up
+=== RUN   TestRealDubMapping/true/0.6/freeze_last_frame
+=== RUN   TestRealDubMapping/true/0.6/trim
+=== RUN   TestRealDubMapping/true/0.6/speed_up
+=== RUN   TestRealDubMapping/true/1.4/freeze_last_frame
+    real_mux_test.go:38: exit status 0xffffffea [out#0/mp4 @ 000001bb782cd100] Output with label '1:a' does not exist in any defined filter graph, or was already used elsewhere.
+        Error opening output file C:\Users\PC\AppData\Local\Temp\TestRealDubMappingtrue1.4freeze_last_frame4128497887\001\out.mp4.
+        Error opening output files: Invalid argument
+=== RUN   TestRealDubMapping/true/1.4/trim
+=== RUN   TestRealDubMapping/true/1.4/speed_up
+--- FAIL: TestRealDubMapping (2.24s)
+    --- PASS: TestRealDubMapping/false/0.6/freeze_last_frame (0.13s)
+    --- PASS: TestRealDubMapping/false/0.6/trim (0.13s)
+    --- PASS: TestRealDubMapping/false/0.6/speed_up (0.15s)
+    --- FAIL: TestRealDubMapping/false/1.4/freeze_last_frame (0.17s)
+    --- PASS: TestRealDubMapping/false/1.4/trim (0.15s)
+    --- PASS: TestRealDubMapping/false/1.4/speed_up (0.18s)
+    --- PASS: TestRealDubMapping/true/0.6/freeze_last_frame (0.18s)
+    --- PASS: TestRealDubMapping/true/0.6/trim (0.17s)
+    --- PASS: TestRealDubMapping/true/0.6/speed_up (0.14s)
+    --- FAIL: TestRealDubMapping/true/1.4/freeze_last_frame (0.06s)
+    --- PASS: TestRealDubMapping/true/1.4/trim (0.16s)
+    --- PASS: TestRealDubMapping/true/1.4/speed_up (0.21s)
+FAIL
+FAIL	app/internal/tools/studio	3.185s
+FAIL

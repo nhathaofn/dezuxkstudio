@@ -56,6 +56,7 @@ type Config struct {
 	MediaGen    MediaGenConfig
 	Media       MediaConfig
 	Studio      StudioConfig
+	Editor      EditorConfig
 	Watermark   WatermarkConfig
 	Network     NetworkConfig
 	Desktop     DesktopConfig
@@ -176,7 +177,7 @@ type MediaGenConfig struct {
 	OAuthFallbackTTL         time.Duration // fallback token cache lifetime when OAuth response omits expires_in
 }
 
-// StudioConfig tunes film studio FFmpeg/FFprobe processing, batch concurrency, queue workers, and timeline exports.
+// StudioConfig tunes film studio FFmpeg/FFprobe processing, batch concurrency, and queue workers.
 type StudioConfig struct {
 	DefaultFPS                   int           // default output frame rate (e.g. 24)
 	DefaultResolution            string        // default output WxH resolution (e.g. "1920x1080")
@@ -220,21 +221,8 @@ type StudioConfig struct {
 	QueueMaxAttempts             int           // max submission retry attempts before marking job failed
 	QueueMaxPollErrors           int           // max consecutive transient poll errors before failing a remote job
 	QueueMaxPollAge              time.Duration // max age of a submitted remote job before poll timeout failure
-	ExportMaxZipBytes            int64         // safety cap on packed NLE draft zip archives in bytes
-	ExportLoudnormLUFS           float64       // integrated loudness target in LUFS for timeline renders (e.g. -14.0)
-	ExportSubtitleFontSize       int           // default subtitle font size for timeline .ass burn-in
-	ExportSubtitleFontFamily     string        // default subtitle font family for timeline .ass burn-in
-	TimelineDefaultTransitionMs  int           // default transition overlap duration in ms for auto-assemble
-	TimelineDefaultBGMVolume     float64       // default background music track gain (0..2.0)
 	TimelineAudioDuckThreshold   float64       // sidechaincompress threshold for voice-over BGM ducking
 	TimelineAudioDuckOrigVol     float64       // fallback attenuation factor for original audio behind TTS dub
-	TimelineThumbIntervalSec     float64       // default thumbnail sampling interval in seconds for timeline strips
-	TimelineThumbHeight          int           // pixel height of extracted timeline thumbnail sprite strips
-	TimelineMaxStripThumbs       int           // maximum thumbnail frames extracted per clip sprite strip
-	TimelinePeakBins             int           // default waveform peak bins count per media clip
-	TimelineWaveSampleRate       int           // PCM sample rate in Hz when computing timeline waveform peaks
-	TimelineWaveBlockSamples     int           // samples per RMS window block during peak extraction
-	TimelineRevisionLimit        int           // default number of timeline revisions returned by timeline queries
 	LongScriptChunkChars         int           // character threshold above which scripts should be chunked via Agent authoring
 	MaxBatchShotsUpsert          int           // safety cap per studio:shots_batch_upsert call
 	ContactSheetFramesPerSheet   int           // max frames rendered per JPEG contact sheet
@@ -246,10 +234,38 @@ type StudioConfig struct {
 	SignalFreezeMinSec           float64       // minimum freeze duration in seconds for FFmpeg freezedetect
 	SignalFreezeNoiseDB          string        // noise tolerance for FFmpeg freezedetect (e.g. "-60dB")
 	SignalSceneCutThresh         float64       // scene cut detection score threshold (0..1) for FFmpeg select filter
-	TimelineOverrunPolicy        string        // narration overrun policy: warn | freeze_last_frame | speed_fit
-	TimelineMaxSpeedFitRatio     float64       // max allowed speed multiplier (>= 1.0) when overrun_policy == speed_fit
 	QueueWaitMaxDuration         time.Duration // max wait duration for studio:queue_wait
 	QueueWaitPollInterval        time.Duration // poll/heartbeat fallback interval for studio:queue_wait
+	AuthorShotsChunkBeats        int           // default beats per chunk when authoring shots via LLM
+	ExtractAssetsChunkScenes     int           // default scenes per chunk when extracting assets via LLM
+	WorkflowPlanJobScanLimit     int           // max queue jobs scanned when building a studio workflow plan
+	MCPCompactShotThreshold      int           // shot count threshold above which studio_episode_get uses compact paged output
+	MCPDefaultShotPageSize       int           // default shot page size returned by paged studio_episode_get calls
+	MCPCompactTextPreviewChars   int           // max preview characters per text field in compact MCP responses
+	MCPInspectMaxShotsPerCall    int           // max shots inspected per studio_inspect_shots call
+	MCPInspectMaxFramesPerCall   int           // max total frames sampled across shots per studio_inspect_shots call
+	DramaTurnPauseMs             int           // pause in milliseconds inserted between drama dialogue TTS turns (0..3000)
+}
+
+// EditorConfig tunes the standalone Video Editor cache worker pool, timeouts, limits, and undo depth.
+type EditorConfig struct {
+	CacheWorkers           int           // background media cache worker goroutines
+	CacheQueueCapacity     int           // bounded queue capacity for pending media cache jobs
+	CacheTicketTTL         time.Duration // lifetime of signed /api/editor/cache preview URLs
+	MaxUndoHistory         int           // max undo/redo entries retained per editor project
+	FFprobeTimeout         time.Duration // max duration for FFprobe inspection during media import
+	ExtractFrameTimeout    time.Duration // max duration for preview frame or contact sheet extraction
+	WaveformTimeout        time.Duration // max duration for FFmpeg waveform peak extraction
+	FilmstripTimeout       time.Duration // max duration for FFmpeg filmstrip sprite sheet rendering
+	ProxyTimeout           time.Duration // max duration for FFmpeg 720p proxy/remux generation
+	WaveformSampleRateHz   int           // mono PCM sample rate in Hz used for waveform peak extraction
+	WaveformMaxBuckets     int           // max normalized amplitude peak buckets stored per waveform cache
+	FilmstripTileWidth     int           // pixel width of each tile inside a filmstrip sprite sheet
+	FilmstripTileHeight    int           // pixel height of each tile inside a filmstrip sprite sheet
+	FilmstripMaxCols       int           // maximum column count in a generated filmstrip sprite sheet
+	FilmstripMaxRows       int           // maximum row count in a generated filmstrip sprite sheet
+	MaxLUTFileBytes        int64         // max allowed .cube 3D LUT file size in bytes
+	MaxBeatMarkersPerApply int           // max beat markers created in a single beat-detection apply
 }
 
 // MediaConfig tunes the media assets library, signed ticket streaming, and staging GC.

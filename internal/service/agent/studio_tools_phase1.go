@@ -15,7 +15,8 @@ import (
 type studioProjectListToolInput struct{}
 
 type studioProjectGetToolInput struct {
-	ID string `json:"id" jsonschema:"Studio project ID or slug"`
+	ID      string `json:"id" jsonschema:"Studio project ID or slug"`
+	Compact *bool  `json:"compact,omitempty" jsonschema:"Optional compact projection override for active_episode (defaults to auto-compact on large episodes)"`
 }
 
 type studioProjectDeleteToolInput struct {
@@ -45,13 +46,19 @@ type studioEpisodeCreateToolInput struct {
 }
 
 type studioEpisodeGetToolInput struct {
-	EpisodeID string `json:"episode_id" jsonschema:"Studio episode ID"`
+	EpisodeID               string `json:"episode_id" jsonschema:"Studio episode ID"`
+	Compact                 *bool  `json:"compact,omitempty" jsonschema:"Optional compact summary/paged projection override (true forces compact, false forces full payload; omit for automatic compaction on large episodes)"`
+	ShotOffset              int    `json:"shot_offset,omitempty" jsonschema:"0-based starting shot index for paged compact view"`
+	ShotLimit               int    `json:"shot_limit,omitempty" jsonschema:"Max shots per page in compact view (defaults to StudioConfig mcp_default_shot_page_size; > 0 enables paged compact mode)"`
+	IncludeRawScript        bool   `json:"include_raw_script,omitempty" jsonschema:"Include full raw_script instead of preview truncation when compact mode is active"`
+	IncludeNormalizedScript bool   `json:"include_normalized_script,omitempty" jsonschema:"Include full normalized_script instead of normalized_script_summary when compact mode is active"`
 }
 
 type studioSaveScriptToolInput struct {
 	EpisodeID        string                            `json:"episode_id" jsonschema:"Studio episode ID"`
 	RawScript        *string                           `json:"raw_script,omitempty" jsonschema:"Full screenplay or narration text (replaces raw_screenplay.txt when provided)"`
 	NormalizedScript *contracts.StudioNormalizedScript `json:"normalized_script,omitempty" jsonschema:"Optional edited structured NormalizedScript JSON object"`
+	MergeScenes      bool                              `json:"merge_scenes,omitempty" jsonschema:"If true, merge normalized_script scenes/characters incrementally onto existing normalized_script.json instead of overwriting"`
 	Stage            *string                           `json:"stage,omitempty" jsonschema:"Optional episode stage: script|assets|storyboard|video|export"`
 }
 
@@ -72,7 +79,7 @@ type studioAssetUpsertToolInput struct {
 }
 
 type studioShotUpsertToolInput struct {
-	ID              string                         `json:"id,omitempty" jsonschema:"Existing shot ID to update; omit to append a new shot"`
+	ID              string                         `json:"id,omitempty" jsonschema:"Existing shot ID to update or delete; omit to append a new shot"`
 	EpisodeID       string                         `json:"episode_id" jsonschema:"Studio episode ID"`
 	Seq             *int                           `json:"seq,omitempty" jsonschema:"1-based shot sequence number"`
 	SceneCode       string                         `json:"scene_code,omitempty" jsonschema:"Scene identifier e.g. S01"`
@@ -92,6 +99,7 @@ type studioShotUpsertToolInput struct {
 	AudioPath       *string                        `json:"audio_path,omitempty"`
 	Status          *string                        `json:"status,omitempty" jsonschema:"pending|keyframe_ready|video_ready|tts_ready|qc_passed|failed"`
 	ErrorText       *string                        `json:"error_text,omitempty" jsonschema:"Optional shot error detail when status=failed"`
+	Delete          bool                           `json:"delete,omitempty" jsonschema:"Set true to delete shot by id"`
 }
 
 type studioSyncWorkspaceToolInput struct {
@@ -135,7 +143,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectProjectForMCP(res, in.Compact))
 		})
 
 	addMCPTool(server, "studio_project_create",
@@ -163,7 +171,11 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 					"Create auto-approved studio project",
 					fmt.Sprintf("Create studio project %q with AutoApproveBatches=true", strings.TrimSpace(in.Title)),
 					func(execCtx context.Context) (any, error) {
-						return s.studio.CreateProject(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+						res, err := s.studio.CreateProject(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+						if err != nil {
+							return nil, err
+						}
+						return s.projectProjectForMCP(res, nil), nil
 					})
 			}
 			res, err := s.studio.CreateProject(engine.WithFileGuard(ctx, s.CheckTrustedFile), p)
@@ -218,7 +230,13 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectEpisodeForMCP(res, episodeMCPViewOpts{
+				Compact:                 in.Compact,
+				ShotOffset:              in.ShotOffset,
+				ShotLimit:               in.ShotLimit,
+				IncludeRawScript:        in.IncludeRawScript,
+				IncludeNormalizedScript: in.IncludeNormalizedScript,
+			}))
 		})
 
 	addMCPTool(server, "studio_save_script",
@@ -236,12 +254,13 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				EpisodeID:        in.EpisodeID,
 				RawScript:        in.RawScript,
 				NormalizedScript: in.NormalizedScript,
+				MergeScenes:      in.MergeScenes,
 				Stage:            stagePtr,
 			})
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectEpisodeForMCP(res, episodeMCPViewOpts{}))
 		})
 
 	addMCPTool(server, "studio_episode_create",
@@ -308,10 +327,40 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 		})
 
 	addMCPTool(server, "studio_shot_upsert",
-		"Create or update a storyboard shot (prompts, @Tag refs, duration, dialogue, narration, or media paths) and sync shots.json.",
+		"Create, update, or delete a storyboard shot (prompts, @Tag refs, duration, dialogue, narration, or media paths) and sync shots.json. Deleting a shot requires user approval.",
 		func(ctx context.Context, in studioShotUpsertToolInput) (*mcp.CallToolResult, any, error) {
 			if s.studio == nil {
 				return mcpError("studio service is unavailable")
+			}
+			p := contracts.StudioShotUpsertPayload{
+				ID:            strings.TrimSpace(in.ID),
+				EpisodeID:     strings.TrimSpace(in.EpisodeID),
+				Seq:           in.Seq,
+				SceneCode:     in.SceneCode,
+				Title:         in.Title,
+				ShotMode:      domainstudio.ShotMode(strings.TrimSpace(in.ShotMode)),
+				DurationSec:   in.DurationSec,
+				ImagePrompt:   in.ImagePrompt,
+				VideoPrompt:   in.VideoPrompt,
+				NarrationText: in.NarrationText,
+				Dialogues:     in.Dialogues,
+				RefAssetTags:  in.RefAssetTags,
+				ErrorText:     in.ErrorText,
+				Delete:        in.Delete,
+			}
+			if p.Delete {
+				if err := p.Validate(); err != nil {
+					return mcpError(err.Error())
+				}
+				return s.needsApproval(ctx, "studio_shot_upsert", "", p, "Delete studio shot",
+					fmt.Sprintf("Delete storyboard shot %s from episode %s", p.ID, p.EpisodeID),
+					func(execCtx context.Context) (any, error) {
+						res, err := s.studio.UpsertShot(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+						if err != nil {
+							return nil, err
+						}
+						return s.projectShotUpsertForMCP(res), nil
+					})
 			}
 			validateOptPath := func(ptr *string) (*string, error) {
 				if ptr == nil || strings.TrimSpace(*ptr) == "" {
@@ -343,32 +392,18 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				st := domainstudio.ShotStatus(strings.TrimSpace(*in.Status))
 				statusPtr = &st
 			}
-			res, err := s.studio.UpsertShot(engine.WithFileGuard(ctx, s.CheckTrustedFile), contracts.StudioShotUpsertPayload{
-				ID:              in.ID,
-				EpisodeID:       in.EpisodeID,
-				Seq:             in.Seq,
-				SceneCode:       in.SceneCode,
-				Title:           in.Title,
-				ShotMode:        domainstudio.ShotMode(strings.TrimSpace(in.ShotMode)),
-				DurationSec:     in.DurationSec,
-				ImagePrompt:     in.ImagePrompt,
-				VideoPrompt:     in.VideoPrompt,
-				NarrationText:   in.NarrationText,
-				Dialogues:       in.Dialogues,
-				RefAssetTags:    in.RefAssetTags,
-				KeyframeAssetID: in.KeyframeAssetID,
-				KeyframePath:    keyframePath,
-				VideoAssetID:    in.VideoAssetID,
-				VideoPath:       videoPath,
-				AudioAssetID:    in.AudioAssetID,
-				AudioPath:       audioPath,
-				Status:          statusPtr,
-				ErrorText:       in.ErrorText,
-			})
+			p.KeyframeAssetID = in.KeyframeAssetID
+			p.KeyframePath = keyframePath
+			p.VideoAssetID = in.VideoAssetID
+			p.VideoPath = videoPath
+			p.AudioAssetID = in.AudioAssetID
+			p.AudioPath = audioPath
+			p.Status = statusPtr
+			res, err := s.studio.UpsertShot(engine.WithFileGuard(ctx, s.CheckTrustedFile), p)
 			if err != nil {
 				return mcpError(err.Error())
 			}
-			return mcpJSON(res)
+			return mcpJSON(s.projectShotUpsertForMCP(res))
 		})
 
 	addMCPTool(server, "studio_sync_workspace",
@@ -429,7 +464,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				if rerr != nil {
 					return mcpError(rerr.Error())
 				}
-				return mcpJSON(res)
+				return mcpJSON(s.projectRunStageForMCP(res))
 			}
 
 			prep := s.studioStageTargets(epDetail, p)
@@ -439,7 +474,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				if rerr != nil {
 					return mcpError(rerr.Error())
 				}
-				return mcpJSON(res)
+				return mcpJSON(s.projectRunStageForMCP(res))
 			}
 
 			title := fmt.Sprintf("Run studio stage %s", p.Stage)
@@ -451,7 +486,11 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			}
 			return s.needsApproval(ctx, "studio_episode_run_stage", "", p, title, summary, func(execCtx context.Context) (any, error) {
 				p.Approved = true
-				return s.studio.RunStage(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+				res, rerr := s.studio.RunStage(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
+				if rerr != nil {
+					return nil, rerr
+				}
+				return s.projectRunStageForMCP(res), nil
 			})
 		})
 }

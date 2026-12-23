@@ -1,0 +1,15 @@
+=== RUN   TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds
+    queue_test.go:968: job video_watermark_remove (2f71ee37-e3f9-443a-8938-abe6fac4d8ba) status = failed err="ERR_VALIDATION: Parameter \"mode\" value \"auto\" is not a supported option." gerr=<nil>
+--- FAIL: TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds (1.61s)
+FAIL
+FAIL	app/internal/service/studio	3.708s
+FAIL
+[Parsed_delogo_0 @ 0000027748a744c0] Logo area is outside of the frame.
+[Parsed_delogo_0 @ 0000027748a744c0] Failed to configure input pad on Parsed_delogo_0
+[vf#0:0 @ 0000027748a59740] Error reinitializing filters!
+[vf#0:0 @ 0000027748a59740] Task finished with error: Invalid argument
+[vf#0:0 @ 0000027748a59740] Terminating thread with error: Invalid argument
+[vost#0:0/wrapped_avframe @ 0000027748a59100] [enc:wrapped_avframe @ 0000027748995880] Could not open encoder before EOF
+[vost#0:0/wrapped_avframe @ 0000027748a59100] Task finished with error: Invalid argument
+[vost#0:0/wrapped_avframe @ 0000027748a59100] Terminating thread with error: Invalid argument
+[out#0/null @ 00000277489b1140] Nothing was written into output file, because at least one of its streams received no packets.

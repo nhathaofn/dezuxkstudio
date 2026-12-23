@@ -1,0 +1,4 @@
+ok  	app/internal/runner	4.049s
+ok  	app/internal/service/binaries	2.645s
+ok  	app/pkg/watermark	2.130s
+ok  	app/internal/tools/watermark	2.939s [no tests to run]

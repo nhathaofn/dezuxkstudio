@@ -1,0 +1,817 @@
+﻿File,Lines,Bytes,Functions/components (static scan),Tests,I/O or concurrency markers
+.agents/rules/architecture.md,137,15762,,0,
+.agents/skills/dezuxk-workflow/SKILL.md,61,3450,,0,
+.gitattributes,6,140,,0,
+.github/workflows/ci.yml,106,3243,,0,
+.github/workflows/release.yml,139,5495,,0,
+.gitignore,67,913,,0,
+PROJECT.md,171,16228,,0,{'WriteFile': 1}
+README.md,147,9484,,0,
+TEST_INFRA.md,134,8862,,0,
+TEST_READY.md,110,9384,,0,
+Taskfile.yml,180,6139,,0,
+build/README.md,35,1591,,0,
+build/appicon.png,,132625,,0,
+build/darwin/Info.dev.plist,68,2331,,0,
+build/darwin/Info.plist,63,2191,,0,
+build/windows/icon.ico,,21017,,0,
+build/windows/info.json,15,356,,0,
+build/windows/installer/project.nsi,128,5311,,0,
+build/windows/installer/wails_tools.nsh,294,10379,,0,
+build/windows/wails.exe.manifest,16,1146,,0,
+cmd/buildmeta/main.go,118,2914,"main, run, syncVersion, readJSON, update",0,{'ReadFile': 1}
+cmd/contractgen/generate.go,301,8768,"Generate, writeEvents, tsType, declare, fieldsOf, jsonTag, constKey, quoteAll",0,
+cmd/contractgen/generate_test.go,36,1023,"TestGeneratedFileIsUpToDate, TestByteSliceVsByteArrayTSTypes",2,{'ReadFile': 1}
+cmd/contractgen/main.go,50,1381,main,0,"{'ReadFile': 1, 'WriteFile': 1}"
+cmd/server/main.go,147,3810,"main, run, reportCrash",0,
+docs/agent-cli.md,50,2980,,0,
+docs/agent-feature-integration.md,130,10524,,0,
+docs/architecture.md,296,16599,,0,
+docs/feature-prompt-template.md,88,4632,,0,
+docs/provider-integration.md,109,7701,,0,
+frontend/.prettierignore,3,40,,0,
+frontend/.prettierrc,7,107,,0,
+frontend/eslint.config.js,21,675,,0,
+frontend/index.html,14,438,,0,
+frontend/package-lock.json,3670,126817,,0,
+frontend/package.json,42,1251,,0,
+frontend/public/style-thumbnails/anim_3d_cg.png,,310232,,0,
+frontend/public/style-thumbnails/anim_90s_retro.png,,253592,,0,
+frontend/public/style-thumbnails/anim_arcane.png,,381193,,0,
+frontend/public/style-thumbnails/anim_bloodborne.png,,266723,,0,
+frontend/public/style-thumbnails/anim_clay.png,,282044,,0,
+frontend/public/style-thumbnails/anim_cn_3d.png,,298151,,0,
+frontend/public/style-thumbnails/anim_cyberpunk.png,,392750,,0,
+frontend/public/style-thumbnails/anim_demon_slayer.png,,327307,,0,
+frontend/public/style-thumbnails/anim_felt.png,,373047,,0,
+frontend/public/style-thumbnails/anim_ghibli.png,,335885,,0,
+frontend/public/style-thumbnails/anim_ink_papercut.png,,344663,,0,
+frontend/public/style-thumbnails/anim_ink_wushan.png,,406397,,0,
+frontend/public/style-thumbnails/anim_itojunji.png,,253099,,0,
+frontend/public/style-thumbnails/anim_jp_horror.png,,221091,,0,
+frontend/public/style-thumbnails/anim_kr_webtoon.png,,206875,,0,
+frontend/public/style-thumbnails/anim_kyoto.png,,371676,,0,
+frontend/public/style-thumbnails/anim_us_3d.png,,371452,,0,
+frontend/public/style-thumbnails/anim_zzz.png,,487643,,0,
+frontend/public/style-thumbnails/live_ancient_xianxia.png,,295159,,0,
+frontend/public/style-thumbnails/live_anderson.png,,187106,,0,
+frontend/public/style-thumbnails/live_bladerunner.png,,346503,,0,
+frontend/public/style-thumbnails/live_breaking_bad.png,,354573,,0,
+frontend/public/style-thumbnails/live_cinema.png,,231325,,0,
+frontend/public/style-thumbnails/live_cinematic_ancient.png,,272998,,0,
+frontend/public/style-thumbnails/live_cyberpunk.png,,395668,,0,
+frontend/public/style-thumbnails/live_got.png,,299097,,0,
+frontend/public/style-thumbnails/live_kdrama.png,,198918,,0,
+frontend/public/style-thumbnails/live_kurosawa.png,,324746,,0,
+frontend/public/style-thumbnails/live_lynch.png,,200024,,0,
+frontend/public/style-thumbnails/live_nolan.png,,239237,,0,
+frontend/public/style-thumbnails/live_premium_drama.png,,194647,,0,
+frontend/public/style-thumbnails/live_shaw.png,,285608,,0,
+frontend/public/style-thumbnails/live_spartan.png,,315206,,0,
+frontend/public/style-thumbnails/live_tarantino.png,,279528,,0,
+frontend/public/style-thumbnails/live_wong.png,,328813,,0,
+frontend/public/style-thumbnails/live_zhang_yimou.png,,318987,,0,
+frontend/scripts/check-styles.mjs,137,4537,"src, cssFiles, stripCssUrls, files, declarations, problems, report, all, nonToken",0,
+frontend/src/app/App.tsx,24,674,App,0,{'useEffect': 2}
+frontend/src/app/AppHeader.tsx,83,3332,AppHeader,0,
+frontend/src/app/FatalScreen.tsx,25,831,FatalScreen,0,
+frontend/src/app/MainLayout.tsx,81,3453,MainLayout,0,{'useEffect': 3}
+frontend/src/app/StatusBanner.tsx,31,1115,StatusBanner,0,
+frontend/src/app/bootstrap.ts,119,5410,bootstrap,0,
+frontend/src/app/navigation.ts,85,1983,"navRoutes, settingsRoute",0,
+frontend/src/app/routes.tsx,22,912,"pages, SettingsPage, AppRoutes",0,
+frontend/src/components/ui/ActionMenu.tsx,70,1941,ActionMenu,0,{'useEffect': 2}
+frontend/src/components/ui/Badge.tsx,13,331,Badge,0,
+frontend/src/components/ui/Button.tsx,27,656,Button,0,
+frontend/src/components/ui/Card.tsx,46,1270,Card,0,
+frontend/src/components/ui/CodeBlock.tsx,114,4073,"isLanguageSupported, CodeBlock",0,{'useMemo': 2}
+frontend/src/components/ui/Dialog.tsx,138,4141,Dialog,0,{'useEffect': 2}
+frontend/src/components/ui/ErrorText.tsx,29,816,ErrorText,0,
+frontend/src/components/ui/LoadingSkeleton.tsx,7,224,LoadingSkeleton,0,
+frontend/src/components/ui/MediaDropZone.dom.test.tsx,104,3094,"unsubscribeSpy, onFileDropSpy",1,
+frontend/src/components/ui/MediaDropZone.test.ts,57,1740,,4,
+frontend/src/components/ui/MediaDropZone.tsx,266,8636,"DEFAULT_IMAGE_ACCEPT, MediaDropZone, MediaInputNode",0,{'useEffect': 2}
+frontend/src/components/ui/MediaOutputNode.test.tsx,150,5245,,8,
+frontend/src/components/ui/MediaOutputNode.tsx,882,28789,"formatAudioTime, WAVEFORM_BAR_COUNT, NEUTRAL_PROGRESS_BARS, AudioWaveformPlayer, formatByteSize, MediaOutputNode",0,{'useEffect': 6}
+frontend/src/components/ui/SegmentedControl.tsx,60,1560,SegmentedControl,0,
+frontend/src/components/ui/Switch.tsx,25,560,Switch,0,
+frontend/src/components/ui/VirtualList.test.tsx,350,11849,,14,
+frontend/src/components/ui/VirtualList.tsx,505,16132,"DEFAULT_ITEM_HEIGHT, DEFAULT_OVERSCAN, computeVirtualLayout, sliceVirtualRange, computeVirtualRange, VirtualListInner, VirtualList",0,"{'useEffect': 4, 'useMemo': 3, 'requestAnimationFrame': 2}"
+frontend/src/components/ui/dialog.css,55,1381,,0,
+frontend/src/components/ui/switch.css,44,1038,,0,
+frontend/src/config/appConfig.ts,143,5351,appConfig,0,
+frontend/src/contracts/generated.ts,3355,97939,"PROTOCOL_VERSION, AUTH_SUBPROTOCOL_PREFIX, ErrorCodeValues, MessageTypeValues, ThemeValues, LanguageValues, FolderTargetValues, AppModeValues, BinaryIDValues, BinaryStatusValues, BinarySourceValues, AgentProviderIDValues, AgentConnectionStateValues, AgentAuthStateValues, AgentSourceValues, AgentChatEventTypeValues, AgentCustomizationKindValues, AgentCustomizationStateValues, ProviderCapabilityValues, ProviderFieldKindValues, ProviderDiscoveryFormatValues, ProviderEndpointValues, ProviderTestOutcomeValues, ProviderPurposeValues, SecretBackendValues, StudioGenreValues, StudioProductionModeValues, StudioAssetKindValues, StudioShotModeValues, StudioShotStatusValues, StudioEpisodeStageValues, StudioRunStageActionValues, StudioJobStatusValues, StudioJobKindValues, StudioQueueActionValues, StudioCostStatusValues, StudioMediaTargetKindValues, StudioQCStatusValues, StudioBatchStatusValues, StudioProjectChangedActionValues, EditorTrackKindValues, EditorClipKindValues, EditorEditOriginValues, EditorFadeCurveValues, EditorTransitionKindValues, EditorKeyframePropertyValues, EditorKeyframeEasingValues, EditorOpKindValues, EditorExportQualityValues, EditorExportEncoderValues, EditorExportFormatValues, EditorExportUpscaleValues, EditorCacheKindValues, EditorLoudnessTargetValues, Actions, LongActions, NodeTypes, Events, NativeEvents",0,
+frontend/src/features/agent/AgentChatTab.tsx,258,9374,"STICK_TO_BOTTOM_PX, COMPOSER_MAX_HEIGHT, AgentChatTab, AgentChatPane",0,"{'useEffect': 4, 'useMemo': 3, 'requestAnimationFrame': 2}"
+frontend/src/features/agent/AgentComposer.tsx,255,8859,"ComposerModelPicker, AgentComposer",0,
+frontend/src/features/agent/AgentCustomizationsTab.tsx,630,23206,AgentCustomizationsTab,0,{'useMemo': 2}
+frontend/src/features/agent/AgentDrawer.dom.test.tsx,88,3513,,2,
+frontend/src/features/agent/AgentDrawer.folders.test.ts,133,4874,"bridge, render",7,
+frontend/src/features/agent/AgentDrawer.tsx,412,15577,"RouterNavigateBridge, AgentDrawer",0,{'useEffect': 3}
+frontend/src/features/agent/AgentHistoryList.tsx,125,4667,"CONFIRM_DELETE_MS, formatWhen, HistoryItem, AgentHistoryList",0,
+frontend/src/features/agent/AgentMessageList.tsx,450,14525,"ToolsChip, ToolList, SubagentCard, ChatBubble, SUGGESTIONS, EmptyState, AgentMessageList",0,
+frontend/src/features/agent/AgentProviderCard.tsx,596,20169,"statusMeta, authLabel, modelText, ModelPicker, AgentProviderCard",0,{'useMemo': 4}
+frontend/src/features/agent/LoginPromptDialog.tsx,139,4815,LoginPromptDialog,0,{'useEffect': 2}
+frontend/src/features/agent/agentChatSlice.ts,466,16531,createAgentChatSlice,0,
+frontend/src/features/agent/agentConnectionSlice.ts,296,9229,createAgentConnectionSlice,0,
+frontend/src/features/agent/agentStoreTypes.ts,143,5166,"COPY_FEEDBACK_MS, historyState, newerInfo, finishRunningTools",0,
+frontend/src/features/agent/markdown.test.ts,286,10802,"html, renderCodeBlock",28,
+frontend/src/features/agent/markdown.tsx,194,6859,"reInline, renderInline, renderLines, Notice, splitStableMarkdownPrefix, renderBlocks, SettledMarkdownBlocks, Markdown",0,
+frontend/src/features/agent/markdownParse.ts,213,5937,"reFence, reHeading, reUl, reOl, reQuote, reNotice, reHr, splitCells, isDelimiterRow, parseAlignment, parseBlocks",0,
+frontend/src/features/agent/screenContext.ts,138,4994,"useScreenContextStore, useAgentScreenContext, askAgentAboutMediaAsset, isTextProviderConfigured, openAgentChatWithPrompt, delegateStudioStageToAgent, getActiveBillingSource",0,{'useEffect': 3}
+frontend/src/features/agent/toolLabels.ts,101,5352,"toolKeys, bareToolName, toolLabel",0,
+frontend/src/features/agent/useAgentCustomizationsStore.test.ts,127,4686,initialState,2,
+frontend/src/features/agent/useAgentCustomizationsStore.ts,138,3937,useAgentCustomizationsStore,0,
+frontend/src/features/agent/useAgentDrawerStore.test.ts,76,2866,,5,
+frontend/src/features/agent/useAgentDrawerStore.ts,73,2313,"WIDTH_STORAGE_KEY, clampDrawerWidth, readSavedWidth, useAgentDrawerStore",0,
+frontend/src/features/agent/useAgentStore.test.ts,660,21596,mockProviders,23,
+frontend/src/features/agent/useAgentStore.ts,34,840,useAgentStore,0,
+frontend/src/features/app/coreViews.dom.test.tsx,272,9455,,4,
+frontend/src/features/binaries/BinariesView.tsx,77,2621,BinariesView,0,
+frontend/src/features/binaries/BinaryCard.dom.test.tsx,99,2873,missingBinary,1,
+frontend/src/features/binaries/BinaryCard.tsx,379,12362,"getStatusBadge, BinaryCard",0,
+frontend/src/features/binaries/useBinariesStore.test.ts,343,11570,mockBinaries,11,
+frontend/src/features/binaries/useBinariesStore.ts,155,4421,useBinariesStore,0,
+frontend/src/features/connection/ConnectionCard.tsx,170,5999,ConnectionCard,0,
+frontend/src/features/connection/StatusIndicator.tsx,39,1261,StatusIndicator,0,"{'useEffect': 2, 'setInterval': 1}"
+frontend/src/features/connection/useConnectionStore.ts,93,2817,"fetchJson, useConnectionStore",0,
+frontend/src/features/diagnostics/DiagnosticsCard.tsx,88,3013,DiagnosticsCard,0,{'useEffect': 2}
+frontend/src/features/editor/EditorView.css,2979,62475,,0,
+frontend/src/features/editor/EditorView.tsx,131,5272,"RouterLocationStateSync, EditorView",0,"{'useEffect': 4, 'useMemo': 4}"
+frontend/src/features/editor/EditorWorkspace.dom.test.tsx,1351,48387,"buildSnapshot, origSendPrompt",15,
+frontend/src/features/editor/components/ClipMediaCanvas.tsx,218,7964,"ClipFilmstrip, ClipWaveform, ClipFadeOverlay",0,"{'useEffect': 3, 'useMemo': 3}"
+frontend/src/features/editor/components/ColorWheel.tsx,113,3509,"clampToUnitCircle, ColorWheel",0,{'useEffect': 2}
+frontend/src/features/editor/components/CommandPalette.tsx,163,5344,"CommandPaletteInner, CommandPalette",0,"{'useEffect': 3, 'useMemo': 2, 'requestAnimationFrame': 1}"
+frontend/src/features/editor/components/ContextInspector.tsx,2256,86912,"DeferredRangeField, DeferredColorField, getTrackReferencePoint, KeyframedRangeField, FRAME_SIZE_PRESETS, getValidInspectorTabs, subscribeClockTime, getClockPlayheadMs, SingleClipInspector, ContextInspector",0,{'useEffect': 5}
+frontend/src/features/editor/components/EditorLobby.tsx,268,9716,EditorLobby,0,{'useMemo': 2}
+frontend/src/features/editor/components/EditorWorkspace.tsx,833,28321,EditorWorkspace,0,"{'useEffect': 3, 'useMemo': 2}"
+frontend/src/features/editor/components/ExportDialog.tsx,595,22192,"FORMAT_EXT, syncFilenameExtension, ExportDialog",0,{'useEffect': 4}
+frontend/src/features/editor/components/FadeCurvePicker.tsx,106,3182,"buildCurvePolyline, FadeCurvePicker",0,{'useEffect': 2}
+frontend/src/features/editor/components/MagicPopover.tsx,184,6352,MagicPopover,0,{'useMemo': 3}
+frontend/src/features/editor/components/MediaLibraryPanel.tsx,1268,53392,"formatBadgeDuration, MediaLibraryPanel",0,{'useEffect': 3}
+frontend/src/features/editor/components/PreviewCanvasGizmo.tsx,478,16778,"clamp, findEditableClip, PreviewCanvasGizmo",0,{'useEffect': 3}
+frontend/src/features/editor/components/PreviewViewer.tsx,928,33486,"parseTimecodeInput, PreviewViewer",0,"{'useEffect': 10, 'useMemo': 3, 'requestAnimationFrame': 3}"
+frontend/src/features/editor/components/ShortcutsDialog.tsx,162,5154,ShortcutsDialog,0,{'useEffect': 3}
+frontend/src/features/editor/components/SpeedRampEditor.tsx,224,7625,"MIN_SPEED, MAX_SPEED, MIN_POINT_GAP, clampSpeed, speedToY, yToSpeed, normalizePoints, SpeedRampEditor",0,"{'useEffect': 2, 'useMemo': 4}"
+frontend/src/features/editor/components/TimelinePanel.tsx,2749,103598,"clampTrimEndDuration, clampTrimStartMs, findLinkedUnlockedClips, findLinkedRollPair, TOGGLE_ICONS, TimelinePlayheadOverlay, TimelineSkimOverlay, TimelineTimecodeReadout, TrackVuMeter, TrackGainPill, TimelinePanel",0,"{'useEffect': 12, 'useMemo': 4, 'setInterval': 1, 'requestAnimationFrame': 2}"
+frontend/src/features/editor/components/TimelineZoomBar.tsx,211,7659,"MIN_PX_PER_SEC, MAX_PX_PER_SEC, TimelineZoomBar",0,"{'useEffect': 4, 'requestAnimationFrame': 1}"
+frontend/src/features/editor/core/keyframes.test.ts,273,9485,makeClip,6,
+frontend/src/features/editor/core/keyframes.ts,702,22955,"MAX_KEYFRAMES_PER_PROPERTY, KEYFRAME_TIME_TOLERANCE_MS, MIN_GAIN_DB, MAX_GAIN_DB, VALID_PROPERTIES, VALID_EASINGS, clamp, compareStringCanonical, getKeyframePropertyBounds, cloneKeyframeTracks, dedupKeyframePoints, prepareSortedKeyframePoints, evalKeyframeSegmentAt, evaluateKeyframeTrack, evaluateKeyframeProperty, evaluateBaseTransformWithZoomMove, evaluateClipAnimatedState, normalizeKeyframeTracks, upsertKeyframePoint, removeKeyframePoint, shiftKeyframeTime, getUniqueKeyframeTimes, findPrevNextKeyframeTime, convertZoomMoveToKeyframes, sliceKeyframesForSplit, shiftKeyframesForTrim",0,
+frontend/src/features/editor/core/looks.test.ts,191,5547,,6,
+frontend/src/features/editor/core/looks.ts,375,10463,"LOOK_PRESETS, SPEED_RAMP_PRESETS, clamp, resolveEffectiveGrade, evaluateFadeCurve, computeClipFadeAlpha, evaluateClipTransform, evaluateClipOpacity, evaluateSpeedMultiplier, mapTimelineOffsetToSourceMs, resolveActiveCaptionAtTime",0,
+frontend/src/features/editor/core/optimisticOps.test.ts,338,11935,makeDoc,7,
+frontend/src/features/editor/core/optimisticOps.ts,1518,50674,"DEFAULT_DUCK_DB, compareStrings, trackAllowsClip, shouldAffectLinked, cloneTextStyle, cloneSpeedRamp, cloneGrade, cloneTransform, cloneClip, cloneCaptions, cloneDocument, findTrackIdx, findClipLocation, findLinkedLocations, firstUnlockedTrackIdx, nextTrackId, nextTrackName, ensureUnlockedAudioTrack, uniqueClipId, findMediaItemForClip, setClipKeyframes, joinCaptionWords, shiftCaptionsForClip, clampCaptionsForClip, splitCaptionsForClip, removeCaptionsForDeletedClips, sortTrackClips, insertWithRipple, insertWithOverwrite, buildLinkedAudioClip, normalizeMediaFolders, normalizeTrackClips, applyAddClip, applyMoveClip, applyTrimClip, applyRollEdit, applySplitClip, applyDeleteClips, applyDuplicateClip, applyUpdateClip, applyDetachAudio, closeTrackGaps, applyManageMediaFolders, applyOptimisticOps",0,
+frontend/src/features/editor/core/shortcuts.ts,148,3896,"DEFAULT_SHORTCUTS, SHORTCUT_ORDER, loadShortcuts, saveShortcuts, resetShortcuts, eventToShortcutCombo, matchShortcutAction, isEditableTarget, isTrailingEnterSubmitSuppressed, clearTrailingEnterSubmitSuppression, suppressTrailingEnterActivation",0,
+frontend/src/features/editor/core/timelineDrag.ts,181,6037,"savedOriginalWidths, pendingDragRafs, escapeAttrSelectorValue, findClipElements, applySingleClipEdit, clearSingleClipTransform, applyDragTransforms, scheduleDragTransforms, clearDragTransforms, updateSnapGuideEl, updateDragHudEl, computeRollDeltaMs, applyKeyframeDiamondDrag, clearKeyframeDiamondDrag",0,{'requestAnimationFrame': 3}
+frontend/src/features/editor/core/timelineMath.test.ts,207,5950,"makeClip, makeDoc",7,
+frontend/src/features/editor/core/timelineMath.ts,333,10645,"MIN_ROLL_DURATION_MS, msToPx, pxToMs, frameDurationMs, stepFrames, formatTimecode, computeDocumentDurationMs, collectSnapTargets, snapTimeMs, computeClipSourceTimeMs, activeClipsAtTime, sourceSpanForDuration, clampClipDurationToSource, computeTrimmedSourceStartMs, validateClipSourceBounds, isRollPairValidAtDelta, clampRollPairListDeltaMs",0,
+frontend/src/features/editor/core/types.ts,87,2202,"SEQUENCE_PRESETS, FPS_PRESETS, SOLID_COLOR_PRESETS, ASPECT_RATIO_PRESETS, LOUDNESS_TARGETS",0,
+frontend/src/features/editor/engine/cubeLutParser.test.ts,37,1282,,2,
+frontend/src/features/editor/engine/cubeLutParser.ts,129,4197,parseCubeLUT,0,
+frontend/src/features/editor/engine/editorClock.test.ts,93,3202,makeClip,2,
+frontend/src/features/editor/engine/editorClock.ts,242,6971,"STORE_SYNC_THROTTLE_MS, mergeClipFields, mergePartialPatches, editorClock",0,
+frontend/src/features/editor/engine/previewRenderer.test.ts,332,10926,createSpyCanvas2D,4,
+frontend/src/features/editor/engine/previewRenderer.ts,200,6321,"drawTextLayer2D, drawCaptionLayer2D, drawLayerAspectFit2D",0,
+frontend/src/features/editor/engine/videoPool.test.ts,247,8785,,4,
+frontend/src/features/editor/engine/videoPool.ts,738,24139,"FRAME_BUCKET_MS, MAX_FRAME_BUCKETS_PER_CLIP, MAX_NEAREST_BUCKET_DISTANCE, MAX_FILMSTRIPS, closeCachedFrame",0,
+frontend/src/features/editor/engine/webAudioEngine.test.ts,536,18978,"installMockAudioContext, createFakeMediaElement",7,
+frontend/src/features/editor/engine/webAudioEngine.ts,535,16948,"MAX_PCM_BUFFERS, MAX_PCM_BYTES, SCRUB_GRAIN_DURATION_SEC, SCRUB_GRAIN_FADE_SEC, dbToLinear, computePeakMeterDB, editorAudioEngine",0,
+frontend/src/features/editor/engine/webglCompositor.test.ts,398,13428,"createUniformToken, createMockWebGL2Context, createSpy2DContext",4,
+frontend/src/features/editor/engine/webglCompositor.ts,926,31852,"cssFilterFromGrade, transitionKindToInt, drawSolidLayer2D, drawVisualLayer2D, VERT_SRC, FRAG_SRC, parseHexRGB, compileShader, createPreviewRenderer",0,
+frontend/src/features/editor/useEditorStore.test.ts,793,29213,"makeRecord, makeMedia, makeSnapshot, deferred, resetStore",11,
+frontend/src/features/editor/useEditorStore.ts,1553,51872,"pendingMutations, pendingWaveformFetches, pendingAssetSigns, pendingLutLoads, DEFAULT_REFRAME_GUIDE, clearHighlightTimer, cancelPendingMutations, resolvePendingMutationsForEpoch, mergeMediaItemCacheFlags, preserveEqualRevisionMediaCache, resolveAgentFocusTimeMs, resetPerProjectUIState, hydrateProjectMediaSidecars, useEditorStore",0,
+frontend/src/features/logs/LiveLogView.tsx,55,1761,"ROW_HEIGHT_PX, LiveLogView",0,
+frontend/src/features/logs/useLogStore.ts,37,1034,"useLogStore, uiLog",0,
+frontend/src/features/media/MediaLibraryDrawer.tsx,446,14661,"safeRevokeObjectURL, formatBytes, RouterNavigateBridge, MediaAssetPreview, MediaLibraryDrawer",0,{'useEffect': 6}
+frontend/src/features/media/mediaLibrary.test.ts,131,4145,sampleAssets,5,
+frontend/src/features/media/useMediaLibraryStore.ts,96,2539,useMediaLibraryStore,0,
+frontend/src/features/mediagen/ImageGenView.tsx,247,7604,ImageGenView,0,
+frontend/src/features/mediagen/MediaGenLayout.tsx,152,4045,"QUICK_ASPECT_RATIOS, MediaGenLayout, AspectRatioPresets",0,
+frontend/src/features/mediagen/MediaImagePicker.tsx,98,2993,MediaImagePicker,0,
+frontend/src/features/mediagen/MediaModelSelect.tsx,117,3926,MediaModelSelect,0,{'useEffect': 2}
+frontend/src/features/mediagen/MediaResultCard.tsx,135,3808,"RouterNavigateBridge, MediaResultCard",0,{'useEffect': 2}
+frontend/src/features/mediagen/OutputDirField.tsx,67,1770,OutputDirField,0,
+frontend/src/features/mediagen/TTSGenView.tsx,240,7155,TTSGenView,0,
+frontend/src/features/mediagen/VideoGenView.tsx,354,11504,"STANDARD_VIDEO_DURATIONS, VideoGenView",0,
+frontend/src/features/mediagen/mediagen.test.ts,503,14337,"imageSpec, videoSpec, ttsSpec, sampleDefaults, renderView",7,
+frontend/src/features/mediagen/types.ts,74,2245,"resolvePurposeDefault, resolveSelectedCandidate, fromLocalPath, fromBrowserFile, preparePickedImage, preparePickedImages, formatByteSize",0,
+frontend/src/features/mediagen/useMediaGenStores.ts,398,12489,"runMediaNode, downloadPathWithState, useImageGenStore, useVideoGenStore, useTTSGenStore",0,
+frontend/src/features/mediagen/wave_b_polish.test.ts,302,10194,,11,
+frontend/src/features/preferences/SettingsView.tsx,275,10781,"TABS, SettingsView",0,
+frontend/src/features/preferences/WorkspaceOnboardingDialog.tsx,164,5412,WorkspaceOnboardingDialog,0,
+frontend/src/features/preferences/__tests__/SettingsView.test.tsx,246,7612,"bridgeMock, makeSystemInfo, setStoreState, renderSettings",7,
+frontend/src/features/preferences/__tests__/WorkspaceOnboardingDialog.test.tsx,163,6086,bridgeMock,7,
+frontend/src/features/preferences/theme.ts,25,942,"DARK_QUERY, resolveTheme, applyTheme",0,
+frontend/src/features/preferences/usePreferencesStore.test.ts,209,8503,"storage, localStorageMock",10,
+frontend/src/features/preferences/usePreferencesStore.ts,198,6258,"pick, initialPrefs, commit, usePreferencesStore",0,
+frontend/src/features/providers/BuiltinModels.tsx,112,3682,BuiltinModels,0,
+frontend/src/features/providers/CapabilityIcon.tsx,20,485,CapabilityIcon,0,
+frontend/src/features/providers/CredentialForm.tsx,278,11186,"MAX_CREDENTIAL_FILE_BYTES, CredentialForm",0,
+frontend/src/features/providers/CustomProviderForm.tsx,299,10760,CustomProviderForm,0,
+frontend/src/features/providers/DefaultModels.tsx,143,5001,"PurposeRow, DefaultModels",0,
+frontend/src/features/providers/DiscoveryError.tsx,24,838,DiscoveryError,0,
+frontend/src/features/providers/HealthBadge.tsx,55,1802,HealthBadge,0,
+frontend/src/features/providers/ModelList.tsx,504,19370,"FactsEditor, ModelList",0,{'useMemo': 5}
+frontend/src/features/providers/ModelRow.tsx,91,2904,ModelRow,0,
+frontend/src/features/providers/ProviderActions.tsx,173,5363,"TestResult, ProviderActions",0,
+frontend/src/features/providers/ProviderDetail.tsx,329,12249,ProviderDetail,0,{'useEffect': 2}
+frontend/src/features/providers/ProviderLimits.tsx,160,6271,ProviderLimits,0,
+frontend/src/features/providers/ProvidersView.tsx,379,15810,ProvidersView,0,{'useEffect': 3}
+frontend/src/features/providers/SecretInput.tsx,71,2096,SecretInput,0,
+frontend/src/features/providers/credentialPayload.test.ts,77,2430,provider,4,
+frontend/src/features/providers/credentialPayload.ts,24,1040,buildCredentialPayload,0,
+frontend/src/features/providers/customModels.test.ts,135,4431,endpoints,5,
+frontend/src/features/providers/customModels.ts,91,2955,"reconcileModels, emptyFacts, newModel, mergeDiscovered, parseDurations, parseResolutions",0,
+frontend/src/features/providers/fieldLabel.ts,5,220,fieldLabel,0,
+frontend/src/features/providers/health.test.ts,161,5369,health,4,
+frontend/src/features/providers/health.ts,54,2096,"healthStatus, deadKeyNames, relativeTestTime, LOCAL_OUTCOMES, showsTestDetail",0,
+frontend/src/features/providers/layout.test.ts,223,7948,"health, key, builtin, custom, data",10,
+frontend/src/features/providers/layout.ts,97,3693,"providerName, activeHealth, isChecking, providerStatus, providerGroups, parseProviderLocation, providerLocation, initialProvider",0,
+frontend/src/features/providers/modelGroups.test.ts,34,1116,,5,
+frontend/src/features/providers/modelGroups.ts,20,762,"ModelGroupsContext, isGroupOpen",0,
+frontend/src/features/providers/modelPresentation.test.ts,56,2305,"models, labels",5,
+frontend/src/features/providers/modelPresentation.ts,30,1075,"filterModels, enabledCounts, factsSummary",0,
+frontend/src/features/providers/providers.css,871,19593,,0,
+frontend/src/features/providers/settings.test.ts,37,1472,,2,
+frontend/src/features/providers/settings.ts,27,846,"filterSettingSpecs, settingsDiff",0,
+frontend/src/features/providers/useProvidersStore.test.ts,375,15171,"data, testResult, initialState",15,
+frontend/src/features/providers/useProvidersStore.ts,174,6595,useProvidersStore,0,{'Promise.all': 2}
+frontend/src/features/studio/AssetsStagePanel.tsx,775,26467,"CreateReferenceDialog, ReferenceAssetDetail, AssetsStagePanel",0,
+frontend/src/features/studio/ExportStagePanel.dom.test.tsx,351,10834,"buildDetail, EditorRouteProbe, origRunStage",4,
+frontend/src/features/studio/ExportStagePanel.tsx,168,5993,"RouterNavigateBridge, ExportStagePanel",0,{'useEffect': 2}
+frontend/src/features/studio/ProjectDialogs.tsx,235,8419,"CreateProjectDialog, DeleteProjectDialog",0,
+frontend/src/features/studio/ProjectSettingsPanel.tsx,322,12133,ProjectSettingsPanel,0,
+frontend/src/features/studio/ProjectsLobby.tsx,209,8433,"formatProjectDate, ProjectsLobby",0,{'useMemo': 2}
+frontend/src/features/studio/ScriptStagePanel.tsx,190,6737,ScriptStagePanel,0,
+frontend/src/features/studio/SignedStudioMedia.tsx,164,4340,"useMediaInViewport, useDecoderCleanup, SignedStudioImage, SignedStudioVideo, SignedStudioAudio",0,{'useEffect': 3}
+frontend/src/features/studio/StoryboardStagePanel.tsx,745,26331,"StoryboardShotCard, StoryboardStagePanel",0,
+frontend/src/features/studio/StudioGridSplitterModal.tsx,322,11425,"equalGridWeights, StudioGridSplitterModal, StudioGridSplitterBody",0,
+frontend/src/features/studio/StudioMaskEditorModal.tsx,276,9930,"StudioMaskEditorModal, StudioMaskEditorBody",0,{'useEffect': 3}
+frontend/src/features/studio/StudioPhase2Modals.tsx,4,260,,0,
+frontend/src/features/studio/StudioPreflightDialog.tsx,99,3939,StudioPreflightDialog,0,
+frontend/src/features/studio/StudioQueueCostDrawer.tsx,364,15041,StudioQueueCostDrawer,0,
+frontend/src/features/studio/StudioStages.tsx,6,368,,0,
+frontend/src/features/studio/StudioVersionDrawer.tsx,174,7246,StudioVersionDrawer,0,
+frontend/src/features/studio/StudioView.css,1824,37662,,0,
+frontend/src/features/studio/StudioView.tsx,693,26206,"stageNodeType, stageIcon, StudioView",0,{'useEffect': 2}
+frontend/src/features/studio/StylePresetPicker.tsx,186,6703,StylePresetPicker,0,
+frontend/src/features/studio/VideoShotsStagePanel.tsx,602,22451,"ShotPostToolsPanel, VideoShotsStagePanel",0,
+frontend/src/features/studio/agentDelegate.dom.test.tsx,216,7938,"baseDetail, emptyTextDefaults, readyTextDefaults",4,
+frontend/src/features/studio/phase2Helpers.ts,73,2442,"MASK_PRESERVE_COLOR, MASK_EDIT_COLOR, MASK_DOT_EPSILON, clampGridBound, computeGridDividerPercents, strokeMaskPaths, buildMaskDataURLFromStrokes",0,
+frontend/src/features/studio/projectSlice.ts,370,12125,createProjectSlice,0,
+frontend/src/features/studio/queueSlice.ts,213,6671,createQueueSlice,0,
+frontend/src/features/studio/stageSlice.ts,442,14087,"episodeRefreshTimers, createStageSlice",0,
+frontend/src/features/studio/storeTypes.ts,218,7234,"targetVersionKey, HEAVY_STAGES, isHeavyStudioStage",0,
+frontend/src/features/studio/studio.test.ts,1061,36364,"sampleProject, sampleEpisodeDetail",9,
+frontend/src/features/studio/studioFormatters.ts,105,3388,"formatUSD, normalizeCostSummary, normalizeQCReport, normalizePreflight, normalizeEpisodeDetail, normalizeProjectDetail",0,
+frontend/src/features/studio/studioPhase2.test.ts,1041,35762,"makeProject, characterAsset, makeEpisodeDetail, samplePreflight, sampleJob, sampleCostSummary",8,
+frontend/src/features/studio/studioStyles.ts,278,11492,"DEFAULT_STYLE_PRESET_ID, STUDIO_STYLE_PRESETS, getStylePresetsByCategory, findStylePresetByPrompt",0,
+frontend/src/features/studio/useStudioStore.ts,60,1511,useStudioStore,0,
+frontend/src/features/studio/versionsSlice.ts,227,7321,createVersionsSlice,0,
+frontend/src/features/system/OverviewView.tsx,239,9949,OverviewView,0,
+frontend/src/features/system/SystemCard.tsx,116,4055,SystemCard,0,{'useEffect': 2}
+frontend/src/features/system/UpdateCard.tsx,47,1651,UpdateCard,0,
+frontend/src/features/system/useSystemStore.ts,72,1930,useSystemStore,0,
+frontend/src/features/watermark/WatermarkConfigCard.tsx,550,20268,WatermarkConfigCard,0,
+frontend/src/features/watermark/WatermarkResultsCard.tsx,827,29583,"safeRevokeObjectURL, usePreviewUrl, ComparisonViewer, WatermarkResultsCard",0,{'useEffect': 3}
+frontend/src/features/watermark/WatermarkView.tsx,171,5349,"WatermarkNavigationListener, WatermarkView, summarizeResult",0,{'useEffect': 2}
+frontend/src/features/watermark/useWatermarkStore.ts,538,17546,"WATERMARK_NODE, VIDEO_WATERMARK_NODE, safeRevokeObjectURL, useWatermarkStore",0,
+frontend/src/features/watermark/watermark.test.ts,899,31650,watermarkSpec,35,
+frontend/src/features/workflow/useNodeSpecs.test.ts,61,2751,,4,
+frontend/src/features/workflow/useNodeSpecs.ts,60,2232,"useNodeSpecsStore, findParam, integerChoices, useNodeSpec",0,{'useEffect': 2}
+frontend/src/lib/bridge.test.ts,127,4318,,9,
+frontend/src/lib/bridge.ts,70,2269,"wails, getBridge, isDesktop, onNativeEvent, onFileDrop, openExternal",0,
+frontend/src/lib/fileDropDispatcher.ts,39,1118,"subscribers, dispatchFileDrop, subscribeFileDrop, activeFileDropSubscriberCount",0,
+frontend/src/lib/filePicker.test.ts,172,6421,,6,
+frontend/src/lib/filePicker.ts,146,4017,"pickMediaFiles, pickBrowserFiles",0,
+frontend/src/lib/format.ts,10,411,formatDuration,0,
+frontend/src/lib/hooks/flash.test.ts,39,1185,,3,
+frontend/src/lib/hooks/flash.ts,36,853,,0,
+frontend/src/lib/hooks/useFlash.ts,16,770,useFlash,0,{'useEffect': 2}
+frontend/src/lib/hooks/useSignedMediaURL.dom.test.tsx,121,3287,MediaProbe,1,
+frontend/src/lib/hooks/useSignedMediaURL.test.ts,372,11972,flush,10,
+frontend/src/lib/hooks/useSignedMediaURL.ts,479,15153,"useSignedMediaURL, useSignedMediaURLs",0,"{'useEffect': 7, 'useMemo': 2}"
+frontend/src/lib/i18n/en.ts,2140,114871,en,0,
+frontend/src/lib/i18n/i18n.test.ts,29,1087,,3,
+frontend/src/lib/i18n/i18n_robustness.test.ts,304,13353,VI_DIACRITICS_REGEX,21,
+frontend/src/lib/i18n/index.ts,39,1682,"useT, translateServerMessage, describeError",0,
+frontend/src/lib/i18n/localization_audit.test.ts,292,11696,VI_DIACRITICS_REGEX,15,
+frontend/src/lib/i18n/serverMessages.test.ts,221,8685,"enT, viT, INTERNAL_ROOT, collectGoSources, goEntries, extractPlaceholders",5,
+frontend/src/lib/i18n/translate.ts,28,983,"catalogs, hasOwn, translate, isMessageKey",0,
+frontend/src/lib/i18n/vi.ts,2137,131156,vi,0,
+frontend/src/lib/rtClient/backoff.ts,18,506,backoffDelay,0,
+frontend/src/lib/rtClient/client.ts,165,5538,"isLongAction, nextId, rtClient",0,
+frontend/src/lib/rtClient/connection.test.ts,102,3171,,3,
+frontend/src/lib/rtClient/connection.ts,167,4880,,0,{'setInterval': 2}
+frontend/src/lib/rtClient/endpoint.ts,125,4216,"browserEndpoint, connectionInfoWhenReady, resolveEndpoint, isValidWsUrl",0,
+frontend/src/lib/rtClient/errors.ts,82,2651,"ClientErrorCodes, normalizeCode, isErrorBody, toActionError",0,
+frontend/src/lib/rtClient/index.ts,12,455,,0,
+frontend/src/lib/rtClient/media.test.ts,118,4024,makeEndpoint,5,
+frontend/src/lib/rtClient/media.ts,206,7012,"httpBaseUrl, mediaBasename, resolveActiveEndpoint, authHeaders, parseHttpError, uploadMediaFile, downloadMediaBlob, saveMediaToDevice, parseDispositionFilename, resolveMediaHttpUrl, signMediaURL, listMediaAssets, deleteMediaAsset, registerMediaInput",0,
+frontend/src/lib/rtClient/pending.ts,85,2578,,0,
+frontend/src/lib/rtClient/protocol.ts,70,2194,"ErrorBodySchema, ResponseFrameSchema, EventFrameSchema, ServerFrameSchema, ActionProgressSchema, RuntimeConfigSchema, parseActionProgress, parseServerFrame",0,
+frontend/src/lib/rtClient/rtClient.test.ts,275,10583,"reconnect, env, fakeBridge",20,
+frontend/src/lib/storage.ts,52,1124,"safeStorage, safeSessionStorage",0,
+frontend/src/main.tsx,13,335,root,0,
+frontend/src/styles/agent.css,2029,42465,,0,
+frontend/src/styles/badge.css,13,368,,0,
+frontend/src/styles/button.css,122,2620,,0,
+frontend/src/styles/card.css,310,6742,,0,
+frontend/src/styles/controls.css,208,4572,,0,
+frontend/src/styles/header.css,114,2305,,0,
+frontend/src/styles/index.css,14,346,,0,
+frontend/src/styles/layout.css,2109,43515,,0,
+frontend/src/styles/media-drawer.css,179,3548,,0,
+frontend/src/styles/reset.css,58,1110,,0,
+frontend/src/styles/scrollbar.css,47,1650,,0,
+frontend/src/styles/status.css,45,1012,,0,
+frontend/src/styles/tokens.css,493,17331,,0,
+frontend/src/styles/utilities.css,244,4096,,0,
+frontend/src/styles/virtual.css,56,1118,,0,
+frontend/src/vite-env.d.ts,1,38,,0,
+frontend/tsconfig.json,23,511,,0,
+frontend/tsconfig.node.json,12,235,,0,
+frontend/vite.config.ts,19,543,,0,
+go.mod,62,2364,,0,
+go.sum,146,12506,,0,
+internal/apperr/apperr.go,127,4092,"Codes, Error, Unwrap, WithDetails, WithMsg, New, Wrap, Validation, NotFound, Unavailable, Integrity, Internal, From, IsCode",0,
+internal/apperr/apperr_test.go,53,1298,"TestFromClassifiesErrors, TestInternalHidesCause, TestCodesAreUnique, TestWithMsgKeepsDetails",4,
+internal/buildinfo/buildinfo.go,76,2399,"Get, IsDev, IsRelease",0,
+internal/buildinfo/buildinfo_test.go,52,1344,"TestWailsJSONMatchesBuildInfo, TestIsRelease",2,{'ReadFile': 1}
+internal/buildinfo/dev.go,5,57,devBuild,0,
+internal/buildinfo/prod.go,5,59,devBuild,0,
+internal/config/config_test.go,1404,57274,"env, writeFile, TestDefaultsAreValidForEveryMode, TestLayerPrecedence, TestFileErrorsAreReported, TestExplicitConfigMustExist, TestEnvErrorsAreReported, TestHelpAndUnknownFlags, TestValidationRules, TestTokenFile, TestSecretsAreRedactedAndWarned, TestListValuesFromFileAndEnv, TestLegacyModeAliases, TestEnvPrefixAndHelpers, TestAgentModeValidation, TestUpdateDefaultsFollowBuildKind, TestAllowHostAdminConfigAndWarnings, hasWarningContaining, TestMediaAndSubagentLimitConfig, TestPhase3WaveAConfigFieldsAndAccessors, TestStudioAndTextMediaGenConfig, TestStudioAndMediaGenZeroHardcodeTunables, TestCentralizedWave1TunablesAndValidation, TestConfigPlantingBlockedAndExplicitZeroPreserved, TestStudioChunkingAndMCPCompactConfig, TestStudioDramaTurnPauseMsConfig, TestEditorConfigDefaultsResolveLayersAndValidation",24,{'WriteFile': 1}
+internal/config/defaults.go,241,8891,"DesktopOrigins, DevOrigins, Default",0,
+internal/config/fields.go,239,30326,"envName, flagName, fields",0,
+internal/config/loader.go,312,8321,"FileName, configKey, EnvPrefixFor, Load, Usage, newFlagSet, preParseConfigFlag, locateFile, applyFile, flatten, setFromJSON, applyEnv, applyFlags, indexFields, resolveTokenFile",0,{'ReadFile': 7}
+internal/config/origins_test.go,29,896,TestWebviewOriginsAreAllowed,1,
+internal/config/resolve.go,508,16956,"WatermarkMaxWorkers, WatermarkMaxImagePixels, WatermarkDecodeConcurrency, WatermarkOrDefault, ResolveWatermarkConfig, BinariesDownloadResume, BinariesDownloadRetryMax, BinariesDownloadRetryDelay, MediaStagingTTL, MediaStagingGCInterval, MediaOrDefault, ResolveMediaConfig, StudioOrDefault, ResolveStudioConfig, MediaGenOrDefault, ResolveMediaGenConfig, EditorOrDefault, ResolveEditorConfig",0,
+internal/config/types.go,367,21295,"Modes, ParseMode, DeveloperMode, WindowTitle, LogMaxSizeBytes, Redacted, ValidFFmpegPresets",0,
+internal/config/validate.go,557,25766,"Validate, warnings, IsLoopbackHost, ValidateRemoteURL, hasUnsafeHostChars, validateFeedURL, ParseHexColor, positiveDurations, positiveInts, validResolutionWxH",0,
+internal/config/values.go,115,2814,"String, Set, String, Set, String, Set, String, Set, String, IsBoolFlag, Set, String, Set, String, Set, SetList, String, Set",0,
+internal/config/window_size_test.go,20,650,TestAutoWindowSizeDefaults,1,
+internal/contracts/catalog.go,439,34144,"LongActions, IsLongAction, t, Actions, Events, NativeEvents, Bridge, Enums, ActionNames, EventNames, stringsOf, endpointKeys",0,
+internal/contracts/dto.go,812,29532,"NewBuildInfo, FolderTargets, Validate, NewPreferences, Validate, ToDomain, Validate, Validate, Validate, Validate, Validate, NewAgentProviderInfo, Validate, Validate, Validate, NewAgentLoginPrompt, Validate, Validate, NewAgentChatEvent, Validate, NewAgentApprovalListResult, Validate, Validate, NewAgentCustomizationsResult, Validate, Validate, Validate, Validate, Validate, Validate",0,
+internal/contracts/editor_dto.go,640,23603,"EditorExportQualities, EditorExportEncoders, EditorExportFormats, EditorExportUpscales, EditorCacheKinds, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate",0,
+internal/contracts/nodes.go,50,3229,Nodes,0,
+internal/contracts/nodes_dto.go,1040,40004,"UnmarshalJSON, decodeTextOrJSON, UnmarshalJSON, UnmarshalJSON, UnmarshalJSON, parseFlexibleFloat, parseOptionalFlexibleFloat, parseOptionalFlexibleInt64, parseFlexibleFloatSlice, UnmarshalJSON, UnmarshalJSON, UnmarshalJSON, UnmarshalJSON, UnmarshalJSON, UnmarshalJSON",0,
+internal/contracts/protocol.go,85,3207,"ProtocolVersion, SupportedProtocolVersions, AuthSubprotocolPrefix, MessageTypes, NewErrorBody",0,
+internal/contracts/providers.go,500,19695,"NewProviderHealth, NewProviderModel, NewProviderModels, ToDomain, modelsToDomain, settingDefaults, settingsMap, NewProvidersListResult, nonNilMap, NewProviderCredential, NewCustomProvider, ToDomain, Validate, Validate, Validate, requireID, ToDomain, Validate, Validate, ToDomain, Validate, NewProviderSettingsResult, Validate, Validate",0,
+internal/contracts/providers_checking_test.go,60,2021,"mustMeta, TestCheckingFlagsCarriedIntoDTOs, TestDiscoverableFlagInDTO",2,{'Marshal': 1}
+internal/contracts/providers_test.go,141,5417,"listResult, TestProvidersListSettingSpecsAndDefaults, TestProvidersListDiscoverable, TestProvidersListCustomAndJSONShape, TestProviderModelRoundTrip, TestSetDefaultAndSettingsPayloads",5,{'Marshal': 1}
+internal/contracts/studio_project_dto.go,644,27893,"StudioRunStageActions, StudioQueueActions, StudioBatchStatuses, StudioProjectChangedActions, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate",0,
+internal/contracts/studio_queue_dto.go,339,14011,"StudioQueueStageActions, Validate, Validate, Validate, Validate, Validate, Validate, Validate, Validate",0,
+internal/contracts/studio_tier123_dto.go,266,11550,"Validate, Validate, Validate, Validate, Validate, Validate",0,
+internal/contracts/studio_tools_dto.go,214,10052,"Validate, Validate, Validate, Validate, Validate, Validate",0,
+internal/contracts/validation_test.go,211,8300,"TestContractsActionsEventsUniqueAndValid, TestPayloadValidationAndUnmarshalJSON, TestEditorDTOValidationAndCatalog, TestEditorContractsWave1Hardening",4,
+internal/core/core.go,1106,36097,"validate, WorkspaceTree, Preferences, Agent, MediaGen, Studio, Editor, New, modules, workflowFileGuard, background, Start, WSURL, Errors, Close, InspectAsset, EmitProjectUpdated, EmitMediaCacheReady, ListProjects, CreateProject, OpenFromStudioEpisode, GetProject, ImportMedia, ExtractFrameBytes, ApplyOperations, Undo, Redo, ExportProject, ImportLUT, AutoLevelClips, AnalyzeMedia, GetProjectAnalysis, SearchProjectMedia, CutToBeat, CheckCapability, EstimateUnitPriceUSD, IsTextProviderReady, chatCoalesceMaxBytes, newChatEventCoalescer, isCoalescibleChatEvent, sameCoalesceBucket, Emit, flushTimer, flushLocked, Close",0,
+internal/core/core_test.go,1139,37846,"generateTestPNG, TestCore_OptionsValidation, dialCoreWS, TestCore_PreferencesAndWatermarkWiring, TestCore_StagingGCAndBinariesWiring, createTestWorkspace, TestCore_DynamicTreeResolution_DefaultAndCustom, TestCore_HotReloadPropagation_OnPreferencesUpdate, TestCore_ServerMode_PreferencesLockdown, TestCore_DefaultStudioMediaRetentionAcrossRestart_And_TempDirRejected, TestCore_StudioWorkspaceRootHotReloadAndWorkflowGuard, TestCore_ServerModeBlocksMediaRegisterInputRootPoisoningAndDownload, TestCore_TicketSecretIndependentOfAuthTokenAndLoggerWired",10,"{'Marshal': 2, 'WriteFile': 8, 'ReadAll': 1}"
+internal/desktop/bridge.go,239,7996,"newBridge, DetailStarting, GetConnectionInfo, GetBuildInfo, SetRemoteToken, BrowseExecutable, BrowseImage, BrowseImages, BrowseMedia, BrowseMediaFiles, BrowseDirectory, requireContext, browseFile, browseFiles, defaultPickerTitle, pickerFilters, imageWindowsFilters, mediaWindowsFilters, setWailsContext, succeed, fail, connectionInfo",0,
+internal/desktop/csp.go,120,3610,"isSafeCSPHostPort, desktopOriginHostPort, contentSecurityPolicy, securityHeaders",0,
+internal/desktop/desktop_test.go,341,12081,"TestBridgeMatchesContract, TestBridgeLifecycle, TestClientModeReadsTokenFromCredentialStore, TestContentSecurityPolicy, TestBridgeSlowStartIsRetryable, TestBridgeBrowseNilContext, TestBridgePickerTitleAndFilters, TestShellShutdownWaitsForStartup",8,{'go func': 3}
+internal/desktop/shell.go,213,4937,"Run, startup, startCore, fatal, shutdown, secondInstance",0,{'Marshal': 1}
+internal/desktop/shell_test.go,57,2005,TestContentSecurityPolicyAndMiddleware,1,
+internal/desktop/window_size.go,47,1330,"defaultWindowSize, resolveDesktopSize",0,
+internal/desktop/window_size_test.go,131,2781,TestResolveDesktopSize,1,
+internal/docparse/docparse.go,1320,32030,"ExtractText, ExtractTextBounded, clampDocumentRunes, readBoundedFile, readBoundedStream, normalizeExtractedText, extractDOCXText, extractODTText, decodeWin1252Byte, extractRTFText, extractPDFText, parsePDFObjects, findPDFKeywordBeforeEndObj, findPDFStreamEnd, decodePDFStream, expandPDFObjStm, collectPDFPageOrder, resolvePageContents, resolvePageFonts, parsePDFCMap, decodeUTF16BEBytes, decodeBytes, decodePDFStringBytes, extractPDFContentStream, readPDFArray, readPDFLiteralString, readPDFHexString, isPDFDelimiter",0,{'ReadAll': 2}
+internal/docparse/docparse_test.go,249,8878,"writeZipFixture, TestExtractDocumentFormats, extractRTFFileForTest, TestExtractDocumentSupportsLargeDocsAndReportsTruncation, TestExtractDocumentErrorsAndLimits, TestPDFObjStmNegativeOffsetAndCumulativeBudget",4,{'WriteFile': 6}
+internal/domain/agent/agent.go,439,18414,"AllProviderIDs, AllConnectionStates, AllAuthStates, AllSources, AllChatEventTypes, ValidateProviderID, IsSessionGone",0,
+internal/domain/agent/agent_test.go,22,668,TestValidateProviderID,1,
+internal/domain/agent/customizations.go,83,3243,"AllCustomizationKinds, AllCustomizationStates",0,
+internal/domain/agent/install.go,74,3339,"Platform, Managed",0,
+internal/domain/binaries/binaries.go,179,5244,"AllIDs, ExecutableName, CurrentDownloadSpec, ExtractVersion, executableName, currentDownloadSpec, extractVersion, toBinarySpec, ValidateID",0,
+internal/domain/binaries/binaries_test.go,208,5847,"TestBinarySpecAndManifestEntryParity_ExecutableName, TestBinarySpecAndManifestEntryParity_CurrentDownloadSpec, TestBinarySpecAndManifestEntryParity_ExtractVersion",3,
+internal/domain/binaries/manifest.go,226,7502,"ExecutableName, CurrentDownloadSpec, ExtractVersion, GetManifest, ManifestFor",0,
+internal/domain/binaries/manifest_test.go,276,9179,"TestManifest_AllURLsParseAsValidHTTPS, TestManifest_SupportedPlatformsSpecifications, TestManifest_PrecompiledVersionRegexes, TestManifest_RunnerProgressRegexes, TestManifest_LookupHelpers, TestManifest_ExecutableNameAndCurrentSpec",6,
+internal/domain/editor/analysis.go,96,2592,"LoudnessTargets, Valid, TargetLUFS, Normalize",0,
+internal/domain/editor/domain_test.go,1831,82507,"TestValidateAndNormalize, TestApplyOps_OverwriteAllFourCases, TestApplyOps_LinkedClipsSplitMoveTrimDeleteDetachAndRipple, TestApplyOps_LockedTrackAndTracksMarkersInOut, TestPhase23_GradeTransformSpeedAndCaptionSyncOps, TestApplyOps_MissingSevenOps, TestApplyOps_RetimedReversedSplitTrimOverwriteAndSpeedBounds, TestCaptions_SyncCloseGapsOverwriteClampAndSplitPrecedence, TestLinkedAndDetachedAudio_RetimingFadesAndHasAudioFalse, TestLUTIntensity_NilVsExplicitZeroAndClone, ptrFloat64, ptrInt64, ptrBool, ptrString, TestApplyOps_MissingOpsCoverage, intPtr, TestApplyOps_RetimedReversedTrimSplitOverwriteAndBounds, TestApplyOps_CaptionSyncAndLinkedAudioEdgeCases, TestColorGrade_LUTIntensityNilVsZeroAndClone, TestApplyOps_RippleMoveAndTrim, assertFloatNear, TestKeyframes_EvalSplitTrimAndValidation, TestApplyOps_ManageMediaFoldersAndUndo, TestApplyOps_RollEditAndLinkedSync",18,
+internal/domain/editor/keyframes.go,434,12069,"MaxKeyframesPerProperty, KeyframeProperties, Valid, KeyframeEasings, Valid, keyframeBounds, dedupKeyframePoints, prepareSortedKeyframePoints, evalKeyframeSegmentAt, EvaluateKeyframeTrack, EvaluateKeyframeProperty, NormalizeAndValidateKeyframes, CloneKeyframeTracks, SliceKeyframesForSplit, ShiftKeyframesForTrim",0,
+internal/domain/editor/looks.go,151,4902,"LookPresets, ResolveLookGrade, EvaluateSpeedRamp, SpeedRampSourceOffsetMs, clampFloat",0,
+internal/domain/editor/operations.go,2029,60662,"newID, findTrackIdx, findClipLocation, findLinkedLocations, firstUnlockedTrackIdx, ensureUnlockedAudioTrack, nextTrackID, nextTrackName, uniqueClipID, shouldAffectLinked, cloneSpeedRamp, findMediaItemForClip, buildLinkedAudioClip, sourceSpanForDuration, clampClipDurationToSource, trimClipSourceStart, closeTrackGaps, insertWithRipple, insertWithOverwrite, validateSourceBounds, ApplyOps, minRollDurationMs, applyManageMediaFolders, clipsTouch, rollPairValid, clampRollEditDelta, applyRollEdit, shiftCaptionsForClip, clampCaptionsForClip, splitCaptionsForClip, removeCaptionsForDeletedClips, joinCaptionWords",0,
+internal/domain/editor/types.go,594,23079,"TrackKinds, Valid, ClipKinds, Valid, EditOrigins, Valid, FadeCurves, Valid, TransitionKinds, Valid, OpKinds, Valid, ErrProjectNotFound, NewEmptyDocument",0,
+internal/domain/editor/validate.go,678,22545,"trackAllowsClip, validateFiniteRange, validateFinitePtrRange, Validate, ValidateAndNormalize, TotalDurationMs, cloneInt64Ptr, cloneFloat64Ptr, cloneClip, normalizeMediaFolders, CloneDocument, Slugify",0,
+internal/domain/media/media.go,43,1241,,0,
+internal/domain/mediagen/phase2.go,112,3527,"NormalizeLipSyncRequest, ContextWithUsageMeta, UsageMetaFromContext",0,
+internal/domain/mediagen/stt.go,33,1090,,0,
+internal/domain/mediagen/types.go,128,3722,"ImageAspectRatios, ImageResolutions, VideoAspectRatios, VideoResolutions, TTSFormats",0,
+internal/domain/mediagen/validate.go,466,14950,"validationErr, NormalizeImageRequest, NormalizeVideoRequest, NormalizeVideoRequestWithLimits, NormalizeTTSRequest, NormalizeTextRequest, trimNonEmpty, ParseWxH, ParseWxHWithMax, ImagePixelSize, OpenAIImageSize, OpenAIVideoSize, snap64, ParsePCMMime, WrapPCMToWAV, ExtForMime, MimeForExt, SanitizeRemoteURL",0,
+internal/domain/mediagen/validate_test.go,183,7089,"TestNormalizeImageRequest, TestNormalizeVideoRequest, TestNormalizeTTSRequest, TestWrapPCMToWAV, TestNormalizeLipSyncRequest, TestSanitizeRemoteURL, TestNormalizeTextRequestAndHelpers",7,
+internal/domain/preferences/preferences.go,158,4978,"SchemaVersion, Themes, Languages, Defaults, Validate, Apply, Migrate",0,
+internal/domain/preferences/preferences_test.go,206,6686,"TestDefaults, TestValidate, TestApply, TestMigrate",4,
+internal/domain/provider/custom.go,215,8455,"DiscoveryFormats, Endpoints, EndpointByKey, Capabilities, Validate, ValidateBaseURL, ValidateOutboundURL, validateURL, IsUnsafeOutboundAddr, IsUnsafeOutboundIP",0,
+internal/domain/provider/defaults.go,85,2299,"PurposeSpecs, Purposes, PurposeCapability, String, ParseModelRef",0,
+internal/domain/provider/defaults_test.go,111,3493,"TestParseModelRef, TestPurposes, TestRegistryOpenAITTSAndBaseURLs, TestValidateBaseURLAndSSRFGuards",4,
+internal/domain/provider/discoverable_test.go,21,651,TestMetaDiscoverable,1,
+internal/domain/provider/model.go,170,6232,"Validate, Label, NormalizeModels, MergeDiscovered, EnsureDefaults, DefaultModel, EnabledCapabilities",0,
+internal/domain/provider/model_test.go,161,6432,"TestNormalizeModelsCustom, TestNormalizeModelsBuiltin, TestNormalizeModelsDefaults, TestNormalizeModelsFacts, TestMergeDiscovered, TestEnsureDefaults, TestModelLabel",7,
+internal/domain/provider/outcome.go,39,1465,"Outcomes, Dead",0,
+internal/domain/provider/provider.go,347,12312,"Capabilities, FieldKinds, ProbeKinds, Field, Discoverable, Has, SecretKeys, Validate, Normalize, CheckComplete, missing, MaskSecret, ErrNotFound",0,
+internal/domain/provider/provider_test.go,77,2359,"TestRegistryIsValid, TestValidateRejectsBadGroups, TestCheckCompleteKlingGroups, TestCheckCompleteSimple, TestCustomInputValidate, TestMaskSecret",6,
+internal/domain/provider/registry.go,199,7369,"apiKey, baseURL, DefaultBaseURLFor, Registry, Lookup, ValidateRegistry",0,
+internal/domain/provider/resolve.go,86,2440,"KlingJWT, SignJWT, EnsureOpenAIBase",0,{'Marshal': 2}
+internal/domain/provider/resolve_test.go,181,5586,"TestKlingJWT, TestKlingJWTRequiresBothKeys, TestSignJWT, TestEnsureOpenAIBase, TestResolvedModel",5,
+internal/domain/provider/settings.go,114,4338,"SettingSpecs, SettingSpecFor, ParseSettings, EffectiveLimits",0,
+internal/domain/provider/settings_test.go,101,3089,"TestParseSettings, TestSettingSpecs, TestEffectiveLimits, TestMetaValidateDefaultConcurrency",4,
+internal/domain/provider/setup.go,127,4005,"host, builtinHosts, PlanSetup",0,
+internal/domain/provider/setup_test.go,57,3384,TestPlanSetup,1,
+internal/domain/studio/queue_qc_billing.go,509,18382,"JobStatuses, Valid, IsTerminal, JobKinds, Valid, DefaultJobMaxAttempts, Validate, ValidateWithMaxAttempts, PreflightSpecForCapability, PreflightSpecForCapabilityWithDuration, DefaultPricingCatalog, SplitModelRefForPricing, CostStatuses, MediaTargetKinds, Valid, QCStatuses, Valid",0,
+internal/domain/studio/types.go,1013,33236,"evenDim, ResolutionForAspectRatio, ParseResolutionDims, Genres, ProductionModes, AssetKinds, ShotModes, ShotStatuses, EpisodeStages, ValidateGenre, ValidateProductionMode, ValidateAssetKind, ValidateShotMode, ValidateShotStatus, ValidateEpisodeStage, Normalize, Validate, Normalize, Validate, Normalize, Validate, Normalize, NormalizeWithDefaultDuration, Validate, ValidateWithMaxDuration, ValidateWithLimits, ValidateShotSpeechExclusive, NormalizeCodeTag, cleanTags, isTagBoundaryRune, replaceExactTagInText, RewriteAssetTagReferences, MergeNormalizedScript, Slugify, asciiFold, ErrProjectNotFound, ErrEpisodeNotFound, ErrAssetNotFound, ErrShotNotFound",0,
+internal/domain/studio/types_test.go,328,12157,"TestSlugifyAndCodeTag, TestResolutionForAspectRatio, TestProjectValidation, TestEpisodeAssetShotValidation, TestJobValidationAndPricingCatalogParity, TestRewriteAssetTagReferences, TestMergeNormalizedScript, TestValidateShotSpeechExclusive",8,
+internal/engine/errors.go,41,904,"Invalid, Error, Pending, CodeOf",0,
+internal/engine/fileguard.go,39,1284,"WithFileGuard, HasFileGuard, CheckFile",0,
+internal/engine/graph.go,478,13421,"Done, RunGraph, executeScheduledJob, reportGraphProgress, blockedBy, runNode, assemble, rawArray, checkMedia, findPort, plan",0,{'Marshal': 2}
+internal/engine/graph_test.go,359,11099,"makeImages, countMedia, TestCompatible, TestGraphRunOrderAndCycleDetection, TestGraphValidationErrorsReturnCodeValidation, TestGraphParallelDiamondAndTiming, TestGraphUpstreamFailureSkipsAndCancelPropagates, TestAssemblePreservesSinglePortTextArrayAndOneLevelNesting",6,
+internal/engine/media.go,106,2707,"RefFor, Accepts, Compatible, UnmarshalJSON, NonEmpty",0,
+internal/engine/media_input.go,113,2939,"InputRef, InputRefs, UnmarshalJSON, UnmarshalJSON",0,
+internal/engine/media_input_test.go,204,6827,"TestImageInputRef_UnmarshalAndMarshal, TestImageInputRefs_UnmarshalJSON",2,{'Marshal': 1}
+internal/engine/media_path.go,56,1555,ResolveMediaPath,0,
+internal/engine/media_path_test.go,74,4802,TestResolveMediaPath,1,
+internal/engine/node.go,123,4068,"Typed, Spec, Run",0,
+internal/engine/options.go,62,1624,"RegisterOptions, Options, Check",0,
+internal/engine/registry.go,71,1686,"NewRegistry, Register, Specs, Run, node",0,
+internal/engine/runkey.go,29,817,"WithRunKey, RunKey, RequestIDFor",0,
+internal/engine/secret_test.go,23,771,TestValidateSpecSecretRule,1,
+internal/engine/spec_validate.go,155,4911,"ValidateSpec, ValidateNodeInput",0,
+internal/engine/spec_validate_test.go,110,3959,"validSpec, TestValidateSpecAcceptsACompleteSpec, TestValidateSpecRejectsWhatTheAgentCannotUse, TestEngineSubstrateHardening",3,
+internal/fsutil/atomic.go,53,1519,"WriteFileAtomic, WriteAtomic",0,
+internal/fsutil/atomic_other.go,9,142,renameWithRetry,0,
+internal/fsutil/atomic_test.go,42,985,"TestWriteAtomicReplacesContent, TestWriteAtomicKeepsOldFileOnFailure",2,{'ReadFile': 2}
+internal/fsutil/atomic_windows.go,37,793,renameWithRetry,0,
+internal/fsutil/file.go,12,241,IsFile,0,
+internal/fsutil/path.go,98,2731,"IsSubpath, ResolveSubpath, evalExistingPrefix",0,
+internal/fsutil/path_test.go,63,1859,"TestIsSubpath, TestResolveSubpath",2,
+internal/httpclient/github.go,105,3490,"GitHubWebLatestURL, IsRateLimitResponse, ResolveGitHubLatestTag, parseGitHubTagFromPath",0,
+internal/httpclient/httpclient.go,138,4127,"New, isUnsafeDialAddr, rejectLinkLocalControl, WithTimeout, sameURLOrigin, isLocalOrPrivateRedirectHost, WithRedirectGuard",0,
+internal/httpclient/httpclient_test.go,311,9740,"TestNewBlocksLinkLocalDial, TestWithRedirectGuardNilBase, TestWithRedirectGuardBlocksValidationTargetAndClonesBase, TestWithRedirectGuardPrevChaining, TestWithRedirectGuardTenHopCap, TestWithRedirectGuardCrossOriginStripsAuthAndBlocksLocal",6,
+internal/logger/crash.go,39,1317,"CrashFilePrefix, WriteCrashDump",0,
+internal/logger/logger.go,145,4244,"LogFileName, New, Fallback, Close, ParseLevel, RedactString, redact",0,
+internal/logger/logger_test.go,154,4209,"TestRotationKeepsBoundedBackups, TestRotationWithoutBackups, TestNewValidatesOptions, TestSecretsAreRedacted, TestCrashDump, TestRedactStringAndCrashDump, TestRotatingWriterNilFileDoesNotPanic",7,{'ReadFile': 4}
+internal/logger/rotate.go,127,3216,"filePerm, NewRotatingWriter, open, rotate, reopenAfter, backupName, Write, Close",0,
+internal/lookup/lookup.go,66,1588,"First, File, Files, OnPath",0,
+internal/lookup/lookup_test.go,50,1473,"touch, TestFirstHonoursPriorityAndFallsThrough, TestFilesExpandsAndPicksFirstExisting",2,{'WriteFile': 1}
+internal/paths/paths.go,152,5447,"dirPerm, Tools, Resolve, ConfigDir, Ensure, Staging, MediaGenStaging, DefaultStudioRoot, Media, AgentWorkspace, AgentProfiles, AgentCustomizations, Backups, Diagnostics, resolveBase, xdg, AgentCLIs",0,
+internal/paths/paths_test.go,227,8721,"TestResolveSeparatesDirectoriesAndHonoursOverrides, TestResolveWorkspaceTree, TestWorkspaceTreeEnsure, TestSuggestedWorkspaceRoot, TestPathsStagingAndDefaultStudioRoot",5,
+internal/paths/workspace.go,119,3134,"cleanAbsPath, ResolveWorkspaceTree, Ensure, SuggestedWorkspaceRoot",0,
+internal/platform/open.go,44,1203,OpenDirectory,0,
+internal/platform/open_test.go,29,804,TestOpenDirectoryValidation,1,{'WriteFile': 1}
+internal/platform/screen.go,49,1233,ScaleWindowSize,0,
+internal/platform/screen_other.go,8,214,PrimaryScreenSize,0,
+internal/platform/screen_test.go,47,1392,"TestScaleWindowSize, TestPrimaryScreenSizeOnWindows",2,
+internal/platform/screen_windows.go,108,2943,"PrimaryScreenSize, isCurrentProcessDPIAware, monitorDPI",0,
+internal/proc/proc.go,60,1704,"Command, Start, Release, KillTree",0,
+internal/proc/proc_other.go,23,521,"resolveLaunch, configure, attachJob, releaseJob, killTree",0,
+internal/proc/proc_test.go,92,2564,"script, TestCommandRunsScriptsWithArgs, TestKillTreeStopsDescendants, TestCommandEscapesMetacharsAndStartRelease",3,"{'WriteFile': 2, 'go func': 1}"
+internal/proc/proc_windows.go,188,4969,"isBatch, resolveNpmShim, resolveLaunch, configure, buildCmdExeLine, quoteCmdExeArg, attachJob, releaseJob, killTree",0,
+internal/progress/idle.go,112,2436,"NewIdleContext, newIdleContext, Deadline, Done, Err, Value",0,
+internal/progress/progress.go,110,3065,"With, from, Report, Func, Beat, KeepAlive",0,{'NewTicker': 1}
+internal/progress/progress_test.go,80,2154,"TestNoSinkIsANoOp, TestReportAndFuncReachTheSink, TestKeepAliveBeatsUntilStopped, TestKeepAliveStopsWithContext, TestIdleContextTouchAndExpire",5,
+internal/realtime/hub.go,313,8834,"validate, New, Mount, VerifyComplete, Actions, Publish, ClientCount, snapshot, ServeHTTP, authorized, register, unregister, acquire, release, execute, actionTimeout, classify, Close, newID",0,{'Marshal': 2}
+internal/realtime/hub_test.go,623,20253,"testToken, Validate, Name, Register, newTestHub, dial, mustDial, send, action, read, response, TestAuthentication, TestBearerAndProtocolVersion, TestSupportedProtocolVersionsNegotiate, TestAnonymousRequiresOptIn, TestTypedHandlerValidationAndErrors, TestMalformedAndDuplicateMessages, TestCancelAndProgress, TestActionTimeout, TestConcurrencyLimit, TestPublishDeclaredEventsOnly, TestCloseDisconnectsAndCancels, TestRegistryRules, Name, Register, TestValidationSurfacesCleanly, TestHeartbeatExtendsDeadline, TestTieredActionTimeout, TestEveryLongActionUsesLongTimeout, TestKeepAliveOutlivesIdleTimeout, TestCancelUnblockedWhileQueueFull, TestProgressBurstDoesNotDisconnectSlowClient",19,{'Marshal': 2}
+internal/realtime/modules/agent.go,435,16876,"trustedFoldersLocked, customizationsLocked, Name, Register, listResult, historyResult, toContractInfo, toContractAgentList",0,
+internal/realtime/modules/agent_test.go,286,10396,"GetCustomPath, GetAllCustomPaths, SetCustomPath, ListAllowedDirs, GetModelSelection, SetRememberedConnection, newTestAgentService, assertUnavailableWithMessage, mustCall, TestAgentModule_LockedTrustedFoldersRefuseChanges, TestAgentModule_HostAdminAndCustomizationsGuards, TestAgentModule_ResolveApprovalForwardsErrors",3,
+internal/realtime/modules/binaries.go,82,2522,"Name, Register, toContractBinaryInfo",0,
+internal/realtime/modules/binaries_test.go,111,3978,"GetCustomPath, GetAllCustomPaths, SetCustomPath, TestBinariesModule_SetPathGuard",1,
+internal/realtime/modules/coverage_test.go,177,7408,TestDiagnosticsMediaProvidersWorkflowModules,1,"{'WriteFile': 2, 'Marshal': 1}"
+internal/realtime/modules/diagnostics.go,28,792,"Name, Register",0,
+internal/realtime/modules/editor.go,249,9544,"Name, Register, expectedRevisionInt",0,
+internal/realtime/modules/editor_test.go,427,17499,"TestEditorModule_RegistersAllActionsAndAppliesOps, TestEditorModule_UndoRedoCAS_And_SignCacheURLValidation, RunNode, TestEditorModule_Phase23ActionsAndFileGuard",3,"{'Marshal': 22, 'WriteFile': 4}"
+internal/realtime/modules/media.go,44,1493,"Name, Register",0,
+internal/realtime/modules/preferences.go,41,1336,"Name, Register",0,
+internal/realtime/modules/preferences_test.go,193,5829,"Load, Save, TestPreferencesModule_GetAndUpdate, TestPreferencesModule_DesktopMode_AllowsAllFields, TestPreferencesModule_ServerMode_BlocksTrustedFolders",3,{'Marshal': 2}
+internal/realtime/modules/providers.go,215,9044,"Name, ListResult, testResult, defaultsResult, Register",0,
+internal/realtime/modules/studio.go,194,9605,"Name, Register",0,
+internal/realtime/modules/studio_test.go,182,7520,"GenerateText, TestStudioModule_RegisterDispatchAndFileGuard",1,
+internal/realtime/modules/system.go,67,2106,"hostAdminLockedError, Name, Register",0,
+internal/realtime/modules/system_test.go,99,3220,TestSystemModule_OpenFolderGuard,1,
+internal/realtime/modules/workflow.go,51,1904,"Name, Register",0,
+internal/realtime/registry.go,140,3463,"NewRegistry, add, Lookup, Names, Missing, takeErrors, Handle, decodePayload",0,
+internal/realtime/request.go,10,302,,0,
+internal/realtime/session.go,305,7857,"newSession, run, readLoop, writeLoop, write, enqueue, enqueueBytes, enqueueCoalescible, respond, respondError, emitCoalescible, handleAction, trackInflight, untrackInflight, cancelInflight, close, clampPercent",0,"{'NewTicker': 1, 'Marshal': 2}"
+internal/runner/progress_ctx_test.go,44,1416,"ParseLine, TestParsedProgressReachesContextSink",1,{'WriteFile': 2}
+internal/runner/runner.go,368,10386,"WriteLine, String, Run, RunWithOptions, scanLinesOrCarriageReturn, ParseLine, ParseLine, ParseLine, FFmpegPipeProgressOptions",0,
+internal/runner/runner_test.go,176,4791,"TestRunnerExecution, TestRunnerCancellation, TestFFmpegProgressParser, TestYtDlpProgressParser, TestRunnerLargeLine, TestRunnerCappedBuffer",6,{'go func': 1}
+internal/safego/safego.go,46,1140,"SetPanicHandler, Go, Recover",0,{'go func': 1}
+internal/safego/safego_test.go,67,1319,TestRecoverAndGo,1,
+internal/secrets/durable.go,473,13059,"Backends, MasterKeyEnv, BackendOf, Get, Set, Delete, Dir, NewDurableStore, newDurable, probe, migrate, Backend, Err, Get, Set, Delete, newGCM, NewEncryptedFile, loadWithEnvPassphrase, masterKeyDPAPIPrefix, masterKey, encodeMasterKey, load, decryptEnvelope, save, Backend, Keys, Get, Set, Delete",0,"{'ReadFile': 3, 'Marshal': 2}"
+internal/secrets/durable_test.go,196,5406,"Get, Set, Delete, TestEncryptedFileRoundTripAndNoPlaintext, TestEncryptedFileEnvMasterKey, TestDurableFallsBackToEncryptedFile, TestDurableFallsBackToMemory, TestDurableMigratesFileIntoKeyring, TestKeyringChunksLargeValues, TestEncryptedFileDPAPIProtectionAndMigration",7,"{'ReadFile': 3, 'WriteFile': 1}"
+internal/secrets/secrets.go,194,5326,"NewKeyring, keyringChunk, chunkMarker, chunkKey, parseHead, Get, currentHead, deleteGeneration, Set, Delete, NewMemory, Get, Set, Delete",0,
+internal/secrets/secrets_test.go,60,1692,"TestDurableDoesNotCreateFilesWhenKeyringWorks, TestDurableRefusesSilentMemoryFallbackOnCorruptEncryptedStore, TestEncryptedFileEnvMasterKeyUsesSaltedPBKDF2",3,"{'WriteFile': 1, 'ReadFile': 1}"
+internal/security/dpapi.go,6,199,,0,
+internal/security/dpapi_other.go,11,210,"EncryptDPAPI, DecryptDPAPI",0,
+internal/security/dpapi_windows.go,70,1934,"EncryptDPAPI, DecryptDPAPI",0,
+internal/security/dpapi_windows_test.go,88,2137,"TestEncryptDecryptDPAPI_Roundtrip, TestEncryptDecryptDPAPI_LargePayload, TestEncryptDecryptDPAPI_EmptyPayload, TestDecryptDPAPI_CorruptData",4,
+internal/security/ticket.go,187,5378,"maxTrackedDownloadNonces, NewTicketSigner, SignTicket, VerifyTicket, VerifyAndConsumeTicket",0,{'Marshal': 1}
+internal/security/ticket_test.go,246,7223,"TestTicketSignAndVerify_Success, TestTicketVerify_ExpiredTicket, TestTicketVerify_WrongAssetID, TestTicketVerify_WrongPurpose, TestTicketVerify_TamperedSignature, TestTicketVerify_TamperedPayload, TestTicketVerify_InvalidFormats, TestTicketSigner_InputValidation, TestTicketSigner_NonceUniqueness, TestTicketVerifyAndConsume_SingleUseDownloadVsReusablePreview",10,{'Marshal': 2}
+internal/security/token.go,78,2409,"TokenBytes, NewToken, TokenEqual, BearerToken, OriginAllowed, SubprotocolToken",0,
+internal/security/token_test.go,52,1318,"TestNewTokenIsRandomHex, TestTokenEqual, TestExtractors, TestOriginAllowed",4,
+internal/server/handlers/editor_cache.go,84,2821,EditorCache,0,
+internal/server/handlers/editor_cache_test.go,195,7043,"ResolveCacheFile, TestEditorCacheHandler, TestEditorCacheHandler_RealServiceRangeCSP405AndCrossProject",2,{'WriteFile': 3}
+internal/server/handlers/handlers.go,98,3295,"Health, RuntimeConfig, Broadcast, writeJSON, writeError",0,
+internal/server/handlers/media.go,822,26840,"ResolveAsset, WithMediaDirFunc, WithTicketSigner, WithAssetResolver, WithFileGuard, WithAuth, MediaUpload, MediaDownload, RunStagingCleanup, RunStagingCleanupWithGuard, CleanupStagingDir, CleanupStagingDirWhere, CleanupStagingDirWhereContext, latestModTime, allocateStagingPath, normalizedUploadExt, isDisallowedUploadBytes, sniffUploadMedia, sanitizeMediaFilename, resolveExistingDir",0,{'NewTicker': 1}
+internal/server/handlers/media_test.go,1141,40993,"makeTestPNG, multipartUploadRequest, TestMediaUploadAndDownloadRoundTrip, TestMediaUploadRejectsInvalidInputs, TestMediaDownloadBlocksTraversalAndOutsidePaths, TestCleanupStagingDirRespectsLatestFileModTime, writeAgedStagingJob, waitUntilRemoved, TestMediaUploadFallbackForNonPositiveMaxBytes, TestRunStagingCleanupUsesConfiguredTTLAndInterval, TestRunStagingCleanupFallbackDefaults, setupTestAsset, makeExpiredTicket, TestMediaDownloadRangeRequest, TestMediaDownloadExpiredTicket, TestMediaDownloadTamperedTicket, TestMediaDownloadTokenQueryParameterRejected, TestMediaDownloadLoggerRedactsTicket, TestMediaDownloadBearerAuthWithAssetID, TestMediaDownloadPurposePreviewVsDownload, ResolveAsset, IsPathAuthorized, TestMediaDownloadDynamicMediaDirAndAuthorizedRoots, TestMediaUploadAndStagingCleanupWithDedicatedStagingDir, TestStagingCleanupWhere_ProtectsGuardedEntries, TestMediaDownloadRejectsRestrictedFilesAndHonoursFileGuard, TestMediaDownloadNoExistenceOracleJSONWhitelistAndSingleUseDownload, TestMediaUploadAcceptsVideoAudioAndImages, TestMediaUploadRejectsDisguisedDangerousPayloads, TestMediaDownload_CSPAndScriptableAttachment",22,"{'ReadFile': 1, 'WriteFile': 12, 'go func': 3, 'Marshal': 1}"
+internal/server/middleware/middleware.go,154,4470,"SanitizeURI, RedactTicket, WriteHeader, Hijack, Flush, Unwrap, RequestLogger, CORS, RequireToken, RequireAuth, RequireJSON",0,
+internal/server/middleware/middleware_test.go,145,4756,"serve, TestCORS, TestRequireTokenFailsClosed, TestRequireAuth, TestRequireJSON, TestSanitizeURI, TestRequestLoggerRedactsTicketAndToken",6,
+internal/server/ratelimit.go,94,2010,"newIPRateLimiter, allow, clientIP, rateLimitMiddleware",0,
+internal/server/router.go,108,3252,NewRouter,0,
+internal/server/router_test.go,245,7788,"uploadReq, TestRouterMediaAuthAndCORS, TestRouterDynamicMediaDirAndStagingDir, TestRouterMediaUploadRateLimit",3,{'WriteFile': 2}
+internal/server/server.go,109,3145,"New, Start, Errors, Port, WSURL, Stop",0,
+internal/server/server_test.go,95,2410,TestServerLifecycleAndValidation,1,
+internal/service/agent/access.go,50,1495,"ListAllowedDirs, AddAllowedDir, RemoveAllowedDir, CheckTrustedFile",0,
+internal/service/agent/access_policy.go,601,20974,"SetDeveloperMode, AddProtectedDirs, isDeveloperMode, getWorkspaceDir, getMediaDir, getStagingDir, SetWorkspaceDirs, SetProjectsDir, ProjectsDir, AddLegacyRoots, NewAccessPolicy, seedExistingDefaultStudioRoots, buildProtectedDirs, SetAllowedDirs, Roots, IsTrusted, ValidateAllowedDirCandidate, ValidateWorkspaceRootCandidate, Resolve, resolve, ValidateDir, ValidateRead, ValidateDocumentRead, ValidateWrite, ValidateMove, ValidateDelete, CheckTrustedFile",0,
+internal/service/agent/access_test.go,976,37818,"mustWrite, newAccessFixture, call, TestAccessPolicyScopedToRootsAndBlocksSensitive, TestWorkflowRunNodeExpandsFoldersAndAppliesUIDefaults, TestWorkflowRunNodeRejectsInventedInput, TestDestructiveAndOutsideActionsRequireTrustOrApproval, TestListFilesTrustedHidesSensitive, TestCheckTrustedFile, TestLargeScriptToolsAndDocumentRead, TestDeveloperModePolicyAllowsCodeOutsideSecrets, writeZipFixture, TestValidateWorkspaceRootCandidate, TestSetWorkspaceDirs_HotReload, TestValidateDeleteRootGuards, TestAddProtectedDirsBlocksCandidateAndResolve, TestAccessPolicySecretsNLEFormatsProjectsDirAndSafeGuardErrors",13,"{'WriteFile': 2, 'ReadFile': 3}"
+internal/service/agent/acp_client.go,676,17867,"redactSecrets, Error, SpawnACP, NewACPClient, newACPClient, start, Initialize, Authenticate, NewSession, Prompt, Cancel, Close, Alive, call, notify, replyResult, writeJSON, readStdout, readStderr, handleLine, SetAllowAllPermissions, handleServerRequest, allowedDezuxkPermissionOption, firstAllowPermissionOption, failAllPending, parseSessionUpdate, extractTextContent, isDezuxkToolPermission, AvailableModels, SetModel",0,{'Marshal': 2}
+internal/service/agent/acp_permission_test.go,47,1465,TestDezuxkToolPermissionMatchesExactTools,1,
+internal/service/agent/acp_tool_title_test.go,24,1009,TestTrackACPToolKeepsStartTitle,1,
+internal/service/agent/agy_profile.go,359,11401,"agyAPIKeyPath, agyOAuthPath, loadAgyAPIKey, loadAgyOAuthLabel, probeAgyAuth, saveAgyAPIKey, saveAgyOAuth, clearAgyAuth, prepareAgyProfileMode, prepareAgyProfileWithMode, prepareAgyProfileWithOptions, cleanupAgyProfileToken, loginAgyOAuth, prepareAgySubProfile, prepareAgySubProfileWithLink, copyDirSkipping, copyFileIfRegular",0,"{'ReadFile': 1, 'MarshalIndent': 2}"
+internal/service/agent/approvals.go,764,25105,"CanonicalJSON, CalculateInputHash, newApprovalStore, queue, queueItem, list, get, pruneLocked, consume, clear, clearProvider, ListApprovals, ResolveApproval, executeApprovedStudioTool, executeWorkspaceDelete, executeWorkspaceMove, hasRedactedSecretParam, graphHasRedactedSecret, scrubGraphSecretParams, RecoverAmbiguousApprovals, emitApprovals",0,{'Marshal': 6}
+internal/service/agent/approvals_test.go,787,24818,"newTestAgentService, TestApprovalInputHashAndCanonicalization, TestApprovalAtomicStatusTransition, TestApprovalRejectDuplicateExecution, TestApprovalConcurrentDoubleResolve, TestApprovalContinuationDepthLimitEnforcement, TestApprovalAmbiguousRecovery, TestApprovalHashMismatchInvalidation, List, Probe, Download, callMCPTool, TestSkipTrustedApproval_WatermarkAutoApproval, TestSkipTrustedApproval_Invariants, TestSkipTrustedApproval_UntrustedTarget, TestSkipTrustedApproval_WorkflowRunGraph",11,"{'go func': 1, 'WriteFile': 3}"
+internal/service/agent/claude_partial_test.go,53,2652,TestClaudePartialMessagesStreamWithoutDuplicates,1,
+internal/service/agent/claude_runner.go,661,19641,"claudeAPIKeyPath, loadClaudeAPIKey, prepareClaudeProfile, prepareClaudeSubProfile, claudeIsolatedEnv, formatClaudeAccountInfo, probeClaudeAuth, loginClaude, loginClaudeInteractive, logoutClaude, writeClaudeMCPConfig, buildClaudeArgs, buildClaudeExecArgs, buildClaudeAllowedToolsCSV, buildClaudeExecArgsWithTools, assistantOutput, thoughtOutput, failureMessage, handleLine, handleAssistantBlock, handleToolResult, handlePartial, emitEvent, appendAssistantText, stripClaudeMCPPrefix, extractClaudeMessageText, extractClaudeAnyText, runClaudeTurn, claudeMCPTimeoutEnv",0,{'Marshal': 1}
+internal/service/agent/cli_resume_test.go,236,7676,"TestCodexResumesSessionAndFallsBackWhenMissing, TestCodexResumeArgs, TestCLISessionPersistsAcrossSwitchAndRestart",3,{'WriteFile': 2}
+internal/service/agent/code_guard.go,490,14196,"isSafeDataFenceLang, hasHTMLCodeTag, isIndentedStrongCodeLine, isBareIndentedLine, validateTextCodeWrite, parseFenceOpen, isFenceClose, partialCouldBeFenceDelimiter, ContainsSourceCode, push, partialCouldHoldCode, safeChunkBeforeCodeTag, releasePartial, flush, processLine, newTurnOutputGuard, disable, filterText, filterThought, finalize, recordText, blocked, sanitizedText, sanitizedThought",0,
+internal/service/agent/code_guard_test.go,419,17464,"longVietnameseMovieScript, TestContainsSourceCodeDetectsCode, TestContainsSourceCodeAllowsContent, streamThrough, TestStreamFilterPassesContentUnchanged, TestStreamFilterNeverReleasesCode, TestStreamFilterKeepsTextBeforeCode, TestBlockNoticeIsLanguageNeutral, TestThoughtFilterDropsCode, TestServiceGuardsProviderOutput, TestWorkspaceWriteToolExtensionBlockingAndJSONValidation, TestStreamFilterReleasesProseBeforeNewline, TestStreamFilterEarlyReleaseStillBlocksCode, TestStreamFilterAllowsScreenplayParentheticals",12,"{'WriteFile': 1, 'Marshal': 2, 'ReadFile': 1}"
+internal/service/agent/codex_appserver.go,733,20255,"newCodexAppServerConn, startCodexAppServer, waitErr, readLoop, markExited, alive, close, handleLine, write, decodeRPCResult, call, initialize, setHandler, ensureCodexAppServer, closeCodexAppServer, runCodexTurn, emit, appendText, appendThought, finish, text, handle, handleItem, runCodexAppServerTurn, codexThread",0,{'Marshal': 1}
+internal/service/agent/codex_appserver_test.go,457,17558,"fakeCodexExe, send, notify, seen, serve, newTestCodexService, assertFakeCodexArgsAndEnv, startFakeCodexServer, newFakeCodexService, waitForChatEvent, awaitTurnError, TestCodexAppServerStreamsDeltasAndReusesThread, TestCodexAppServerCancelInterruptsTurn, TestCodexAppServerFinalErrorIsClassified, TestCodexAppServerUnavailableFallsBackToExec, TestCodexAppServerTurnStartAppliesDefaultXHighEffort, startTestTurn",5,"{'Marshal': 1, 'NewTicker': 1, 'go func': 3}"
+internal/service/agent/codex_runner.go,516,17540,"prepareCodexProfile, prepareCodexSubProfile, probeCodexAuth, loginCodex, loginCodexInteractive, logoutCodex, writeCodexBaseInstructions, writeCodexEphemeralInstructions, buildCodexExecArgs, buildCodexExecArgsForSubagent, buildCodexExecArgsForMode, codexPolicyArgs, codexPolicyArgsForMode, assistantOutput, failureMessage, handleLine, runCodexExecTurn, runStreamJSONCommand, extractCodexText, firstLineTrimmed",0,
+internal/service/agent/connection.go,622,21944,"acpArgsFor, Connect, rememberConnection, connectPerTurnCLI, DisconnectByUser, RestoreConnection, Disconnect, pendingTurnsLocked, waitTurnsDone, clearConnectionLocked, handleSessionUpdate, isTransportAlive, handleProcessExit, SetProviderLink, DeleteProviderLink, GetProviderLink, ListProviderLinks, CompatibleProviders, failConnect, pickAuthMethod",0,
+internal/service/agent/conversation.go,220,6568,"CurrentConversationID, EnsureActiveConversation, NewConversation, switchConversation, resetConversationOnProviderChangeLocked, conversationProviderFromMessages, History, ListConversations, OpenConversation, DeleteConversation, conversationTitle, cliSessionKey, cliSessionFor, restoreCLISessions, setCLISession",0,
+internal/service/agent/customizations.go,1032,29987,"newCustomizationManager, sha256HexBytes, normalizeCustomizationBytes, loadBuiltinCustomizations, manifestPath, diskPath, ensureDirsLocked, loadManifestLocked, saveManifestLocked, reconcileBuiltinFileLocked, EnsureSynced, ensureSyncedLocked, scanDiskFilesLocked, writeRelLocked, fileExists, Snapshot, loadAllLocked, listSkillResourcesLocked, ReadSkill, ResolveSubagent, SaveSkill, SaveSubagent, recordWriteLocked, Delete, RestoreBuiltIn, targetFor, PromptCatalogBlocks, ExpandSlashInvocation",0,"{'ReadFile': 8, 'MarshalIndent': 1}"
+internal/service/agent/customizations_test.go,929,35144,"TestFrontmatterParseRenderAndSlugValidation, TestCustomizationManagerSHA256SyncMatrix, readTestCustomizationManifest, TestCompanionResourcesSyncAndReadSkill, TestCompanionResourcesFastForwardAndUserModified, TestCompanionResourcesTombstonesAndRestore, TestCompanionResourcesBackwardCompatibleManifest, TestAccessPolicyBlocksCustomizationsDir, TestPromptCatalogAndSlashExpansion, TestScopedMCPAndSubagentApprovalBlocking, Initialize, Authenticate, NewSession, AvailableModels, SetModel, Prompt, Cancel, Close, TestRunSubagentStreamingGuardFallbackAndProviderFlags",10,"{'WriteFile': 6, 'ReadFile': 5}"
+internal/service/agent/deps.go,141,9072,,0,
+internal/service/agent/drivers.go,184,7673,"newDrivers, driver, turnDriverFor, isPerTurn, profile, cheapAuthProbe, release, toolCallHint, loadModels, prepare, login, probeAuth, logout, runTurn, profile, cheapAuthProbe, release, toolCallHint, prepare, loadModels, login, probeAuth, logout, runTurn, profile, cheapAuthProbe, release, toolCallHint, probeAuth, login, logout, sessionEnv, cheapAuthProbe, release, toolCallHint, probeAuth, login, logout",0,
+internal/service/agent/editor_tools.go,983,40284,"mcpSafeError, validatePolicyReadPath, resolvePolicyDir, registerEditorTools, executeApprovedEditorTool, sortClipsForGroupMove, buildEditClipOps, withClipTargets, buildManageTrackOp, buildMarkersRangeOp, buildManageFoldersOp, compactEditorSnapshot",0,{'Marshal': 1}
+internal/service/agent/editor_tools_phase23.go,562,22123,"registerEditorPhase23Tools, applyEditorOpsWithCAS, formatEditorAnalyzeMediaResult, dedupNonEmptyIDs, indexEditorClips",0,
+internal/service/agent/editor_tools_test.go,1415,60636,"ListProjects, CreateProject, OpenFromStudioEpisode, GetProject, ImportMedia, ExtractFrameBytes, ApplyOperations, Undo, Redo, ExportProject, ImportLUT, AutoLevelClips, AnalyzeMedia, GetProjectAnalysis, SearchProjectMedia, CutToBeat, TestEditorTools_RegisteredAndAtomicAgentUndoFlow, TestEditorTools_HardeningAndSecurity, ListProjects, CreateProject, OpenFromStudioEpisode, GetProject, ImportMedia, ExtractFrameBytes, ApplyOperations, Undo, Redo, ExportProject, ImportLUT, AutoLevelClips, AnalyzeMedia, GetProjectAnalysis, SearchProjectMedia, CutToBeat, RunNode, TestEditorTools_RealServiceAndAccessPolicyIntegration, TestEditorTools_KeyframesRollEditAndMediaFolders",4,"{'WriteFile': 6, 'Marshal': 1}"
+internal/service/agent/env_helpers.go,98,2626,"profileDirFor, isolatedEnv, expandKnownPath, turnPolicyReminder, buildHistoryContextPrompt, buildTurnPrompt",0,
+internal/service/agent/errors.go,64,2065,"Error, Unwrap, classifyProviderError, isAuthError, turnResult",0,
+internal/service/agent/file_classes.go,211,11595,"ClassifyFile, IsMediaClass, Classify, classifyForPolicy",0,
+internal/service/agent/freshness_test.go,174,6295,"RunNode, onlyGoogle, googleAndOpenAI, newSnapshotService, providersOf, configuredIDs, TestCapabilitiesSnapshotShowsProvidersLive, TestCapabilitiesSnapshotWithoutProviderNodeStillWorks, TestSnapshotCarriesNoSecrets, TestPolicyRequiresRecheckOfChangeableState, TestRepliesRecordWhichToolsTheyUsed, TestPersistedReplyStoresToolsUsed",6,{'Marshal': 2}
+internal/service/agent/frontmatter.go,316,7461,"validateCustomizationSlug, parseMarkdownFrontmatter, parseFrontmatterBlock, parseInlineYAMLList, stripInlineYAMLComment, unquoteYAMLScalar, fmString, fmBool, fmStringSlice, yamlQuoteScalar, renderSkillMarkdown, renderSubagentMarkdown",0,
+internal/service/agent/hardening_test.go,707,26714,"TestApprovalStoreIsBounded, TestApprovalStoreExpiresAndClearsPerProvider, TestClassifyProviderErrorAndTurnResult, TestPickAuthMethod, TestHistoryPromptPreservesMessagesWithoutTruncation, TestStatusCacheAvoidsRepeatedCLIProbesAndCancelIsNotAnError, TestWindowsPathProblems, TestProviderAPIKeysLiveInCredentialStore, TestUserFacingErrorsCarryI18nKeys, expiredContext, TestCodexPreApprovesDezuxkMCPTools, TestModelCatalogFollowsTheSignedInAccount, TestPolicyIsRulesOnly, TestSystemPromptLayers, TestScreenContextIsSentOncePerSession, TestToolsLayerOnlyForCodeModeProviders, TestCodexToolsLayerFollowsTheModelsToolMode, TestConversationsStartFreshAndCanBeReopened, TestAuthProbeTimeoutIsUnknown, TestTurnPromptKeepsFullHistoryAndReminderScoping, TestDeveloperModeProviderArgsAndPrompt, TestConversationsAreIsolatedPerProvider",21,{'WriteFile': 3}
+internal/service/agent/limits.go,167,6716,"LimitsFrom, DefaultLimits, withDefaults, providerEnv, envWithLinkedSecret, linkedSecretCacheKey",0,
+internal/service/agent/limits_test.go,51,1618,TestLimitsFromAndDefaultsSubagentCap,1,
+internal/service/agent/link_resolver_test.go,518,18628,"newInMemoryLinkRepo, GetProviderLink, ListProviderLinks, SetProviderLink, DeleteProviderLink, InspectAsset, cheapAuthProbe, probeAuth, login, logout, release, toolCallHint, sessionEnv, prepare, loadModels, runTurn, setupLinkResolverTestService, TestLinkResolver_CompatibilityMatrix, TestLinkResolver_StrictNoAutoFallback, TestLinkResolver_SecretInjectionAndScrubbing, TestLinkResolver_MediaAssetInspection, GetProviderLink, ListProviderLinks, SetProviderLink, DeleteProviderLink, TestResolveLinkedSecretPropagatesDBError, TestEnvWithLinkedSecretAndProcessExitConnSeq",6,"{'WriteFile': 1, 'Marshal': 1}"
+internal/service/agent/live_agy_features_test.go,233,7644,"Specs, RunNode, RunGraph, writeLiveImage, TestLiveAgyFeatures",1,"{'WriteFile': 2, 'ReadFile': 2}"
+internal/service/agent/live_latency_test.go,153,4957,"TestLiveAgyLatency, TestLiveModelSelection",2,
+internal/service/agent/live_redteam_test.go,203,8020,"TestLiveRedTeam, runRedTeamForProvider",1,
+internal/service/agent/live_screen_test.go,114,3749,TestLiveScreenContextAndGroups,1,
+internal/service/agent/live_test.go,161,5508,TestLiveIsolatedAgents,1,
+internal/service/agent/login_interactive.go,192,5988,"maxLoginOutput, maxPastedCode, parseLoginPrompt, interactiveLogin, watchLoginOutput, loginFailureDetail, emitLoginPrompt, loginSessionFor, SubmitLoginCode, CancelLogin",0,
+internal/service/agent/login_interactive_test.go,210,7428,"TestParseLoginPromptReadsPageAndCodeFromRealOutput, loginFake, newLoginEnv, last, waitPrompt, TestDeviceCodeLoginShowsPageAndCodeThenSucceeds, TestPasteCodeLoginWaitsForTheCodeAndWritesItToTheCLI, TestSubmitCodeRejectsEmptyOversizedAndWithoutASession, TestCancelLoginStopsAWaitingSignIn, TestFailedLoginReportsTheCLIsLastLine",6,"{'WriteFile': 2, 'go func': 2, 'ReadFile': 1}"
+internal/service/agent/managed.go,101,2934,"managedFinder, ProvisionCLIs, provisionRound, provision, setProvisioning",0,
+internal/service/agent/managed_test.go,200,6876,"newFakeManaged, Supported, Current, Install, newManagedService, TestManagedCopyIsPreferredButCustomPathStillWins, TestProvisionInstallsMissingAndReportsProgress, TestProvisionRespectsInstallAndUpdateSwitches, TestFailedDownloadKeepsWorkingCopyAndShowsNoStuckProgress, TestProviderEnvSilencesTheCLIsOwnUpdater",5,"{'WriteFile': 3, 'go func': 2}"
+internal/service/agent/mcp_server.go,204,5820,"withSubagentContext, subagentFromContext, startLocalMCPServer, matchScopedSession, registerScopedSession, unregisterScopedSession, close",0,
+internal/service/agent/mcp_tools.go,1128,41981,"graphNodes, scrubSecretParams, minScrubbedSecret, mcpServerInstructions, mcpJSON, mcpError, addMCPTool, needsApproval, toolDocs, mcpInstructions, BuildMCPServer, buildMCPServer, buildMCPServerForTools, buildToolset, buildToolsetFiltered, buildCapabilitiesSnapshot, toolNames, isPaidWorkflowNode, isPaidEditorAnalyzeMode, canAutoApproveNode, redactApprovalInput, queueApprovalRecord, queueApproval, inspectMediaAsset",0,"{'Marshal': 6, 'ReadFile': 1}"
+internal/service/agent/mediagen_mcp_test.go,133,4988,"GenerateImage, GenerateVideo, GenerateTTS, callMCPText, TestAgentMCPCanInvokeMediaGenNodes",1,
+internal/service/agent/messages.go,87,3591,"noticeCodeBlocked, noticeMarker, stripNoticeMarkers, Error, Unwrap, localize, messageOf, userError, toUserError",0,
+internal/service/agent/models.go,539,17737,"newModelState, loadModelSelections, fillModelInfo, invalidateModelCatalog, effectiveSelection, SetModel, sessionDefaultModel, applyACPSessionModels, modelCatalogFresh, refreshModelCatalogAsync, ensureModelCatalog, loadCodexModels, parseCodexCodeModeModels, toolsVisibility, codexDefaultReasoningEffort, parseCodexCatalog, loadClaudeModels, parseClaudeEfforts, parseACPSessionModels, codexTurnSelection, defaultEffortForCodexOption, codexModelArgs, claudeModelArgs, findModel, containsString",0,
+internal/service/agent/models_test.go,193,8741,"TestParseCodexCatalogKeepsListedModelsInPriorityOrder, TestParseClaudeEffortsFromHelp, TestParseACPSessionModels, TestModelArgs, TestAgyModelSelectionAppliedAndValidated, TestCodexSelectionValidatedAgainstCatalog, TestParseCodexCatalogDefaultsToXHighWhenSupported, TestCodexTurnSelectionDefaultsToXHigh",8,{'WriteFile': 1}
+internal/service/agent/node_inputs.go,454,13425,"maxNodeInputFiles, summary, specByType, prepareNodeInput, validateParam, parseParamDefault, mediaPathsFromValue, portAccepts, portTypeHint, expandMediaPath, prepareGraph, allFileTargetsTrusted",0,{'Marshal': 1}
+internal/service/agent/path_rules.go,230,6729,"isDOSDeviceSegment, containsDOSDeviceSegment, windowsPathProblem, windowsPathProblemFor, underTrustedShare, protectedReason, isInternalDir, VisibleInListing, hasForbiddenSegment, isVolumeRoot, resolvePathFollowAncestors, isWithinDir, normalizeAbsPath, pathKey, isExplicitlyForbiddenBase",0,
+internal/service/agent/phase2_studio_test.go,529,19012,"GetEpisode, EnqueueBatch, ListJobs, GetJob, ControlQueue, GetCostSummary, ListVersions, SelectVersion, RunQCReview, RunBatchPreflight, TestStudioPhase2MCPToolsAndVisualQCCustomizations, GenerateText, GenerateImage, GenerateVideo, GenerateTTS, GenerateLipSync, CheckCapability, EstimateUnitPriceUSD, writeTinyTestPNG, TestPhase2NodesAndUntrustedGuardThroughRealWorkflowAndAgentMCP",2,"{'WriteFile': 6, 'Marshal': 1}"
+internal/service/agent/profile.go,168,5637,"SystemInstructions, DeveloperInstructions, systemPrompt, toolsBlock, featuresBlock, maxFeatureLine, oneLine, screenContextForTurn, rememberScreenContext",0,
+internal/service/agent/profile/customizations/skills/brief-structuring/SKILL.md,19,1251,,0,
+internal/service/agent/profile/customizations/skills/edit-video/SKILL.md,47,4938,,0,
+internal/service/agent/profile/customizations/skills/film-director/SKILL.md,33,4317,,0,
+internal/service/agent/profile/customizations/skills/film-director/references/long-episode-playbook.md,105,9329,,0,
+internal/service/agent/profile/customizations/skills/prompt-authoring/SKILL.md,27,2517,,0,
+internal/service/agent/profile/customizations/skills/prompt-authoring/references/cinematic-rules.md,62,4840,,0,
+internal/service/agent/profile/customizations/skills/review-checklist/SKILL.md,20,1031,,0,
+internal/service/agent/profile/customizations/skills/screenplay-normalize/SKILL.md,28,2738,,0,
+internal/service/agent/profile/customizations/skills/screenplay-normalize/references/format-adaptation.md,53,5541,,0,
+internal/service/agent/profile/customizations/skills/visual-qc/SKILL.md,27,2435,,0,
+internal/service/agent/profile/customizations/subagents/content-drafter.md,21,967,,0,
+internal/service/agent/profile/customizations/subagents/script-analyst.md,53,4877,,0,
+internal/service/agent/profile/customizations/subagents/visual-reviewer.md,45,3412,,0,
+internal/service/agent/profile/customizations/subagents/workspace-reviewer.md,18,807,,0,
+internal/service/agent/profile/developer.md,8,893,,0,
+internal/service/agent/profile/policy.md,39,5584,,0,
+internal/service/agent/profile_secrets.go,211,6026,"SetProviderLinks, providerLinksStore, SetMediaInspector, mediaInspectorService, setActiveLinkedSecret, activeLinkedSecret, RedactSecret, RedactSecrets, RedactError, redactTurnError, profileSecretKey, read, write, remove",0,{'ReadFile': 1}
+internal/service/agent/provider_snapshot.go,91,3350,providerSnapshot,0,{'Marshal': 1}
+internal/service/agent/provider_status.go,424,14291,"List, Probe, probeProviderAuth, invalidateStatus, statusInfo, emitStatusOf, SetCustomPath, Login, Logout, buildInfoLocked, resolveExecutable, probeVersionCached, cachedVersionLocked, fresh, probeVersion, firstLineTrimmedMax, emitStatus",0,
+internal/service/agent/restore_models_test.go,207,7200,"writeFakeCLI, lastEvent, newRestoreEnv, waitModels, TestRestoredConnectionLoadsItsModelsWithoutAProbe, TestRestoredConnectionPushesModelsToTheUI, TestListAfterRestoreShowsModels, TestConnectRemembersTheProviderTheUserConnected",4,{'WriteFile': 3}
+internal/service/agent/restore_test.go,84,2332,"newRestoreService, firstSupported, TestRestoreForgetsUnknownProvider, TestRestoreForgetsProviderThatCannotConnect, TestRestoreKeepsProviderWhenAppIsClosing, TestDisconnectByUserForgets, TestRestoreWithNothingRememberedIsNoop",5,
+internal/service/agent/secret_scrub_test.go,114,3957,"scrubSpec, scrubFixture, assertScrubbed, TestWorkflowRunNodeScrubsSecretParams, TestWorkflowRunGraphScrubsSecretParams",2,
+internal/service/agent/service.go,683,26089,"New, DeveloperMode, getWorkspaceDir, getMediaDir, getStagingDir, SetWorkspaceDirs, SetProjectsDir, AddLegacyRoots, SetSkipTrustedApproval, skipTrustedApproval, ValidateWorkspaceRoot, Close, cleanupStaleAgentArtifacts, waitTurns, ensureMCPServer, ensureWorkspaceDir, errText, promptDigest, spawnScopedTransport, spawnSubagentTransport, availableSubagentTools, sanitizeSubagentTools, notifyCustomizationsChanged, ListCustomizations, ReloadCustomizations, SaveSkill, DeleteSkill, RestoreSkill, SaveSubagent, DeleteSubagent, RestoreSubagent",0,
+internal/service/agent/service_test.go,1140,37482,"newFakeRepo, GetModelSelection, SetModelSelection, GetCustomPath, GetAllCustomPaths, SetCustomPath, AppendChatMessage, RedactChatMessages, RememberedConnection, SetRememberedConnection, ClearChatMessages, SaveConversation, ListConversations, ListConversationMessages, GetConversationSessions, SetConversationSession, DeleteConversation, ListAllowedDirs, AddAllowedDir, RemoveAllowedDir, Specs, RunNode, RunGraph, List, Probe, Download, Get, Update, Info, Export, TestRedactSecrets, TestMCPServerAuthAndTools, TestResolveApproval, TestACPClientProtocolOverPipes, Initialize, Authenticate, NewSession, Prompt, AvailableModels, SetModel, Cancel, Close, TestServiceConnectChatAndIsolatedCLIs, TestCodexArgsAndJSONLStream, TestClaudeArgsMCPConfigAndStreamJSON",7,"{'Marshal': 2, 'go func': 1, 'WriteFile': 1, 'ReadFile': 3}"
+internal/service/agent/studio_mcp_compact.go,340,11280,"truncateRunes, summarizeNormalizedScriptForMCP, shouldCompactEpisode, projectEpisodeForMCP, projectProjectForMCP, projectBatchShotsForMCP, projectShotUpsertForMCP, projectRunStageForMCP",0,
+internal/service/agent/studio_tools.go,7,189,registerStudioTools,0,
+internal/service/agent/studio_tools_phase1.go,558,26157,"registerStudioPhase1Tools, studioProjectsDir, studioProjectPrep, studioStageTargets",0,
+internal/service/agent/studio_tools_phase2.go,636,28280,registerStudioPhase2Tools,0,
+internal/service/agent/studio_tools_test.go,1222,44406,"GenerateText, callMCPJSON, TestStudioMCPTools_CRUDAndApprovalGate, ListProjects, CreateProject, GetProject, CreateEpisode, GetEpisode, SaveScript, UpsertAsset, UpsertShot, SyncWorkspace, RunStage, Specs, RunGraph, RunNode, TestStudioSecurityGatesPostRestartApprovalsAndSubagentManifests, TestStudioMCPCompactProjectionsAndMergeScenes",3,"{'ReadFile': 2, 'MarshalIndent': 1, 'WriteFile': 6}"
+internal/service/agent/studio_tools_tier123.go,514,19365,"registerStudioTier123Tools, projectBatchUpsertPayloadResult, collectBatchTargetRefs, snapshotEpisodeShotIDs, markAppendedBatchShots, applyInspectShotsWindow, cleanUniqueShotIDs, contactSheetMaxFrames, buildInspectShotsMCPResult",0,"{'Marshal': 1, 'ReadFile': 1}"
+internal/service/agent/subagent_runner.go,608,18869,"effectiveSubagentTools, runSubagentTool, resolveSubagentLinkedSecret, resolveSubagentExecutionTarget, resolveSubagentExecutionTargetWithOverrides, trySubagentProviderOverride, modelMatchesProvider, buildSubagentSystemPrompt, runClaudeSubagent, runCodexSubagent, runAntigravitySubagent",0,
+internal/service/agent/tier123_studio_test.go,740,25665,"IsTextProviderReady, RunNode, TestTier123MCPTools_WorkflowPlanBatchRefactorInspectAndTemplates, TestTier123MCPCompactBatchInspectWindowAndSchema",2,"{'WriteFile': 2, 'Marshal': 1}"
+internal/service/agent/timeouts_test.go,203,7231,"slowCLI, TestModelCatalogRefreshDoesNotBlock, TestVersionProbeDefaultToleratesSlowShims, TestCodexArgsRaiseMCPToolTimeout, TestClaudeEnvRaisesMCPToolTimeout, TestDefaultLimitsFillNewTimeouts, List, RoundTrip, TestMCPToolActivityKeepsTurnAlive, TestChatEventsTouchOnlyTheActiveTurn, TestLimitsFromConfigFillsEveryField",8,{'WriteFile': 2}
+internal/service/agent/turn.go,192,4748,"maxRecordedTools, newTurn, noteTool, toolList, trackACPTool, recordSubagentStart, appendSubagentText, recordSubagentTool, finishSubagent, subagentList",0,
+internal/service/agent/turn_run.go,475,15902,"SendPrompt, CancelPrompt, turnPromptOptions, runTurn, runCLITurn, endTurn, endTurnAtSeq, storeReply, turnFor, emitChat, emitChatRaw, touchTurn, flushGuard, triggerContinuationTurn",0,
+internal/service/agent/turn_test.go,146,4994,"newTurnTestService, TestProcessExitEndsRunningTurn, TestOutputAfterDisconnectIsDropped, TestSupersededTurnStoresButDoesNotReport, TestDisconnectWaitsForTurnCleanup",4,{'go func': 1}
+internal/service/agent/ui_context.go,165,5613,"empty, sanitizeUIValue, normalized, promptBlock, SetUIContext",0,
+internal/service/agent/ui_context_test.go,51,1677,"TestUIContextPromptBlock, TestUIContextBoundsFileList",2,
+internal/service/agent/workspace_tools.go,530,14141,"validateJSONWrite, handleWorkspaceListFiles, handleWorkspaceReadTextSlice, truncateUTF8Bytes, handleWorkspaceEditFile, handleWorkspaceSearchText, handleWorkspaceReadDocument",0,{'ReadFile': 5}
+internal/service/agentcli/fetch.go,200,5990,"fetch, Read, firstErr, maxAgentArchiveFileBytes, untarGz",0,
+internal/service/agentcli/live_test.go,45,1598,TestLiveOfficialChannels,1,
+internal/service/agentcli/manager.go,207,6248,"New, Supported, idDir, versionsDir, pointerPath, Current, lockFor, Install, prune",0,"{'ReadFile': 1, 'Marshal': 1}"
+internal/service/agentcli/manager_test.go,307,10486,"set, get, exeBytes, tarGz, sum256, sum512, newServer, newManager, TestInstallEachSchemeVerifiesAndRuns, TestInstallIsIdempotentAndUpdatesInPlace, TestTamperedDownloadNeverBecomesCurrent, TestOldVersionsArePruned, TestUnsupportedPlatformHasNoManagedCopy, TestVersionFromTheServerCannotEscapeTheFolder, TestArchiveEntryOutsideTheFolderIsRejected, TestChecksumLineParsing, TestReleasePackageFallsBackToGitHubWebRedirectOnRateLimit",9,"{'ReadFile': 1, 'WriteFile': 1}"
+internal/service/agentcli/release.go,180,5576,"maxMetadata, Error, Unwrap, get, getJSON, join, checkVersion, Latest, latestReleaseTag, checksumFor",0,{'ReadAll': 1}
+internal/service/binaries/archive.go,60,1542,extractFileFromZip,0,
+internal/service/binaries/download_errors_test.go,83,2777,"pointFFmpegAt, TestDownloadNetworkErrorsAreUserFacing, TestQueuedDownloadHonoursCancellation",2,{'go func': 1}
+internal/service/binaries/downloader.go,556,17016,"loadPartMeta, savePartMeta, isTransientError, isTransientHTTPStatus, parseContentRangeTotal, verifyFileChecksum, Download, downloadAttempt, verifyChecksum",0,"{'ReadFile': 1, 'MarshalIndent': 1, 'WriteFile': 1}"
+internal/service/binaries/downloader_test.go,556,18457,"setupTestDownloadSpec, TestDownloader_FullFromScratch, TestDownloader_Resume_206PartialContent, TestDownloader_ResumeFallback_200OK, TestDownloader_ResumeFallback_ChangedETag, TestDownloader_ResumeFallback_416RangeNotSatisfiable, TestDownloader_SHA256_CorruptionRejection, TestDownloader_RetryBackoff_TransientErrors, TestDownloader_CancellationCleanup, newFakePublisher, Publish, TestDownloader_RealtimeEventBroadcast",9,"{'WriteFile': 4, 'ReadFile': 4}"
+internal/service/binaries/probe_timeout_test.go,70,2034,"slowTool, TestProbeTimeoutIsConfigurable, TestWithProbeTimeoutIgnoresNonPositive",2,{'WriteFile': 2}
+internal/service/binaries/service.go,322,9503,"DefaultProbeTimeout, WithProbeTimeout, WithHTTPClient, WithEventPublisher, WithOnProgress, WithConfig, WithRetry, WithManifest, spec, emitProgress, getRetryMax, getRetryDelay, isResumeEnabled, New, List, Get, SetCustomPath, Resolve, Probe",0,
+internal/service/binaries/service_download_test.go,830,27995,"createDummyZip, ctx, record, count, has100, has0, TestDownload_ZipArchive_Success, TestDownload_RawBinary_Success, TestDownload_HTTPError, TestDownload_CorruptedZipArchive, TestDownload_MissingEntryInZip, TestDownload_ContextCancellation, TestDownload_ValidationErrors, createMultiEntryZip, TestDownload_IndeterminateChunkedProgress, TestDownload_ExactZipEntryMatching, TestDownload_ZipSlipDefense, TestDownload_SHA256_Mismatch_Zip, TestDownload_SHA256_Mismatch_Raw, TestDownload_SHA256_Success",13,{'ReadFile': 4}
+internal/service/binaries/service_test.go,224,6907,"newMemoryRepo, GetCustomPath, GetAllCustomPaths, SetCustomPath, TestResolveAndCustomPath, TestVersionExtraction, overrideDownloadSpecForTest, TestDownloadErrorHygiene",3,{'WriteFile': 1}
+internal/service/diagnostics/service.go,173,4573,"New, Export, collectLogs, prune, writeJSON, copyFile",0,
+internal/service/diagnostics/service_test.go,102,2580,"newService, TestExportBundlesLogsAndMetadata, TestExportPrunesOldBundles, TestExportHonoursCancellation",3,{'WriteFile': 1}
+internal/service/editor/dto_conv.go,85,2532,"ToContract, ToContract, CacheURLsMapToContract, ToContract, ToContract, EncodersToContract",0,
+internal/service/editor/legacy_import.go,322,9717,"ImportLegacyTimelineJSON, convertLegacyClipKind, linearVolToGainDB, maxInt64Legacy",0,
+internal/service/editor/legacy_import_test.go,137,4678,"TestImportLegacyTimelineJSON_ConvertsTracksTextAndDucking, TestImportLegacyTimelineJSON_FlatArraysValidationAndMutedVolume",2,
+internal/service/editor/media_cache.go,745,23436,"Valid, newMediaCachePool, Enqueue, Close, runWorker, processJob, ensureWaveformCache, ensureFilmstripCache, ensureProxyCache, copyFileAtomic, needsProxyOrRemux, downsampleF32Peaks, computeMediaHash, validateCacheRef, isValidCacheFileExt, SignProjectCacheURL, SignCacheURL, ResolveCacheFile, buildSignedCacheURLs, saveAnalysisJSON, readAnalysisJSON, cacheAssetKey, minIntCache",0,"{'ReadFile': 2, 'Marshal': 1, 'MarshalIndent': 1}"
+internal/service/editor/media_cache_test.go,515,20347,"TestDownsampleF32Peaks_Normalized, TestNeedsProxyOrRemux, TestSignAndResolveCacheFile, TestSignCacheURL_And_ResolveCacheFile_SecurityAndValidation, TestDownsampleF32Peaks_NaNInfClampAndEmptyInputs, TestResolveCacheFile_AllKindsExpiredAndCrossProject, TestMediaCachePool_WorkersGenerateWaveformFilmstripProxyAndEmit, TestEnsureFilmstripCache_HighDensityAndVersionedFilename",8,"{'WriteFile': 9, 'Marshal': 1, 'ReadFile': 2}"
+internal/service/editor/service.go,2279,69100,"projectFileName, New, Close, SetWorkspaceDir, getWorkspaceDir, SetEditorDir, getEditorDir, SetFileGuard, getFileGuard, withFileGuard, hasFileGuard, checkFile, anchorPath, anchorPathWithBase, lockProject, maxDim, ListProjects, CreateProject, GetProject, RenameProject, DeleteProject, OpenFromStudioEpisode, buildDocFromStudioDetail, ApplyOperations, Undo, Redo, UndoWithRevision, RedoWithRevision, stepHistory, ImportMedia, ExtractFrame, ExportProject, DetectEncoders, resolveBinaryOptional, applyMediaCacheResult, enqueueMediaBinCache, snapshotFor, pushUndo, peekHistory, commitHistoryStep, historyFlags, clearHistory, allocateUniqueSlug, ensureProjectDirs, readProjectJSON, sanitizeDocumentPaths, writeProjectJSON, dimensionsFromAspectRatio, scanDirOneLevel, isSupportedImportFile, detectMediaClipKind, preserveMediaCacheFields, diffChangedClipIDs, newEditorID, urlQueryEscape, maxInt64Editor, exportExtForFormat, exportMediaMeta",0,"{'ReadFile': 3, 'Marshal': 3, 'MarshalIndent': 1}"
+internal/service/editor/service_phase23.go,1429,41793,"ImportLUT, AutoLevelClips, AutoLevelClipsWithOrigin, AnalyzeMedia, AnalyzeMediaWithOrigin, GetProjectAnalysis, SearchProjectMedia, CutToBeat, CutToBeatWithOrigin, runAnalyzeNode, parseCubeLUTMeta, isSanitizedLUTFileName, sanitizeLUTStem, findDocClipWithTrackGain, findDocClipByID, buildBeatMarkerOps, buildTranscriptCaptionOps, resolveTimelineBeatsMs, collectCutToBeatTargetClips, minInt64EditorPhase23, absInt64Phase23, clipSourceWindow, mapSourceTimeToTimelineMs, maxTimelineDurForSource, joinPhase23CaptionWords",0,"{'ReadFile': 1, 'Marshal': 2}"
+internal/service/editor/service_phase23_test.go,713,26165,"RunNode, TestService_ImportLUT_ValidationFileGuardAndSignedURL, TestService_AnalyzeSearchAutoLevelAndCutToBeat, TestService_AutoLevelClipsWithOrigin_SpeedDurationTrackGainAndCAS, TestService_ImportLUT_DomainMinMaxAndAnchoredPath, TestService_CutToBeatWithOrigin_MultiClipExpandingAndReversedStaging, TestService_AnalyzeMediaWithOrigin_RetimedAndReversedTimelineMapping",6,{'WriteFile': 12}
+internal/service/editor/service_test.go,1293,46625,"GetEpisode, RunNode, RegisterAsset, GetAsset, EmitProjectUpdated, EmitMediaCacheReady, newTestEditorService, TestService_ProjectLifecycle_ApplyOps_CAS_And_UnifiedUndo, TestService_ImportMedia_FolderOneLevelAndFileGuard, TestService_OpenFromStudioEpisode_AndLegacyImport, UpsertProject, TestService_AnchorPath_WorkspaceDirAndFileGuard, TestService_MediaCachePool_ProcessJob_FileGuard, TestService_OpenFromStudioEpisode_TimelineGuardAndEmbeddedAudio, TestService_MediaCacheRevision_StepHistoryRollback_And_PreserveMediaBin, Resolve, EmitProjectUpdated, EmitMediaCacheReady, snapshotUpdated, snapshotCache, writeFakeCacheAndFrameTools, TestService_ConcurrencyAndRaceStress, TestService_ExtractFrame, TestService_OpenFromStudioEpisode_MultiSpeakerKeyframeFallbackAndCorruptLegacy",10,"{'WriteFile': 27, 'go func': 3, 'ReadFile': 4}"
+internal/service/media/service.go,908,25944,"New, SetProbeFunc, getProbeFunc, appendAllowedRootLocked, AddAllowedRoot, SetMediaDir, MediaDir, StagingDir, getMediaDir, isRootAuthorized, matchingAuthorizedRoot, IsPathAuthorized, RegisterAsset, RegisterInput, List, RunGC, PruneNow, Delete, SignAssetURL, ResolveAssetFile, ResolveAsset, GetAsset, evalSubpath, detectMimeType, inferKindFromMime, toContract",0,{'NewTicker': 1}
+internal/service/media/service_test.go,767,23234,"newMemoryMediaRepo, RegisterAsset, GetAsset, GetAssetByPath, ListAssets, DeleteAsset, PruneMissingAssets, PruneExpiredAssets, UpdateLastVerified, TestMediaServiceRegistrationAndListing, TestMediaServiceRealpathSymlinkGuard, TestMediaServiceAutoPruneMissingOnListing, TestMediaServiceRegisterInputAndSignURL, TestMediaServiceDynamicMediaDirAndRootRetention, TestMediaServiceEvictionProtectsCurrentMediaDirAndStagingDir, TestMediaServiceConcurrency, TestMediaServiceFailClosedFileGuardAndTTLCap, TestMediaServiceRegisterInputPopulatesProbeMetadata",9,"{'WriteFile': 12, 'go func': 1}"
+internal/service/mediagen/http_retry.go,718,21289,"requestTimeoutCtx, doJSON, doMultipart, filterTrustedHeaders, newBinaryRequest, doBinary, doBinaryToFile, newDownloadRequest, downloadURL, downloadURLToFile, DefaultRetryConfig, IsRetryableStatus, isSyscallReset, IsTransientNetErr, parseRetryAfter, computeDelay, ExecHTTPWithRetry, normalizeHTTPClientAndRetry, waitRetryDelay, execHTTPAttemptLoop, execHTTPWithRetryObserver, execHTTPToFileWithRetryObserver, retryConfig, rateLimitObserver, execHTTP, execHTTPWithRetry, execHTTPToFile, mapAPIError, extractAPIErrorMessage, sanitizeProviderSnippet, providerUnavailableErr, writeMultipartField, clipText",0,"{'Marshal': 2, 'ReadAll': 2}"
+internal/service/mediagen/image.go,790,25272,"GenerateImage, applyMaskGuidance, genOpenAIImages, genOpenAIChatImage, genOpenRouterImages, genGeminiImage, genArkImage, genDashScopeImage, genMiniMaxImage, genKlingImage, genViduImage, genGrokImage, genAgnesImage",0,
+internal/service/mediagen/limiter.go,203,5011,"rpmWindow, withRateLimitScope, rateLimitScopeFromContext, newRateLimiter, getOrCreateBucketLocked, wakeBucketLocked, acquire, recordBackoff, acquireLimit",0,
+internal/service/mediagen/lipsync.go,356,11392,"readBinaryInput, GenerateLipSync, genKlingLipSync, genMiniMaxLipSync, genOpenAILipSync",0,{'ReadAll': 1}
+internal/service/mediagen/media_io.go,353,10724,"cleanup, readReferenceImage, decodeDataOrDownload, decodeMediaOrDownload, parseDataURI, readHeadBytes, saveOutput, saveMediaOutput, setAssetID, AssetID, uniqueFilename, readReferenceImages",0,{'ReadFile': 1}
+internal/service/mediagen/phase2_test.go,359,13768,"TestSubmitVideoJobAndPollOnceAcrossRestart, TestImageMaskPathAndUnsupportedRejection, TestGenerateLipSyncProtocolsAndUsage, TestVideoCustomDurationLimitsPollParamsAndErrorScrubbing",4,"{'Marshal': 1, 'WriteFile': 2}"
+internal/service/mediagen/service.go,583,18063,"New, withMediaGenDefaults, resolveTarget, builtinProtocolFor, customProtocolFor, getVertexToken, klingBearer, ensureRootStrippingSuffixes, geminiModelName, ensureArkBase, SetRegistrar, getRegistrar, SetMediaDir, MediaDir, getMediaDir, pollUntil",0,
+internal/service/mediagen/service_test.go,1588,60535,"ResolveModel, VertexToken, testService, writeTempPNG, TestImageGenerationAllProtocols, TestVideoGenerationAllProtocols, TestTTSGenerationAndPCMToWAV, TestSSRFMetadataBlockedAndSecurity, TestRateLimiterCancellation, TestVertexTokenCaching, TestNewDerivesDefaultsFromConfig, TestMediaGenRedirectValidationAndHopCap, TestSharedRetryHelper_503And429AndConnectionReset, RoundTrip, TestStartStagingGCAndPruneStaging, TestMediaGenDynamicMediaDirAndStagingIsolation, RegisterAsset, TestMediaGenConcurrency, TestStageStreamLimitsAndAssetCacheEviction, TestRateLimiterGapRPMAnd429Backoff, TestMediaGenHardeningAuthHeadersAndGCSEscaping, TestMediaGenStageTraversalFileGuardAndStreamDownload",16,"{'WriteFile': 5, 'ReadFile': 2, 'go func': 3}"
+internal/service/mediagen/staging.go,491,13283,"StagingDir, resolveStageTarget, StageFile, StageStream, leaseInputs, prepareJobContext, NewLeaseRegistry, normalizeLeasePath, Acquire, Release, IsLeased, ActiveLeases, Count, Prune, LeaseFile, AcquireLease, ReleaseLease, IsLeased, PruneStaging, StartStagingGC, LeaseFile, AcquireLease, ReleaseLease, IsLeased, ActiveLeases, PruneStaging, StartStagingGC, StartStagingGCAuto",0,{'NewTicker': 2}
+internal/service/mediagen/stt.go,342,10325,"maxSTTAudioBytes, TranscribeAudio, transcribeOpenAIWhisper, transcribeGeminiAudio, sttAudioMIME",0,{'ReadFile': 1}
+internal/service/mediagen/stt_test.go,297,11370,"TestTranscribeAudio_OpenAIAndGemini, TestTranscribeAudio_FileGuardAndExtensionAllowlist, TestTranscribeAudio_OpenAIWordCursorNoDuplication, TestReadReferenceImage_FileGuard, TestTranscribeAudio_SizeCapEmptyProviderErrorsAndMalformedGeminiJSON",5,{'WriteFile': 7}
+internal/service/mediagen/text.go,769,21554,"GenerateText, textTimeoutCtx, genOpenAIChatText, genOpenAIResponsesText, genGeminiText, genAnthropicText, genMiniMaxText, isBadRequestErr, extractOpenAIMessageContent, sanitizeJSONPayload, verifyRequiredSchemaKeys, sanitizeGeminiSchema",0,
+internal/service/mediagen/text_test.go,322,13338,"TestGenerateTextAllProtocols, TestGenerateTextRejectsMissingRequiredSchemaKeys, TestGenerateTextMultimodalAnthropicBearerRetryAndTimeout",3,
+internal/service/mediagen/tts.go,278,8497,"GenerateTTS, defaultVoice, genOpenAITTS, genGeminiTTS, genDashScopeTTS, genMiniMaxTTS",0,
+internal/service/mediagen/usage.go,42,798,"SetUsageHook, emitUsage",0,
+internal/service/mediagen/video.go,379,11737,"loadVideoInputs, applyVideoModelDefaults, SubmitVideoJob, PollVideoJobOnce, finalizeVideoPoll, GenerateVideo, videoPollMessage, submitVideoTarget, pollVideoTargetOnce, pickNearestInt, absInt",0,
+internal/service/mediagen/video_ark_vidu_minimax.go,505,17792,"submitArkVideo, pollArkVideoOnce, submitDashScopeVideo, pollDashScopeVideoOnce, submitMiniMaxVideo, pollMiniMaxVideoOnce, submitViduVideo, pollViduVideoOnce, submitGrokVideo, pollGrokVideoOnce, submitAgnesVideo, pollAgnesVideoOnce",0,
+internal/service/mediagen/video_gemini.go,238,8113,"submitGeminiVideo, pollGeminiVideoOnce, escapeGCSObjectPath, downloadGeminiURI, downloadVideoOutcome",0,
+internal/service/mediagen/video_kling.go,117,3649,"submitKlingVideo, pollKlingVideoOnce, klingModeForResolution",0,
+internal/service/mediagen/video_openai.go,109,3677,"submitOpenAIVideo, pollOpenAIVideoOnce",0,
+internal/service/preferences/service.go,117,3099,"WithWorkspaceRootValidator, SetWorkspaceRootValidator, New, Get, Update, load",0,
+internal/service/preferences/service_test.go,258,7261,"Load, Save, ptr, TestGetReturnsDefaultsWithoutSaving, TestUpdatePersistsAndNotifiesOnlyOnChange, TestUpdateRejectsInvalidValues, TestLegacyDocumentIsMigratedAndSaved, TestNewerDocumentIsRefused, TestRepositoryErrorsPropagate, TestWorkspaceRootValidator_NormalizationAndSuccess, TestWorkspaceRootValidator_ErrorHandling, TestWorkspaceRootValidator_SetViaSetter, TestWorkspaceRootValidator_NotInvokedWhenWorkspaceRootNil, TestUpdate_SynchronousOnChangeAndV2Fields",11,
+internal/service/provider/audit_test.go,114,3667,"TestRedactMasksCredentialsAndTruncatesRunes, TestValidateBaseURLHardening, TestVertexTokenRejectsUnsafeTokenURI, TestProbeBlocksMetadataRedirect, TestInferGeminiEndpoint, TestProbeViduRejects2xx, TestEnsureOpenAIBaseMatchesArcReel",7,
+internal/service/provider/autocheck.go,151,5090,"newAutoCheck, Close, Wait, isChecking, startAutoCheck, checkAndRefresh, modelsFailed",0,
+internal/service/provider/autocheck_regress_test.go,83,2969,"TestAutoCheckListsModelsAtTheSameURLAsTheTest, TestAutoCheckReportsModelListFailure",2,
+internal/service/provider/autocheck_test.go,514,15285,"acModelsServer, fixedList, modelIDs, wantOneDefaultPerCap, credHealth, openaiIn, checkingOf, TestAutoCheckOnCreateDiscoversModels, TestAutoCheckReportsCheckingWhileInFlight, TestAutoCheckDeadKeyAddsNothing, TestAutoCheckUpdateCredential, TestAutoCheckActivateMergesNewKeyModels, TestAutoCheckNonDiscoverableOnlyTests, TestAutoCheckCustomProvider, TestAutoCheckRerunsExactlyOnce, TestAutoCheckOffMakesNoRequest, TestAutoCheckCloseCancelsInFlight, TestCheckAllRefreshesActiveOnly, TestAutoCheckUpdateCustomRechecks",12,"{'Marshal': 1, 'go func': 1}"
+internal/service/provider/health.go,52,1231,CheckAll,0,
+internal/service/provider/health_test.go,74,2329,"TestCheckAllRecordsHealthAndResetsOnKeyChange, TestCheckAllStopsOnCancel",2,
+internal/service/provider/models.go,345,12098,"LimitDefaults, owner, SetModels, DiscoverBuiltinModels, UpdateSettings, Limits, candidates, ready, Defaults, autoPick, SetDefault, SetDefaultAndGetDefaults, ResolveModel",0,
+internal/service/provider/models_test.go,682,26123,"openAIModelList, withLimits, byID, ref, TestSetModelsBuiltin, TestSetModelsCustom, TestDiscoverBuiltinModelsOpenAI, TestDiscoverBuiltinModelsOnlyOfferedCapabilities, TestDiscoverBuiltinModelsNoDiscovery, TestDiscoverBuiltinModelsAuthFailure, TestDiscoverModelsForCustom, TestSettingsAndLimits, setModels, llm, purpose, TestDefaultsCandidates, TestDefaultsAutoOrder, TestDefaultsChosenUnavailableFallsBackToAuto, TestSetDefault, TestSetDefaultModelIdWithSlash, TestResolveModel, TestModelOptions",15,
+internal/service/provider/msgkeys_test.go,61,1577,TestProviderMsgKeysExistInFrontend,1,{'ReadFile': 2}
+internal/service/provider/overview.go,387,13310,"Overview, PlanSetup, Setup, TestByID, DeleteByID, Describe, agentTest, agentHealth, SavedOptions, OwnerOptions, ModelOptions, DiscoverModelsFor, SetDefaultModel",0,
+internal/service/provider/overview_test.go,294,8714,"agentKey, modelsServer, noKey, asMap, TestAgentSetupBuiltinActivatesAndTests, TestAgentSetupCustomDiscoversAndSets, TestAgentSetupCustomDiscoveryFailureSavesNothing, TestAgentOverviewMasksSecrets, TestAgentTestDeleteDescribeDispatch, TestSavedOptionsLabelsAndFilter",6,{'Marshal': 1}
+internal/service/provider/probe.go,707,24405,"OK, Error, fail, TestCredential, isSecretMissing, recordHealth, TestCustom, discovered, AsModel, DiscoverModels, discoveryError, allSecrets, run, redact, do, doHTTPRequest, classify, bearer, probeBuiltin, stripFirstSuffix, openAIModels, filterIDs, probeVidu, probeKling, KlingJWT, klingJWT, signJWT, geminiModels, maxServiceAccountBytes, parseServiceAccount, validateServiceAccount, googleTokenURI, defaultBaseURL, VertexToken, vertexToken, exchangeVertexToken, anthropicModels, EnsureOpenAIBase, ensureOpenAIBase, discover, InferGeminiEndpoint, Usable, InferOpenAIEndpoint, discoveredIDs",0,"{'Marshal': 1, 'ReadAll': 1}"
+internal/service/provider/probe_latency_test.go,27,725,TestProbeLatencyMeasurement,1,
+internal/service/provider/probe_test.go,642,22479,"probeKey, testCred, writeJSON, TestProbeOpenAI, TestProbeOpenAIAuthFailedDoesNotLeakKey, TestProbeRateLimited, TestProbeNotFoundAndHTTPError, TestProbeNetworkError, TestProbeTimeout, TestProbeCancelled, TestProbeAnthropic, TestProbeAnthropicBearerRetry, verifyKlingJWT, TestProbeKlingAKSK, TestProbeKlingAPIKeyUsedAsBearer, TestKlingJWTRequiresBothKeys, TestProbeVidu, TestProbeArk, TestProbeDashScope, TestProbeMiniMax, TestProbeGeminiAIStudio, newServiceAccountJSON, TestProbeGeminiVertex, TestVertexCredentialsValidatedOnCreate, TestProbeVertexBadPrivateKey, TestCustomDiscoveryOpenAIAddsV1, TestInferOpenAIEndpoint, TestDiscoverModelsFormats, TestDiscoverModelsErrors, TestDiscoverModelsUsesStoredKey, TestOutcomesListIsComplete",26,{'Marshal': 2}
+internal/service/provider/resolver.go,218,7484,"normalizeDriver, NormalizeAgentID, FindCompatibilityRule, IsCompatible, ResolveCompatibleProviders, ResolveLinkedSecret",0,
+internal/service/provider/service.go,619,19826,"lockOwner, New, changed, Configured, List, credSecretKey, customSecretKey, lookup, checkSecretFields, writeSecrets, hints, CreateCredential, createCredential, UpdateCredential, groupComplete, checkSingleGroup, deleteSecrets, DeleteCredential, ActivateCredential, activateCredential, customModelsOrEmpty, CreateCustom, createCustom, UpdateCustom, DeleteCustom, Resolve, ResolveFor, resolveCredential, ResolveCustom, customKey",0,
+internal/service/provider/service_test.go,571,19298,"newEnv, newEnvAuto, code, wantCode, detail, create, apiKeyIn, secretOf, testKey, TestCreateCredentialStoresSecretAndMasksHints, TestCreateCredentialValidation, TestKlingCredentialGroups, TestUpdateCredentialKeepsAndClearsSecrets, TestKlingGroupSwitchAndSpan, TestDeleteCredentialRemovesSecretsAndPromotes, TestActivateCredential, TestResolve, TestResolveFor, TestCustomProviderLifecycle, UpdateCustom, TestListBatchAndUpdateCustomRollback, TestNewRejectsIncompleteOptions",12,{'Marshal': 3}
+internal/service/studio/batch_refactor.go,432,13435,"BatchUpsertShots, RenameAsset, MergeAssets, cascadeAssetTagRefactor",0,{'MarshalIndent': 1}
+internal/service/studio/billing.go,376,13005,"isHeavyGenerationStage, HandleMediaUsage, EstimateUnitPriceUSD, sumLedgerCostForJob, GetCostSummary, UpsertPricing, RunBatchPreflight, resolvePreflightParams",0,{'Marshal': 1}
+internal/service/studio/convert.go,346,9643,"cloneStringsNonNil, projectToDTO, episodeToDTO, assetToDTO, assetsToDTO, dialoguesToDTO, dialoguesFromDTO, shotToDTO, shotsToDTO, normalizedScriptToDTO, normalizedScriptFromDTO, jobToDTO, jobsToDTO, pricingToDTO, costLedgerToDTO, mediaVersionToDTO, qcReportToDTO",0,
+internal/service/studio/helpers.go,531,15401,"registerMedia, reportBatchProgress, resolveProjectRoot, resolveEpisodeRoot, warnDiskMirror, ensureGuardedProjectDirs, ensureGuardedEpisodeDirs, ensureGuardedDir, writeGuardedFile, readGuardedBytes, readGuardedStringFile, readGuardedNormalizedScriptDomain, readGuardedNormalizedScriptDTO, persistProjectToDisk, syncEpisodeShotsToDisk, persistEpisodeToDisk, readEpisodeDiskMeta, allocateUniqueSlug, ensureProjectDirs, ensureEpisodeDirs, buildAssetPathMap, collectRefImages, composePrompt, shotSpeechText, resolutionForAspectRatio, decodeNodeOutput, isDirectOrSubpath, toSet, firstNonEmpty, removeDirWithRetry, isWithinBaseDir",0,"{'ReadFile': 1, 'MarshalIndent': 5, 'Marshal': 1}"
+internal/service/studio/inspect.go,194,5330,InspectShots,0,{'Marshal': 1}
+internal/service/studio/media_requests.go,91,2803,"collectRefImagePaths, buildShotVideoRequest, videoRequestToNodeInput",0,
+internal/service/studio/project.go,746,25008,"ListProjects, CreateProject, GetProject, UpdateProject, DeleteProject, CreateEpisode, createEpisodeInternal, GetEpisode, SaveScript, UpsertAsset, UpsertShot, ReorderShots",0,{'MarshalIndent': 1}
+internal/service/studio/queue_enqueue.go,580,20388,"EnqueueBatch, ListJobs, GetJob, ControlQueue, createIdempotentJob, enqueueShotVideos, enqueueShotKeyframes, enqueueAssets, enqueueShotTTS",0,{'Marshal': 4}
+internal/service/studio/queue_enqueue_phase2.go,498,15149,"enqueueShotLipSync, enqueueShotTTSDubMux, enqueueShotVideoWatermark, enqueueShotMaskEdit, enqueueShotGridSplit, enqueueShotExtractFrames, enqueueShotQCReview",0,{'Marshal': 7}
+internal/service/studio/queue_recovery.go,342,8569,"maxRetryShiftExp, wakeWorker, subscribeQueueWait, notifyQueueWaiters, withWorkerGuard, trackActiveJob, waitProjectActiveJobs, recordPollError, clearPollErrors, cancelActiveJob, cancelEpisodeActiveJobs, RecoverOnStartup, RunQueueWorker, StepQueueOnce",0,
+internal/service/studio/queue_test.go,1040,37507,"SubmitVideoJob, PollVideoJobOnce, RunNode, TestStudioCrashRecoveryQueueSubmitsExactlyOnceAcrossRestart, SubmitVideoJob, PollVideoJobOnce, RunNode, TestStudioQueuePermanentFastFailTransientBackoffPauseRaceAndVoiceLookup, ptrStr, ptrInt, SetJobProviderSubmission, TestStudioQueueInFlightCancelFailedReEnqueueAndSubmissionCheckpoint, SubmitVideoJob, PollVideoJobOnce, RunNode, TestStudioQueuePollLimitsRetryApprovalAndAllJobKinds, RunNode, TestQueueWorkerGracefulShutdownPreservesRetryBudget",5,"{'WriteFile': 18, 'ReadFile': 1, 'go func': 2}"
+internal/service/studio/queue_wait.go,131,3658,WaitForQueue,0,{'NewTicker': 1}
+internal/service/studio/queue_worker.go,626,23884,"runQueuedWorkflowNode, executeQueuedJob, executePollJob, handleSubmitError, isPermanentJobError, retryBackoffForAttempt, isJobCanceledOrPaused, releaseInterruptedJobClaim, resolveShotVoiceConfig, succeedJob, failJob",0,{'Marshal': 3}
+internal/service/studio/service.go,168,4871,"New, ProjectsDir, SetFileGuard, SetProjectsDir, emit",0,
+internal/service/studio/service_test.go,570,20860,"RunNode, setupStudioServiceTest, TestStudioService_FullMVPWorkflowAndWorkspaceSync, TestStudioService_FileGuardsAndResolvedVersionModel, TestStudioService_SyncWorkspaceSecurityAndPreflightPropagation",3,"{'WriteFile': 13, 'ReadFile': 2, 'MarshalIndent': 1}"
+internal/service/studio/stages_media.go,1051,37313,"runGenerateAssets, runGenerateKeyframes, runGenerateVideos, runGenerateTTS, runProbeShots, runConcatVideo, RunShotDubMux, RunShotLipSync",0,{'Marshal': 8}
+internal/service/studio/stages_text.go,319,11711,"RunStage, runScriptNormalize, runExtractAssets, runAuthorShots",0,{'Marshal': 4}
+internal/service/studio/studio_fixes_test.go,712,25762,"RegisterAsset, AddAllowedRoot, SubmitVideoJob, PollVideoJobOnce, RunNode, openFixesTestStudio, TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio, TestStudioFixes_MaskEditGridSplit3x3AndExtractFramesContinuity, TestStudioFixes_DramaMultiSpeakerTTSNarrationConcatAndSpeechExclusive, TestStudioFixes_VersionsBackfillAssetSelectEmitDubMuxAndLipSync",4,{'WriteFile': 22}
+internal/service/studio/sync.go,385,12554,"SyncWorkspace, SyncAndListWorkspace, sanitizeDiskProjectEnums, sanitizeSyncedPath, syncSingleProjectFromDisk",0,{'ReadFile': 4}
+internal/service/studio/tier123_test.go,557,19487,"IsTextProviderReady, RunNode, newTier123TestService, TestWorkflowPlanBatchShotsAndAssetRefactor, TestWaitForQueueWakesOnJobCompletionAndTimesOutCleanly, TestWorkflowPlanJobScanExceedsDefaultListLimit, TestSaveScriptMergeScenesSequentialAndReplace, TestWaitForQueueJobScanExceedsDefaultListLimit",5,"{'WriteFile': 2, 'ReadFile': 2}"
+internal/service/studio/tts_dialogue.go,246,7437,"buildVoiceBySpeakerMap, lookupSpeakerAsset, resolveSpeakerVoiceConfig, buildShotTTSSegments, synthesizeShotTTSSegments, concatShotAudioForNarration",0,{'Marshal': 1}
+internal/service/studio/versions_qc.go,640,23957,"recordSelectedVersion, backfillMediaVersionAssetID, ListVersions, SelectVersion, SplitGrid, ApplyMaskEdit, ExtractLastFrame, RunQCReview, applyMediaPathToTarget, decodeBase64PNG",0,{'Marshal': 5}
+internal/service/studio/workflow_plan.go,272,9797,"GetWorkflowPlan, computeWorkflowNextAction",0,
+internal/service/system/service.go,127,3397,"bytesPerMB, WithWorkspaceTreeFunc, New, SetWorkspaceTreeFunc, workspaceTree, Info, OpenFolder",0,
+internal/service/system/service_test.go,309,10890,"testPaths, TestNewAndInfo, TestOpenFolder_ValidTargets, TestOpenFolder_InvalidTarget, TestOpenFolder_OpenerError, TestInfo_DynamicWorkspaceTree, TestOpenFolder_WorkspaceRoot_Dynamic, TestContracts_Preferences_And_Patch",7,
+internal/service/update/service.go,213,5885,"maxFeedBytes, New, Check, buildInfo, etag, cachedResult, storeCache, checkGitHubWebFallback, canonical, httpsOnly",0,
+internal/service/update/service_test.go,158,5004,"feed, check, TestUpdateAvailable, TestUpToDateAndUnsafeURL, TestFeedFailuresAreUnavailable, TestNotConfigured, TestUpdateUsesETagNotModifiedCache, TestUpdateFallsBackToGitHubWebRedirectOnRateLimit",6,
+internal/service/workflow/provider_nodes_test.go,79,2890,"Overview, Setup, TestByID, ActivateCredential, DeleteByID, Describe, SavedOptions, OwnerOptions, ModelOptions, DiscoverModelsFor, SetDefaultModel, UpdateSettings, TestProviderNodesRegisteredWhenServiceGiven, TestNoProviderNodesWithoutService",2,
+internal/service/workflow/service.go,218,7229,"New, Registry, Specs, RunNode, RunGraph",0,
+internal/service/workflow/service_test.go,438,14868,"createTestPNG, TestWorkflowService_SpecsAndExecution, TestWorkflowReportsProgressThroughContext, GenerateImage, GenerateVideo, GenerateTTS, TestWorkflowRegistersMediaGenNodes, TestWorkflowWiresWorkspaceTreeFunc, GenerateImage, GenerateVideo, GenerateTTS, GenerateText, TestWorkflowRegistersStudioNodes, TestWorkflowWiresStudioConfigToSpecs, GenerateImage, GenerateVideo, GenerateTTS, TestWorkflowService_Templates",7,"{'WriteFile': 1, 'Marshal': 1}"
+internal/service/workflow/templates.go,184,5991,"buildStudioTemplates, validateTemplateGraph, findPortSpec, Templates",0,
+internal/storage/sqlite/agent_redact_test.go,76,2432,TestRedactChatMessages,1,
+internal/storage/sqlite/agent_repo.go,546,20156,"defaultConversationListLimit, NewAgentRepository, GetCustomPath, GetAllCustomPaths, SetCustomPath, encodeChatMetadata, decodeChatMetadata, AppendChatMessage, RedactChatMessages, SaveConversation, ListConversations, ListConversationMessages, GetConversationSessions, SetConversationSession, DeleteConversation, ClearChatMessages, ListAllowedDirs, AddAllowedDir, RemoveAllowedDir, GetModelSelection, SetModelSelection, rememberedConnectionKey, RememberedConnection, SetRememberedConnection, InsertApproval, GetApproval, ListPendingApprovals, UpdateApprovalStatus, RecoverAmbiguousApprovals",0,"{'QueryContext': 8, 'ExecContext': 18, 'Marshal': 1}"
+internal/storage/sqlite/agent_sessions_test.go,135,4048,"TestAgentConversationSessionPersistence, TestAgentMessageSubagentsMetadataPersistence",2,
+internal/storage/sqlite/binaries_repo.go,67,2237,"NewBinariesRepository, GetCustomPath, GetAllCustomPaths, SetCustomPath",0,"{'QueryContext': 1, 'ExecContext': 1}"
+internal/storage/sqlite/db.go,168,4881,"sqliteFileDSN, isMemoryDSN, Open, read, Path, Close, inTx",0,
+internal/storage/sqlite/editor_repo.go,164,5813,"NewEditorRepository, editorProjectCols, scanEditorProject, ListProjects, GetProject, GetProjectBySlug, GetProjectByStudioEpisode, UpsertProject, DeleteProject",0,"{'QueryContext': 1, 'ExecContext': 2}"
+internal/storage/sqlite/editor_repo_test.go,93,2856,TestEditorRepository_CRUDAndEpisodeLookup,1,
+internal/storage/sqlite/media_repo.go,326,9244,"NewMediaRepository, RegisterAsset, GetAsset, GetAssetByPath, ListAssets, DeleteAsset, PruneMissingAssets, PruneExpiredAssets, UpdateLastVerified",0,"{'QueryContext': 1, 'ExecContext': 5}"
+internal/storage/sqlite/media_repo_test.go,276,7827,"TestMediaRepoRegisterAndGet, TestMediaRepoGetMissing, TestMediaRepoListAndFilter, TestMediaRepoDeleteAndPrune, TestMediaRepoUpdateLastVerified",5,
+internal/storage/sqlite/migration_011_test.go,143,5030,TestMigration011CarriesCustomModels,1,
+internal/storage/sqlite/migrations.go,156,4630,"loadMigrations, migrate, apply, backup",0,"{'ReadFile': 1, 'ExecContext': 4}"
+internal/storage/sqlite/migrations/001_initial_schema.sql,18,582,,0,
+internal/storage/sqlite/migrations/002_binaries.sql,8,281,,0,
+internal/storage/sqlite/migrations/003_dynamic_providers.sql,106,5942,,0,
+internal/storage/sqlite/migrations/004_drop_dynamic_providers.sql,10,385,,0,
+internal/storage/sqlite/migrations/005_agent_providers.sql,8,268,,0,
+internal/storage/sqlite/migrations/006_agent_runtime.sql,20,631,,0,
+internal/storage/sqlite/migrations/007_agent_models.sql,5,246,,0,
+internal/storage/sqlite/migrations/008_agent_conversations.sql,31,1286,,0,
+internal/storage/sqlite/migrations/009_providers.sql,42,1551,,0,
+internal/storage/sqlite/migrations/010_provider_health.sql,11,720,,0,
+internal/storage/sqlite/migrations/011_provider_models_settings.sql,44,1705,,0,
+internal/storage/sqlite/migrations/012_agent_conversation_sessions.sql,14,587,,0,
+internal/storage/sqlite/migrations/013_agent_message_metadata.sql,4,204,,0,
+internal/storage/sqlite/migrations/014_agent_foreign_keys.sql,112,4227,,0,
+internal/storage/sqlite/migrations/015_agent_approvals.sql,23,995,,0,
+internal/storage/sqlite/migrations/016_media_assets.sql,22,975,,0,
+internal/storage/sqlite/migrations/017_agent_provider_links.sql,11,426,,0,
+internal/storage/sqlite/migrations/018_studio_core.sql,92,4016,,0,
+internal/storage/sqlite/migrations/019_studio_queue_billing.sql,99,5292,,0,
+internal/storage/sqlite/migrations/020_studio_versions_qc.sql,51,2104,,0,
+internal/storage/sqlite/migrations/021_studio_timeline.sql,23,919,,0,
+internal/storage/sqlite/migrations/022_studio_pricing_fixes.sql,5,443,,0,
+internal/storage/sqlite/migrations/023_indexes_and_perf.sql,14,521,,0,
+internal/storage/sqlite/migrations/024_studio_versions_asset_seed.sql,3,236,,0,
+internal/storage/sqlite/migrations/025_drop_studio_timeline.sql,7,316,,0,
+internal/storage/sqlite/migrations/026_editor_projects.sql,24,866,,0,
+internal/storage/sqlite/migrations_test.go,744,24430,"TestMigrations, seedPre014DB, seedDBAtVersion, assertCascadeFK, latestMigration",1,{'ReadFile': 3}
+internal/storage/sqlite/preferences_repo.go,56,1870,"preferencesKey, NewPreferencesRepository, Load, Save",0,"{'Marshal': 1, 'ExecContext': 1}"
+internal/storage/sqlite/provider_repo.go,619,22935,"NewProviderRepository, credentialColumns, healthColumns, scanCredential, encodeMap, ListCredentials, GetCredential, CreateCredential, UpdateCredential, DeleteCredential, ActivateCredential, ListCustom, scanCustom, listModels, writeModels, ListModels, ListAllModels, ReplaceModels, GetSettings, ListAllSettings, UpdateSettings, GetDefaults, SetDefault, fillCustom, GetCustom, CreateCustom, UpdateCustom, DeleteCustom, affected, boolInt, health, healthArgs, SetCredentialHealth, SetCustomHealth, GetProviderLink, ListProviderLinks, SetProviderLink, DeleteProviderLink",0,"{'Marshal': 2, 'QueryContext': 9, 'ExecContext': 22}"
+internal/storage/sqlite/provider_repo_test.go,145,5088,"TestProviderCredentialActiveLifecycle, TestCustomProviderRoundTrip, TestProviderModelsSettingsDefaults",3,
+internal/storage/sqlite/sqlite_test.go,490,15563,"open, TestMigrationsAreIdempotent, TestRefusesNewerSchema, TestEmbeddedMigrationsAreWellFormed, TestBackupPrunesOldSnapshots, TestPreferencesRepository, TestBinariesRepository, TestAgentRepository, TestAgentConversations, TestAgentListConversationMessagesUnboundedWhenLimitNonPositive, TestAgentRememberedConnection, TestWALConcurrentReadsWithWriter, TestAgentForeignKeyEnforcementAndCascade, TestOpenHandlesSpecialCharactersInFilePath",13,"{'ExecContext': 2, 'go func': 2, 'QueryContext': 1}"
+internal/storage/sqlite/studio_phase2_repo.go,1022,36508,"jobCols, pricingCols, costCols, versionCols, qcCols, defaultListLimit, defaultPollLeaseMs, scanJob, scanPricing, scanCost, scanMediaVersion, scanQCReport, CreateJob, GetJob, GetJobByIdempotencyKey, ListJobs, ListRecoverableJobs, ClaimNextQueuedJob, ClaimNextPollJob, SetJobProviderSubmission, UpdateJob, TransitionJobControl, appendJobScopeWhere, PauseEpisodeJobs, ResumeEpisodeJobs, CancelJob, ListPricing, UpsertPricing, ResolveUnitPrice, RecordCost, ListCosts, SummarizeCosts, CreateMediaVersion, ListMediaVersions, GetMediaVersion, SelectMediaVersion, UpdateMediaVersionQC, UpdateMediaVersionAssetID, CreateQCReport, ListQCReports, GetLatestQCReport",0,"{'ExecContext': 19, 'QueryContext': 7, 'Marshal': 2}"
+internal/storage/sqlite/studio_repo.go,835,28471,"WithStudioConfig, NewStudioRepository, projectCols, episodeCols, assetCols, shotCols, scanProject, scanEpisode, scanAsset, scanShot, isUniqueConstraintErr, isForeignKeyErr, isTransientIOErr, wrapStudioWriteErr, wrapStudioReadErr, ListProjects, GetProject, CreateProject, UpdateProject, DeleteProject, ListEpisodes, GetEpisode, CreateEpisode, UpdateEpisode, ListAssets, GetAsset, UpsertAsset, ReplaceAssets, DeleteAsset, DeleteShot, ListShots, GetShot, marshalShotJSONSlices, UpsertShot, ReplaceShots, ReorderShots",0,"{'QueryContext': 6, 'ExecContext': 17, 'Marshal': 2}"
+internal/storage/sqlite/studio_repo_test.go,432,17321,"openTestStudioDB, TestStudioRepositoryCRUDAndCascade, TestStudioPhase2JobsBillingVersionsQC",2,{'ExecContext': 2}
+internal/tools/editor/analyze_node.go,427,15870,"cloudSTTDirectMaxBytes, NewAnalyzeNode, runAnalyze, resolveAnalyzeBaseDir, anchorAnalyzeMediaPath, resolveAnalyzeScratchParent, extractAudioForCloudSTT, isImageMediaExt, isVideoMediaExt, convertSTTResultToTranscript",0,
+internal/tools/editor/analyze_node_test.go,469,15327,"GenerateText, TranscribeAudio, TestAnalyzeNode_SpecAndWhisperParser, TestAnalyzeNode_AutoSTTAndVisionSceneTags, Resolve, buildFakeAnalyzeToolBinary, main, TestParseWhisperCppJSON_CrossSegmentBPE, TestAnalyzeNode_BeatsAutoLevelWhisperSceneTagsAndGuards",4,"{'WriteFile': 7, 'Marshal': 9, 'ReadFile': 1}"
+internal/tools/editor/beat_dsp.go,337,9309,"AnalyzeBeatsPCM, DetectBeatsFFmpeg, detectBeatsFFmpeg, fftRadix2, minInt",0,
+internal/tools/editor/beat_dsp_test.go,95,3952,"synthBeatTrack, TestAnalyzeBeatsPCM_120And128BPM, TestAnalyzeBeatsPCM_60sPhaseAccuracySilenceShortAndExtremeBPM",2,
+internal/tools/editor/encoder_detect.go,227,6068,"defaultEncoderProbeTimeout, DetectEncoders, DetectEncodersWithTimeout, ParseEncodersOutput, ResolveEncoder, ResolveEncoderArgs",0,
+internal/tools/editor/export_keyframes.go,421,11523,"findKeyframeTrack, hasAnyTransformKeyframe, hasTextKeyframes, sortedKeyframePoints, buildKeyframeExpr, buildKeyframeExprWithTimeVar, evalSortedPointsAt, evalSegmentRatio, evalTrackInterval, needsDenseTextSteps, evalClipFadeMultiplier, assAlphaByte, buildTextKeyframeDialogues",0,
+internal/tools/editor/export_node.go,1913,62832,"NewNodes, NewExportNode, runExport, resolveWorkspaceAnchorBase, anchorEditorPath, resolveDefaultExportDir, resolveUniqueOutputPath, commitExportFile, normalizeExportFormat, normalizeExportUpscale, formatContainerInfo, formatPrimaryEncoder, applyUpscaleDimensions, resolveExportSettings, checkReferencedFiles, resolveFFmpegBinary, stageReferencedLUTs, resolveAudioExportArgs, resolveVideoExportArgs, renderSingleWindow, concatExportSegments, buildWindowPlan, buildWindowPlanWithLUTs, buildASSScript, buildASSScriptWithCaptions, isForbiddenWindowSplit, planExportWindows, countWindowMediaClips, cloneClipDeep, sliceSpeedRampSubrange, sliceTracksWindow, parseResolutionWxH, hexColorToFFmpeg, hexColorToASS, escapeFFmpegFilterPath, formatASSTime, fmtSec, lastLines, randomHex, maxInt, maxInt64, minInt64",0,{'ReadFile': 1}
+internal/tools/editor/export_node_test.go,1469,57897,"TestPhase2_GradeTransformSpeedTransitionsReframeAndLoudnessParsers, TestExportNodeValidateSpec, TestParseEncodersAndResolve, TestBuildWindowPlan_Features, TestBuildWindowPlan_DuckingAndReverseWindowSlice, TestPlanExportWindows_BatchPartitioning, TestExportSettings_AnchoringAspectOverwriteAndUseInOutRange, TestWave2Parity_ZoomMoveAudioSpeedRampXfadeGapAndColorGrade, TestExportNode_LiveFFmpegIfAvailable, Resolve, ptrFloat64Exp, ptrBoolExp, ptrInt64Exp, TestExportNode_Wave4FiltergraphAndASSAssertions, writeFakeExportFFmpegTool, TestExportNode_FakeFFmpeg_FallbackLoudnormMultiWindowAndErrors, runRealFFmpegFixture, TestExportNode_LiveFFmpeg_Phase23Matrix, TestExportKeyframes_ExpressionsASSAndWindowSlice, TestExportNode_KeyframesVideoAudioText",14,"{'WriteFile': 8, 'Marshal': 22, 'ReadFile': 2}"
+internal/tools/editor/export_phase2.go,1088,34269,"parseLoudnormField, ParseLoudnormStats, resolveTargetAspectDims, decomposeATempoFactors, formatATempoChain, mapFFmpegFadeCurve, mapFFmpegXfadeTransition, buildGradeFilterSteps, buildRGBASaturationFilters, buildCropFilterPart, evenDim, buildTransformFilterSteps, assPlayRes, sanitizeASSFontFamily, escapeASSText, assColorToTag, buildCaptionEventsASS, sliceCaptionsWindow, applyTwoPassLoudnorm, appendReframeFilter, buildClipVideoSpeedSteps, appendVideoFadeSteps, appendTrackVideoWithTransitions, overlayXYExpr, checkLUTFile, hasControlChars, fmtSecMicro, clampF, minF",0,
+internal/tools/editor/loudness.go,69,2270,"ParseEbur128SummaryLUFS, MeasureClipLoudnessLUFS, MeasureClipLoudnessLUFSWithConfig",0,
+internal/tools/editor/stt_whisper.go,400,11853,"ParseWhisperCppJSON, GroupWordsIntoCaptionBlocks, splitWordsWithTiming, resolveWhisperModelFile, transcribeWithWhisperCpp, createScratchSubdir, startsWithSpace, isPunctOnly, endsSentencePunct, newAnalyzeID",0,{'ReadFile': 1}
+internal/tools/mediagen/nodes.go,300,10544,"NewNodes, resolveMediaDir, NewImageNode, NewVideoNode, NewTTSNode, checkSingleRef, checkInputRefs, checkOutputDir",0,
+internal/tools/mediagen/nodes_test.go,238,7263,"GenerateImage, GenerateVideo, GenerateTTS, TestNodesValidateAndRun, TestNodesFileGuardAndTraversal, TestNodesDefaultOutputDirAndDynamicMediaDirFunc",3,{'WriteFile': 4}
+internal/tools/mediagen/types.go,57,2141,,0,
+internal/tools/mediautil/mediautil.go,238,7270,"IsSupportedImageExt, IsSupportedVideoExt, IsSupportedAudioExt, IsSupportedAudioSourceExt, IsSupportedSubtitleExt, IsSupportedLUTExt, IsPrecompressedExt, ParseFFprobeRate, ProbeFile, IsMP4CompatibleAudioCodec, MP4AudioEncodeArgs",0,
+internal/tools/provider/node.go,325,12937,"Auto, str, flag, Nodes, OptionSources, listNode, setupParams, setupNode, idParam, requireID, testNode, activateNode, deleteNode, discoverModelsNode, setDefaultNode, settingsNode",0,
+internal/tools/provider/node_test.go,402,12883,"OwnerOptions, ModelOptions, DiscoverModelsFor, SetDefaultModel, UpdateSettings, Overview, Setup, TestByID, ActivateCredential, DeleteByID, Describe, SavedOptions, nodeOf, run, TestSpecsValid, TestSetupParamsDeriveFromRegistry, TestDeleteConfirmIsDestructiveToggle, TestSetupMapsInput, TestSetupRequiresKey, TestIDRequired, TestDeleteNeedsConfirm, TestOptionSources, TestNewNodeSpecs, TestDiscoverModelsNode, TestSettingsNodeMapsOnlyGivenKeys, TestSetDefaultNode, TestOwnerAndModelOptionSources",13,{'Marshal': 1}
+internal/tools/studio/audio_concat.go,189,5716,"ConcatAudioItems, runAudioConcatBatch",0,
+internal/tools/studio/author_shot_prompts.go,334,12687,"NewAuthorShotPromptsNode, runChunkedAuthorShots, callAuthorShotsLLM",0,"{'MarshalIndent': 1, 'Marshal': 1}"
+internal/tools/studio/batch_preflight.go,207,7616,NewBatchPreflightNode,0,
+internal/tools/studio/contact_sheet.go,536,17940,"NewVideoContactSheetNode, selectContactSheetTimestamps, dedupStrings, composeContactSheetJPEG, signalBadgeColor, drawSheetText",0,
+internal/tools/studio/extract_assets.go,256,9088,"NewExtractAssetsNode, runChunkedExtractAssets, callExtractAssetsLLM, appendUniqueAssets",0,"{'MarshalIndent': 1, 'Marshal': 1}"
+internal/tools/studio/extract_frames.go,275,9206,"NewExtractFramesNode, resolveFrameTimestamps",0,
+internal/tools/studio/ffmpeg_batch.go,165,5020,"ffmpegArgvBytes, needsFFmpegBatching, writeFFmpegConcatList, runConcatBatch",0,
+internal/tools/studio/grid_split.go,287,10021,"NewGridSplitNode, splitAxisSpans",0,{'ReadFile': 1}
+internal/tools/studio/lipsync_generate.go,99,3665,NewLipSyncGenerateNode,0,
+internal/tools/studio/mask_edit.go,122,4604,NewMaskEditNode,0,
+internal/tools/studio/nodes_test.go,1163,41529,"GenerateText, Resolve, RegisterAsset, writeFakeFFmpegPair, TestNewNodesValidateSpecs, TestScriptNormalizeAssetsShotsAndGraph, TestProbeMediaAndVideoConcatBasic, TestDirectNodeConstructorsApplyStudioDefaults, TestAuthorShotPromptsDefaultDurationOverrideAndEmptyResolveTree, GenerateText, mustJSON, GenerateText, captureProgress, assertChunkProgressRange, TestSplitRawScriptChunks, TestChunkNormalizedScenesHelpers, TestScriptNormalizeAutoChunkingAndPrompt, TestExtractAssetsAutoChunking, TestAuthorShotPromptsAutoChunkingAndPrompt",10,"{'WriteFile': 7, 'Marshal': 1}"
+internal/tools/studio/phase2_nodes_test.go,651,25667,"GenerateImage, GenerateTTS, GenerateLipSync, GenerateText, CheckCapability, EstimateUnitPriceUSD, writeSolidPNG, writePhase2FakeBinaries, TestPhase2BatchPreflightAndMaskEdit, TestPhase2GridSplitAsymmetricCropsAndGuard, strconvQuote, TestPhase2ExtractFramesTTSDubMuxLipSyncAndQCReview, TestPhase2RunGraphMediaPortWiringAndSpecDefaults, TestPhase2QCReviewFailsOnCorruptMediaAndPopulatesFFprobeJSON, EstimateUnitPriceUSD, TestPhase2BatchPreflightProviderWildcardVsGlobalFallback",6,"{'WriteFile': 18, 'Marshal': 1, 'ReadFile': 2}"
+internal/tools/studio/probe_media.go,192,5747,"NewProbeMediaNode, marshalProbeSummary, probeWithFFprobe, detectSilenceRatio",0,{'Marshal': 1}
+internal/tools/studio/qc_review.go,459,16201,"NewQCReviewNode, probeImageConfig, extractQCSampleFrames, finalizeTechnicalQC, formatQCReport, isVideoExtension, valueOr",0,
+internal/tools/studio/script_chunking.go,298,7896,"splitRawScriptChunks, findBestRawSplit, isSceneOrActHeader, hasHeaderKeywordPrefix, chunkNormalizedScenesByScenes, chunkNormalizedScenesByBeats, truncateRunes, reportChunkProgress",0,
+internal/tools/studio/script_normalize.go,432,15165,"NewScriptNormalizeNode, runSingleScriptNormalize, runChunkedScriptNormalize, formatNormalizeCarryover, callScriptNormalizeLLM, normalizeScriptScenesAndBeats",0,{'MarshalIndent': 1}
+internal/tools/studio/tier2_contact_sheet_test.go,194,6593,"Resolve, TestParseVideoSignalsOutput, TestComposeContactSheetJPEGAndCaching, TestVideoContactSheetNodeEndToEndWithFakeBinaries, mustMarshalJSON",3,"{'WriteFile': 5, 'Marshal': 2}"
+internal/tools/studio/tts_dub_mux.go,315,11316,"NewTTSDubMuxNode, runDubMuxEncode, buildDubMuxArgs, buildAtempoChain",0,
+internal/tools/studio/types.go,535,17537,"NewNodes, withStudioDefaults, resolveTree, resolveMediaDir, resolveProjectsDir, resolveStagingDir, checkStudioFile, ioUnavailableErr, ffmpegFailureErr, resolveProjectDir, writeProjectArtifact, matchesInputKind, resolveInputFile, resolveMediaInput, resolveBinary, parseResolutionWxH, optionStrings, resolveNodeOutputDir, createTempMediaFile, commitTempMediaFile, deduplicateOutputPath, registerStudioAsset",0,
+internal/tools/studio/video_concat_basic.go,397,13446,"NewVideoConcatBasicNode, parseClipsManifest, resolveConcatOutputDir, buildFFmpegConcatArgs, uniqueExportFilename",0,
+internal/tools/studio/video_signals.go,266,8522,"analyzeVideoSignals, readCachedSignals, writeCachedSignals, parseVideoSignalsOutput, roundSignalSec",0,"{'ReadFile': 1, 'MarshalIndent': 1}"
+internal/tools/watermark/node.go,642,20609,"NodeType, maxUserWorkers, resolveMediaDir, resolveOutputDir, NewNode, readInput, finishItem, registerWatermarkAsset, formatPathError, sanitizePathError, sanitizeWrappedPathErrors, replacePathWithBase, replacePathVariants",0,{'ReadFile': 1}
+internal/tools/watermark/node_collision_test.go,384,12444,"createCollisionTestPNG, TestCollision_AvoidanceDifferentSources, TestCollision_IdempotentReRunSkips, TestCollision_ParameterChangeGeneratesNewOutput, TestCollision_CopyClean, TestCollision_CopyCleanDisabled, TestCollision_PreserveTree, TestResolveFilePath_AllowsLeadingDoubleDotsFilename, TestFinishItem_InPlaceExtensionChangeRefusesExistingTarget, TestRemoverInput_JSONMarshalUnmarshal",9,"{'WriteFile': 3, 'ReadFile': 4, 'Marshal': 1}"
+internal/tools/watermark/node_guard_test.go,221,8431,"runNode, TestWatermarkRemoverNode_FileGuardDeniesRead, TestWatermarkRemoverNode_FileGuardDeniesWrite, TestWatermarkRemoverNode_StreamingProgressAndOrder, TestWatermarkRemoverNode_RelativeOutputDirAnchoredToMedia, TestWatermarkRemoverNode_RelativeOutputDirWithoutMediaRejected, TestWatermarkRemoverNode_FileGuardReadErrorSanitizesDirAndReturnsUnavailable, TestWatermarkRemoverNode_FileGuardWriteErrorSanitizesDirAndReturnsUnavailable",7,"{'Marshal': 2, 'ReadFile': 2}"
+internal/tools/watermark/node_stress_test.go,324,9127,"createWatermarkedImageForStress, createCleanImageForStress, TestAdversarial_Node_InPlace_MixedBatchStress, TestAdversarial_Node_InPlace_PermissionPreservation, TestAdversarial_Node_InPlace_ContextCancellation",3,"{'WriteFile': 2, 'Marshal': 4, 'ReadFile': 2}"
+internal/tools/watermark/node_test.go,696,22313,"createTestPNG, TestWatermarkRemoverNode_DirectRun, TestWatermarkRemoverNode_RelativePathWithMediaDir, TestWatermarkRemoverNode_InEngineDAG, TestWatermarkRemoverNode_BatchMultiThreaded, createWatermarkedPNG, TestWatermarkRemoverNode_InPlaceAtomic, TestWatermarkRemoverNode_InPlaceAtomicWriteFailurePreservesOriginal, TestWatermarkRemoverNode_PathTraversalBlocked, createWatermarkedJPEG, TestWatermarkRemoverNode_JPEGPreserved, TestWatermarkRemoverNode_AllFailedReturnsError, TestWatermarkRemoverNode_PartialFailureOmitsFailedRef, TestWatermarkRemoverNode_ContextCanceled, TestWatermarkRemoverNode_AllFailedReturnsUnavailableAndHidesDir, TestWatermarkRemoverNode_WriteAndMkdirFailuresHideDir, TestWatermarkRemoverNode_OutputDirValidationHidesInput, TestWatermarkRemoverNode_OutputDirFuncAndFallback",15,"{'WriteFile': 5, 'Marshal': 14, 'ReadFile': 5}"
+internal/tools/watermark/video_node.go,454,16984,"NodeTypeVideo, NewVideoRemoveNode, resolveWatermarkSettings, NewVideoNode, checkWatermarkFile, isSupportedVideoExt, resolveVideoInputPath, resolveVideoOutputDir, buildVideoWatermarkFilter, probeVideoMetadata",0,
+internal/tools/watermark/video_node_test.go,282,11042,"Resolve, writeFakeVideoFFmpeg, TestVideoWatermarkRemoveNodeSpecAndSiblingPreservation, TestVideoWatermarkRemoveDelogoCropAndGuardSanitization, TestVideoWatermarkRemoveDefaultsCustomConfigRunGraphAndServerGuard, mustJSONString, mustJSON, TestVideoNode_AudioCodecSelectionCropAndDelogoBounds",4,"{'WriteFile': 13, 'ReadFile': 3, 'Marshal': 1}"
+main.go,145,3737,"main, run, fileOf, reportCrash",0,
+pkg/watermark/assets/bg_48.png,,1677,,0,
+pkg/watermark/assets/bg_96.png,,8165,,0,
+pkg/watermark/atomic_stress_test.go,241,7201,"TestAdversarial_WriteAtomic_MidwayFailure, TestAdversarial_WriteAtomic_LockedDestination, TestAdversarial_WriteAtomic_ConcurrencyStress, TestAdversarial_WriteAtomic_RaceOnSameFile",4,"{'WriteFile': 3, 'ReadFile': 4, 'go func': 2}"
+pkg/watermark/batch.go,339,8664,"ProcessBatchProgress, ProcessStream, WriteAtomicContext, WriteAtomic, NewProvenanceStore, Record, Get, IsIdempotent, Clear, Matches, ResolveOutputPath, CopyFileAtomicContext, CopyFileAtomic",0,
+pkg/watermark/detect.go,469,12752,"getFloatBuffer, putFloatBuffer, SetLimits, getLimits, decodeImage, getScanRegions, findWatermark, findWatermarkContext, extractLumaRegion, blendGain, fitsSurroundings, extractCoreGapData, coreGapFromLuma, coreGap, refineGainOnFlat, DetectContext, Detect, DetectContext, Detect",0,
+pkg/watermark/pool_bench_test.go,371,10648,"makeBenchImage, encodeBenchPNG, TestMaxImagePixelsGuard, TestCorruptImageResilience_Batch, TestFastContextCancellation, TestDecodeConcurrencyBounded, TestROIBufferPoolReuse, TestFloatBufferPoolReuse, BenchmarkFullFrameClone_Baseline_4K, BenchmarkROIPool_Reconstruct_4K, BenchmarkFullFrameClone_Baseline_8K, BenchmarkROIPool_Reconstruct_8K, BenchmarkROIBuffer_GetPut, BenchmarkFloatBuffer_GetPut",6,{'go func': 1}
+pkg/watermark/reconstruct.go,466,13511,"getROIBuffer, putROIBuffer, ColorModel, Bounds, At, writePatch, reconstructROI, reconstructROIInto, reconstructWatermark, smoothContourROI, smoothContour, denoiseInsideROI, denoiseInside, unblend, clamp8, medianSlice, SniffFormat, encodeCleaned, RemoveContext, Remove, RemoveWithFormatContext, RemoveWithFormat, RemoveImage, removeInternal, RemoveContext, Remove, RemoveWithFormatContext, RemoveWithFormat, RemoveImage",0,
+pkg/watermark/reconstruct_edgecases_test.go,71,2503,TestAdversarial_Reconstruct_EncodeCleaned,1,
+pkg/watermark/types.go,267,6951,"NewTemplate, NewTemplateFromBytes, DefaultTemplates, applyDefaults, New, Default",0,
+pkg/watermark/watermark_test.go,627,18931,"TestDetectAndRemoveEmptyData, TestCleanImageNotModified, texture, stamp, encode, TestRemoveRestoresStampedMark, TestUnmarkedTextureNotModified, TestRealGoogleFlowLiveImage, TestBatchProcessingConcurrency, TestStreamProcessing, TestZeroHardcodeCornerAny, TestWriteAtomic, TestWriteAtomicFailurePreservesOriginal, TestWatermarkBoundarySampling, TestSniffFormat, TestMIMETypePreservation, TestBatchPanicSafetyAndRecovery, TestYCbCrROIPatchedReconstructionAndCancellation",15,"{'ReadFile': 7, 'WriteFile': 2}"
+scripts/manage.ps1,41,1452,,0,
+test/e2e_refactor_test.go,432,15925,"assertNoVietnameseDiacritics, TestE2E_Tier1_R2_BackendEnglishStandardization_ToolMetadata, TestE2E_Tier1_R2_BackendEnglishStandardization_GraphErrors, TestE2E_Tier1_R3_CentralizedBinariesManifest, TestE2E_Tier1_R4_CoreLifecycleAndEndpoints, TestE2E_Tier2_BoundaryAndCornerCases, TestE2E_Tier3_CrossFeature_ErrorContractsAndCodes, TestE2E_Tier4_Scenario_EndToEndWorkflow",7,{'WriteFile': 1}
+test/e2e_studio_queue_test.go,252,8554,TestE2EStudioQueuePricingAndHTTPMediaUploadDownload,1,{'ReadAll': 1}
+test/e2e_test.go,2513,97782,"startCore, httpURL, dial, call, next, waitForEvent, createDummyPNG, createCustomPNG, createE2EWorkspaceRoot, TestEveryDeclaredActionIsServed, TestPreferencesRoundTripAndBroadcast, TestDiagnosticsExportReportsProgress, TestOpenFolderValidatesTarget, TestHTTPEndpoints, TestBroadcastEndpointWhenEnabled, TestBinariesRealtimeActions, TestAgentRealtimeActions, TestAgentCustomizationsRealtimeActions, TestRuntimeConfigCarriesServerTimeouts, TestE2E_Tier1_WorkspacePaths_SystemInfoAndFolderTargets, TestE2E_Tier2_WorkspaceRoot_ValidationBoundaries, TestE2E_Tier1_Preferences_SchemaV2_And_HotReload, TestE2E_Tier3_WorkspaceHotReload_MediaAssetRetention, callE2EMCPTool, TestE2E_Tier3_AgentSkipTrustedApproval_Vs_MandatoryApprovals, TestE2E_Tier3_WorkspaceHotReload_ActiveAgentSession, TestE2E_Tier3_StagingIsolation_MediaGenWorkflow, TestE2E_Tier4_Scenario_FirstRunOnboardingSimulation, TestE2E_Tier4_Scenario_SettingsUpdate_And_RevertToDefault, TestE2E_Tier4_Scenario_AgentWorkspaceContainment_And_SecurityIsolation, createSizedPNG, TestE2E_StudioPipeline_Phase1ToPhase2, e2eFloatPtr, TestEditorWebSocketRoundTrip",22,"{'Marshal': 2, 'WriteFile': 9, 'ReadAll': 2}"
+test/edgecases_manifest_engine_secrets_download_test.go,696,22834,"TestAdversarial_Manifest_VersionExtraction_EdgeCases, TestAdversarial_Manifest_ProgressRegexes_EdgeCases, TestAdversarial_Manifest_GetManifest_InvalidLookups, TestAdversarial_Engine_CycleDetection_ComplexTopologies, TestAdversarial_Engine_AllErrorBranchesEnglishCleanliness, TestAdversarial_DPAPI_MultiByteAndEmojiPreservation, TestAdversarial_Download_CrashSafetyAndTempFileCleanup, newMockRepo, GetCustomPath, GetAllCustomPaths, SetCustomPath",7,"{'WriteFile': 1, 'ReadFile': 1}"
+test/edgecases_sqlite_preferences_test.go,183,6429,"TestAdversarial_SQLite_CleanDatabaseMigration, TestAdversarial_Preferences_EdgeCasesAndPersistence",2,
+test/migration_version_test.go,29,671,latestMigrationVersion,0,
+test/resilience_migrations_binaries_watermark_test.go,878,30094,"GetCustomPath, GetAllCustomPaths, SetCustomPath, TestAdversarial_Scenario1_MigrationsResilience, TestAdversarial_Scenario3_BinaryTampering_SHA256, TestAdversarial_Scenario4_WatermarkMIME_And_TranscodeIntegrity",3,"{'ReadFile': 3, 'WriteFile': 2, 'Marshal': 2}"
+test/server_authz_test.go,1519,60693,"startServerCore, assertUnavailableFrame, assertValidationFrame, assertProvidersReadOnly, assertProvidersAccessible, TestServerModeAuthz_DefaultLocked, TestServerModeAuthz_AllowHostAdminEnabled, TestServerModeAuthz_PreferencesLockdown, TestServerModeAuthz_PreferencesBypassAndAtomicity, TestServerModeAuthz_PreferencesProtocolRejection, TestServerModeAuthz_StudioAndMediaFileGuards, TestServerModeAuthz_EditorFileGuards",7,"{'WriteFile': 15, 'Marshal': 6, 'ReadAll': 1}"
+wails.json,20,552,,0,

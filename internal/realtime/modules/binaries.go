@@ -27,7 +27,7 @@ func (m Binaries) Register(r *realtime.Registry) {
 			}
 			items := make([]contracts.BinaryInfo, len(list))
 			for i, it := range list {
-				items[i] = toContractBinaryInfo(it)
+				items[i] = m.toContractBinaryInfo(it)
 			}
 			return contracts.BinaryListResult{Binaries: items}, nil
 		})
@@ -38,7 +38,7 @@ func (m Binaries) Register(r *realtime.Registry) {
 			if err != nil {
 				return contracts.BinaryInfo{}, err
 			}
-			return toContractBinaryInfo(info), nil
+			return m.toContractBinaryInfo(info), nil
 		})
 
 	realtime.Handle(r, contracts.ActionBinariesSetPath,
@@ -50,7 +50,7 @@ func (m Binaries) Register(r *realtime.Registry) {
 			if err != nil {
 				return contracts.BinaryInfo{}, err
 			}
-			return toContractBinaryInfo(info), nil
+			return m.toContractBinaryInfo(info), nil
 		})
 
 	realtime.Handle(r, contracts.ActionBinariesDownload,
@@ -62,11 +62,15 @@ func (m Binaries) Register(r *realtime.Registry) {
 			if err != nil {
 				return contracts.BinaryInfo{}, err
 			}
-			return toContractBinaryInfo(info), nil
+			return m.toContractBinaryInfo(info), nil
 		})
 }
 
-func toContractBinaryInfo(it binaries.BinaryInfo) contracts.BinaryInfo {
+func (m Binaries) toContractBinaryInfo(it binaries.BinaryInfo) contracts.BinaryInfo {
+	if m.LockHostAdmin {
+		it.ResolvedPath = ""
+		it.CustomPath = ""
+	}
 	return contracts.BinaryInfo{
 		ID:           it.ID,
 		Name:         it.Name,

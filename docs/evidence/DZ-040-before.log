@@ -1,0 +1,31 @@
+
+> dezuxkstudio-client@0.1.0 test
+> vitest run src/features/editor/EditorWorkspace.dom.test.tsx
+
+
+ RUN  v5.0.5 D:/nhathao/project/dezuxkstudio/frontend
+
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx (17 tests | 1 failed) 1052ms
+   ❯ EditorWorkspace DOM behavior (17)
+     × supports Editroom 2-col media grid/list toggle, 3-way color wheels live preview, ruler drag scrub, and cross-track clip move 86ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/features/editor/EditorWorkspace.dom.test.tsx > EditorWorkspace DOM behavior > supports Editroom 2-col media grid/list toggle, 3-way color wheels live preview, ruler drag scrub, and cross-track clip move
+AssertionError: expected 61 to be less than or equal to 2
+ ❯ src/features/editor/EditorWorkspace.dom.test.tsx:819:71
+    817|     for(let x=120;x<=180;x++) fireEvent.mouseMove(window, { clientX: x…
+    818|     fireEvent.mouseUp(window);
+    819|     expect(vi.mocked(v2Lane.getBoundingClientRect).mock.calls.length).…
+       |                                                                       ^
+    820|     await waitFor(() => {
+    821|       expect(requestSpy).toHaveBeenCalledWith(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 16 passed (17)
+   Start at  14:23:07
+   Duration  2.65s (tests 42%, environment 33%, import 19%, transform 7%)
+

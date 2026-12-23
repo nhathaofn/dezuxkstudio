@@ -597,3 +597,55 @@ func TestPhase2QCReviewFailsOnCorruptMediaAndPopulatesFFprobeJSON(t *testing.T) 
 		t.Fatalf("expected Verdict=pass and clean FFprobeJSON, got %+v", outValid)
 	}
 }
+
+type stubWildcardCostEstimator struct {
+	wc bool
+}
+
+func (s stubWildcardCostEstimator) EstimateUnitPriceUSD(_ context.Context, _, _, _, _ string) (float64, bool, error) {
+	return 0.07, s.wc, nil
+}
+
+func TestPhase2BatchPreflightProviderWildcardVsGlobalFallback(t *testing.T) {
+	// Provider-specific rate (wc=false) must NOT emit fallback_rate warning.
+	optsExact := Options{
+		ProviderChecker: &stubPreflightDeps{},
+		CostEstimator:   stubWildcardCostEstimator{wc: false},
+	}
+	rawNoWarn, err := NewBatchPreflightNode(optsExact).Run(context.Background(), mustJSON(t, contracts.BatchPreflightInput{
+		Capability: "video",
+		ItemCount:  2,
+	}))
+	if err != nil {
+		t.Fatalf("batch_preflight provider rate: %v", err)
+	}
+	outNoWarn := rawNoWarn.(contracts.BatchPreflightOutput)
+	for _, w := range outNoWarn.WarningItems {
+		if w.MsgKey == "studio.preflight.warn.fallback_rate" {
+			t.Fatalf("unexpected fallback_rate warning for provider-level rate: %+v", outNoWarn.WarningItems)
+		}
+	}
+
+	// Global wildcard fallback (wc=true) MUST emit fallback_rate warning.
+	optsWild := Options{
+		ProviderChecker: &stubPreflightDeps{},
+		CostEstimator:   stubWildcardCostEstimator{wc: true},
+	}
+	rawWarn, err := NewBatchPreflightNode(optsWild).Run(context.Background(), mustJSON(t, contracts.BatchPreflightInput{
+		Capability: "video",
+		ItemCount:  2,
+	}))
+	if err != nil {
+		t.Fatalf("batch_preflight global fallback: %v", err)
+	}
+	outWarn := rawWarn.(contracts.BatchPreflightOutput)
+	foundFallback := false
+	for _, w := range outWarn.WarningItems {
+		if w.MsgKey == "studio.preflight.warn.fallback_rate" {
+			foundFallback = true
+		}
+	}
+	if !foundFallback {
+		t.Fatalf("expected fallback_rate warning when global wildcard used, got %+v", outWarn.WarningItems)
+	}
+}

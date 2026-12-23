@@ -174,6 +174,8 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 type ProvenanceStore struct {
 	mu      sync.RWMutex
 	records map[string]TaskParams
+	order   []string
+	oldest  int
 }
 
 // NewProvenanceStore constructs a thread-safe ProvenanceStore.
@@ -191,6 +193,15 @@ func (s *ProvenanceStore) Record(outPath string, params TaskParams) {
 	clean := filepath.Clean(outPath)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if _, ok := s.records[clean]; !ok {
+		if len(s.order) < 4096 {
+			s.order = append(s.order, clean)
+		} else {
+			delete(s.records, s.order[s.oldest])
+			s.order[s.oldest] = clean
+			s.oldest = (s.oldest + 1) % len(s.order)
+		}
+	}
 	s.records[clean] = params
 }
 
