@@ -34,7 +34,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: var(--gap-actions);
   flex-wrap: wrap;
   flex-shrink: 0;
   margin-top: var(--space-3);
@@ -50,37 +50,41 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--gap-actions);
   flex-wrap: wrap;
   margin-bottom: var(--space-3);
   min-height: 28px;
 }
 
+.card-header-row:last-child {
+  margin-bottom: 0;
+}
+
 .card-title {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--gap-actions);
   min-width: 0;
 }
 
 .card-title h2 {
-  font-size: var(--text-base);
+  font-size: var(--type-card-title);
   font-weight: var(--weight-semibold);
   margin: 0;
   color: var(--text-primary);
-  line-height: 1.25;
+  line-height: var(--line-tight);
 }
 
 .card-actions-row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--gap-actions);
   flex-wrap: wrap;
 }
 
 .subtitle {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+  font-size: var(--type-meta);
+  color: var(--text-muted);
   line-height: var(--line-normal);
   margin: 0 0 var(--space-3) 0;
   min-width: 0;
@@ -90,25 +94,38 @@
 .server-config {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--gap-field-stack);
 }
 
 .field-label {
   display: block;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: var(--type-label);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
   line-height: 1.35;
   min-width: 0;
   overflow-wrap: break-word;
-  margin-bottom: var(--space-1);
+  margin-bottom: var(--gap-label-control);
+}
+
+.form-group > .field-label {
+  margin-bottom: 0;
+}
+
+.field-label.watermark-label-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-icon-text);
+}
+
+.field-label.watermark-label-with-icon svg {
+  flex-shrink: 0;
 }
 
 .field-hint {
   margin: 0;
-  font-size: var(--text-xs);
+  font-size: var(--type-meta);
   color: var(--text-muted);
   line-height: var(--line-normal);
   min-width: 0;
@@ -153,7 +170,7 @@
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--gap-label-control);
 }
 
 .input-control {
@@ -166,7 +183,7 @@
   color: var(--text-primary);
   padding: 0 var(--space-3);
   font-family: var(--font-sans);
-  font-size: var(--text-sm);
+  font-size: var(--type-body);
   transition:
     border-color var(--transition-fast),
     background-color var(--transition-fast);
@@ -174,7 +191,7 @@
 
 .input-control--mono {
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: var(--type-mono);
 }
 
 .input-control:focus {
@@ -237,13 +254,14 @@ select.input-control::-ms-expand {
 }
 
 .chips-label {
-  font-size: var(--text-xs);
+  font-size: var(--type-label);
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
 }
 
 .chip-btn {
   font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: var(--type-badge);
   padding: 2px var(--space-2);
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface-elevated);

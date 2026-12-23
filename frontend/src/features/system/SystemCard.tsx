@@ -12,8 +12,8 @@ import { formatDuration } from "../../lib/format";
 
 export const SystemCard: React.FC = () => {
   const t = useT();
-  const info = useSystemStore((s) => s.info) ?? useSystemStore.getState().info;
-  const buildInfo = useSystemStore((s) => s.buildInfo) ?? useSystemStore.getState().buildInfo;
+  const info = useSystemStore((s) => s.info);
+  const buildInfo = useSystemStore((s) => s.buildInfo);
   const infoError = useSystemStore((s) => s.infoError);
   const loadInfo = useSystemStore((s) => s.loadInfo);
   const loadBuildInfo = useSystemStore((s) => s.loadBuildInfo);

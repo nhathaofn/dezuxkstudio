@@ -77,13 +77,10 @@ export const EditorLobby: React.FC = () => {
   return (
     <div className="editor-lobby">
       <div className="editor-lobby__header">
-        <div>
-          <h1 className="editor-lobby__title">
-            <Scissors size={20} />
-            <span>{t("editor.lobby.title")}</span>
-          </h1>
-          <p className="editor-lobby__subtitle">{t("editor.lobby.subtitle")}</p>
-        </div>
+        <h1 className="editor-lobby__title">
+          <Scissors size={20} />
+          <span>{t("editor.lobby.title")}</span>
+        </h1>
         <div className="editor-lobby__actions">
           <div className="editor-search-box">
             <Search size={14} />

@@ -95,11 +95,11 @@ describe("Watermark UI Components Runtime Rendering & State Bindings", () => {
 
   it("properly renders output directory controls according to inPlace state", () => {
     let html = renderToStaticMarkup(React.createElement(WatermarkConfigCard));
-    expect(html).toContain("Default: workspace watermark folder");
+    expect(html).toContain("Default: watermark folder");
 
     useWatermarkStore.getState().setInPlace(true);
     html = renderToStaticMarkup(React.createElement(WatermarkConfigCard));
-    expect(html).not.toContain("Default: workspace watermark folder");
+    expect(html).not.toContain("Default: watermark folder");
   });
 
   it("renders corner and workers select bindings accurately", () => {
@@ -116,7 +116,7 @@ describe("Watermark UI Components Runtime Rendering & State Bindings", () => {
     expect(html).toContain('value="64"');
     expect(html).toContain('value="32"');
     expect(html).toMatch(/<option value="bottom-right" selected/);
-    expect(html).toContain("Top-Left");
+    expect(html).toContain("Top-left");
   });
 
   it("shows live per-image progress while a batch runs", () => {

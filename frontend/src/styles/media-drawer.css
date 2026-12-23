@@ -9,8 +9,7 @@
   max-width: 90vw;
   min-height: 0;
   background: var(--bg-surface);
-  border-left: var(--border-width) solid var(--border-default);
-  box-shadow: var(--shadow-lg);
+  border-left: var(--border-width) solid var(--border-subtle);
   overflow: hidden;
 }
 

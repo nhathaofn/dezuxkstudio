@@ -262,7 +262,7 @@ describe("MediaGen navigation & UI", () => {
 
   it("renders ImageGenView with provider candidates, progress, and output metadata", () => {
     const htmlIdle = renderView(ImageGenView);
-    expect(htmlIdle).toContain("Image Generation");
+    expect(htmlIdle).toContain("Image");
     expect(htmlIdle).toContain("Auto (→ OpenAI · GPT Image 1)");
     expect(htmlIdle).toContain("Ready to generate");
 
@@ -323,7 +323,7 @@ describe("MediaGen navigation & UI", () => {
 
   it("renders VideoGenView using model facts for duration/resolution and polling progress", () => {
     const html = renderView(VideoGenView);
-    expect(html).toContain("Video Generation");
+    expect(html).toContain("Video");
     expect(html).toContain("4s");
     expect(html).toContain("8s");
     expect(html).toContain("1080p");
@@ -377,7 +377,7 @@ describe("MediaGen navigation & UI", () => {
       },
     });
     const html = renderView(TTSGenView);
-    expect(html).toContain("Text to Speech");
+    expect(html).toContain("Speech");
     expect(html).toContain("C:/out/speech.wav");
     expect(html).toContain("audio/wav");
   });

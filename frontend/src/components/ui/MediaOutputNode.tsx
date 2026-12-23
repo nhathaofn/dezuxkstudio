@@ -22,6 +22,8 @@ import {
 import { Button } from "./Button";
 import { ErrorText } from "./ErrorText";
 import type { ActionProgress } from "../../contracts/generated";
+import { appConfig } from "../../config/appConfig";
+import { useFlash } from "../../lib/hooks/useFlash";
 import { downloadMediaBlob, type ActionError } from "../../lib/rtClient";
 import { translateServerMessage, useT, type MessageKey } from "../../lib/i18n";
 
@@ -344,20 +346,16 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
 }) => {
   const t = useT();
 
-  const [copiedPath, setCopiedPath] = useState(false);
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [copiedPath, flashCopiedPath] = useFlash(appConfig.ui.copyFeedbackMs);
+  const [copiedPrompt, flashCopiedPrompt] = useFlash(appConfig.ui.copyFeedbackMs);
   const [isComparing, setIsComparing] = useState(false);
   const [compareZoom, setCompareZoom] = useState(1.0);
   const [compareSlider, setCompareSlider] = useState(50);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const copyPathTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const copyPromptTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const vid = videoRef.current;
     return () => {
-      if (copyPathTimerRef.current !== null) clearTimeout(copyPathTimerRef.current);
-      if (copyPromptTimerRef.current !== null) clearTimeout(copyPromptTimerRef.current);
       if (!vid) return;
       try {
         vid.pause();
@@ -492,12 +490,7 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
     if (!item?.outputPath) return;
     try {
       await navigator.clipboard.writeText(item.outputPath);
-      setCopiedPath(true);
-      if (copyPathTimerRef.current !== null) clearTimeout(copyPathTimerRef.current);
-      copyPathTimerRef.current = setTimeout(() => {
-        copyPathTimerRef.current = null;
-        setCopiedPath(false);
-      }, 1800);
+      flashCopiedPath(true);
     } catch {
       // ignore
     }
@@ -507,12 +500,7 @@ export const MediaOutputNode: React.FC<MediaOutputNodeProps> = ({
     if (!item?.prompt) return;
     try {
       await navigator.clipboard.writeText(item.prompt);
-      setCopiedPrompt(true);
-      if (copyPromptTimerRef.current !== null) clearTimeout(copyPromptTimerRef.current);
-      copyPromptTimerRef.current = setTimeout(() => {
-        copyPromptTimerRef.current = null;
-        setCopiedPrompt(false);
-      }, 1800);
+      flashCopiedPrompt(true);
     } catch {
       // ignore
     }

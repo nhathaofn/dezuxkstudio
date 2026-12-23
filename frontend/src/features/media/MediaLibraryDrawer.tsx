@@ -28,6 +28,7 @@ import { toActionError } from "../../lib/rtClient/errors";
 import { isMessageKey, useT } from "../../lib/i18n";
 import { askAgentAboutMediaAsset } from "../agent/screenContext";
 import { useMediaLibraryStore } from "./useMediaLibraryStore";
+import "../../styles/media-drawer.css";
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";

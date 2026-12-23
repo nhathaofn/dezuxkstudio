@@ -32,8 +32,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-6);
+  gap: var(--gap-actions);
+  padding: var(--space-3-5) var(--space-5);
   flex-shrink: 0;
 }
 .ui-dialog-header {
@@ -41,11 +41,12 @@
 }
 .ui-dialog-header h2 {
   margin: 0;
-  font-size: var(--text-base);
+  font-size: var(--type-section-title);
   font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
 }
 .ui-dialog-body {
-  padding: var(--space-6);
+  padding: var(--space-5);
   min-height: 0;
   overflow: auto;
 }

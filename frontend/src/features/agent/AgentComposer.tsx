@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Send, ShieldAlert, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, Check, ShieldAlert, Sparkles, Square, X } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import type { AgentApprovalRequest, AgentProviderInfo, SkillInfo } from "../../contracts/generated";
 import { useT } from "../../lib/i18n";
@@ -201,7 +201,7 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
           </div>
         )}
         <div
-          className={`agent-composer__box${!activeProvider || wrongProvider ? " is-disabled" : ""}`}
+          className={`agent-composer__box${!activeProvider ? " agent-composer__box--compact" : ""}${!activeProvider || wrongProvider ? " is-disabled" : ""}`}
         >
           <textarea
             ref={inputRef}
@@ -221,34 +221,36 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
             aria-label={t("agent.chat.inputLabel")}
           />
           <div className="agent-composer__footer">
-            {activeProvider ? (
-              <ComposerModelPicker provider={activeProvider} disabled={sending} />
-            ) : (
-              <span className="agent-composer__status">{t("agent.status.disconnected")}</span>
-            )}
-            {sending ? (
-              <Button size="sm" onClick={onCancel} title={t("agent.chat.stop")}>
-                <Square size={12} />
-                {t("agent.chat.stop")}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                iconOnly
-                onClick={onSend}
-                disabled={!canSend}
-                title={t("agent.chat.send")}
-                aria-label={t("agent.chat.send")}
-              >
-                <Send size={13} />
-              </Button>
-            )}
+            {activeProvider && <ComposerModelPicker provider={activeProvider} disabled={sending} />}
+            <div className="agent-composer__actions">
+              {sending ? (
+                <Button
+                  size="sm"
+                  iconOnly
+                  className="agent-composer__send-btn"
+                  onClick={onCancel}
+                  title={t("agent.chat.hintStop")}
+                  aria-label={t("agent.chat.stop")}
+                >
+                  <Square size={11} />
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  iconOnly
+                  className="agent-composer__send-btn"
+                  onClick={onSend}
+                  disabled={!canSend}
+                  title={t("agent.chat.hintSend")}
+                  aria-label={t("agent.chat.send")}
+                >
+                  <ArrowUp size={15} />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
-        <p className="agent-composer__hint">
-          {sending ? t("agent.chat.hintStop") : t("agent.chat.hintSend")}
-        </p>
       </div>
     </>
   );

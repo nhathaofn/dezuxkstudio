@@ -99,7 +99,6 @@ export const TTSGenView: React.FC = () => {
     <MediaGenLayout
       kind="tts"
       title={t("mediagen.tts.title")}
-      subtitle={t("mediagen.tts.subtitle")}
       settingsIcon={Volume2}
       actionIcon={Volume2}
       actionLabel={t("mediagen.tts.action.generate")}
@@ -193,46 +192,51 @@ export const TTSGenView: React.FC = () => {
         </div>
       </div>
 
-      <div className="mediagen-two-col">
-        <div className="form-group">
-          <label className="field-label" htmlFor="mediagen-tts-speed">
-            {t("mediagen.tts.field.speed")}
-          </label>
-          <input
-            id="mediagen-tts-speed"
-            type="number"
-            step="0.1"
-            min={speedParam?.min ?? 0.25}
-            max={speedParam?.max ?? 4}
-            className="input-control input-control--mono"
-            value={speed}
-            onChange={(e) => setSpeed(e.target.value)}
+      <details className="form-disclosure">
+        <summary className="form-disclosure__summary">{t("common.advancedOptions")}</summary>
+        <div className="form-disclosure__content">
+          <div className="mediagen-two-col">
+            <div className="form-group">
+              <label className="field-label" htmlFor="mediagen-tts-speed">
+                {t("mediagen.tts.field.speed")}
+              </label>
+              <input
+                id="mediagen-tts-speed"
+                type="number"
+                step="0.1"
+                min={speedParam?.min ?? 0.25}
+                max={speedParam?.max ?? 4}
+                className="input-control input-control--mono"
+                value={speed}
+                onChange={(e) => setSpeed(e.target.value)}
+                disabled={loading}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="field-label" htmlFor="mediagen-tts-language">
+                {t("mediagen.tts.field.language")}
+              </label>
+              <input
+                id="mediagen-tts-language"
+                type="text"
+                className="input-control"
+                placeholder={t("mediagen.tts.languagePlaceholder")}
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                disabled={loading}
+              />
+            </div>
+          </div>
+
+          <OutputDirField
+            id="mediagen-tts-output-dir"
+            value={outputDir}
+            onChange={setOutputDir}
             disabled={loading}
           />
         </div>
-
-        <div className="form-group">
-          <label className="field-label" htmlFor="mediagen-tts-language">
-            {t("mediagen.tts.field.language")}
-          </label>
-          <input
-            id="mediagen-tts-language"
-            type="text"
-            className="input-control"
-            placeholder={t("mediagen.tts.languagePlaceholder")}
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            disabled={loading}
-          />
-        </div>
-      </div>
-
-      <OutputDirField
-        id="mediagen-tts-output-dir"
-        value={outputDir}
-        onChange={setOutputDir}
-        disabled={loading}
-      />
+      </details>
     </MediaGenLayout>
   );
 };

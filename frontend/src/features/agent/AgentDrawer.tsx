@@ -32,6 +32,7 @@ import { usePreferencesStore } from "../preferences/usePreferencesStore";
 import { useAgentCustomizationsStore } from "./useAgentCustomizationsStore";
 import { useAgentDrawerStore } from "./useAgentDrawerStore";
 import { useAgentStore } from "./useAgentStore";
+import "../../styles/agent.css";
 
 export const AgentDrawer: React.FC = () => {
   const { run: runAction, feedback } = useActionFeedback();
@@ -295,7 +296,6 @@ export const AgentDrawer: React.FC = () => {
       ) : (
         <div className="agent-connections-tab scrollable-pane">
           <div className="agent-connections-tab__bar">
-            <p className="agent-connections-tab__subtitle">{t("agent.connections.subtitle")}</p>
             <Button
               variant="ghost"
               size="sm"
@@ -316,10 +316,7 @@ export const AgentDrawer: React.FC = () => {
 
           <div className="agent-folders-section">
             <div className="agent-folders-section__header">
-              <div>
-                <h3 className="agent-folders-section__title">{t("agent.folders.title")}</h3>
-                <p className="agent-folders-section__desc">{t("agent.folders.desc")}</p>
-              </div>
+              <h3 className="agent-folders-section__title">{t("agent.folders.title")}</h3>
               {canEditFolders && (
                 <Button size="sm" onClick={() => void handleAddFolder()} disabled={!coreConnected}>
                   <FolderPlus size={12} />
@@ -350,7 +347,6 @@ export const AgentDrawer: React.FC = () => {
                   {t("agent.folders.settingsBtn")}
                 </Button>
               </div>
-              <p className="agent-folder-pinned__desc">{t("agent.folders.pinnedDesc")}</p>
             </div>
 
             {allowedDirs.length === 0 ? (

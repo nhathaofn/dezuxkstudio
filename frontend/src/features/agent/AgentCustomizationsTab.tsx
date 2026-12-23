@@ -234,34 +234,6 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
   return (
     <div className="agent-cust-tab scrollable-pane">
       {feedback}
-      <div className="agent-cust-tab__header">
-        <p className="agent-cust-tab__subtitle">{t("agent.cust.subtitle")}</p>
-        <div className="agent-cust-tab__tools">
-          <Button
-            size="sm"
-            onClick={() => void reloadCustomizations()}
-            disabled={!coreConnected || loading}
-            title={t("agent.cust.reload")}
-          >
-            <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-            {t("agent.cust.reload")}
-          </Button>
-          {canEdit && (
-            <Button
-              size="sm"
-              onClick={openCustomizationsFolder}
-              disabled={!coreConnected || !canOpenFolder}
-              title={!canOpenFolder ? t("system.desktopOnly") : t("agent.cust.openFolder")}
-            >
-              <FolderOpen size={12} />
-              {t("agent.cust.openFolder")}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {!canEdit && <p className="agent-cust-locked">{t("agent.cust.lockedHint")}</p>}
-
       <div className="agent-cust-bar">
         <SegmentedControl
           size="xs"
@@ -277,20 +249,53 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
             },
           ]}
         />
-
-        {canEdit && (
-          <div className="agent-cust-create">
-            <Button size="sm" onClick={startNewSkill} disabled={!coreConnected}>
-              <Plus size={12} />
-              {t("agent.cust.newSkill")}
+        <div className="agent-cust-tab__tools">
+          <Button
+            variant="ghost"
+            size="xs"
+            iconOnly
+            onClick={() => void reloadCustomizations()}
+            disabled={!coreConnected || loading}
+            title={t("agent.cust.reload")}
+            aria-label={t("agent.cust.reload")}
+          >
+            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+          </Button>
+          {canEdit && (
+            <Button
+              variant="ghost"
+              size="xs"
+              iconOnly
+              onClick={openCustomizationsFolder}
+              disabled={!coreConnected || !canOpenFolder}
+              title={!canOpenFolder ? t("system.desktopOnly") : t("agent.cust.openFolder")}
+              aria-label={t("agent.cust.openFolder")}
+            >
+              <FolderOpen size={13} />
             </Button>
-            <Button size="sm" onClick={startNewSubagent} disabled={!coreConnected}>
-              <Plus size={12} />
-              {t("agent.cust.newSubagent")}
-            </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {!canEdit && <p className="agent-cust-locked">{t("agent.cust.lockedHint")}</p>}
+
+      {canEdit && (
+        <div className="agent-cust-create">
+          <Button size="xs" variant="secondary" onClick={startNewSkill} disabled={!coreConnected}>
+            <Plus size={12} />
+            {t("agent.cust.newSkill")}
+          </Button>
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={startNewSubagent}
+            disabled={!coreConnected}
+          >
+            <Plus size={12} />
+            {t("agent.cust.newSubagent")}
+          </Button>
+        </div>
+      )}
 
       {editor && (
         <form className="agent-cust-editor" onSubmit={(e) => void handleSave(e)}>
@@ -485,7 +490,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                       ) : (
                         <>
                           <Button
-                            size="sm"
+                            variant="ghost"
+                            size="xs"
                             iconOnly
                             onClick={() => void toggleSkillEnabled(sk)}
                             disabled={!coreConnected}
@@ -497,7 +503,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                             <Power size={12} />
                           </Button>
                           <Button
-                            size="sm"
+                            variant="ghost"
+                            size="xs"
                             iconOnly
                             onClick={() => startEditSkill(sk)}
                             disabled={!coreConnected}
@@ -508,7 +515,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                           </Button>
                           {sk.built_in && sk.source_state === "user_modified" && (
                             <Button
-                              size="sm"
+                              variant="ghost"
+                              size="xs"
                               iconOnly
                               onClick={() => void restoreSkill(sk.name)}
                               disabled={!coreConnected}
@@ -519,7 +527,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                             </Button>
                           )}
                           <Button
-                            size="sm"
+                            variant="ghost"
+                            size="xs"
                             iconOnly
                             onClick={() => void deleteSkill(sk.name)}
                             disabled={!coreConnected}
@@ -565,7 +574,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                       ) : (
                         <>
                           <Button
-                            size="sm"
+                            variant="ghost"
+                            size="xs"
                             iconOnly
                             onClick={() => void toggleSubagentEnabled(sa)}
                             disabled={!coreConnected}
@@ -577,7 +587,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                             <Power size={12} />
                           </Button>
                           <Button
-                            size="sm"
+                            variant="ghost"
+                            size="xs"
                             iconOnly
                             onClick={() => startEditSubagent(sa)}
                             disabled={!coreConnected}
@@ -588,7 +599,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                           </Button>
                           {sa.built_in && sa.source_state === "user_modified" && (
                             <Button
-                              size="sm"
+                              variant="ghost"
+                              size="xs"
                               iconOnly
                               onClick={() => void restoreSubagent(sa.name)}
                               disabled={!coreConnected}
@@ -599,7 +611,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                             </Button>
                           )}
                           <Button
-                            size="sm"
+                            variant="ghost"
+                            size="xs"
                             iconOnly
                             onClick={() => void deleteSubagent(sa.name)}
                             disabled={!coreConnected}

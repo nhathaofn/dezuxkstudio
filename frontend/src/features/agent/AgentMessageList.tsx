@@ -22,7 +22,7 @@ import { translateServerMessage, useT, type MessageKey } from "../../lib/i18n";
 
 import { useScreenContextStore } from "./screenContext";
 import { toolLabel } from "./toolLabels";
-import { COPY_FEEDBACK_MS, useAgentStore, type AgentChatMessage } from "./useAgentStore";
+import { COPY_FEEDBACK_MS, type AgentChatMessage } from "./useAgentStore";
 
 const Markdown = React.lazy(async () => ({ default: (await import("./markdown")).Markdown }));
 function MessageBody({ text }: { text: string }) {
@@ -316,14 +316,14 @@ const EmptyState: React.FC<{
 }> = ({ provider, onPick, onConnect }) => {
   const t = useT();
   const screen = useScreenContextStore((s) => s.context);
-  const developerMode = useAgentStore((s) => s.developerMode);
 
   if (!provider) {
     return (
       <div className="agent-empty-state">
-        <Bot size={28} className="agent-empty-state__icon" />
+        <span className="agent-empty-state__badge" aria-hidden="true">
+          <Bot size={22} className="agent-empty-state__icon" />
+        </span>
         <div className="agent-empty-state__title">{t("agent.chat.emptyTitle")}</div>
-        <p className="agent-empty-state__desc">{t("agent.chat.emptyDesc")}</p>
         <Button variant="primary" size="sm" onClick={onConnect}>
           <PlugZap size={13} />
           {t("agent.chat.goConnections")}
@@ -344,13 +344,12 @@ const EmptyState: React.FC<{
 
   return (
     <div className="agent-empty-state">
-      <Sparkles size={26} className="agent-empty-state__icon agent-empty-state__icon--accent" />
+      <span className="agent-empty-state__badge" aria-hidden="true">
+        <Sparkles size={20} className="agent-empty-state__icon agent-empty-state__icon--accent" />
+      </span>
       <div className="agent-empty-state__title">
         {t("agent.chat.readyTitle", { name: provider.name })}
       </div>
-      <p className="agent-empty-state__desc">
-        {t(developerMode ? "agent.chat.readyDescDev" : "agent.chat.readyDesc")}
-      </p>
       <div className="agent-suggestions" role="list">
         {suggestions.slice(0, 4).map((s) => (
           <button

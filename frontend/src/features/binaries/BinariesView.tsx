@@ -26,7 +26,6 @@ export const BinariesView: React.FC = () => {
       <Card
         icon={Wrench}
         title={t("tools.title")}
-        subtitle={t("tools.subtitle")}
         wide
         className="card--flex-fill"
         actions={

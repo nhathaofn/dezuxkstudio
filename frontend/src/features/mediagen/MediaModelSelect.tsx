@@ -16,6 +16,8 @@ interface MediaModelSelectProps {
   inline?: boolean;
   /** Optional custom label text replacing the default "Model / Provider" label. */
   label?: string;
+  /** Suppress the inline missing-provider warning when the parent renders a single shared banner. */
+  hideWarning?: boolean;
   className?: string;
 }
 
@@ -26,6 +28,7 @@ export const MediaModelSelect: React.FC<MediaModelSelectProps> = ({
   disabled,
   inline = false,
   label,
+  hideWarning = false,
   className = "",
 }) => {
   const t = useT();
@@ -103,11 +106,11 @@ export const MediaModelSelect: React.FC<MediaModelSelectProps> = ({
       </label>
       {selectEl}
 
-      {entry && candidates.length === 0 && (
+      {!hideWarning && entry && candidates.length === 0 && (
         <div className="mediagen-provider-warning" role="status">
           <AlertTriangle size={14} className="mediagen-provider-warning__icon" />
           <span className="mediagen-provider-warning__text">{t("providers.noCandidates")}</span>
-          <Button variant="ghost" size="sm" onClick={() => navigate("/settings?tab=providers")}>
+          <Button variant="secondary" size="xs" onClick={() => navigate("/settings?tab=providers")}>
             {t("providers.configureProvider")}
           </Button>
         </div>

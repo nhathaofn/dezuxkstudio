@@ -1,0 +1,159 @@
+/* ==========================================================================
+   MOTION & SCROLL FEEL
+   Compositor-only (opacity + transform) micro-transitions so scrolling,
+   switching tabs/routes, opening drawers, and expanding disclosures feel
+   calm and fluid without layout thrash or jank.
+   Uses `animation-fill-mode: backwards` so no lingering transform creates
+   an unwanted stacking context once an entrance completes.
+   ========================================================================== */
+
+/* Prevent scroll chaining between independent panels and outer shell */
+.scrollable-pane,
+.card-body-scroll,
+.studio-stage-scroll,
+.studio-sidebar,
+.providers-list,
+.providers-detail,
+.providers-defaults-pane,
+.agent-chat-messages,
+.watermark-scroll-list,
+.dashboard-layout,
+.studio-lobby,
+.editor-lobby,
+.ui-dialog-body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@keyframes ds-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ds-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ds-popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ds-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Route & tab switches (triggers automatically on conditional mount) */
+.app-content > :not(.status-banner),
+.settings-content > *,
+.studio-stage-scroll > *,
+.providers-panes,
+.providers-defaults-pane,
+.agent-chat-tab,
+.agent-cust-tab,
+.agent-connections-tab {
+  animation: ds-view-enter 170ms var(--ease-out) backwards;
+}
+
+/* Right-side dock drawers glide in gently */
+.agent-drawer,
+.media-drawer {
+  animation: ds-drawer-enter 190ms var(--ease-out) backwards;
+}
+
+/* Overflow menus & popovers pop in smoothly */
+.ds-action-menu[open] > .ds-action-menu__popover {
+  transform-origin: top right;
+  animation: ds-popover-enter 130ms var(--ease-out) backwards;
+}
+
+.ds-action-menu--left[open] > .ds-action-menu__popover {
+  transform-origin: top left;
+}
+
+/* Smooth progressive disclosure (<details class="form-disclosure">) */
+.form-disclosure[open] > .form-disclosure__content {
+  animation: ds-fade-in 160ms var(--ease-out) backwards;
+}
+
+@supports (interpolate-size: allow-keywords) {
+  .form-disclosure {
+    interpolate-size: allow-keywords;
+  }
+
+  .form-disclosure::details-content {
+    height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition:
+      height 200ms var(--ease-out),
+      opacity 180ms var(--ease-out),
+      content-visibility 200ms allow-discrete;
+  }
+
+  .form-disclosure[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}
+
+/* Smooth modal entrance */
+.ui-dialog[open] {
+  animation: ds-popover-enter 160ms var(--ease-out) backwards;
+}
+
+/* Tactile micro-press feedback on buttons without bouncing */
+.ds-button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* Respect user OS reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .app-content > :not(.status-banner),
+  .settings-content > *,
+  .studio-stage-scroll > *,
+  .providers-panes,
+  .providers-defaults-pane,
+  .agent-chat-tab,
+  .agent-cust-tab,
+  .agent-connections-tab,
+  .agent-drawer,
+  .media-drawer,
+  .ds-action-menu[open] > .ds-action-menu__popover,
+  .form-disclosure[open] > .form-disclosure__content,
+  .ui-dialog[open] {
+    animation: none;
+  }
+
+  .form-disclosure::details-content {
+    transition: none;
+  }
+
+  .ds-button:active:not(:disabled) {
+    transform: none;
+  }
+}

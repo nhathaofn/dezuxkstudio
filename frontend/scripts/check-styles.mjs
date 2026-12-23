@@ -113,6 +113,10 @@ report(
   nonToken.filter(({ d }) => /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|hsl|oklch|lab|lch)a?\(/.test(d))
 );
 report(
+  "hardcoded px font-size outside tokens.css (use a --type-* or --text-* token)",
+  nonToken.filter(({ d }) => /^font-size\s*:\s*[0-9.]+px\b/.test(d))
+);
+report(
   "dialog/modal width must use a --dialog-width-* token",
   nonToken.filter(({ d }) => /^width\s*:\s*min\(\s*[0-9.]+px\b/.test(d))
 );
