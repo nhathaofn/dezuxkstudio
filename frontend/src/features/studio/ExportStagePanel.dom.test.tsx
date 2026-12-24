@@ -51,6 +51,7 @@ function buildDetail(
       style_prompt: "Cinematic",
       root_dir: "C:/workspace/projects/proj-1",
       auto_approve_batches: true,
+      strict_project_config: true,
       default_text_model: "",
       default_image_model: "",
       default_video_model: "",

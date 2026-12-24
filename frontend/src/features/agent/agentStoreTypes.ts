@@ -8,6 +8,7 @@ import type {
   AgentProviderID,
   AgentProviderInfo,
   AgentProviderLinkItem,
+  AgentStageAttachmentResult,
   SubagentInvocation,
 } from "../../contracts/generated";
 import type { ActionError } from "../../lib/rtClient";
@@ -69,6 +70,8 @@ export interface AgentState {
   sending: boolean;
   error: ActionError | null;
   prompt: string;
+  attachments: AgentStageAttachmentResult[];
+  stagingAttachment: boolean;
   messages: AgentChatMessage[];
   /** Current chat ("" = a new chat that has no messages yet). */
   conversationId: string;
@@ -76,6 +79,10 @@ export interface AgentState {
   loadingConversations: boolean;
 
   setPrompt: (prompt: string) => void;
+  stageAttachmentFile: (file: File) => Promise<void>;
+  stageAttachmentBase64: (fileName: string, dataBase64: string) => Promise<void>;
+  removeAttachment: (path: string) => void;
+  clearAttachments: () => void;
   clearError: () => void;
 
   fetchProviders: () => Promise<void>;

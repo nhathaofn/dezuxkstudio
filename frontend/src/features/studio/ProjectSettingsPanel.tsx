@@ -17,11 +17,17 @@ import { Card } from "../../components/ui/Card";
 import { Switch } from "../../components/ui/Switch";
 import {
   NodeTypes,
+  StudioAudioStrategyValues,
   StudioGenreValues,
   StudioProductionModeValues,
+  StudioShotModeValues,
+  StudioVideoQualityValues,
+  type StudioAudioStrategy,
   type StudioGenre,
   type StudioProductionMode,
   type StudioProject,
+  type StudioShotMode,
+  type StudioVideoQuality,
 } from "../../contracts/generated";
 import { isMessageKey, useT } from "../../lib/i18n";
 import { MediaModelSelect } from "../mediagen/MediaModelSelect";
@@ -31,6 +37,10 @@ import { useSystemStore } from "../system/useSystemStore";
 import { findParam, useNodeSpec } from "../workflow/useNodeSpecs";
 import { StylePresetPicker } from "./StylePresetPicker";
 import { useStudioStore } from "./useStudioStore";
+
+const SCRIPT_LANGUAGES = ["vi", "en", "ja", "ko", "zh", "fr", "es", "de"] as const;
+const IMAGE_RESOLUTIONS = ["1K", "2K", "4K"] as const;
+const VIDEO_RESOLUTIONS = ["480p", "720p", "1080p"] as const;
 
 export const ProjectSettingsPanel: React.FC<{
   project: StudioProject;
@@ -67,6 +77,21 @@ export const ProjectSettingsPanel: React.FC<{
     project.production_mode
   );
   const [aspectRatio, setAspectRatio] = useState(project.aspect_ratio);
+  const [scriptLanguage, setScriptLanguage] = useState(project.script_language || "vi");
+  const [imageResolution, setImageResolution] = useState(project.default_image_resolution || "1K");
+  const [videoResolution, setVideoResolution] = useState(project.default_video_resolution || "720p");
+  const [videoQuality, setVideoQuality] = useState<StudioVideoQuality>(
+    project.default_video_quality || "std"
+  );
+  const [shotMode, setShotMode] = useState<StudioShotMode>(project.default_shot_mode || "single");
+  const [audioStrategy, setAudioStrategy] = useState<StudioAudioStrategy>(
+    project.audio_strategy || "hybrid"
+  );
+  const [narratorVoiceId, setNarratorVoiceId] = useState(project.narrator_voice_id || "");
+  const [narratorVoiceStyle, setNarratorVoiceStyle] = useState(project.narrator_voice_style || "");
+  const [strictProjectConfig, setStrictProjectConfig] = useState(
+    project.strict_project_config ?? true
+  );
   const [stylePrompt, setStylePrompt] = useState(project.style_prompt);
   const [autoApproveBatches, setAutoApproveBatches] = useState(project.auto_approve_batches);
   const [defaultTextModel, setDefaultTextModel] = useState(project.default_text_model);
@@ -79,6 +104,15 @@ export const ProjectSettingsPanel: React.FC<{
     genre !== project.genre ||
     productionMode !== project.production_mode ||
     aspectRatio !== project.aspect_ratio ||
+    scriptLanguage !== (project.script_language || "vi") ||
+    imageResolution !== (project.default_image_resolution || "1K") ||
+    videoResolution !== (project.default_video_resolution || "720p") ||
+    videoQuality !== (project.default_video_quality || "std") ||
+    shotMode !== (project.default_shot_mode || "single") ||
+    audioStrategy !== (project.audio_strategy || "hybrid") ||
+    narratorVoiceId.trim() !== (project.narrator_voice_id || "") ||
+    narratorVoiceStyle.trim() !== (project.narrator_voice_style || "") ||
+    strictProjectConfig !== (project.strict_project_config ?? true) ||
     stylePrompt.trim() !== project.style_prompt.trim() ||
     autoApproveBatches !== project.auto_approve_batches ||
     defaultTextModel !== project.default_text_model ||
@@ -91,6 +125,15 @@ export const ProjectSettingsPanel: React.FC<{
     setGenre(project.genre);
     setProductionMode(project.production_mode);
     setAspectRatio(project.aspect_ratio);
+    setScriptLanguage(project.script_language || "vi");
+    setImageResolution(project.default_image_resolution || "1K");
+    setVideoResolution(project.default_video_resolution || "720p");
+    setVideoQuality(project.default_video_quality || "std");
+    setShotMode(project.default_shot_mode || "single");
+    setAudioStrategy(project.audio_strategy || "hybrid");
+    setNarratorVoiceId(project.narrator_voice_id || "");
+    setNarratorVoiceStyle(project.narrator_voice_style || "");
+    setStrictProjectConfig(project.strict_project_config ?? true);
     setStylePrompt(project.style_prompt);
     setAutoApproveBatches(project.auto_approve_batches);
     setDefaultTextModel(project.default_text_model);
@@ -108,6 +151,15 @@ export const ProjectSettingsPanel: React.FC<{
       genre,
       production_mode: productionMode,
       aspect_ratio: aspectRatio,
+      script_language: scriptLanguage,
+      default_image_resolution: imageResolution,
+      default_video_resolution: videoResolution,
+      default_video_quality: videoQuality,
+      default_shot_mode: shotMode,
+      audio_strategy: audioStrategy,
+      narrator_voice_id: narratorVoiceId.trim(),
+      narrator_voice_style: narratorVoiceStyle.trim(),
+      strict_project_config: strictProjectConfig,
       style_prompt: stylePrompt.trim(),
       auto_approve_batches: autoApproveBatches,
       default_text_model: defaultTextModel,
@@ -226,6 +278,172 @@ export const ProjectSettingsPanel: React.FC<{
                   })}
                 </select>
               </div>
+            </div>
+
+            <div className="studio-settings-pair">
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-lang">
+                  {t("studio.modal.scriptLanguage")}
+                </label>
+                <select
+                  id="studio-set-lang"
+                  className="input-control"
+                  value={scriptLanguage}
+                  onChange={(e) => setScriptLanguage(e.target.value)}
+                  disabled={busy}
+                >
+                  {SCRIPT_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-audio-strategy">
+                  {t("studio.modal.audioStrategy")}
+                </label>
+                <select
+                  id="studio-set-audio-strategy"
+                  className="input-control"
+                  value={audioStrategy}
+                  onChange={(e) => setAudioStrategy(e.target.value as StudioAudioStrategy)}
+                  disabled={busy}
+                >
+                  {StudioAudioStrategyValues.map((as) => {
+                    const key = `studio.modal.audioStrategy.${as}`;
+                    return (
+                      <option key={as} value={as}>
+                        {isMessageKey(key) ? t(key) : as}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </div>
+
+            <div className="studio-settings-pair">
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-img-res">
+                  {t("studio.modal.imageResolution")}
+                </label>
+                <select
+                  id="studio-set-img-res"
+                  className="input-control"
+                  value={imageResolution}
+                  onChange={(e) => setImageResolution(e.target.value)}
+                  disabled={busy}
+                >
+                  {IMAGE_RESOLUTIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-vid-res">
+                  {t("studio.modal.videoResolution")}
+                </label>
+                <select
+                  id="studio-set-vid-res"
+                  className="input-control"
+                  value={videoResolution}
+                  onChange={(e) => setVideoResolution(e.target.value)}
+                  disabled={busy}
+                >
+                  {VIDEO_RESOLUTIONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="studio-settings-pair">
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-vid-quality">
+                  {t("studio.modal.videoQuality")}
+                </label>
+                <select
+                  id="studio-set-vid-quality"
+                  className="input-control"
+                  value={videoQuality}
+                  onChange={(e) => setVideoQuality(e.target.value as StudioVideoQuality)}
+                  disabled={busy}
+                >
+                  {StudioVideoQualityValues.map((q) => {
+                    const key = `studio.modal.videoQuality.${q}`;
+                    return (
+                      <option key={q} value={q}>
+                        {isMessageKey(key) ? t(key) : q}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-shot-mode">
+                  {t("studio.modal.defaultShotMode")}
+                </label>
+                <select
+                  id="studio-set-shot-mode"
+                  className="input-control"
+                  value={shotMode}
+                  onChange={(e) => setShotMode(e.target.value as StudioShotMode)}
+                  disabled={busy}
+                >
+                  {StudioShotModeValues.map((sm) => (
+                    <option key={sm} value={sm}>
+                      {sm}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="studio-settings-pair">
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-narrator-voice">
+                  {t("studio.modal.narratorVoiceId")}
+                </label>
+                <input
+                  id="studio-set-narrator-voice"
+                  className="input-control"
+                  value={narratorVoiceId}
+                  onChange={(e) => setNarratorVoiceId(e.target.value)}
+                  placeholder={t("studio.modal.narratorVoiceIdPlaceholder")}
+                  disabled={busy}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="field-label" htmlFor="studio-set-narrator-style">
+                  {t("studio.modal.narratorVoiceStyle")}
+                </label>
+                <input
+                  id="studio-set-narrator-style"
+                  className="input-control"
+                  value={narratorVoiceStyle}
+                  onChange={(e) => setNarratorVoiceStyle(e.target.value)}
+                  placeholder={t("studio.modal.narratorVoiceStylePlaceholder")}
+                  disabled={busy}
+                />
+              </div>
+            </div>
+
+            <div className="studio-switch-row studio-settings-switch-box">
+              <span className="field-label">{t("studio.modal.strictProjectConfig")}</span>
+              <Switch
+                checked={strictProjectConfig}
+                onCheckedChange={setStrictProjectConfig}
+                aria-label={t("studio.modal.strictProjectConfig")}
+                disabled={busy}
+              />
             </div>
 
             <div className="studio-switch-row studio-settings-switch-box">

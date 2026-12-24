@@ -252,11 +252,27 @@ func (b *Bridge) BrowseStudioFile(kind string) ([]string, error) {
 	if limit <= 0 {
 		limit = config.Default(config.ModeDesktop).Server.MaxMediaUploadBytes
 	}
-	if kind == "script" {
-		filters = []wailsruntime.FileFilter{{DisplayName: "Text and Markdown", Pattern: "*.txt;*.md;*.markdown"}}
+	const maxDocLimit = int64(32 << 20)
+	switch kind {
+	case "script":
+		filters = []wailsruntime.FileFilter{
+			{DisplayName: "Scripts & Documents (*.txt;*.md;*.srt;*.docx;*.pdf;*.rtf;*.odt)", Pattern: "*.txt;*.md;*.markdown;*.srt;*.vtt;*.fountain;*.docx;*.odt;*.rtf;*.pdf"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		}
 		title = "Select Script"
-		limit = min(limit, 4<<20)
-	} else if kind != "image" {
+		limit = min(limit, maxDocLimit)
+	case "attachment":
+		filters = []wailsruntime.FileFilter{
+			{DisplayName: "Scripts, Documents & Images", Pattern: "*.txt;*.md;*.markdown;*.srt;*.vtt;*.fountain;*.docx;*.odt;*.rtf;*.pdf;*.png;*.jpg;*.jpeg;*.webp"},
+			{DisplayName: "Scripts & Documents (*.txt;*.md;*.srt;*.docx;*.pdf;*.rtf;*.odt)", Pattern: "*.txt;*.md;*.markdown;*.srt;*.vtt;*.fountain;*.docx;*.odt;*.rtf;*.pdf"},
+			{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		}
+		title = "Attach File"
+		limit = min(limit, maxDocLimit)
+	case "image":
+		// default image filters & limit
+	default:
 		return nil, apperr.Validation("unsupported Studio file type")
 	}
 	path, err := b.browseFile(title, title, filters)
@@ -264,14 +280,34 @@ func (b *Bridge) BrowseStudioFile(kind string) ([]string, error) {
 		return nil, err
 	}
 	ext := strings.ToLower(filepath.Ext(path))
-	if kind == "script" && ext != ".txt" && ext != ".md" && ext != ".markdown" {
-		return nil, apperr.Validation("expected text or markdown")
-	}
-	if kind == "image" {
-		switch ext {
-		case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif":
+	isScriptExt := func(e string) bool {
+		switch e {
+		case ".txt", ".md", ".markdown", ".srt", ".vtt", ".fountain", ".docx", ".odt", ".rtf", ".pdf":
+			return true
 		default:
+			return false
+		}
+	}
+	isImageExt := func(e string) bool {
+		switch e {
+		case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif":
+			return true
+		default:
+			return false
+		}
+	}
+	switch kind {
+	case "script":
+		if !isScriptExt(ext) {
+			return nil, apperr.Validation("expected script or document file (.txt, .md, .srt, .docx, .pdf, .rtf, .odt)")
+		}
+	case "image":
+		if !isImageExt(ext) {
 			return nil, apperr.Validation("expected an image file")
+		}
+	case "attachment":
+		if !isScriptExt(ext) && !isImageExt(ext) {
+			return nil, apperr.Validation("unsupported attachment file type")
 		}
 	}
 	f, err := os.Open(path)

@@ -211,11 +211,40 @@ export const StudioView: React.FC = () => {
       ...(activeProj
         ? {
             project_id: activeProj.id,
+            project_title: activeProj.title,
             genre: activeProj.genre,
             production_mode: activeProj.production_mode,
+            aspect_ratio: activeProj.aspect_ratio,
+            script_language: activeProj.script_language || "vi",
+            default_image_resolution: activeProj.default_image_resolution || "1K",
+            default_video_resolution: activeProj.default_video_resolution || "720p",
+            default_video_quality: activeProj.default_video_quality || "std",
+            default_shot_mode: activeProj.default_shot_mode || "single",
+            audio_strategy: activeProj.audio_strategy || "hybrid",
+            strict_project_config: String(activeProj.strict_project_config ?? true),
+            auto_approve_batches: String(activeProj.auto_approve_batches),
+            ...(activeProj.default_text_model
+              ? { default_text_model: activeProj.default_text_model }
+              : {}),
+            ...(activeProj.default_image_model
+              ? { default_image_model: activeProj.default_image_model }
+              : {}),
+            ...(activeProj.default_video_model
+              ? { default_video_model: activeProj.default_video_model }
+              : {}),
+            ...(activeProj.default_tts_model
+              ? { default_tts_model: activeProj.default_tts_model }
+              : {}),
           }
         : {}),
       ...(activeEp ? { episode_id: activeEp.id, episode_code: activeEp.code } : {}),
+      ...(episodeDetail
+        ? {
+            asset_count: String(episodeDetail.assets.length),
+            shot_count: String(episodeDetail.shots.length),
+            raw_script_chars: String((episodeDetail.raw_script ?? "").trim().length),
+          }
+        : {}),
       stage: activeStage,
       ...(selectedAssetIds.length > 0 ? { selected_asset_ids: selectedAssetIds.join(",") } : {}),
     },

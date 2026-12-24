@@ -51,6 +51,7 @@ function makeProject(autoApprove = false): StudioProject {
     style_prompt: "anamorphic sci-fi",
     root_dir: "D:/studio/phase2-film",
     auto_approve_batches: autoApprove,
+    strict_project_config: true,
     default_text_model: "",
     default_image_model: "",
     default_video_model: "",

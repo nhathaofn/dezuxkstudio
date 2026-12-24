@@ -92,6 +92,7 @@ export interface StudioState {
   createEpisode: (projectId: string, title?: string) => Promise<boolean>;
 
   saveScript: (rawScript: string) => Promise<boolean>;
+  importScriptFile: (file: File) => Promise<string | null>;
   upsertAsset: (payload: StudioAssetUpsertPayload) => Promise<boolean>;
   uploadAssetImage: (assetId: string, file: File) => Promise<boolean>;
   upsertShot: (payload: StudioShotUpsertPayload) => Promise<boolean>;

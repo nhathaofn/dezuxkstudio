@@ -42,6 +42,7 @@ const sampleProject: StudioProject = {
   style_prompt: "Neo-noir anime",
   root_dir: "C:/workspace/projects/neon-courier",
   auto_approve_batches: false,
+  strict_project_config: true,
   default_text_model: "",
   default_image_model: "",
   default_video_model: "",

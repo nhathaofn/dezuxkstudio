@@ -15,11 +15,21 @@ export async function pickStudioFile(kind: "script" | "image") {
       const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
       const ext = name.split(".").pop()?.toLowerCase();
       file = new File([bytes], name, {
-        type: kind === "script" ? "text/plain" : "image/" + (ext === "jpg" ? "jpeg" : ext),
+        type:
+          kind === "script"
+            ? ext === "pdf"
+              ? "application/pdf"
+              : "application/octet-stream"
+            : "image/" + (ext === "jpg" ? "jpeg" : ext),
       });
     } else {
       file = (
-        await pickBrowserFiles({ accept: kind === "script" ? ".txt,.md,.markdown" : "image/*" })
+        await pickBrowserFiles({
+          accept:
+            kind === "script"
+              ? ".txt,.md,.markdown,.srt,.vtt,.fountain,.docx,.odt,.rtf,.pdf"
+              : "image/*",
+        })
       ).files[0];
     }
     if (episode === useStudioStore.getState().activeEpisodeId) return file;

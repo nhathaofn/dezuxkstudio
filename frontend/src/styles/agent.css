@@ -719,6 +719,60 @@
   opacity: 0.78;
 }
 
+.agent-composer__box.is-dragover {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 8%, var(--bg-input));
+}
+
+.agent-composer__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5) 0;
+}
+
+.agent-composer__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  border: var(--border-width) solid var(--border-default);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: var(--type-meta);
+}
+
+.agent-composer__chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+.agent-composer__chip-meta {
+  color: var(--text-muted);
+  font-size: var(--type-meta);
+}
+
+.agent-composer__chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 1px;
+  border-radius: var(--radius-full);
+}
+
+.agent-composer__chip-remove:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-surface-muted);
+}
+
 .agent-composer__input {
   width: 100%;
   resize: none;
