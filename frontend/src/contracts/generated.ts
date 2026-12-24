@@ -91,6 +91,21 @@ export type StudioShotStatus = (typeof StudioShotStatusValues)[number];
 export const StudioEpisodeStageValues = ["script", "assets", "storyboard", "video", "export"] as const;
 export type StudioEpisodeStage = (typeof StudioEpisodeStageValues)[number];
 
+export const StudioAudioStrategyValues = ["hybrid", "tts_dub", "native_audio"] as const;
+export type StudioAudioStrategy = (typeof StudioAudioStrategyValues)[number];
+
+export const StudioVideoQualityValues = ["std", "pro"] as const;
+export type StudioVideoQuality = (typeof StudioVideoQualityValues)[number];
+
+export const StudioSpeechDeliveryValues = ["spoken", "whisper", "shout", "inner_thought", "off_screen"] as const;
+export type StudioSpeechDelivery = (typeof StudioSpeechDeliveryValues)[number];
+
+export const StudioNarrationKindValues = ["narration", "commentary"] as const;
+export type StudioNarrationKind = (typeof StudioNarrationKindValues)[number];
+
+export const StudioFinalVideoSourceValues = ["concat_video", "editor_export"] as const;
+export type StudioFinalVideoSource = (typeof StudioFinalVideoSourceValues)[number];
+
 export const StudioRunStageActionValues = ["script_normalize", "extract_assets", "author_shots", "generate_assets", "generate_keyframes", "generate_videos", "generate_tts", "probe_shots", "concat_video"] as const;
 export type StudioRunStageAction = (typeof StudioRunStageActionValues)[number];
 
@@ -1781,6 +1796,7 @@ export interface StudioAsset {
   code_tag: string;
   description: string;
   prompt: string;
+  reference_profile?: StudioAssetReferenceProfile;
   primary_asset_id: string;
   primary_path: string;
   voice_provider?: string;
@@ -1808,6 +1824,16 @@ export interface StudioAssetRefactorResult {
   assets?: StudioAsset[];
 }
 
+export interface StudioAssetReferenceProfile {
+  sheet_layout?: string;
+  identity_anchors?: string;
+  face_details?: string;
+  outfit_details?: string;
+  material_details?: string;
+  reference_callout?: string;
+  negative_rules?: string[];
+}
+
 export interface StudioAssetRenamePayload {
   project_id: string;
   asset_id: string;
@@ -1824,6 +1850,7 @@ export interface StudioAssetUpsertPayload {
   code_tag?: string;
   description?: string;
   prompt?: string;
+  reference_profile?: StudioAssetReferenceProfile;
   primary_asset_id?: string;
   primary_path?: string;
   voice_provider?: string;
@@ -1858,6 +1885,21 @@ export interface StudioBatchProgressEvent {
   msg_key?: string;
   msg_params?: Record<string, string>;
   status: StudioBatchStatus;
+}
+
+export interface StudioBlockingIssue {
+  code: string;
+  severity: string;
+  target_id?: string;
+  message: string;
+  fix_hint?: string;
+}
+
+export interface StudioCapabilityReadiness {
+  ready: boolean;
+  provider?: string;
+  model?: string;
+  reason?: string;
 }
 
 export interface StudioCostLedgerEntry {
@@ -1911,6 +1953,49 @@ export interface StudioDialogueLine {
   line: string;
   emotion?: string;
   cue?: string;
+  delivery?: StudioSpeechDelivery;
+}
+
+export interface StudioDirectorNotes {
+  shot_size?: string;
+  camera_angle?: string;
+  camera_movement?: string;
+  lighting_mood?: string;
+  color_palette?: string;
+  acting_direction?: string;
+  transition_out?: string;
+  continuity_notes?: string;
+}
+
+export interface StudioEffectiveProjectConfig {
+  genre: StudioGenre;
+  production_mode: StudioProductionMode;
+  aspect_ratio: string;
+  style_prompt?: string;
+  script_language: string;
+  default_text_model?: string;
+  default_image_model?: string;
+  default_video_model?: string;
+  default_tts_model?: string;
+  default_image_resolution: string;
+  default_video_resolution: string;
+  default_video_quality: StudioVideoQuality;
+  default_shot_mode: StudioShotMode;
+  audio_strategy: StudioAudioStrategy;
+  narrator_voice_provider?: string;
+  narrator_voice_id?: string;
+  narrator_voice_style?: string;
+  auto_approve_batches: boolean;
+  strict_project_config: boolean;
+  video_provider_id?: string;
+  video_reference_mode?: string;
+  video_max_ref_images?: number;
+  video_supports_native_audio?: boolean;
+  video_allowed_durations?: number[];
+  video_allowed_resolutions?: string[];
+  video_allowed_aspect_ratios?: string[];
+  image_allowed_resolutions?: string[];
+  image_allowed_aspect_ratios?: string[];
 }
 
 export interface StudioEpisode {
@@ -1923,6 +2008,10 @@ export interface StudioEpisode {
   script_json_path: string;
   assets_json_path: string;
   shots_json_path: string;
+  final_video_path?: string;
+  final_video_asset_id?: string;
+  final_video_exported_at?: number;
+  final_video_source?: string;
   created_at: number;
   updated_at: number;
 }
@@ -1942,6 +2031,8 @@ export interface StudioEpisodeDetailResult {
   normalized_script?: StudioNormalizedScript;
   final_video_path?: string;
   final_video_asset_id?: string;
+  final_video_exported_at?: number;
+  final_video_source?: string;
 }
 
 export interface StudioEpisodeRunStagePayload {
@@ -1971,6 +2062,16 @@ export interface StudioEpisodeUpdatedEvent {
   episode_id: string;
   stage: StudioEpisodeStage;
   reason: string;
+}
+
+export interface StudioExportStatus {
+  path?: string;
+  asset_id?: string;
+  source?: string;
+  exists: boolean;
+  stale: boolean;
+  exported_at?: number;
+  latest_shot_updated_at?: number;
 }
 
 export interface StudioExtractLastFramePayload {
@@ -2091,6 +2192,7 @@ export interface StudioMediaVersion {
 
 export interface StudioNarrationSegment {
   text: string;
+  kind?: StudioNarrationKind;
   tone?: string;
   estimated_sec?: number;
 }
@@ -2103,6 +2205,13 @@ export interface StudioNormalizedScript {
   language?: string;
   characters: string[];
   scenes: StudioScriptScene[];
+}
+
+export interface StudioPipelineStep {
+  id: string;
+  status: string;
+  checkpoint_gate?: string;
+  summary?: string;
 }
 
 export interface StudioPricingEntry {
@@ -2138,6 +2247,16 @@ export interface StudioProject {
   default_image_model: string;
   default_video_model: string;
   default_tts_model: string;
+  script_language?: string;
+  default_image_resolution?: string;
+  default_video_resolution?: string;
+  default_video_quality?: StudioVideoQuality;
+  default_shot_mode?: StudioShotMode;
+  audio_strategy?: StudioAudioStrategy;
+  narrator_voice_provider?: string;
+  narrator_voice_id?: string;
+  narrator_voice_style?: string;
+  strict_project_config: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -2160,6 +2279,16 @@ export interface StudioProjectCreatePayload {
   default_image_model?: string;
   default_video_model?: string;
   default_tts_model?: string;
+  script_language?: string;
+  default_image_resolution?: string;
+  default_video_resolution?: string;
+  default_video_quality?: StudioVideoQuality;
+  default_shot_mode?: StudioShotMode;
+  audio_strategy?: StudioAudioStrategy;
+  narrator_voice_provider?: string;
+  narrator_voice_id?: string;
+  narrator_voice_style?: string;
+  strict_project_config?: boolean;
   initial_episode_title?: string;
 }
 
@@ -2192,6 +2321,16 @@ export interface StudioProjectUpdatePayload {
   default_image_model?: string;
   default_video_model?: string;
   default_tts_model?: string;
+  script_language?: string;
+  default_image_resolution?: string;
+  default_video_resolution?: string;
+  default_video_quality?: StudioVideoQuality;
+  default_shot_mode?: StudioShotMode;
+  audio_strategy?: StudioAudioStrategy;
+  narrator_voice_provider?: string;
+  narrator_voice_id?: string;
+  narrator_voice_style?: string;
+  strict_project_config?: boolean;
 }
 
 export interface StudioQCReport {
@@ -2298,6 +2437,15 @@ export interface StudioQueueWaitResult {
   summary: string;
 }
 
+export interface StudioReadinessReport {
+  text: StudioCapabilityReadiness;
+  image: StudioCapabilityReadiness;
+  video: StudioCapabilityReadiness;
+  tts: StudioCapabilityReadiness;
+  ffmpeg: StudioCapabilityReadiness;
+  ffprobe: StudioCapabilityReadiness;
+}
+
 export interface StudioRunStageResult {
   episode: StudioEpisodeDetailResult;
   output_path?: string;
@@ -2324,6 +2472,7 @@ export interface StudioScriptScene {
   location?: string;
   time_of_day?: string;
   summary?: string;
+  director_notes?: StudioDirectorNotes;
   beats: StudioScriptBeat[];
 }
 
@@ -2338,7 +2487,10 @@ export interface StudioShot {
   seed?: number;
   image_prompt: string;
   video_prompt: string;
+  director_notes?: StudioDirectorNotes;
   narration_text: string;
+  narration_kind?: StudioNarrationKind;
+  narration_tone?: string;
   dialogues: StudioDialogueLine[];
   ref_asset_tags: string[];
   keyframe_asset_id: string;
@@ -2348,6 +2500,7 @@ export interface StudioShot {
   audio_asset_id: string;
   audio_path: string;
   status: StudioShotStatus;
+  qc_waived?: boolean;
   error_text: string;
   updated_at: number;
 }
@@ -2362,7 +2515,10 @@ export interface StudioShotBatchItem {
   seed?: number;
   image_prompt?: string;
   video_prompt?: string;
+  director_notes?: StudioDirectorNotes;
   narration_text?: string;
+  narration_kind?: StudioNarrationKind;
+  narration_tone?: string;
   dialogues?: StudioDialogueLine[];
   ref_asset_tags?: string[];
   keyframe_asset_id?: string;
@@ -2372,6 +2528,7 @@ export interface StudioShotBatchItem {
   audio_asset_id?: string;
   audio_path?: string;
   status?: StudioShotStatus;
+  qc_waived?: boolean;
   error_text?: string;
 }
 
@@ -2448,7 +2605,10 @@ export interface StudioShotUpsertPayload {
   seed?: number;
   image_prompt?: string;
   video_prompt?: string;
+  director_notes?: StudioDirectorNotes;
   narration_text?: string;
+  narration_kind?: StudioNarrationKind;
+  narration_tone?: string;
   dialogues?: StudioDialogueLine[];
   ref_asset_tags?: string[];
   keyframe_asset_id?: string;
@@ -2458,6 +2618,7 @@ export interface StudioShotUpsertPayload {
   audio_asset_id?: string;
   audio_path?: string;
   status?: StudioShotStatus;
+  qc_waived?: boolean;
   error_text?: string;
   delete?: boolean;
 }
@@ -2507,6 +2668,7 @@ export interface StudioWorkflowNextAction {
   reason: string;
   suggested_tool?: string;
   suggested_args?: Record<string, unknown>;
+  checkpoint_required?: string;
 }
 
 export interface StudioWorkflowPlanCounts {
@@ -2518,6 +2680,7 @@ export interface StudioWorkflowPlanCounts {
   keyframes_ready: number;
   videos_ready: number;
   tts_ready: number;
+  qc_failed?: number;
   queue_active: number;
   queue_failed: number;
 }
@@ -2534,6 +2697,11 @@ export interface StudioWorkflowPlanResult {
   long_script_chunk_chars: number;
   text_provider_ready: boolean;
   recommended_authoring_mode: string;
+  effective_config?: StudioEffectiveProjectConfig;
+  readiness?: StudioReadinessReport;
+  pipeline_steps?: StudioPipelineStep[];
+  blocking_issues?: StudioBlockingIssue[];
+  export_status?: StudioExportStatus;
   counts: StudioWorkflowPlanCounts;
   missing_asset_ids: string[];
   missing_keyframe_shot_ids: string[];

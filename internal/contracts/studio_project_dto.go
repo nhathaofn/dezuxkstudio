@@ -124,70 +124,110 @@ func StudioProjectChangedActions() []StudioProjectChangedAction {
 	return []StudioProjectChangedAction{ProjectActionCreated, ProjectActionUpdated, ProjectActionDeleted, ProjectActionSynced}
 }
 
+// StudioDirectorNotes carries cinematography and acting direction on a scene or shot.
+type StudioDirectorNotes struct {
+	ShotSize        string `json:"shot_size,omitempty"`
+	CameraAngle     string `json:"camera_angle,omitempty"`
+	CameraMovement  string `json:"camera_movement,omitempty"`
+	LightingMood    string `json:"lighting_mood,omitempty"`
+	ColorPalette    string `json:"color_palette,omitempty"`
+	ActingDirection string `json:"acting_direction,omitempty"`
+	TransitionOut   string `json:"transition_out,omitempty"`
+	ContinuityNotes string `json:"continuity_notes,omitempty"`
+}
+
+// StudioAssetReferenceProfile carries structured identity anchors and hygiene rules for an asset.
+type StudioAssetReferenceProfile struct {
+	SheetLayout      string   `json:"sheet_layout,omitempty"`
+	IdentityAnchors  string   `json:"identity_anchors,omitempty"`
+	FaceDetails      string   `json:"face_details,omitempty"`
+	OutfitDetails    string   `json:"outfit_details,omitempty"`
+	MaterialDetails  string   `json:"material_details,omitempty"`
+	ReferenceCallout string   `json:"reference_callout,omitempty"`
+	NegativeRules    []string `json:"negative_rules,omitempty"`
+}
+
 // StudioProject is the transport DTO for a film studio project.
 type StudioProject struct {
-	ID                 string                      `json:"id"`
-	Slug               string                      `json:"slug"`
-	Title              string                      `json:"title"`
-	Genre              domainstudio.Genre          `json:"genre"`
-	ProductionMode     domainstudio.ProductionMode `json:"production_mode"`
-	AspectRatio        string                      `json:"aspect_ratio"`
-	StylePrompt        string                      `json:"style_prompt"`
-	RootDir            string                      `json:"root_dir"`
-	AutoApproveBatches bool                        `json:"auto_approve_batches"`
-	DefaultTextModel   string                      `json:"default_text_model"`
-	DefaultImageModel  string                      `json:"default_image_model"`
-	DefaultVideoModel  string                      `json:"default_video_model"`
-	DefaultTTSModel    string                      `json:"default_tts_model"`
-	CreatedAt          int64                       `json:"created_at"`
-	UpdatedAt          int64                       `json:"updated_at"`
+	ID                     string                      `json:"id"`
+	Slug                   string                      `json:"slug"`
+	Title                  string                      `json:"title"`
+	Genre                  domainstudio.Genre          `json:"genre"`
+	ProductionMode         domainstudio.ProductionMode `json:"production_mode"`
+	AspectRatio            string                      `json:"aspect_ratio"`
+	StylePrompt            string                      `json:"style_prompt"`
+	RootDir                string                      `json:"root_dir"`
+	AutoApproveBatches     bool                        `json:"auto_approve_batches"`
+	DefaultTextModel       string                      `json:"default_text_model"`
+	DefaultImageModel      string                      `json:"default_image_model"`
+	DefaultVideoModel      string                      `json:"default_video_model"`
+	DefaultTTSModel        string                      `json:"default_tts_model"`
+	ScriptLanguage         string                      `json:"script_language,omitempty"`
+	DefaultImageResolution string                      `json:"default_image_resolution,omitempty"`
+	DefaultVideoResolution string                      `json:"default_video_resolution,omitempty"`
+	DefaultVideoQuality    domainstudio.VideoQuality   `json:"default_video_quality,omitempty"`
+	DefaultShotMode        domainstudio.ShotMode       `json:"default_shot_mode,omitempty"`
+	AudioStrategy          domainstudio.AudioStrategy  `json:"audio_strategy,omitempty"`
+	NarratorVoiceProvider  string                      `json:"narrator_voice_provider,omitempty"`
+	NarratorVoiceID        string                      `json:"narrator_voice_id,omitempty"`
+	NarratorVoiceStyle     string                      `json:"narrator_voice_style,omitempty"`
+	StrictProjectConfig    bool                        `json:"strict_project_config"`
+	CreatedAt              int64                       `json:"created_at"`
+	UpdatedAt              int64                       `json:"updated_at"`
 }
 
 // StudioEpisode is the transport DTO for one project episode.
 type StudioEpisode struct {
-	ID             string                    `json:"id"`
-	ProjectID      string                    `json:"project_id"`
-	Code           string                    `json:"code"`
-	Title          string                    `json:"title"`
-	Stage          domainstudio.EpisodeStage `json:"stage"`
-	RawScriptPath  string                    `json:"raw_script_path"`
-	ScriptJSONPath string                    `json:"script_json_path"`
-	AssetsJSONPath string                    `json:"assets_json_path"`
-	ShotsJSONPath  string                    `json:"shots_json_path"`
-	CreatedAt      int64                     `json:"created_at"`
-	UpdatedAt      int64                     `json:"updated_at"`
+	ID                   string                    `json:"id"`
+	ProjectID            string                    `json:"project_id"`
+	Code                 string                    `json:"code"`
+	Title                string                    `json:"title"`
+	Stage                domainstudio.EpisodeStage `json:"stage"`
+	RawScriptPath        string                    `json:"raw_script_path"`
+	ScriptJSONPath       string                    `json:"script_json_path"`
+	AssetsJSONPath       string                    `json:"assets_json_path"`
+	ShotsJSONPath        string                    `json:"shots_json_path"`
+	FinalVideoPath       string                    `json:"final_video_path,omitempty"`
+	FinalVideoAssetID    string                    `json:"final_video_asset_id,omitempty"`
+	FinalVideoExportedAt int64                     `json:"final_video_exported_at,omitempty"`
+	FinalVideoSource     string                    `json:"final_video_source,omitempty"`
+	CreatedAt            int64                     `json:"created_at"`
+	UpdatedAt            int64                     `json:"updated_at"`
 }
 
 // StudioAsset is the transport DTO for one asset bible entry.
 type StudioAsset struct {
-	ID             string                 `json:"id"`
-	ProjectID      string                 `json:"project_id"`
-	Kind           domainstudio.AssetKind `json:"kind"`
-	Name           string                 `json:"name"`
-	CodeTag        string                 `json:"code_tag"`
-	Description    string                 `json:"description"`
-	Prompt         string                 `json:"prompt"`
-	PrimaryAssetID string                 `json:"primary_asset_id"`
-	PrimaryPath    string                 `json:"primary_path"`
-	VoiceProvider  string                 `json:"voice_provider,omitempty"`
-	VoiceID        string                 `json:"voice_id,omitempty"`
-	VoiceStyle     string                 `json:"voice_style,omitempty"`
-	UpdatedAt      int64                  `json:"updated_at"`
+	ID               string                       `json:"id"`
+	ProjectID        string                       `json:"project_id"`
+	Kind             domainstudio.AssetKind       `json:"kind"`
+	Name             string                       `json:"name"`
+	CodeTag          string                       `json:"code_tag"`
+	Description      string                       `json:"description"`
+	Prompt           string                       `json:"prompt"`
+	ReferenceProfile *StudioAssetReferenceProfile `json:"reference_profile,omitempty"`
+	PrimaryAssetID   string                       `json:"primary_asset_id"`
+	PrimaryPath      string                       `json:"primary_path"`
+	VoiceProvider    string                       `json:"voice_provider,omitempty"`
+	VoiceID          string                       `json:"voice_id,omitempty"`
+	VoiceStyle       string                       `json:"voice_style,omitempty"`
+	UpdatedAt        int64                        `json:"updated_at"`
 }
 
 // StudioDialogueLine is a spoken character line inside a scene/shot.
 type StudioDialogueLine struct {
-	Speaker string `json:"speaker"`
-	Line    string `json:"line"`
-	Emotion string `json:"emotion,omitempty"`
-	Cue     string `json:"cue,omitempty"`
+	Speaker  string                      `json:"speaker"`
+	Line     string                      `json:"line"`
+	Emotion  string                      `json:"emotion,omitempty"`
+	Cue      string                      `json:"cue,omitempty"`
+	Delivery domainstudio.SpeechDelivery `json:"delivery,omitempty"`
 }
 
 // StudioNarrationSegment is a voiceover segment inside a script beat.
 type StudioNarrationSegment struct {
-	Text         string  `json:"text"`
-	Tone         string  `json:"tone,omitempty"`
-	EstimatedSec float64 `json:"estimated_sec,omitempty"`
+	Text         string                     `json:"text"`
+	Kind         domainstudio.NarrationKind `json:"kind,omitempty"`
+	Tone         string                     `json:"tone,omitempty"`
+	EstimatedSec float64                    `json:"estimated_sec,omitempty"`
 }
 
 // StudioScriptBeat is one structured beat inside a script scene.
@@ -204,12 +244,13 @@ type StudioScriptBeat struct {
 
 // StudioScriptScene is one scene in a normalized screenplay.
 type StudioScriptScene struct {
-	Code      string             `json:"code"`
-	Title     string             `json:"title"`
-	Location  string             `json:"location,omitempty"`
-	TimeOfDay string             `json:"time_of_day,omitempty"`
-	Summary   string             `json:"summary,omitempty"`
-	Beats     []StudioScriptBeat `json:"beats"`
+	Code          string               `json:"code"`
+	Title         string               `json:"title"`
+	Location      string               `json:"location,omitempty"`
+	TimeOfDay     string               `json:"time_of_day,omitempty"`
+	Summary       string               `json:"summary,omitempty"`
+	DirectorNotes *StudioDirectorNotes `json:"director_notes,omitempty"`
+	Beats         []StudioScriptBeat   `json:"beats"`
 }
 
 // StudioNormalizedScript is the structured screenplay DTO returned to the UI.
@@ -225,28 +266,32 @@ type StudioNormalizedScript struct {
 
 // StudioShot is the transport DTO for one storyboard shot.
 type StudioShot struct {
-	ID              string                  `json:"id"`
-	EpisodeID       string                  `json:"episode_id"`
-	Seq             int                     `json:"seq"`
-	SceneCode       string                  `json:"scene_code"`
-	Title           string                  `json:"title"`
-	ShotMode        domainstudio.ShotMode   `json:"shot_mode"`
-	DurationSec     int                     `json:"duration_sec"`
-	Seed            *int                    `json:"seed,omitempty"`
-	ImagePrompt     string                  `json:"image_prompt"`
-	VideoPrompt     string                  `json:"video_prompt"`
-	NarrationText   string                  `json:"narration_text"`
-	Dialogues       []StudioDialogueLine    `json:"dialogues"`
-	RefAssetTags    []string                `json:"ref_asset_tags"`
-	KeyframeAssetID string                  `json:"keyframe_asset_id"`
-	KeyframePath    string                  `json:"keyframe_path"`
-	VideoAssetID    string                  `json:"video_asset_id"`
-	VideoPath       string                  `json:"video_path"`
-	AudioAssetID    string                  `json:"audio_asset_id"`
-	AudioPath       string                  `json:"audio_path"`
-	Status          domainstudio.ShotStatus `json:"status"`
-	ErrorText       string                  `json:"error_text"`
-	UpdatedAt       int64                   `json:"updated_at"`
+	ID              string                     `json:"id"`
+	EpisodeID       string                     `json:"episode_id"`
+	Seq             int                        `json:"seq"`
+	SceneCode       string                     `json:"scene_code"`
+	Title           string                     `json:"title"`
+	ShotMode        domainstudio.ShotMode      `json:"shot_mode"`
+	DurationSec     int                        `json:"duration_sec"`
+	Seed            *int                       `json:"seed,omitempty"`
+	ImagePrompt     string                     `json:"image_prompt"`
+	VideoPrompt     string                     `json:"video_prompt"`
+	DirectorNotes   *StudioDirectorNotes       `json:"director_notes,omitempty"`
+	NarrationText   string                     `json:"narration_text"`
+	NarrationKind   domainstudio.NarrationKind `json:"narration_kind,omitempty"`
+	NarrationTone   string                     `json:"narration_tone,omitempty"`
+	Dialogues       []StudioDialogueLine       `json:"dialogues"`
+	RefAssetTags    []string                   `json:"ref_asset_tags"`
+	KeyframeAssetID string                     `json:"keyframe_asset_id"`
+	KeyframePath    string                     `json:"keyframe_path"`
+	VideoAssetID    string                     `json:"video_asset_id"`
+	VideoPath       string                     `json:"video_path"`
+	AudioAssetID    string                     `json:"audio_asset_id"`
+	AudioPath       string                     `json:"audio_path"`
+	Status          domainstudio.ShotStatus    `json:"status"`
+	QCWaived        bool                       `json:"qc_waived,omitempty"`
+	ErrorText       string                     `json:"error_text"`
+	UpdatedAt       int64                      `json:"updated_at"`
 }
 
 // StudioProjectListResult returns all studio projects and the active projects directory.
@@ -285,18 +330,28 @@ func (p StudioIDPayload) Validate() error {
 
 // StudioProjectCreatePayload creates a new film studio project and optional starter episode.
 type StudioProjectCreatePayload struct {
-	Title               string                      `json:"title"`
-	Slug                string                      `json:"slug,omitempty"`
-	Genre               domainstudio.Genre          `json:"genre,omitempty"`
-	ProductionMode      domainstudio.ProductionMode `json:"production_mode,omitempty"`
-	AspectRatio         string                      `json:"aspect_ratio,omitempty"`
-	StylePrompt         string                      `json:"style_prompt,omitempty"`
-	AutoApproveBatches  bool                        `json:"auto_approve_batches,omitempty"`
-	DefaultTextModel    string                      `json:"default_text_model,omitempty"`
-	DefaultImageModel   string                      `json:"default_image_model,omitempty"`
-	DefaultVideoModel   string                      `json:"default_video_model,omitempty"`
-	DefaultTTSModel     string                      `json:"default_tts_model,omitempty"`
-	InitialEpisodeTitle string                      `json:"initial_episode_title,omitempty"`
+	Title                  string                      `json:"title"`
+	Slug                   string                      `json:"slug,omitempty"`
+	Genre                  domainstudio.Genre          `json:"genre,omitempty"`
+	ProductionMode         domainstudio.ProductionMode `json:"production_mode,omitempty"`
+	AspectRatio            string                      `json:"aspect_ratio,omitempty"`
+	StylePrompt            string                      `json:"style_prompt,omitempty"`
+	AutoApproveBatches     bool                        `json:"auto_approve_batches,omitempty"`
+	DefaultTextModel       string                      `json:"default_text_model,omitempty"`
+	DefaultImageModel      string                      `json:"default_image_model,omitempty"`
+	DefaultVideoModel      string                      `json:"default_video_model,omitempty"`
+	DefaultTTSModel        string                      `json:"default_tts_model,omitempty"`
+	ScriptLanguage         string                      `json:"script_language,omitempty"`
+	DefaultImageResolution string                      `json:"default_image_resolution,omitempty"`
+	DefaultVideoResolution string                      `json:"default_video_resolution,omitempty"`
+	DefaultVideoQuality    domainstudio.VideoQuality   `json:"default_video_quality,omitempty"`
+	DefaultShotMode        domainstudio.ShotMode       `json:"default_shot_mode,omitempty"`
+	AudioStrategy          domainstudio.AudioStrategy  `json:"audio_strategy,omitempty"`
+	NarratorVoiceProvider  string                      `json:"narrator_voice_provider,omitempty"`
+	NarratorVoiceID        string                      `json:"narrator_voice_id,omitempty"`
+	NarratorVoiceStyle     string                      `json:"narrator_voice_style,omitempty"`
+	StrictProjectConfig    *bool                       `json:"strict_project_config,omitempty"`
+	InitialEpisodeTitle    string                      `json:"initial_episode_title,omitempty"`
 }
 
 // Validate checks StudioProjectCreatePayload invariants without mutating the payload.
@@ -318,22 +373,55 @@ func (p StudioProjectCreatePayload) Validate() error {
 		return apperr.Validation(fmt.Sprintf("unsupported aspect ratio %q", p.AspectRatio)).
 			WithMsg("errors.mediagen.invalid_aspect_ratio", map[string]any{"value": p.AspectRatio})
 	}
+	if res := strings.TrimSpace(p.DefaultImageResolution); res != "" && !slices.Contains(domainmedia.ImageResolutions(), res) {
+		return apperr.Validation(fmt.Sprintf("unsupported image resolution %q", p.DefaultImageResolution)).
+			WithMsg("errors.mediagen.invalid_resolution", map[string]any{"value": p.DefaultImageResolution})
+	}
+	if res := strings.TrimSpace(p.DefaultVideoResolution); res != "" && !slices.Contains(domainmedia.VideoResolutions(), res) {
+		return apperr.Validation(fmt.Sprintf("unsupported video resolution %q", p.DefaultVideoResolution)).
+			WithMsg("errors.mediagen.invalid_resolution", map[string]any{"value": p.DefaultVideoResolution})
+	}
+	if p.DefaultVideoQuality != "" {
+		if err := domainstudio.ValidateVideoQuality(p.DefaultVideoQuality); err != nil {
+			return err
+		}
+	}
+	if p.DefaultShotMode != "" {
+		if err := domainstudio.ValidateShotMode(p.DefaultShotMode); err != nil {
+			return err
+		}
+	}
+	if p.AudioStrategy != "" {
+		if err := domainstudio.ValidateAudioStrategy(p.AudioStrategy); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // StudioProjectUpdatePayload patches mutable project settings.
 type StudioProjectUpdatePayload struct {
-	ID                 string                       `json:"id"`
-	Title              *string                      `json:"title,omitempty"`
-	Genre              *domainstudio.Genre          `json:"genre,omitempty"`
-	ProductionMode     *domainstudio.ProductionMode `json:"production_mode,omitempty"`
-	AspectRatio        *string                      `json:"aspect_ratio,omitempty"`
-	StylePrompt        *string                      `json:"style_prompt,omitempty"`
-	AutoApproveBatches *bool                        `json:"auto_approve_batches,omitempty"`
-	DefaultTextModel   *string                      `json:"default_text_model,omitempty"`
-	DefaultImageModel  *string                      `json:"default_image_model,omitempty"`
-	DefaultVideoModel  *string                      `json:"default_video_model,omitempty"`
-	DefaultTTSModel    *string                      `json:"default_tts_model,omitempty"`
+	ID                     string                       `json:"id"`
+	Title                  *string                      `json:"title,omitempty"`
+	Genre                  *domainstudio.Genre          `json:"genre,omitempty"`
+	ProductionMode         *domainstudio.ProductionMode `json:"production_mode,omitempty"`
+	AspectRatio            *string                      `json:"aspect_ratio,omitempty"`
+	StylePrompt            *string                      `json:"style_prompt,omitempty"`
+	AutoApproveBatches     *bool                        `json:"auto_approve_batches,omitempty"`
+	DefaultTextModel       *string                      `json:"default_text_model,omitempty"`
+	DefaultImageModel      *string                      `json:"default_image_model,omitempty"`
+	DefaultVideoModel      *string                      `json:"default_video_model,omitempty"`
+	DefaultTTSModel        *string                      `json:"default_tts_model,omitempty"`
+	ScriptLanguage         *string                      `json:"script_language,omitempty"`
+	DefaultImageResolution *string                      `json:"default_image_resolution,omitempty"`
+	DefaultVideoResolution *string                      `json:"default_video_resolution,omitempty"`
+	DefaultVideoQuality    *domainstudio.VideoQuality   `json:"default_video_quality,omitempty"`
+	DefaultShotMode        *domainstudio.ShotMode       `json:"default_shot_mode,omitempty"`
+	AudioStrategy          *domainstudio.AudioStrategy  `json:"audio_strategy,omitempty"`
+	NarratorVoiceProvider  *string                      `json:"narrator_voice_provider,omitempty"`
+	NarratorVoiceID        *string                      `json:"narrator_voice_id,omitempty"`
+	NarratorVoiceStyle     *string                      `json:"narrator_voice_style,omitempty"`
+	StrictProjectConfig    *bool                        `json:"strict_project_config,omitempty"`
 }
 
 // Validate checks StudioProjectUpdatePayload.
@@ -357,6 +445,29 @@ func (p StudioProjectUpdatePayload) Validate() error {
 	if p.AspectRatio != nil && !slices.Contains(domainmedia.VideoAspectRatios(), strings.TrimSpace(*p.AspectRatio)) {
 		return apperr.Validation(fmt.Sprintf("unsupported aspect ratio %q", *p.AspectRatio)).
 			WithMsg("errors.mediagen.invalid_aspect_ratio", map[string]any{"value": *p.AspectRatio})
+	}
+	if p.DefaultImageResolution != nil && !slices.Contains(domainmedia.ImageResolutions(), strings.TrimSpace(*p.DefaultImageResolution)) {
+		return apperr.Validation(fmt.Sprintf("unsupported image resolution %q", *p.DefaultImageResolution)).
+			WithMsg("errors.mediagen.invalid_resolution", map[string]any{"value": *p.DefaultImageResolution})
+	}
+	if p.DefaultVideoResolution != nil && !slices.Contains(domainmedia.VideoResolutions(), strings.TrimSpace(*p.DefaultVideoResolution)) {
+		return apperr.Validation(fmt.Sprintf("unsupported video resolution %q", *p.DefaultVideoResolution)).
+			WithMsg("errors.mediagen.invalid_resolution", map[string]any{"value": *p.DefaultVideoResolution})
+	}
+	if p.DefaultVideoQuality != nil {
+		if err := domainstudio.ValidateVideoQuality(*p.DefaultVideoQuality); err != nil {
+			return err
+		}
+	}
+	if p.DefaultShotMode != nil {
+		if err := domainstudio.ValidateShotMode(*p.DefaultShotMode); err != nil {
+			return err
+		}
+	}
+	if p.AudioStrategy != nil {
+		if err := domainstudio.ValidateAudioStrategy(*p.AudioStrategy); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -400,14 +511,16 @@ func (p StudioEpisodeCreatePayload) Validate() error {
 
 // StudioEpisodeDetailResult bundles everything needed to render or execute an episode stage.
 type StudioEpisodeDetailResult struct {
-	Project           StudioProject           `json:"project"`
-	Episode           StudioEpisode           `json:"episode"`
-	Assets            []StudioAsset           `json:"assets"`
-	Shots             []StudioShot            `json:"shots"`
-	RawScript         string                  `json:"raw_script"`
-	NormalizedScript  *StudioNormalizedScript `json:"normalized_script,omitempty"`
-	FinalVideoPath    string                  `json:"final_video_path,omitempty"`
-	FinalVideoAssetID string                  `json:"final_video_asset_id,omitempty"`
+	Project              StudioProject           `json:"project"`
+	Episode              StudioEpisode           `json:"episode"`
+	Assets               []StudioAsset           `json:"assets"`
+	Shots                []StudioShot            `json:"shots"`
+	RawScript            string                  `json:"raw_script"`
+	NormalizedScript     *StudioNormalizedScript `json:"normalized_script,omitempty"`
+	FinalVideoPath       string                  `json:"final_video_path,omitempty"`
+	FinalVideoAssetID    string                  `json:"final_video_asset_id,omitempty"`
+	FinalVideoExportedAt int64                   `json:"final_video_exported_at,omitempty"`
+	FinalVideoSource     string                  `json:"final_video_source,omitempty"`
 }
 
 // StudioEpisodeSaveScriptPayload saves raw screenplay text and/or edited normalized script JSON for an episode.
@@ -434,19 +547,20 @@ func (p StudioEpisodeSaveScriptPayload) Validate() error {
 
 // StudioAssetUpsertPayload creates, updates, or deletes an entry in the project's asset bible.
 type StudioAssetUpsertPayload struct {
-	ID             string                 `json:"id,omitempty"`
-	ProjectID      string                 `json:"project_id"`
-	Kind           domainstudio.AssetKind `json:"kind"`
-	Name           string                 `json:"name"`
-	CodeTag        string                 `json:"code_tag,omitempty"`
-	Description    string                 `json:"description,omitempty"`
-	Prompt         string                 `json:"prompt,omitempty"`
-	PrimaryAssetID string                 `json:"primary_asset_id,omitempty"`
-	PrimaryPath    string                 `json:"primary_path,omitempty"`
-	VoiceProvider  string                 `json:"voice_provider,omitempty"`
-	VoiceID        string                 `json:"voice_id,omitempty"`
-	VoiceStyle     string                 `json:"voice_style,omitempty"`
-	Delete         bool                   `json:"delete,omitempty"`
+	ID               string                       `json:"id,omitempty"`
+	ProjectID        string                       `json:"project_id"`
+	Kind             domainstudio.AssetKind       `json:"kind"`
+	Name             string                       `json:"name"`
+	CodeTag          string                       `json:"code_tag,omitempty"`
+	Description      string                       `json:"description,omitempty"`
+	Prompt           string                       `json:"prompt,omitempty"`
+	ReferenceProfile *StudioAssetReferenceProfile `json:"reference_profile,omitempty"`
+	PrimaryAssetID   string                       `json:"primary_asset_id,omitempty"`
+	PrimaryPath      string                       `json:"primary_path,omitempty"`
+	VoiceProvider    string                       `json:"voice_provider,omitempty"`
+	VoiceID          string                       `json:"voice_id,omitempty"`
+	VoiceStyle       string                       `json:"voice_style,omitempty"`
+	Delete           bool                         `json:"delete,omitempty"`
 }
 
 // Validate checks StudioAssetUpsertPayload.
@@ -479,28 +593,32 @@ type StudioAssetUpsertResult struct {
 
 // StudioShotUpsertPayload creates or updates a storyboard shot.
 type StudioShotUpsertPayload struct {
-	ID              string                   `json:"id,omitempty"`
-	EpisodeID       string                   `json:"episode_id"`
-	Seq             *int                     `json:"seq,omitempty"`
-	SceneCode       string                   `json:"scene_code,omitempty"`
-	Title           string                   `json:"title,omitempty"`
-	ShotMode        domainstudio.ShotMode    `json:"shot_mode,omitempty"`
-	DurationSec     *int                     `json:"duration_sec,omitempty"`
-	Seed            *int                     `json:"seed,omitempty"`
-	ImagePrompt     *string                  `json:"image_prompt,omitempty"`
-	VideoPrompt     *string                  `json:"video_prompt,omitempty"`
-	NarrationText   *string                  `json:"narration_text,omitempty"`
-	Dialogues       []StudioDialogueLine     `json:"dialogues,omitempty"`
-	RefAssetTags    []string                 `json:"ref_asset_tags,omitempty"`
-	KeyframeAssetID *string                  `json:"keyframe_asset_id,omitempty"`
-	KeyframePath    *string                  `json:"keyframe_path,omitempty"`
-	VideoAssetID    *string                  `json:"video_asset_id,omitempty"`
-	VideoPath       *string                  `json:"video_path,omitempty"`
-	AudioAssetID    *string                  `json:"audio_asset_id,omitempty"`
-	AudioPath       *string                  `json:"audio_path,omitempty"`
-	Status          *domainstudio.ShotStatus `json:"status,omitempty"`
-	ErrorText       *string                  `json:"error_text,omitempty"`
-	Delete          bool                     `json:"delete,omitempty"`
+	ID              string                      `json:"id,omitempty"`
+	EpisodeID       string                      `json:"episode_id"`
+	Seq             *int                        `json:"seq,omitempty"`
+	SceneCode       string                      `json:"scene_code,omitempty"`
+	Title           string                      `json:"title,omitempty"`
+	ShotMode        domainstudio.ShotMode       `json:"shot_mode,omitempty"`
+	DurationSec     *int                        `json:"duration_sec,omitempty"`
+	Seed            *int                        `json:"seed,omitempty"`
+	ImagePrompt     *string                     `json:"image_prompt,omitempty"`
+	VideoPrompt     *string                     `json:"video_prompt,omitempty"`
+	DirectorNotes   *StudioDirectorNotes        `json:"director_notes,omitempty"`
+	NarrationText   *string                     `json:"narration_text,omitempty"`
+	NarrationKind   *domainstudio.NarrationKind `json:"narration_kind,omitempty"`
+	NarrationTone   *string                     `json:"narration_tone,omitempty"`
+	Dialogues       []StudioDialogueLine        `json:"dialogues,omitempty"`
+	RefAssetTags    []string                    `json:"ref_asset_tags,omitempty"`
+	KeyframeAssetID *string                     `json:"keyframe_asset_id,omitempty"`
+	KeyframePath    *string                     `json:"keyframe_path,omitempty"`
+	VideoAssetID    *string                     `json:"video_asset_id,omitempty"`
+	VideoPath       *string                     `json:"video_path,omitempty"`
+	AudioAssetID    *string                     `json:"audio_asset_id,omitempty"`
+	AudioPath       *string                     `json:"audio_path,omitempty"`
+	Status          *domainstudio.ShotStatus    `json:"status,omitempty"`
+	QCWaived        *bool                       `json:"qc_waived,omitempty"`
+	ErrorText       *string                     `json:"error_text,omitempty"`
+	Delete          bool                        `json:"delete,omitempty"`
 }
 
 // Validate checks StudioShotUpsertPayload.
@@ -524,6 +642,16 @@ func (p StudioShotUpsertPayload) Validate() error {
 	}
 	if p.ShotMode != "" {
 		if err := domainstudio.ValidateShotMode(p.ShotMode); err != nil {
+			return err
+		}
+	}
+	if p.NarrationKind != nil {
+		if err := domainstudio.ValidateNarrationKind(*p.NarrationKind); err != nil {
+			return err
+		}
+	}
+	for _, d := range p.Dialogues {
+		if err := domainstudio.ValidateSpeechDelivery(d.Delivery); err != nil {
 			return err
 		}
 	}

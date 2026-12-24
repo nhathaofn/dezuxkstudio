@@ -93,8 +93,17 @@ func (s *Service) BatchUpsertShots(ctx context.Context, p contracts.StudioShotsB
 		if item.VideoPrompt != nil {
 			cur.VideoPrompt = *item.VideoPrompt
 		}
+		if item.DirectorNotes != nil {
+			cur.DirectorNotes = directorNotesFromDTO(item.DirectorNotes)
+		}
 		if item.NarrationText != nil {
 			cur.NarrationText = *item.NarrationText
+		}
+		if item.NarrationKind != nil {
+			cur.NarrationKind = *item.NarrationKind
+		}
+		if item.NarrationTone != nil {
+			cur.NarrationTone = strings.TrimSpace(*item.NarrationTone)
 		}
 		if item.Dialogues != nil {
 			cur.Dialogues = dialoguesFromDTO(item.Dialogues)
@@ -122,6 +131,9 @@ func (s *Service) BatchUpsertShots(ctx context.Context, p contracts.StudioShotsB
 		}
 		if item.Status != nil {
 			cur.Status = *item.Status
+		}
+		if item.QCWaived != nil {
+			cur.QCWaived = *item.QCWaived
 		}
 		if item.ErrorText != nil {
 			cur.ErrorText = *item.ErrorText
