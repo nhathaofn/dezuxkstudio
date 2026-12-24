@@ -1352,6 +1352,7 @@ export const vi: Record<MessageKey, string> = {
   "studio.assets.noPreview": "Chưa có ảnh",
 
   "studio.storyboard.title": "Storyboard & Shots",
+  "studio.storyboard.listTitle": "Shots ({count})",
   "studio.storyboard.author": "Soạn Shot Prompts",
   "studio.storyboard.generateKeyframes": "Sinh Keyframe thiếu",
   "studio.storyboard.addShot": "Thêm Shot",
@@ -2142,4 +2143,31 @@ export const vi: Record<MessageKey, string> = {
     "Không tìm thấy mô hình GGML (.bin) của whisper.cpp trong thư mục công cụ.",
   "errors.editor.workspace_unconfigured":
     "Vui lòng chọn thư mục Workspace trước khi tạo dự án dựng phim.",
+
+  "palette.triggerLabel": "Nhanh",
+  "palette.triggerTitle": "Bảng lệnh nhanh (Ctrl+K)",
+  "palette.catNavigate": "Điều hướng",
+  "palette.catPreferences": "Giao diện",
+  "palette.catPanels": "Bảng bên",
+  "palette.catRecent": "Gần đây",
+  "palette.toastTheme": "Đã chuyển sang giao diện {theme}.",
+  "palette.toastLanguage": "Đã chuyển ngôn ngữ sang {lang}.",
+
+  "overview.recentSection": "Tiếp tục làm việc",
+  "overview.recentEmpty": "Chưa có dự án gần đây. Hãy bắt đầu trong Studio hoặc Trình dựng.",
+  "overview.readiness.title": "Trạng thái sẵn sàng",
+  "overview.readiness.providers": "Nhà cung cấp AI",
+  "overview.readiness.providersReady": "{count} đang bật",
+  "overview.readiness.providersMissing": "Chưa kết nối",
+  "overview.readiness.queue": "Hàng đợi Studio",
+  "overview.readiness.queueActive": "{count} đang chạy",
+  "overview.readiness.queueIdle": "Đang nghỉ",
+  "overview.readiness.binaries": "Công cụ cục bộ",
+  "overview.readiness.binariesReady": "{ready}/{total} sẵn sàng",
+  "overview.readiness.binariesMissing": "Kiểm tra công cụ",
+
+  "lobby.quickStart": "Tạo nhanh",
+  "lobby.preset.shortTitle": "Short dọc (9:16)",
+  "lobby.preset.youtubeTitle": "Video YouTube (16:9)",
+  "lobby.preset.squareTitle": "Vuông MXH (1:1)",
 };

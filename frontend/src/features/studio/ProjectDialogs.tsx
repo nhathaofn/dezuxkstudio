@@ -17,7 +17,8 @@ import { useStudioStore } from "./useStudioStore";
 
 export const CreateProjectDialog: React.FC<{
   onClose: () => void;
-}> = ({ onClose }) => {
+  initialAspectRatio?: string;
+}> = ({ onClose, initialAspectRatio }) => {
   const t = useT();
   const scriptSpec = useNodeSpec(NodeTypes.SCRIPT_NORMALIZE);
   const shotSpec = useNodeSpec(NodeTypes.AUTHOR_SHOT_PROMPTS);
@@ -35,7 +36,7 @@ export const CreateProjectDialog: React.FC<{
   const [title, setTitle] = useState("");
   const [genre, setGenre] = useState("");
   const [productionMode, setProductionMode] = useState("");
-  const [aspectRatio, setAspectRatio] = useState("");
+  const [aspectRatio, setAspectRatio] = useState(initialAspectRatio ?? "");
   const [stylePrompt, setStylePrompt] = useState("");
   const [autoApproveBatches, setAutoApproveBatches] = useState(false);
 

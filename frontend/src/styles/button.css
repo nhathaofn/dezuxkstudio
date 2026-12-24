@@ -97,17 +97,17 @@
 }
 
 .ds-button--ghost.text-danger {
-  color: var(--danger);
+  color: var(--danger-text-soft);
 }
 
 .ds-button--ghost.text-danger:hover:not(:disabled) {
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-text-soft);
 }
 
 .ds-button--danger {
   background-color: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-text-soft);
   border: var(--border-width) solid var(--danger-border);
 }
 

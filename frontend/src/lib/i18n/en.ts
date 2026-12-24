@@ -1356,6 +1356,7 @@ export const en = {
   "studio.assets.noPreview": "No preview yet",
 
   "studio.storyboard.title": "Storyboard",
+  "studio.storyboard.listTitle": "Shots ({count})",
   "studio.storyboard.author": "Author Shot Prompts",
   "studio.storyboard.generateKeyframes": "Generate Keyframes",
   "studio.storyboard.addShot": "Add Shot",
@@ -2145,6 +2146,33 @@ export const en = {
     "whisper.cpp GGML model (.bin) was not found in the tools folder.",
   "errors.editor.workspace_unconfigured":
     "Configure a workspace root folder before creating editor projects.",
+
+  "palette.triggerLabel": "Jump",
+  "palette.triggerTitle": "Command palette (Ctrl+K)",
+  "palette.catNavigate": "Navigate",
+  "palette.catPreferences": "Preferences",
+  "palette.catPanels": "Panels",
+  "palette.catRecent": "Recent",
+  "palette.toastTheme": "Theme switched to {theme}.",
+  "palette.toastLanguage": "Language switched to {lang}.",
+
+  "overview.recentSection": "Continue working",
+  "overview.recentEmpty": "No recent projects yet. Start in Studio or Video Editor.",
+  "overview.readiness.title": "Workspace readiness",
+  "overview.readiness.providers": "AI Providers",
+  "overview.readiness.providersReady": "{count} active",
+  "overview.readiness.providersMissing": "Not connected",
+  "overview.readiness.queue": "Studio Queue",
+  "overview.readiness.queueActive": "{count} running",
+  "overview.readiness.queueIdle": "Idle",
+  "overview.readiness.binaries": "Local Tools",
+  "overview.readiness.binariesReady": "{ready}/{total} ready",
+  "overview.readiness.binariesMissing": "Check tools",
+
+  "lobby.quickStart": "Quick start",
+  "lobby.preset.shortTitle": "Vertical Short (9:16)",
+  "lobby.preset.youtubeTitle": "YouTube Video (16:9)",
+  "lobby.preset.squareTitle": "Social Square (1:1)",
 } as const;
 
 export type MessageKey = keyof typeof en;

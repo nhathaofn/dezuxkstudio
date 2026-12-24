@@ -11,7 +11,9 @@ import { usePreferencesStore } from "../features/preferences/usePreferencesStore
 import { WorkspaceOnboardingDialog } from "../features/preferences/WorkspaceOnboardingDialog";
 import { useSystemStore } from "../features/system/useSystemStore";
 import { AppHeader } from "./AppHeader";
+import { GlobalCommandPalette } from "./GlobalCommandPalette";
 import { StatusBanner } from "./StatusBanner";
+import { ToastHost } from "../components/ui/ToastHost";
 import { appConfig } from "../config/appConfig";
 
 const AgentDrawer = React.lazy(async () => ({
@@ -92,6 +94,8 @@ export const MainLayout: React.FC = () => {
         )}
         {showOnboarding && <WorkspaceOnboardingDialog />}
       </div>
+      <GlobalCommandPalette />
+      <ToastHost />
     </div>
   );
 };

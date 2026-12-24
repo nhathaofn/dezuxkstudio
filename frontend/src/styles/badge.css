@@ -16,6 +16,6 @@
 
 .agent-badge-online {
   background-color: var(--status-connected-bg);
-  color: var(--status-connected);
+  color: var(--status-connected-text);
   border-color: transparent;
 }

@@ -103,9 +103,7 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div
-      className={`settings-layout${effectiveTab === "providers" ? " settings-layout--wide" : ""}`}
-    >
+    <div className="settings-layout">
       {/* Header & Internal Navigation Tabs */}
       <div className="settings-header-row">
         <h1 className="settings-title">{t("settings.title")}</h1>
@@ -161,7 +159,11 @@ export const SettingsView: React.FC = () => {
                         ariaLabel={t("settings.theme.title")}
                         value={theme}
                         onChange={(nextTheme) =>
-                          void runAction(() => update({ theme: nextTheme as Theme }))
+                          void runAction(() => update({ theme: nextTheme as Theme }), {
+                            successMessage: t("palette.toastTheme", {
+                              theme: t(`theme.${nextTheme}`),
+                            }),
+                          })
                         }
                         options={ThemeValues.map((themeOption) => {
                           const Icon =
@@ -185,7 +187,11 @@ export const SettingsView: React.FC = () => {
                         ariaLabel={t("settings.language.title")}
                         value={language}
                         onChange={(nextLang) =>
-                          void runAction(() => update({ language: nextLang as Language }))
+                          void runAction(() => update({ language: nextLang as Language }), {
+                            successMessage: t("palette.toastLanguage", {
+                              lang: t(`language.${nextLang}`),
+                            }),
+                          })
                         }
                         options={LanguageValues.map((langOption) => ({
                           value: langOption as Language,
