@@ -126,7 +126,10 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 				return mcpError("file_path is required")
 			}
 			if s.policy != nil {
-				resolved, verr := s.policy.ValidateRead(rawPath)
+				resolved, verr := s.policy.ValidateDocumentRead(rawPath)
+				if verr != nil {
+					resolved, verr = s.policy.ValidateRead(rawPath)
+				}
 				if verr != nil {
 					return mcpError(verr.Error())
 				}
