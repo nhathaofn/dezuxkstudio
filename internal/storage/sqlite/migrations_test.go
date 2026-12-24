@@ -665,6 +665,81 @@ func TestMigrations(t *testing.T) {
 			t.Fatal("expected PRAGMA foreign_key_check to be clean after v24->v26 upgrade")
 		}
 	})
+
+	t.Run("UpgradeFromV28ToV29_StudioDirectorPipeline", func(t *testing.T) {
+		dir := t.TempDir()
+		dbPath := filepath.Join(dir, "v28.db")
+		backupDir := filepath.Join(dir, "backups")
+
+		seedDBAtVersion(t, dbPath, 28, func(raw *sql.DB) {
+			if _, err := raw.Exec(`
+				INSERT INTO studio_projects (id, slug, title, genre, production_mode, aspect_ratio, style_prompt, root_dir, auto_approve_batches, created_at, updated_at)
+				VALUES ('proj-v28', 'proj-v28', 'Legacy Film', 'drama', 'storyboard_i2v', '16:9', 'Noir', '/tmp/proj-v28', 0, 1000, 1000);
+				INSERT INTO studio_episodes (id, project_id, code, title, stage, created_at, updated_at)
+				VALUES ('ep-v28', 'proj-v28', 'ep01', 'Episode 1', 'script', 1000, 1000);
+				INSERT INTO studio_assets (id, project_id, kind, name, code_tag, description, prompt, updated_at)
+				VALUES ('asset-v28', 'proj-v28', 'character', 'An', '@An', 'Courier', 'prompt', 1000);
+				INSERT INTO studio_shots (id, episode_id, scene_code, seq, shot_mode, duration_sec, status, updated_at)
+				VALUES ('shot-v28', 'ep-v28', 'S01', 1, 'single', 5, 'pending', 1000);
+			`); err != nil {
+				t.Fatalf("seed v28 rows: %v", err)
+			}
+		})
+
+		db, err := Open(context.Background(), Options{
+			Path:          dbPath,
+			BackupDir:     backupDir,
+			BackupsToKeep: 1,
+			BusyTimeout:   time.Second,
+			Logger:        slog.New(slog.DiscardHandler),
+		})
+		if err != nil {
+			t.Fatalf("upgrade v28->v29 failed: %v", err)
+		}
+		defer db.Close()
+
+		repo := NewStudioRepository(db)
+		proj, err := repo.GetProject(context.Background(), "proj-v28")
+		if err != nil {
+			t.Fatalf("GetProject after v29: %v", err)
+		}
+		if proj.ScriptLanguage != "vi" ||
+			proj.DefaultImageResolution != "1K" ||
+			proj.DefaultVideoResolution != "720p" ||
+			proj.DefaultVideoQuality != "std" ||
+			proj.DefaultShotMode != "single" ||
+			proj.AudioStrategy != "hybrid" ||
+			!proj.StrictProjectConfig {
+			t.Fatalf("unexpected v29 project defaults: %+v", proj)
+		}
+
+		ep, err := repo.GetEpisode(context.Background(), "ep-v28")
+		if err != nil {
+			t.Fatalf("GetEpisode after v29: %v", err)
+		}
+		if ep.Title != "Episode 1" || ep.FinalVideoPath != "" || ep.FinalVideoExportedAt != 0 {
+			t.Fatalf("unexpected v29 episode row: %+v", ep)
+		}
+
+		assets, err := repo.ListAssets(context.Background(), "proj-v28")
+		if err != nil || len(assets) != 1 || assets[0].CodeTag != "@An" {
+			t.Fatalf("expected preserved v28 asset, got %+v err=%v", assets, err)
+		}
+
+		shots, err := repo.ListShots(context.Background(), "ep-v28")
+		if err != nil || len(shots) != 1 || shots[0].NarrationKind != "" || shots[0].QCWaived {
+			t.Fatalf("expected preserved v28 shot, got %+v err=%v", shots, err)
+		}
+
+		fkCheck, err := db.sql.Query("PRAGMA foreign_key_check")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fkCheck.Close()
+		if fkCheck.Next() {
+			t.Fatal("expected PRAGMA foreign_key_check clean after v28->v29 upgrade")
+		}
+	})
 }
 
 func seedPre014DB(t *testing.T, dbPath string, seed func(*sql.DB)) {
