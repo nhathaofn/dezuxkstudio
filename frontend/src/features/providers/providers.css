@@ -67,7 +67,7 @@
 }
 .providers-panes {
   display: grid;
-  grid-template-columns: minmax(224px, 28%) minmax(0, 1fr);
+  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;

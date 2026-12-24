@@ -103,9 +103,7 @@ export const SettingsView: React.FC = () => {
   };
 
   return (
-    <div
-      className={`settings-layout${effectiveTab === "providers" ? " settings-layout--wide" : ""}`}
-    >
+    <div className="settings-layout">
       {/* Header & Internal Navigation Tabs */}
       <div className="settings-header-row">
         <h1 className="settings-title">{t("settings.title")}</h1>

@@ -12,10 +12,6 @@
   min-height: 0;
 }
 
-.settings-layout--wide {
-  max-width: var(--layout-max-width);
-}
-
 .settings-header-row {
   display: flex;
   align-items: center;
