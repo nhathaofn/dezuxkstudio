@@ -1,0 +1,63 @@
+/* ==========================================================================
+   WORKSPACE ONBOARDING
+   ========================================================================== */
+
+.onboarding-footer {
+  gap: var(--space-2);
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.onboarding-body {
+  gap: var(--space-4);
+}
+
+.onboarding-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.onboarding-input-group {
+  gap: var(--space-2);
+}
+
+.onboarding-input-row {
+  width: 100%;
+  gap: var(--space-2);
+}
+
+.onboarding-input {
+  flex: 1;
+}
+
+.onboarding-tree-preview {
+  padding: var(--space-3);
+  background-color: var(--bg-surface-elevated);
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--border-subtle);
+}
+
+.onboarding-tree-header {
+  font-weight: var(--weight-semibold);
+  margin-bottom: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.onboarding-tree-list {
+  list-style: none;
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--type-meta);
+  color: var(--text-muted);
+}
+
+.onboarding-tree-note {
+  opacity: 0.8;
+}

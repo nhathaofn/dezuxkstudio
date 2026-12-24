@@ -1,0 +1,120 @@
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (@container workspace + viewport fallbacks)
+   ========================================================================== */
+@container workspace (min-width: 1200px) {
+  .tools-binary-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container workspace (max-width: 860px) {
+  .overview-bento,
+  .settings-general-grid,
+  .tools-binary-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-utilities-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .watermark-grid {
+    grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+
+@container workspace (max-width: 740px) {
+  .watermark-layout {
+    overflow-y: auto;
+  }
+
+  .watermark-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: start;
+    flex: none;
+  }
+
+  .watermark-grid > .system-card {
+    max-height: none;
+  }
+
+  .watermark-scroll-list {
+    max-height: 360px;
+  }
+
+  .settings-workspace-controls {
+    align-items: flex-start;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .settings-workspace-error {
+    justify-content: flex-start;
+  }
+}
+
+@container workspace (max-width: 600px) {
+  .dashboard-hero,
+  .watermark-hero,
+  .workspace-page-header {
+    padding: var(--space-3);
+  }
+
+  .dashboard-grid,
+  .dashboard-utilities-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-action-card--wide {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@container workspace (max-width: 480px) {
+  .system-folder-buttons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watermark-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watermark-segmented {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .app-content {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+}
+
+@media (max-height: 640px) {
+  .watermark-layout {
+    overflow-y: auto;
+  }
+
+  .watermark-grid {
+    flex: none;
+    grid-template-rows: auto;
+  }
+
+  .watermark-grid > .system-card {
+    max-height: none;
+  }
+
+  .watermark-scroll-list {
+    max-height: 320px;
+  }
+}
+
+@container workspace (max-width: 740px) {
+  .overview-recent-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

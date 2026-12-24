@@ -33,7 +33,9 @@ import {
 import { isDesktop } from "../../lib/bridge";
 import { translateServerMessage, useT } from "../../lib/i18n";
 import { useAgentScreenContext } from "../agent/screenContext";
+import { useAgentDrawerStore } from "../agent/useAgentDrawerStore";
 import { useAgentStore } from "../agent/useAgentStore";
+import { useMediaLibraryStore } from "../media/useMediaLibraryStore";
 import { useSystemStore } from "../system/useSystemStore";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 import { ProjectsLobby } from "./ProjectsLobby";
@@ -136,11 +138,30 @@ export const StudioView: React.FC = () => {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [createPresetRatio, setCreatePresetRatio] = useState<string | undefined>(undefined);
   const [deleteTarget, setDeleteTarget] = useState<StudioProject | null>(null);
 
   useEffect(() => {
     void fetchProjects();
   }, [fetchProjects]);
+
+  useEffect(() => {
+    const collapseIfNarrow = () => {
+      if (typeof window !== "undefined" && window.innerWidth <= 1360) {
+        setSidebarCollapsed(true);
+      }
+    };
+    const unsubAgent = useAgentDrawerStore.subscribe((state, prev) => {
+      if (state.panelOpen && !prev.panelOpen) collapseIfNarrow();
+    });
+    const unsubMedia = useMediaLibraryStore.subscribe((state, prev) => {
+      if (state.drawerOpen && !prev.drawerOpen) collapseIfNarrow();
+    });
+    return () => {
+      unsubAgent();
+      unsubMedia();
+    };
+  }, []);
 
   const activeProj = episodeDetail?.project ?? projectDetail?.project ?? null;
   const activeEp = episodeDetail?.episode ?? null;
@@ -225,10 +246,21 @@ export const StudioView: React.FC = () => {
     return (
       <div className="studio-lobby-shell">
         <ProjectsLobby
-          onCreateProject={() => setShowCreateDialog(true)}
+          onCreateProject={(presetAspectRatio) => {
+            setCreatePresetRatio(presetAspectRatio);
+            setShowCreateDialog(true);
+          }}
           onRequestDeleteProject={(proj) => setDeleteTarget(proj)}
         />
-        {showCreateDialog && <CreateProjectDialog onClose={() => setShowCreateDialog(false)} />}
+        {showCreateDialog && (
+          <CreateProjectDialog
+            initialAspectRatio={createPresetRatio}
+            onClose={() => {
+              setShowCreateDialog(false);
+              setCreatePresetRatio(undefined);
+            }}
+          />
+        )}
         {deleteTarget && (
           <DeleteProjectDialog project={deleteTarget} onClose={() => setDeleteTarget(null)} />
         )}

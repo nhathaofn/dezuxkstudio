@@ -1,0 +1,139 @@
+/* ==========================================================================
+   SEARCHABLE COMMAND PALETTE (shared by Global Ctrl+K & Editor Palette)
+   Loaded globally so the palette works on every route before /editor loads.
+   ========================================================================== */
+
+.editor-cmdpalette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  background: var(--overlay-bg);
+}
+
+@keyframes ds-palette-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.editor-cmdpalette {
+  width: var(--dialog-width-md);
+  max-width: calc(100vw - var(--space-8));
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  animation: ds-palette-enter 140ms var(--ease-out) backwards;
+}
+
+.editor-cmdpalette__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3-5);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+
+.editor-cmdpalette__icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.editor-cmdpalette__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  outline: none;
+}
+
+.editor-cmdpalette__esc,
+.editor-cmdpalette__kbd {
+  padding: var(--space-0-5) var(--space-1-5);
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--border-subtle);
+  background: var(--bg-surface-elevated);
+  color: var(--text-muted);
+  font-size: var(--type-badge);
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+}
+
+.editor-cmdpalette__list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--space-1-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.editor-cmdpalette__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: var(--space-1-5) var(--space-2-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.editor-cmdpalette__item:hover,
+.editor-cmdpalette__item--active {
+  background: var(--bg-surface-elevated);
+}
+
+.editor-cmdpalette__item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.editor-cmdpalette__cat {
+  min-width: 82px;
+  color: var(--text-muted);
+  font-size: var(--type-eyebrow);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.editor-cmdpalette__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-cmdpalette__empty {
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--type-meta);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-cmdpalette {
+    animation: none;
+  }
+}

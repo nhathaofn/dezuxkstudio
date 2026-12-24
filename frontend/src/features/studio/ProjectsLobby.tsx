@@ -28,7 +28,7 @@ function formatProjectDate(ts: number): string {
 }
 
 export const ProjectsLobby: React.FC<{
-  onCreateProject: () => void;
+  onCreateProject: (presetAspectRatio?: string) => void;
   onRequestDeleteProject: (project: StudioProject) => void;
 }> = ({ onCreateProject, onRequestDeleteProject }) => {
   const t = useT();
@@ -87,7 +87,7 @@ export const ProjectsLobby: React.FC<{
               <RefreshCw size={14} className={loadingProjects ? "animate-spin" : ""} />
               {t("studio.common.refresh")}
             </Button>
-            <Button variant="primary" size="sm" onClick={onCreateProject}>
+            <Button variant="primary" size="sm" onClick={() => onCreateProject()}>
               <Plus size={14} />
               {t("studio.sidebar.newProject")}
             </Button>
@@ -98,16 +98,28 @@ export const ProjectsLobby: React.FC<{
 
         <div className="studio-lobby-body">
           {loadingProjects && projects.length === 0 ? (
-            <LoadingSkeleton />
+            <LoadingSkeleton variant="grid" />
           ) : projects.length === 0 ? (
             <div className="studio-empty-state">
               <Clapperboard size={36} />
               <h2>{t("studio.empty.title")}</h2>
               <p>{t("studio.empty.desc")}</p>
-              <Button variant="primary" onClick={onCreateProject}>
+              <Button variant="primary" onClick={() => onCreateProject()}>
                 <Plus size={15} />
                 {t("studio.sidebar.newProject")}
               </Button>
+              <div className="lobby-quickstart-row">
+                <span className="lobby-quickstart-label">{t("lobby.quickStart")}:</span>
+                <Button variant="secondary" size="xs" onClick={() => onCreateProject("9:16")}>
+                  {t("lobby.preset.shortTitle")}
+                </Button>
+                <Button variant="secondary" size="xs" onClick={() => onCreateProject("16:9")}>
+                  {t("lobby.preset.youtubeTitle")}
+                </Button>
+                <Button variant="secondary" size="xs" onClick={() => onCreateProject("1:1")}>
+                  {t("lobby.preset.squareTitle")}
+                </Button>
+              </div>
             </div>
           ) : filtered.length === 0 ? (
             <div className="studio-empty-state">

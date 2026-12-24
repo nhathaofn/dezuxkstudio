@@ -1,6 +1,6 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
-import { Bot, FolderArchive, Settings } from "lucide-react";
+import { Bot, FolderArchive, Search, Settings } from "lucide-react";
 import { useAgentDrawerStore } from "../features/agent/useAgentDrawerStore";
 import { useAgentStore } from "../features/agent/useAgentStore";
 import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
@@ -9,6 +9,7 @@ import { StatusIndicator } from "../features/connection/StatusIndicator";
 import { useSystemStore } from "../features/system/useSystemStore";
 import { useT } from "../lib/i18n";
 import { navRoutes, settingsRoute } from "./navigation";
+import { useCommandPaletteStore } from "./useCommandPaletteStore";
 
 export const AppHeader: React.FC = () => {
   const t = useT();
@@ -18,6 +19,7 @@ export const AppHeader: React.FC = () => {
   const agentOnline = useAgentStore((s) => s.providers.some((p) => p.active));
   const mediaOpen = useMediaLibraryStore((s) => s.drawerOpen);
   const toggleMediaDrawer = useMediaLibraryStore((s) => s.toggleDrawer);
+  const openPalette = useCommandPaletteStore((s) => s.setOpen);
 
   return (
     <header className="app-header">
@@ -47,6 +49,17 @@ export const AppHeader: React.FC = () => {
           </nav>
         </div>
         <div className="header-right">
+          <button
+            type="button"
+            className="header-cmdk-btn"
+            onClick={() => openPalette(true)}
+            title={t("palette.triggerTitle")}
+            aria-label={t("palette.triggerTitle")}
+          >
+            <Search size={13} aria-hidden="true" />
+            <span className="header-cmdk-btn__label">{t("palette.triggerLabel")}</span>
+            <kbd className="header-cmdk-btn__kbd">Ctrl K</kbd>
+          </button>
           <StatusIndicator />
           <Button
             variant={mediaOpen ? "soft" : "ghost"}

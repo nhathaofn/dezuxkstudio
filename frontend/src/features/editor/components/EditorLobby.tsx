@@ -159,7 +159,7 @@ export const EditorLobby: React.FC = () => {
       )}
 
       {loadingProjects && projects.length === 0 ? (
-        <LoadingSkeleton />
+        <LoadingSkeleton variant="grid" />
       ) : filtered.length === 0 ? (
         <div className="editor-empty-state">
           <Film size={36} />
@@ -168,6 +168,39 @@ export const EditorLobby: React.FC = () => {
             <Plus size={14} />
             <span>{t("editor.lobby.newProject")}</span>
           </Button>
+          <div className="lobby-quickstart-row">
+            <span className="lobby-quickstart-label">{t("lobby.quickStart")}:</span>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => {
+                setPresetId("9:16");
+                setShowCreate(true);
+              }}
+            >
+              {t("lobby.preset.shortTitle")}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => {
+                setPresetId("16:9");
+                setShowCreate(true);
+              }}
+            >
+              {t("lobby.preset.youtubeTitle")}
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => {
+                setPresetId("1:1");
+                setShowCreate(true);
+              }}
+            >
+              {t("lobby.preset.squareTitle")}
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="editor-lobby__grid">
