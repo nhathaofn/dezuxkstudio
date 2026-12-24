@@ -71,8 +71,10 @@ type VideoRequest struct {
 	StartImage      string
 	EndImage        string
 	ReferenceImages []string
+	ReferenceLabels []string
 	AspectRatio     string
 	Resolution      string
+	QualityMode     string // std | pro
 	DurationSec     int
 	GenerateAudio   bool
 	Seed            *int
@@ -81,13 +83,14 @@ type VideoRequest struct {
 
 // TTSRequest describes a single text-to-speech synthesis call.
 type TTSRequest struct {
-	ModelRef  string
-	Text      string
-	Voice     string
-	Format    string
-	Speed     float64
-	Language  string
-	OutputDir string
+	ModelRef         string
+	Text             string
+	Voice            string
+	Format           string
+	Speed            float64
+	Language         string
+	StyleInstruction string
+	OutputDir        string
 }
 
 // TextRequest describes a structured or free-form LLM text generation call.

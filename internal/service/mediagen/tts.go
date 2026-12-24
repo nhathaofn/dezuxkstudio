@@ -102,6 +102,9 @@ func (s *Service) genOpenAITTS(ctx context.Context, t targetSpec, req domainmedi
 		"response_format": req.Format,
 		"speed":           req.Speed,
 	}
+	if req.StyleInstruction != "" && strings.Contains(strings.ToLower(t.modelID), "gpt-4o") {
+		payload["instructions"] = req.StyleInstruction
+	}
 	raw, ct, err := s.doBinary(ctx, "POST", base+"/audio/speech", headers, payload)
 	if err != nil {
 		return nil, "", err
@@ -136,10 +139,14 @@ func (s *Service) genGeminiTTS(ctx context.Context, t targetSpec, req domainmedi
 		targetURL = fmt.Sprintf("%s/v1beta/models/%s:generateContent", root, modelID)
 	}
 
+	promptText := req.Text
+	if req.StyleInstruction != "" {
+		promptText = fmt.Sprintf("Speak in this style (%s): %s", req.StyleInstruction, req.Text)
+	}
 	payload := map[string]any{
 		"contents": []map[string]any{{
 			"role":  "user",
-			"parts": []map[string]any{{"text": req.Text}},
+			"parts": []map[string]any{{"text": promptText}},
 		}},
 		"generationConfig": map[string]any{
 			"responseModalities": []string{"AUDIO"},

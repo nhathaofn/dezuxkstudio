@@ -116,6 +116,7 @@ func NewVideoNode(opts Options) engine.Node {
 			{Name: "model", Label: "Model (empty = Auto default)", Kind: engine.ParamText},
 			{Name: "aspect_ratio", Label: "Aspect ratio", Kind: engine.ParamSelect, Default: domainmedia.DefaultVideoAspectRatio, Options: domainmedia.VideoAspectRatios()},
 			{Name: "resolution", Label: "Resolution", Kind: engine.ParamSelect, Default: domainmedia.DefaultVideoResolution, Options: domainmedia.VideoResolutions()},
+			{Name: "quality_mode", Label: "Quality mode (std or pro)", Kind: engine.ParamSelect, Default: "std", Options: []string{"std", "pro"}},
 			{Name: "duration", Label: "Duration (seconds)", Kind: engine.ParamInteger, Min: 0, Max: maxDur, Default: "0"},
 			{Name: "generate_audio", Label: "Generate native audio (when supported)", Kind: engine.ParamToggle, Default: "false"},
 			{Name: "seed", Label: "Seed", Kind: engine.ParamInteger, Min: 0, Max: 2147483647},
@@ -161,6 +162,7 @@ func NewVideoNode(opts Options) engine.Node {
 			ReferenceImages: refs,
 			AspectRatio:     in.AspectRatio,
 			Resolution:      in.Resolution,
+			QualityMode:     in.QualityMode,
 			DurationSec:     dur,
 			GenerateAudio:   in.GenerateAudio,
 			Seed:            in.Seed,
@@ -204,6 +206,7 @@ func NewTTSNode(opts Options) engine.Node {
 			{Name: "format", Label: "Audio format", Kind: engine.ParamSelect, Default: domainmedia.DefaultTTSFormat, Options: domainmedia.TTSFormats()},
 			{Name: "speed", Label: "Speed (0.25 - 4.0, default 1.0)", Kind: engine.ParamText, Default: "1.0"},
 			{Name: "language", Label: "Language hint (optional)", Kind: engine.ParamText},
+			{Name: "style_instruction", Label: "Delivery style / tone instruction (optional)", Kind: engine.ParamText},
 			{Name: "output_dir", Label: "Output directory (empty = workspace media/tts folder)", Kind: engine.ParamText, Role: engine.ParamRoleOutputDir},
 		},
 	}
@@ -223,9 +226,10 @@ func NewTTSNode(opts Options) engine.Node {
 			Text:      in.Text,
 			Voice:     in.Voice,
 			Format:    in.Format,
-			Speed:     in.Speed,
-			Language:  in.Language,
-			OutputDir: outDir,
+			Speed:            in.Speed,
+			Language:         in.Language,
+			StyleInstruction: in.StyleInstruction,
+			OutputDir:        outDir,
 		})
 		if err != nil {
 			return TTSGenerateOutput{}, err

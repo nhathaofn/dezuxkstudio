@@ -411,6 +411,9 @@ export interface AuthorShotPromptsInput {
   production_mode?: string;
   shot_mode_default?: string;
   default_duration_sec?: number;
+  target_video_provider?: string;
+  allowed_durations?: number[];
+  audio_strategy?: string;
   style_prompt?: string;
   model?: string;
   project_dir?: string;
@@ -1725,6 +1728,7 @@ export interface ScriptNormalizeInput {
   genre?: string;
   episode_title?: string;
   aspect_ratio?: string;
+  script_language?: string;
   model?: string;
   project_dir?: string;
 }
@@ -2772,6 +2776,7 @@ export interface TTSGenerateInput {
   format?: string;
   speed?: number;
   language?: string;
+  style_instruction?: string;
   output_dir?: string;
 }
 
@@ -2880,6 +2885,7 @@ export interface VideoGenerateInput {
   model?: string;
   aspect_ratio?: string;
   resolution?: string;
+  quality_mode?: string;
   duration?: number;
   generate_audio?: boolean;
   seed?: number;

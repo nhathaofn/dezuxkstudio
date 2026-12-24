@@ -18,13 +18,17 @@ func (s *Service) submitKlingVideo(ctx context.Context, t targetSpec, req domain
 	root := ensureRootStrippingSuffixes(t.baseURL, "/v1")
 	headers := map[string]string{"Authorization": "Bearer " + tok}
 
+	mode := strings.ToLower(strings.TrimSpace(req.QualityMode))
+	if mode != "std" && mode != "pro" {
+		mode = klingModeForResolution(req.Resolution)
+	}
 	subpath := "text2video"
 	payload := map[string]any{
 		"model_name":   t.modelID,
 		"prompt":       req.Prompt,
 		"duration":     strconv.Itoa(req.DurationSec),
 		"aspect_ratio": req.AspectRatio,
-		"mode":         klingModeForResolution(req.Resolution),
+		"mode":         mode,
 	}
 	if req.GenerateAudio {
 		payload["sound"] = "on"
