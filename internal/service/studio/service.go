@@ -13,6 +13,8 @@ import (
 
 	"app/internal/config"
 	"app/internal/contracts"
+	domainbinaries "app/internal/domain/binaries"
+	domainprovider "app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/engine"
 	"app/internal/service/media"
@@ -34,6 +36,13 @@ type TextReadinessChecker interface {
 	IsTextProviderReady(ctx context.Context) bool
 }
 
+// ReadinessProvider inspects provider capabilities, model facts, and local binary readiness (FFmpeg/FFprobe).
+type ReadinessProvider interface {
+	CheckCapabilityReadiness(ctx context.Context, purpose domainprovider.Purpose, modelRef string) contracts.StudioCapabilityReadiness
+	ResolveModelFacts(ctx context.Context, purpose domainprovider.Purpose, modelRef string) *domainprovider.ModelFacts
+	CheckBinaryReadiness(ctx context.Context, id domainbinaries.BinaryID) contracts.StudioCapabilityReadiness
+}
+
 // AudioConcatItem describes a dialogue or narration audio segment for pause-aware FFmpeg concatenation.
 type AudioConcatItem struct {
 	Path              string
@@ -50,6 +59,7 @@ type Options struct {
 	Media         MediaRegistrar
 	VideoMedia    VideoQueueMedia
 	TextReadiness TextReadinessChecker
+	Readiness     ReadinessProvider
 	AudioConcat   AudioConcatFunc
 	FileGuard     engine.FileGuard
 	OpenDirectory func(dir string) error
@@ -66,6 +76,7 @@ type Service struct {
 	media         MediaRegistrar
 	videoMedia    VideoQueueMedia
 	textReadiness TextReadinessChecker
+	readiness     ReadinessProvider
 	audioConcat   AudioConcatFunc
 	fileGuard     engine.FileGuard
 	openDirectory func(dir string) error
@@ -111,6 +122,7 @@ func New(opts Options) *Service {
 		media:         opts.Media,
 		videoMedia:    opts.VideoMedia,
 		textReadiness: opts.TextReadiness,
+		readiness:     opts.Readiness,
 		audioConcat:   opts.AudioConcat,
 		fileGuard:     opts.FileGuard,
 		openDirectory: opts.OpenDirectory,

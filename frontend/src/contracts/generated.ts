@@ -394,6 +394,22 @@ export interface AgentSetPathPayload {
   custom_path: string;
 }
 
+export interface AgentStageAttachmentPayload {
+  file_name?: string;
+  data_base64?: string;
+  file_path?: string;
+}
+
+export interface AgentStageAttachmentResult {
+  path: string;
+  name: string;
+  kind: string;
+  format: string;
+  size_bytes: number;
+  chars?: number;
+  preview?: string;
+}
+
 export interface AgentUIContextPayload {
   route: string;
   note: string;
@@ -2114,6 +2130,25 @@ export interface StudioIDPayload {
   id: string;
 }
 
+export interface StudioImportScriptFilePayload {
+  episode_id?: string;
+  file_path?: string;
+  file_name?: string;
+  data_base64?: string;
+  save_to_episode?: boolean;
+}
+
+export interface StudioImportScriptFileResult {
+  file_name: string;
+  format: string;
+  text: string;
+  chars: number;
+  preview: string;
+  truncated?: boolean;
+  saved: boolean;
+  episode?: StudioEpisodeDetailResult;
+}
+
 export interface StudioInspectShotsPayload {
   episode_id: string;
   shot_ids?: string[];
@@ -3056,6 +3091,8 @@ export const Actions = {
   AGENT_DISCONNECT: "agent:disconnect",
   /** Submits a chat prompt to the connected agent. */
   AGENT_SEND_PROMPT: "agent:send_prompt",
+  /** Stages an attached script, document, or image into the agent workspace and returns metadata/preview. */
+  AGENT_STAGE_ATTACHMENT: "agent:stage_attachment",
   /** Cancels the currently active agent prompt turn. */
   AGENT_CANCEL_PROMPT: "agent:cancel_prompt",
   /** Starts a new agent chat; earlier chats stay in history. */
@@ -3162,6 +3199,8 @@ export const Actions = {
   STUDIO_EPISODE_GET: "studio:episode_get",
   /** Saves raw screenplay text or structured script edits for an episode. */
   STUDIO_EPISODE_SAVE_SCRIPT: "studio:episode_save_script",
+  /** Parses a screenplay file (.txt/.md/.srt/.docx/.pdf/.rtf/.odt) via docparse and optionally saves it to an episode. */
+  STUDIO_IMPORT_SCRIPT_FILE: "studio:import_script_file",
   /** Creates, updates, or deletes a studio project asset bible entry. */
   STUDIO_ASSET_UPSERT: "studio:asset_upsert",
   /** Creates, updates, or deletes a storyboard shot inside an episode. */
@@ -3302,6 +3341,7 @@ export interface ActionMap {
   "agent:connect": { payload: AgentProviderIDPayload; result: AgentProviderInfo };
   "agent:disconnect": { payload: Empty; result: AgentListResult };
   "agent:send_prompt": { payload: AgentSendPromptPayload; result: AgentPromptResult };
+  "agent:stage_attachment": { payload: AgentStageAttachmentPayload; result: AgentStageAttachmentResult };
   "agent:cancel_prompt": { payload: Empty; result: Empty };
   "agent:new_conversation": { payload: Empty; result: Empty };
   "agent:history": { payload: Empty; result: AgentHistoryResult };
@@ -3355,6 +3395,7 @@ export interface ActionMap {
   "studio:episode_create": { payload: StudioEpisodeCreatePayload; result: StudioEpisodeDetailResult };
   "studio:episode_get": { payload: StudioIDPayload; result: StudioEpisodeDetailResult };
   "studio:episode_save_script": { payload: StudioEpisodeSaveScriptPayload; result: StudioEpisodeDetailResult };
+  "studio:import_script_file": { payload: StudioImportScriptFilePayload; result: StudioImportScriptFileResult };
   "studio:asset_upsert": { payload: StudioAssetUpsertPayload; result: StudioAssetUpsertResult };
   "studio:shot_upsert": { payload: StudioShotUpsertPayload; result: StudioShotUpsertResult };
   "studio:shot_reorder": { payload: StudioShotReorderPayload; result: StudioShotListResult };

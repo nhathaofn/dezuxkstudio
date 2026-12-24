@@ -20,6 +20,7 @@ const (
 	ActionStudioEpisodeCreate     = "studio:episode_create"
 	ActionStudioEpisodeGet        = "studio:episode_get"
 	ActionStudioEpisodeSaveScript = "studio:episode_save_script"
+	ActionStudioImportScriptFile  = "studio:import_script_file"
 	ActionStudioAssetUpsert       = "studio:asset_upsert"
 	ActionStudioShotUpsert        = "studio:shot_upsert"
 	ActionStudioShotReorder       = "studio:shot_reorder"
@@ -543,6 +544,39 @@ func (p StudioEpisodeSaveScriptPayload) Validate() error {
 		}
 	}
 	return nil
+}
+
+// StudioImportScriptFilePayload imports and parses a screenplay document (.txt/.md/.srt/.docx/.pdf/.rtf/.odt) on the backend.
+type StudioImportScriptFilePayload struct {
+	EpisodeID     string `json:"episode_id,omitempty"`
+	FilePath      string `json:"file_path,omitempty"`
+	FileName      string `json:"file_name,omitempty"`
+	DataBase64    string `json:"data_base64,omitempty"`
+	SaveToEpisode *bool  `json:"save_to_episode,omitempty"`
+}
+
+// Validate checks StudioImportScriptFilePayload.
+func (p StudioImportScriptFilePayload) Validate() error {
+	if strings.TrimSpace(p.FilePath) == "" && strings.TrimSpace(p.DataBase64) == "" {
+		return apperr.Validation("file_path or data_base64 is required").
+			WithMsg("errors.studio.script_file_required", nil)
+	}
+	if strings.TrimSpace(p.DataBase64) != "" && strings.TrimSpace(p.FileName) == "" {
+		return apperr.Validation("file_name is required when data_base64 is provided")
+	}
+	return nil
+}
+
+// StudioImportScriptFileResult returns extracted plain screenplay text, preview, and optional updated episode.
+type StudioImportScriptFileResult struct {
+	FileName  string                     `json:"file_name"`
+	Format    string                     `json:"format"`
+	Text      string                     `json:"text"`
+	Chars     int                        `json:"chars"`
+	Preview   string                     `json:"preview"`
+	Truncated bool                       `json:"truncated,omitempty"`
+	Saved     bool                       `json:"saved"`
+	Episode   *StudioEpisodeDetailResult `json:"episode,omitempty"`
 }
 
 // StudioAssetUpsertPayload creates, updates, or deletes an entry in the project's asset bible.

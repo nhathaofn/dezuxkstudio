@@ -12,6 +12,7 @@ import (
 
 	"app/internal/apperr"
 	"app/internal/contracts"
+	domainprovider "app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/engine"
 	"app/internal/fsutil"
@@ -342,8 +343,53 @@ func (s *Service) writeDirectorBible(ctx context.Context, proj domainstudio.Proj
 	return s.writeGuardedFile(ctx, epRoot, filepath.Join(epRoot, "script", "director_bible.md"), []byte(md), 0o644)
 }
 
-func (s *Service) resolveEffectiveConfig(_ context.Context, proj domainstudio.Project) EffectiveProjectConfig {
-	return ResolveEffectiveProjectConfig(proj, nil, nil)
+func (s *Service) resolveEffectiveConfig(ctx context.Context, proj domainstudio.Project) EffectiveProjectConfig {
+	var videoFacts, imageFacts *domainprovider.ModelFacts
+	if s.readiness != nil {
+		videoFacts = s.readiness.ResolveModelFacts(ctx, domainprovider.PurposeVideo, proj.DefaultVideoModel)
+		imageFacts = s.readiness.ResolveModelFacts(ctx, domainprovider.PurposeImage, proj.DefaultImageModel)
+	}
+	return ResolveEffectiveProjectConfig(proj, videoFacts, imageFacts)
+}
+
+// RecordEpisodeFinalExport synchronizes an episode's final exported MP4 path, asset ID, source
+// (concat_video or editor_export), and timestamp into SQLite and episode.json.
+func (s *Service) RecordEpisodeFinalExport(ctx context.Context, episodeID, videoPath, assetID, source string, exportedAt int64) error {
+	if s.repo == nil {
+		return nil
+	}
+	epID := strings.TrimSpace(episodeID)
+	if epID == "" {
+		return nil
+	}
+	if exportedAt <= 0 {
+		exportedAt = time.Now().UnixMilli()
+	}
+	if err := s.repo.UpdateEpisodeFinalExport(ctx, epID, videoPath, assetID, source, exportedAt); err != nil {
+		return err
+	}
+	ep, err := s.repo.GetEpisode(ctx, epID)
+	if err != nil {
+		return nil
+	}
+	proj, err := s.repo.GetProject(ctx, ep.ProjectID)
+	if err != nil {
+		return nil
+	}
+	epRoot := s.resolveEpisodeRoot(proj, ep.Code)
+	if epRoot != "" {
+		rawText := s.readGuardedStringFile(ctx, epRoot, ep.RawScriptPath)
+		normPtr := s.readGuardedNormalizedScriptDomain(ctx, epRoot, ep.ScriptJSONPath)
+		shots, _ := s.repo.ListShots(ctx, ep.ID)
+		s.warnDiskMirror(ctx, "episode.json", s.persistEpisodeToDisk(ctx, proj, ep, rawText, normPtr, shots, ep.FinalVideoPath, ep.FinalVideoAssetID))
+	}
+	s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
+		ProjectID: proj.ID,
+		EpisodeID: ep.ID,
+		Stage:     ep.Stage,
+		Reason:    "final_video_exported",
+	})
+	return nil
 }
 
 func (s *Service) readEpisodeDiskMeta(ctx context.Context, epRoot string) *episodeDiskMeta {
