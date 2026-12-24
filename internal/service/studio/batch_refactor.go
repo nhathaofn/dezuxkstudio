@@ -210,6 +210,7 @@ func (s *Service) BatchUpsertShots(ctx context.Context, p contracts.StudioShotsB
 		}
 	}
 	s.warnDiskMirror(ctx, "shots.json", s.syncEpisodeShotsToDisk(ctx, proj, ep, updatedList))
+	s.warnDiskMirror(ctx, "director_bible.md", s.writeDirectorBible(ctx, proj, ep, nil, updatedList))
 	s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
 		ProjectID: proj.ID,
 		EpisodeID: ep.ID,

@@ -83,6 +83,7 @@ func videoRequestToNodeInput(req domainmedia.VideoRequest) contracts.VideoGenera
 		Model:           req.ModelRef,
 		AspectRatio:     req.AspectRatio,
 		Resolution:      req.Resolution,
+		QualityMode:     req.QualityMode,
 		Duration:        req.DurationSec,
 		GenerateAudio:   req.GenerateAudio,
 		Seed:            req.Seed,

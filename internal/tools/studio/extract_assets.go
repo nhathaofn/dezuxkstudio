@@ -30,7 +30,19 @@ var assetBibleSchema = json.RawMessage(`{
 					"name": {"type": "string"},
 					"code_tag": {"type": "string"},
 					"description": {"type": "string"},
-					"prompt": {"type": "string"}
+					"prompt": {"type": "string"},
+					"reference_profile": {
+						"type": "object",
+						"properties": {
+							"sheet_layout": {"type": "string"},
+							"identity_anchors": {"type": "string"},
+							"face_details": {"type": "string"},
+							"outfit_details": {"type": "string"},
+							"material_details": {"type": "string"},
+							"reference_callout": {"type": "string"},
+							"negative_rules": {"type": "array", "items": {"type": "string"}}
+						}
+					}
 				}
 			}
 		}
@@ -79,8 +91,10 @@ func NewExtractAssetsNode(opts Options) engine.Node {
 			"Extract every distinct recurring character, scene/location, and important prop from the normalized script. " +
 			"Skip one-off unnamed background extras, and reuse any already-extracted canonical @Tags listed in the prompt without emitting duplicates. " +
 			"Assign a unique ASCII @Tag to each asset (e.g. @Minh, @OldCafe, @SilverKey). " +
-			"For characters, write a detailed English visual prompt for a clean 3-view character turnaround reference sheet on neutral background, preserving clothing, age, hair, and facial consistency. " +
-			"For scenes, write an establishing environment concept sheet prompt with consistent lighting and architecture. " +
+			"Populate reference_profile for EVERY asset (sheet_layout, identity_anchors, face_details, outfit_details, material_details, reference_callout, negative_rules). " +
+			"MANDATORY 1-Sheet Standard for characters (sheet_layout='character_sheet_1img'): write a single composite English reference sheet prompt combining a crisp close-up facial portrait (front and three-quarter profile) AND 3 full-body turnaround views from the neck down WITHOUT head (front, side, back) focusing strictly on outfit silhouette, fabrics, footwear, and body proportions; MUST specify plain solid neutral light-gray studio background, no background scenery, no text, no labels, no watermark, no unrelated props, tools, or extra objects. " +
+			"MANDATORY Standard for props (sheet_layout='prop_3view'): 3 clean angles (front, three-quarter, detail close-up) on plain solid neutral studio background, no human hands, no text, no labels, no watermark, no background scenery. " +
+			"MANDATORY Standard for scenes (sheet_layout='scene_establishing'): clean establishing environment frame with fixed lighting and time of day, completely empty of characters/people, no text or signage typos, no watermark. " +
 			"Incorporate the provided visual style prompt when present."
 
 		sceneChunks := chunkNormalizedScenesByScenes(script.Scenes, opts.StudioConfig.ExtractAssetsChunkScenes)

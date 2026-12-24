@@ -13,10 +13,12 @@ import (
 )
 
 type dialogueTTSSegment struct {
-	Speaker  string `json:"speaker,omitempty"`
-	Text     string `json:"text"`
-	ModelRef string `json:"model_ref,omitempty"`
-	VoiceID  string `json:"voice_id,omitempty"`
+	Speaker          string `json:"speaker,omitempty"`
+	Text             string `json:"text"`
+	ModelRef         string `json:"model_ref,omitempty"`
+	VoiceID          string `json:"voice_id,omitempty"`
+	Language         string `json:"language,omitempty"`
+	StyleInstruction string `json:"style_instruction,omitempty"`
 }
 
 func buildVoiceBySpeakerMap(assets []domainstudio.AssetEntry) map[string]domainstudio.AssetEntry {
@@ -78,24 +80,71 @@ func resolveSpeakerVoiceConfig(speaker, overrideModel, defaultModel, overrideVoi
 	return modelRef, voiceID
 }
 
-func buildShotTTSSegments(
+func deliveryStyleInstruction(delivery domainstudio.SpeechDelivery, emotion, voiceStyle string) string {
+	var parts []string
+	switch delivery {
+	case domainstudio.DeliveryWhisper:
+		parts = append(parts, "whispering softly, intimate, low volume")
+	case domainstudio.DeliveryShout:
+		parts = append(parts, "shouting urgently, high intensity")
+	case domainstudio.DeliveryInnerThought:
+		parts = append(parts, "soft reflective inner monologue, intimate")
+	case domainstudio.DeliveryOffScreen:
+		parts = append(parts, "clear off-screen voice")
+	}
+	if em := strings.TrimSpace(emotion); em != "" {
+		parts = append(parts, em)
+	}
+	if vs := strings.TrimSpace(voiceStyle); vs != "" {
+		parts = append(parts, vs)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func narrationStyleInstruction(kind domainstudio.NarrationKind, tone, narratorStyle string) string {
+	var parts []string
+	switch kind {
+	case domainstudio.NarrationKindCommentary:
+		parts = append(parts, "editorial commentary voiceover")
+	case domainstudio.NarrationKindNarration:
+		parts = append(parts, "storytelling narrator voiceover")
+	}
+	if t := strings.TrimSpace(tone); t != "" {
+		parts = append(parts, t)
+	}
+	if ns := strings.TrimSpace(narratorStyle); ns != "" {
+		parts = append(parts, ns)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func buildShotTTSSegmentsWithProject(
+	proj domainstudio.Project,
 	sh domainstudio.Shot,
-	overrideModel, defaultModel, overrideVoice string,
+	overrideModel, overrideVoice string,
 	voiceBySpeaker map[string]domainstudio.AssetEntry,
 ) []dialogueTTSSegment {
+	proj.Normalize()
 	if nar := strings.TrimSpace(sh.NarrationText); nar != "" {
+		modelRef := firstNonEmpty(overrideModel, proj.NarratorVoiceProvider, proj.DefaultTTSModel)
+		voiceID := firstNonEmpty(overrideVoice, proj.NarratorVoiceID)
 		return []dialogueTTSSegment{{
-			Text:     nar,
-			ModelRef: firstNonEmpty(overrideModel, defaultModel),
-			VoiceID:  strings.TrimSpace(overrideVoice),
+			Text:             nar,
+			ModelRef:         modelRef,
+			VoiceID:          voiceID,
+			Language:         proj.ScriptLanguage,
+			StyleInstruction: narrationStyleInstruction(sh.NarrationKind, sh.NarrationTone, proj.NarratorVoiceStyle),
 		}}
 	}
 	type cleanLine struct {
-		speaker string
-		text    string
+		speaker  string
+		text     string
+		emotion  string
+		delivery domainstudio.SpeechDelivery
 	}
 	lines := make([]cleanLine, 0, len(sh.Dialogues))
 	distinctSpeakers := make(map[string]struct{}, len(sh.Dialogues))
+	distinctDeliveries := make(map[domainstudio.SpeechDelivery]struct{}, len(sh.Dialogues))
 	for _, d := range sh.Dialogues {
 		line := strings.TrimSpace(d.Line)
 		if line == "" {
@@ -104,35 +153,61 @@ func buildShotTTSSegments(
 		spk := strings.TrimSpace(d.Speaker)
 		normSpk := strings.TrimPrefix(strings.ToLower(spk), "@")
 		distinctSpeakers[normSpk] = struct{}{}
-		lines = append(lines, cleanLine{speaker: spk, text: line})
+		distinctDeliveries[d.Delivery] = struct{}{}
+		lines = append(lines, cleanLine{
+			speaker:  spk,
+			text:     line,
+			emotion:  strings.TrimSpace(d.Emotion),
+			delivery: d.Delivery,
+		})
 	}
 	if len(lines) == 0 {
 		return nil
 	}
-	if len(lines) == 1 || len(distinctSpeakers) <= 1 {
+	if len(lines) == 1 || (len(distinctSpeakers) <= 1 && len(distinctDeliveries) <= 1) {
 		parts := make([]string, len(lines))
 		for i, l := range lines {
 			parts[i] = l.text
 		}
-		modelRef, voiceID := resolveShotVoiceConfig(sh, overrideModel, defaultModel, overrideVoice, voiceBySpeaker)
+		modelRef, voiceID := resolveShotVoiceConfig(sh, overrideModel, proj.DefaultTTSModel, overrideVoice, voiceBySpeaker)
+		var voiceStyle string
+		if ca, ok := lookupSpeakerAsset(lines[0].speaker, voiceBySpeaker); ok {
+			voiceStyle = ca.VoiceStyle
+		}
 		return []dialogueTTSSegment{{
-			Speaker:  lines[0].speaker,
-			Text:     strings.Join(parts, " "),
-			ModelRef: modelRef,
-			VoiceID:  voiceID,
+			Speaker:          lines[0].speaker,
+			Text:             strings.Join(parts, " "),
+			ModelRef:         modelRef,
+			VoiceID:          voiceID,
+			Language:         proj.ScriptLanguage,
+			StyleInstruction: deliveryStyleInstruction(lines[0].delivery, lines[0].emotion, voiceStyle),
 		}}
 	}
 	segments := make([]dialogueTTSSegment, 0, len(lines))
 	for _, l := range lines {
-		modelRef, voiceID := resolveSpeakerVoiceConfig(l.speaker, overrideModel, defaultModel, overrideVoice, voiceBySpeaker)
+		modelRef, voiceID := resolveSpeakerVoiceConfig(l.speaker, overrideModel, proj.DefaultTTSModel, overrideVoice, voiceBySpeaker)
+		var voiceStyle string
+		if ca, ok := lookupSpeakerAsset(l.speaker, voiceBySpeaker); ok {
+			voiceStyle = ca.VoiceStyle
+		}
 		segments = append(segments, dialogueTTSSegment{
-			Speaker:  l.speaker,
-			Text:     l.text,
-			ModelRef: modelRef,
-			VoiceID:  voiceID,
+			Speaker:          l.speaker,
+			Text:             l.text,
+			ModelRef:         modelRef,
+			VoiceID:          voiceID,
+			Language:         proj.ScriptLanguage,
+			StyleInstruction: deliveryStyleInstruction(l.delivery, l.emotion, voiceStyle),
 		})
 	}
 	return segments
+}
+
+func buildShotTTSSegments(
+	sh domainstudio.Shot,
+	overrideModel, defaultModel, overrideVoice string,
+	voiceBySpeaker map[string]domainstudio.AssetEntry,
+) []dialogueTTSSegment {
+	return buildShotTTSSegmentsWithProject(domainstudio.Project{DefaultTTSModel: defaultModel}, sh, overrideModel, overrideVoice, voiceBySpeaker)
 }
 
 func (s *Service) synthesizeShotTTSSegments(
@@ -150,10 +225,12 @@ func (s *Service) synthesizeShotTTSSegments(
 	}
 	runOne := func(seg dialogueTTSSegment) (contracts.TTSGenerateOutput, error) {
 		inBytes, merr := json.Marshal(contracts.TTSGenerateInput{
-			Text:      seg.Text,
-			Model:     seg.ModelRef,
-			Voice:     seg.VoiceID,
-			OutputDir: outDir,
+			Text:             seg.Text,
+			Model:            seg.ModelRef,
+			Voice:            seg.VoiceID,
+			Language:         seg.Language,
+			StyleInstruction: seg.StyleInstruction,
+			OutputDir:        outDir,
 		})
 		if merr != nil {
 			return contracts.TTSGenerateOutput{}, apperr.Internal(merr)

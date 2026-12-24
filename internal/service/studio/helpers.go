@@ -312,7 +312,38 @@ func (s *Service) persistEpisodeToDisk(ctx context.Context, proj domainstudio.Pr
 			return werr
 		}
 	}
+	if normScript != nil || len(shots) > 0 {
+		assets, _ := s.repo.ListAssets(ctx, proj.ID)
+		md := RenderDirectorBibleMarkdown(proj, ep, normScript, assets, shots)
+		biblePath := filepath.Join(epRoot, "script", "director_bible.md")
+		if werr := s.writeGuardedFile(ctx, epRoot, biblePath, []byte(md), 0o644); werr != nil {
+			return werr
+		}
+	}
 	return nil
+}
+
+func (s *Service) writeDirectorBible(ctx context.Context, proj domainstudio.Project, ep domainstudio.Episode, normScript *domainstudio.NormalizedScript, shots []domainstudio.Shot) error {
+	epRoot := s.resolveEpisodeRoot(proj, ep.Code)
+	if epRoot == "" {
+		return nil
+	}
+	if normScript == nil && ep.ScriptJSONPath != "" {
+		normScript = s.readGuardedNormalizedScriptDomain(ctx, epRoot, ep.ScriptJSONPath)
+	}
+	if len(shots) == 0 && s.repo != nil {
+		shots, _ = s.repo.ListShots(ctx, ep.ID)
+	}
+	var assets []domainstudio.AssetEntry
+	if s.repo != nil {
+		assets, _ = s.repo.ListAssets(ctx, proj.ID)
+	}
+	md := RenderDirectorBibleMarkdown(proj, ep, normScript, assets, shots)
+	return s.writeGuardedFile(ctx, epRoot, filepath.Join(epRoot, "script", "director_bible.md"), []byte(md), 0o644)
+}
+
+func (s *Service) resolveEffectiveConfig(_ context.Context, proj domainstudio.Project) EffectiveProjectConfig {
+	return ResolveEffectiveProjectConfig(proj, nil, nil)
 }
 
 func (s *Service) readEpisodeDiskMeta(ctx context.Context, epRoot string) *episodeDiskMeta {
