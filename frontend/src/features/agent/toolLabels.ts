@@ -14,6 +14,7 @@ export const toolKeys: Record<string, MessageKey> = {
   studio_episode_get: "agent.tool.studio_episode_get",
   studio_episode_create: "agent.tool.studio_episode_create",
   studio_save_script: "agent.tool.studio_save_script",
+  studio_import_script_file: "agent.tool.studio_import_script_file",
   studio_asset_upsert: "agent.tool.studio_asset_upsert",
   studio_shot_upsert: "agent.tool.studio_shot_upsert",
   studio_shot_reorder: "agent.tool.studio_shot_reorder",

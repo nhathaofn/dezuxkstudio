@@ -11,57 +11,144 @@ func cloneStringsNonNil(src []string) []string {
 	return out
 }
 
+func directorNotesToDTO(d *domainstudio.DirectorNotes) *contracts.StudioDirectorNotes {
+	if d == nil || d.IsZero() {
+		return nil
+	}
+	return &contracts.StudioDirectorNotes{
+		ShotSize:        d.ShotSize,
+		CameraAngle:     d.CameraAngle,
+		CameraMovement:  d.CameraMovement,
+		LightingMood:    d.LightingMood,
+		ColorPalette:    d.ColorPalette,
+		ActingDirection: d.ActingDirection,
+		TransitionOut:   d.TransitionOut,
+		ContinuityNotes: d.ContinuityNotes,
+	}
+}
+
+func directorNotesFromDTO(d *contracts.StudioDirectorNotes) *domainstudio.DirectorNotes {
+	if d == nil {
+		return nil
+	}
+	out := &domainstudio.DirectorNotes{
+		ShotSize:        d.ShotSize,
+		CameraAngle:     d.CameraAngle,
+		CameraMovement:  d.CameraMovement,
+		LightingMood:    d.LightingMood,
+		ColorPalette:    d.ColorPalette,
+		ActingDirection: d.ActingDirection,
+		TransitionOut:   d.TransitionOut,
+		ContinuityNotes: d.ContinuityNotes,
+	}
+	out.Normalize()
+	if out.IsZero() {
+		return nil
+	}
+	return out
+}
+
+func assetRefProfileToDTO(p *domainstudio.AssetReferenceProfile) *contracts.StudioAssetReferenceProfile {
+	if p == nil || p.IsZero() {
+		return nil
+	}
+	return &contracts.StudioAssetReferenceProfile{
+		SheetLayout:      p.SheetLayout,
+		IdentityAnchors:  p.IdentityAnchors,
+		FaceDetails:      p.FaceDetails,
+		OutfitDetails:    p.OutfitDetails,
+		MaterialDetails:  p.MaterialDetails,
+		ReferenceCallout: p.ReferenceCallout,
+		NegativeRules:    cloneStringsNonNil(p.NegativeRules),
+	}
+}
+
+func assetRefProfileFromDTO(p *contracts.StudioAssetReferenceProfile) *domainstudio.AssetReferenceProfile {
+	if p == nil {
+		return nil
+	}
+	out := &domainstudio.AssetReferenceProfile{
+		SheetLayout:      p.SheetLayout,
+		IdentityAnchors:  p.IdentityAnchors,
+		FaceDetails:      p.FaceDetails,
+		OutfitDetails:    p.OutfitDetails,
+		MaterialDetails:  p.MaterialDetails,
+		ReferenceCallout: p.ReferenceCallout,
+		NegativeRules:    append([]string(nil), p.NegativeRules...),
+	}
+	out.Normalize()
+	if out.IsZero() {
+		return nil
+	}
+	return out
+}
+
 func projectToDTO(p domainstudio.Project) contracts.StudioProject {
 	return contracts.StudioProject{
-		ID:                 p.ID,
-		Slug:               p.Slug,
-		Title:              p.Title,
-		Genre:              p.Genre,
-		ProductionMode:     p.ProductionMode,
-		AspectRatio:        p.AspectRatio,
-		StylePrompt:        p.StylePrompt,
-		RootDir:            p.RootDir,
-		AutoApproveBatches: p.AutoApproveBatches,
-		DefaultTextModel:   p.DefaultTextModel,
-		DefaultImageModel:  p.DefaultImageModel,
-		DefaultVideoModel:  p.DefaultVideoModel,
-		DefaultTTSModel:    p.DefaultTTSModel,
-		CreatedAt:          p.CreatedAt,
-		UpdatedAt:          p.UpdatedAt,
+		ID:                     p.ID,
+		Slug:                   p.Slug,
+		Title:                  p.Title,
+		Genre:                  p.Genre,
+		ProductionMode:         p.ProductionMode,
+		AspectRatio:            p.AspectRatio,
+		StylePrompt:            p.StylePrompt,
+		RootDir:                p.RootDir,
+		AutoApproveBatches:     p.AutoApproveBatches,
+		DefaultTextModel:       p.DefaultTextModel,
+		DefaultImageModel:      p.DefaultImageModel,
+		DefaultVideoModel:      p.DefaultVideoModel,
+		DefaultTTSModel:        p.DefaultTTSModel,
+		ScriptLanguage:         p.ScriptLanguage,
+		DefaultImageResolution: p.DefaultImageResolution,
+		DefaultVideoResolution: p.DefaultVideoResolution,
+		DefaultVideoQuality:    p.DefaultVideoQuality,
+		DefaultShotMode:        p.DefaultShotMode,
+		AudioStrategy:          p.AudioStrategy,
+		NarratorVoiceProvider:  p.NarratorVoiceProvider,
+		NarratorVoiceID:        p.NarratorVoiceID,
+		NarratorVoiceStyle:     p.NarratorVoiceStyle,
+		StrictProjectConfig:    p.StrictProjectConfig,
+		CreatedAt:              p.CreatedAt,
+		UpdatedAt:              p.UpdatedAt,
 	}
 }
 
 func episodeToDTO(e domainstudio.Episode) contracts.StudioEpisode {
 	return contracts.StudioEpisode{
-		ID:             e.ID,
-		ProjectID:      e.ProjectID,
-		Code:           e.Code,
-		Title:          e.Title,
-		Stage:          e.Stage,
-		RawScriptPath:  e.RawScriptPath,
-		ScriptJSONPath: e.ScriptJSONPath,
-		AssetsJSONPath: e.AssetsJSONPath,
-		ShotsJSONPath:  e.ShotsJSONPath,
-		CreatedAt:      e.CreatedAt,
-		UpdatedAt:      e.UpdatedAt,
+		ID:                   e.ID,
+		ProjectID:            e.ProjectID,
+		Code:                 e.Code,
+		Title:                e.Title,
+		Stage:                e.Stage,
+		RawScriptPath:        e.RawScriptPath,
+		ScriptJSONPath:       e.ScriptJSONPath,
+		AssetsJSONPath:       e.AssetsJSONPath,
+		ShotsJSONPath:        e.ShotsJSONPath,
+		FinalVideoPath:       e.FinalVideoPath,
+		FinalVideoAssetID:    e.FinalVideoAssetID,
+		FinalVideoExportedAt: e.FinalVideoExportedAt,
+		FinalVideoSource:     e.FinalVideoSource,
+		CreatedAt:            e.CreatedAt,
+		UpdatedAt:            e.UpdatedAt,
 	}
 }
 
 func assetToDTO(a domainstudio.AssetEntry) contracts.StudioAsset {
 	return contracts.StudioAsset{
-		ID:             a.ID,
-		ProjectID:      a.ProjectID,
-		Kind:           a.Kind,
-		Name:           a.Name,
-		CodeTag:        a.CodeTag,
-		Description:    a.Description,
-		Prompt:         a.Prompt,
-		PrimaryAssetID: a.PrimaryAssetID,
-		PrimaryPath:    a.PrimaryPath,
-		VoiceProvider:  a.VoiceProvider,
-		VoiceID:        a.VoiceID,
-		VoiceStyle:     a.VoiceStyle,
-		UpdatedAt:      a.UpdatedAt,
+		ID:               a.ID,
+		ProjectID:        a.ProjectID,
+		Kind:             a.Kind,
+		Name:             a.Name,
+		CodeTag:          a.CodeTag,
+		Description:      a.Description,
+		Prompt:           a.Prompt,
+		ReferenceProfile: assetRefProfileToDTO(a.ReferenceProfile),
+		PrimaryAssetID:   a.PrimaryAssetID,
+		PrimaryPath:      a.PrimaryPath,
+		VoiceProvider:    a.VoiceProvider,
+		VoiceID:          a.VoiceID,
+		VoiceStyle:       a.VoiceStyle,
+		UpdatedAt:        a.UpdatedAt,
 	}
 }
 
@@ -77,10 +164,11 @@ func dialoguesToDTO(list []domainstudio.DialogueLine) []contracts.StudioDialogue
 	out := make([]contracts.StudioDialogueLine, len(list))
 	for i, d := range list {
 		out[i] = contracts.StudioDialogueLine{
-			Speaker: d.Speaker,
-			Line:    d.Line,
-			Emotion: d.Emotion,
-			Cue:     d.Cue,
+			Speaker:  d.Speaker,
+			Line:     d.Line,
+			Emotion:  d.Emotion,
+			Cue:      d.Cue,
+			Delivery: d.Delivery,
 		}
 	}
 	return out
@@ -93,10 +181,11 @@ func dialoguesFromDTO(list []contracts.StudioDialogueLine) []domainstudio.Dialog
 	out := make([]domainstudio.DialogueLine, len(list))
 	for i, d := range list {
 		out[i] = domainstudio.DialogueLine{
-			Speaker: d.Speaker,
-			Line:    d.Line,
-			Emotion: d.Emotion,
-			Cue:     d.Cue,
+			Speaker:  d.Speaker,
+			Line:     d.Line,
+			Emotion:  d.Emotion,
+			Cue:      d.Cue,
+			Delivery: d.Delivery,
 		}
 	}
 	return out
@@ -114,7 +203,10 @@ func shotToDTO(s domainstudio.Shot) contracts.StudioShot {
 		Seed:            s.Seed,
 		ImagePrompt:     s.ImagePrompt,
 		VideoPrompt:     s.VideoPrompt,
+		DirectorNotes:   directorNotesToDTO(s.DirectorNotes),
 		NarrationText:   s.NarrationText,
+		NarrationKind:   s.NarrationKind,
+		NarrationTone:   s.NarrationTone,
 		Dialogues:       dialoguesToDTO(s.Dialogues),
 		RefAssetTags:    cloneStringsNonNil(s.RefAssetTags),
 		KeyframeAssetID: s.KeyframeAssetID,
@@ -124,6 +216,7 @@ func shotToDTO(s domainstudio.Shot) contracts.StudioShot {
 		AudioAssetID:    s.AudioAssetID,
 		AudioPath:       s.AudioPath,
 		Status:          s.Status,
+		QCWaived:        s.QCWaived,
 		ErrorText:       s.ErrorText,
 		UpdatedAt:       s.UpdatedAt,
 	}
@@ -146,6 +239,7 @@ func normalizedScriptToDTO(ns domainstudio.NormalizedScript) contracts.StudioNor
 			for ni, nr := range bt.Narrations {
 				nars[ni] = contracts.StudioNarrationSegment{
 					Text:         nr.Text,
+					Kind:         nr.Kind,
 					Tone:         nr.Tone,
 					EstimatedSec: nr.EstimatedSec,
 				}
@@ -162,12 +256,13 @@ func normalizedScriptToDTO(ns domainstudio.NormalizedScript) contracts.StudioNor
 			}
 		}
 		scenes[si] = contracts.StudioScriptScene{
-			Code:      sc.Code,
-			Title:     sc.Title,
-			Location:  sc.Location,
-			TimeOfDay: sc.TimeOfDay,
-			Summary:   sc.Summary,
-			Beats:     beats,
+			Code:          sc.Code,
+			Title:         sc.Title,
+			Location:      sc.Location,
+			TimeOfDay:     sc.TimeOfDay,
+			Summary:       sc.Summary,
+			DirectorNotes: directorNotesToDTO(sc.DirectorNotes),
+			Beats:         beats,
 		}
 	}
 	return contracts.StudioNormalizedScript{
@@ -190,6 +285,7 @@ func normalizedScriptFromDTO(ns contracts.StudioNormalizedScript) domainstudio.N
 			for ni, nr := range bt.Narrations {
 				nars[ni] = domainstudio.NarrationSegment{
 					Text:         nr.Text,
+					Kind:         nr.Kind,
 					Tone:         nr.Tone,
 					EstimatedSec: nr.EstimatedSec,
 				}
@@ -206,12 +302,13 @@ func normalizedScriptFromDTO(ns contracts.StudioNormalizedScript) domainstudio.N
 			}
 		}
 		scenes[si] = domainstudio.Scene{
-			Code:      sc.Code,
-			Title:     sc.Title,
-			Location:  sc.Location,
-			TimeOfDay: sc.TimeOfDay,
-			Summary:   sc.Summary,
-			Beats:     beats,
+			Code:          sc.Code,
+			Title:         sc.Title,
+			Location:      sc.Location,
+			TimeOfDay:     sc.TimeOfDay,
+			Summary:       sc.Summary,
+			DirectorNotes: directorNotesFromDTO(sc.DirectorNotes),
+			Beats:         beats,
 		}
 	}
 	return domainstudio.NormalizedScript{

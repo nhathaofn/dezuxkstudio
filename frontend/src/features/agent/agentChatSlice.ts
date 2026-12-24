@@ -1,4 +1,4 @@
-import { Actions } from "../../contracts/generated";
+import { Actions, type AgentStageAttachmentResult } from "../../contracts/generated";
 import { rtClient, toActionError } from "../../lib/rtClient";
 import { useAgentDrawerStore } from "./useAgentDrawerStore";
 import {
@@ -12,12 +12,47 @@ import {
 
 let localMsgSeq = 0;
 
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function formatAttachedFilesBlock(attachments: AgentStageAttachmentResult[]): string {
+  if (attachments.length === 0) return "";
+  return attachments
+    .map((att) => {
+      const attrs = [
+        `name="${att.name.replace(/"/g, "'")}"`,
+        `kind="${att.kind}"`,
+        `format="${att.format}"`,
+        ...(att.chars ? [`chars="${att.chars}"`] : []),
+        `path="${att.path.replace(/"/g, "'")}"`,
+      ].join(" ");
+      return att.preview
+        ? `[attached_file ${attrs}]\nPreview:\n${att.preview}\n[/attached_file]`
+        : `[attached_file ${attrs}]`;
+    })
+    .join("\n\n");
+}
+
 export function createAgentChatSlice(
   set: AgentSet,
   get: AgentGet
 ): Pick<
   AgentState,
   | "setPrompt"
+  | "stageAttachmentFile"
+  | "stageAttachmentBase64"
+  | "removeAttachment"
+  | "clearAttachments"
   | "clearError"
   | "fetchHistory"
   | "fetchApprovals"
@@ -35,6 +70,38 @@ export function createAgentChatSlice(
   return {
     setPrompt: (prompt) => set({ prompt }),
     clearError: () => set({ error: null }),
+
+    stageAttachmentBase64: async (fileName, dataBase64) => {
+      set({ stagingAttachment: true, error: null });
+      try {
+        const res = await rtClient.request(Actions.AGENT_STAGE_ATTACHMENT, {
+          file_name: fileName,
+          data_base64: dataBase64,
+        });
+        set((s) => ({
+          stagingAttachment: false,
+          attachments: [...s.attachments.filter((a) => a.path !== res.path), res],
+        }));
+      } catch (err) {
+        set({ stagingAttachment: false, error: toActionError(err) });
+      }
+    },
+
+    stageAttachmentFile: async (file) => {
+      try {
+        const dataBase64 = await readFileAsBase64(file);
+        await get().stageAttachmentBase64(file.name, dataBase64);
+      } catch (err) {
+        set({ stagingAttachment: false, error: toActionError(err) });
+      }
+    },
+
+    removeAttachment: (path) =>
+      set((s) => ({
+        attachments: s.attachments.filter((a) => a.path !== path),
+      })),
+
+    clearAttachments: () => set({ attachments: [] }),
 
     fetchHistory: async () => {
       try {
@@ -55,9 +122,21 @@ export function createAgentChatSlice(
     },
 
     sendPrompt: async () => {
-      const text = get().prompt.trim();
+      const rawText = get().prompt.trim();
+      const pendingAttachments = get().attachments;
       const active = get().providers.find((p) => p.active);
-      if (!text || !active || get().sending) return;
+      if ((!rawText && pendingAttachments.length === 0) || !active || get().sending) return;
+
+      const attachedBlock = formatAttachedFilesBlock(pendingAttachments);
+      const wirePrompt = attachedBlock
+        ? rawText
+          ? `${attachedBlock}\n\n${rawText}`
+          : attachedBlock
+        : rawText;
+      const displayLabel =
+        pendingAttachments.length > 0
+          ? `${pendingAttachments.map((a) => `[${a.name}]`).join(" ")}${rawText ? `\n${rawText}` : ""}`
+          : rawText;
 
       const seq = ++localMsgSeq;
       const userMsgId = `user-${seq}`;
@@ -65,11 +144,12 @@ export function createAgentChatSlice(
 
       set((s) => ({
         prompt: "",
+        attachments: [],
         sending: true,
         error: null,
         messages: [
           ...s.messages,
-          { id: userMsgId, role: "user", text, providerId: active.id },
+          { id: userMsgId, role: "user", text: displayLabel, providerId: active.id },
           {
             id: pendingAssistantId,
             role: "assistant",
@@ -83,7 +163,7 @@ export function createAgentChatSlice(
       }));
 
       try {
-        const res = await rtClient.request(Actions.AGENT_SEND_PROMPT, { prompt: text });
+        const res = await rtClient.request(Actions.AGENT_SEND_PROMPT, { prompt: wirePrompt });
         set((s) => {
           const hasAuthoritative = s.messages.some((m) => m.id === res.message_id);
           return {

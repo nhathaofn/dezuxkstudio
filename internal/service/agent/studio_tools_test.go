@@ -196,24 +196,34 @@ func TestStudioMCPTools_CRUDAndApprovalGate(t *testing.T) {
 		t.Fatalf("expected 2 synced assets, got %v", synced["assets"])
 	}
 
-	// 3. Running stage on auto_approve_batches=false MUST require approval
+	// 3. Under the 2-checkpoint default model, non-paid analysis (script_normalize) runs smoothly
+	// without an approval popup, while paid generation stages (generate_assets / generate_tts) require approval.
 	stageRes := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
 		"episode_id": epID,
 		"stage":      "script_normalize",
 	})
-	if stageRes["status"] != "needs_approval" {
-		t.Fatalf("expected needs_approval when auto_approve_batches=false, got %+v", stageRes)
+	if stageRes["status"] == "needs_approval" {
+		t.Fatalf("expected non-paid script_normalize to run without popup, got %+v", stageRes)
 	}
-	appID, _ := stageRes["approval_id"].(string)
+	gotEp := callMCPJSON(t, cs, "studio_episode_get", map[string]any{"episode_id": epID})
+	if gotEp["normalized_script"] == nil {
+		t.Fatal("expected normalized_script populated after script_normalize")
+	}
+
+	// Paid stage (Checkpoint 2: generate_tts) MUST require approval when auto_approve_batches=false.
+	gatedRes := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
+		"episode_id": epID,
+		"stage":      "generate_tts",
+	})
+	if gatedRes["status"] != "needs_approval" {
+		t.Fatalf("expected needs_approval for paid stage when auto_approve_batches=false, got %+v", gatedRes)
+	}
+	appID, _ := gatedRes["approval_id"].(string)
 	if appID == "" {
 		t.Fatal("expected non-empty approval_id")
 	}
 	if err := svc.ResolveApproval(ctx, appID, true); err != nil {
 		t.Fatalf("ResolveApproval: %v", err)
-	}
-	gotEp := callMCPJSON(t, cs, "studio_episode_get", map[string]any{"episode_id": epID})
-	if gotEp["normalized_script"] == nil {
-		t.Fatal("expected normalized_script populated after ResolveApproval")
 	}
 
 	// 4. Reject untrusted outside narration_audio_path
@@ -1140,13 +1150,13 @@ func TestStudioMCPCompactProjectionsAndMergeScenes(t *testing.T) {
 		}
 	}
 
-	// In-memory ResolveApproval (memItem.exec != nil)
+	// In-memory ResolveApproval (memItem.exec != nil) — Checkpoint 2 paid stage (generate_tts)
 	gatedStage1 := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
 		"episode_id": epID,
-		"stage":      "script_normalize",
+		"stage":      "generate_tts",
 	})
 	if gatedStage1["status"] != "needs_approval" {
-		t.Fatalf("expected needs_approval for gated script_normalize, got %+v", gatedStage1)
+		t.Fatalf("expected needs_approval for gated generate_tts, got %+v", gatedStage1)
 	}
 	appStage1 := gatedStage1["approval_id"].(string)
 	if err := svc.ResolveApproval(ctx, appStage1, true); err != nil {
@@ -1177,11 +1187,15 @@ func TestStudioMCPCompactProjectionsAndMergeScenes(t *testing.T) {
 	}
 	assertCompactApprovalResult(agentRepo, appBatch1, false)
 
-	// Post-restart ResolveApproval (memItem.exec == nil -> executeApprovedStudioTool)
+	// Post-restart ResolveApproval (memItem.exec == nil -> executeApprovedStudioTool) — Checkpoint 1 paid stage
 	gatedStage2 := callMCPJSON(t, cs, "studio_episode_run_stage", map[string]any{
 		"episode_id": epID,
-		"stage":      "script_normalize",
+		"stage":      "generate_keyframes",
+		"shot_ids":   []string{"nonexistent-shot-id"},
 	})
+	if gatedStage2["status"] != "needs_approval" {
+		t.Fatalf("expected needs_approval for gated generate_keyframes, got %+v", gatedStage2)
+	}
 	appStage2 := gatedStage2["approval_id"].(string)
 	gatedBatch2 := callMCPJSON(t, cs, "studio_shots_batch_upsert", map[string]any{
 		"episode_id":  epID,

@@ -25,18 +25,28 @@ type studioProjectDeleteToolInput struct {
 }
 
 type studioProjectCreateToolInput struct {
-	Title               string `json:"title" jsonschema:"Project title"`
-	Slug                string `json:"slug,omitempty" jsonschema:"Optional filesystem slug (derived from title if omitted)"`
-	Genre               string `json:"genre,omitempty" jsonschema:"drama (character dialogues) or narration (documentary/voiceover story)"`
-	ProductionMode      string `json:"production_mode,omitempty" jsonschema:"storyboard_i2v (keyframe then I2V) or r2v (reference-to-video)"`
-	AspectRatio         string `json:"aspect_ratio,omitempty" jsonschema:"Target aspect ratio e.g. 16:9 or 9:16"`
-	StylePrompt         string `json:"style_prompt,omitempty" jsonschema:"Global visual style bible prompt applied across shots and sheets"`
-	AutoApproveBatches  bool   `json:"auto_approve_batches,omitempty" jsonschema:"If true, trusted workspace studio batches skip interactive confirmation"`
-	DefaultTextModel    string `json:"default_text_model,omitempty" jsonschema:"Optional default LLM text model"`
-	DefaultImageModel   string `json:"default_image_model,omitempty" jsonschema:"Optional default image generation model"`
-	DefaultVideoModel   string `json:"default_video_model,omitempty" jsonschema:"Optional default video generation model"`
-	DefaultTTSModel     string `json:"default_tts_model,omitempty" jsonschema:"Optional default TTS voice model"`
-	InitialEpisodeTitle string `json:"initial_episode_title,omitempty" jsonschema:"Optional starter episode title (default: Episode 1)"`
+	Title                  string `json:"title" jsonschema:"Project title"`
+	Slug                   string `json:"slug,omitempty" jsonschema:"Optional filesystem slug (derived from title if omitted)"`
+	Genre                  string `json:"genre,omitempty" jsonschema:"drama (character dialogues) or narration (documentary/voiceover story)"`
+	ProductionMode         string `json:"production_mode,omitempty" jsonschema:"storyboard_i2v (keyframe then I2V) or r2v (reference-to-video)"`
+	AspectRatio            string `json:"aspect_ratio,omitempty" jsonschema:"Target aspect ratio e.g. 16:9 or 9:16"`
+	StylePrompt            string `json:"style_prompt,omitempty" jsonschema:"Global visual style bible prompt applied across shots and sheets"`
+	AutoApproveBatches     bool   `json:"auto_approve_batches,omitempty" jsonschema:"If true, trusted workspace studio batches skip interactive confirmation"`
+	DefaultTextModel       string `json:"default_text_model,omitempty" jsonschema:"Optional default LLM text model"`
+	DefaultImageModel      string `json:"default_image_model,omitempty" jsonschema:"Optional default image generation model"`
+	DefaultVideoModel      string `json:"default_video_model,omitempty" jsonschema:"Optional default video generation model"`
+	DefaultTTSModel        string `json:"default_tts_model,omitempty" jsonschema:"Optional default TTS voice model"`
+	ScriptLanguage         string `json:"script_language,omitempty" jsonschema:"Script language code (default: vi)"`
+	DefaultImageResolution string `json:"default_image_resolution,omitempty" jsonschema:"Default image resolution tier (1K, 2K, 4K)"`
+	DefaultVideoResolution string `json:"default_video_resolution,omitempty" jsonschema:"Default video resolution tier (480p, 720p, 1080p)"`
+	DefaultVideoQuality    string `json:"default_video_quality,omitempty" jsonschema:"Default video quality mode (std or pro)"`
+	DefaultShotMode        string `json:"default_shot_mode,omitempty" jsonschema:"Default shot framing mode (single, grid_2x2, grid_3x3, r2v)"`
+	AudioStrategy          string `json:"audio_strategy,omitempty" jsonschema:"Project audio strategy (hybrid, tts_dub, native_audio)"`
+	NarratorVoiceProvider  string `json:"narrator_voice_provider,omitempty" jsonschema:"Optional narrator TTS model/provider"`
+	NarratorVoiceID        string `json:"narrator_voice_id,omitempty" jsonschema:"Optional narrator TTS voice ID"`
+	NarratorVoiceStyle     string `json:"narrator_voice_style,omitempty" jsonschema:"Optional narrator voice style instruction"`
+	StrictProjectConfig    *bool  `json:"strict_project_config,omitempty" jsonschema:"Lock project config as authoritative (default true)"`
+	InitialEpisodeTitle    string `json:"initial_episode_title,omitempty" jsonschema:"Optional starter episode title (default: Episode 1)"`
 }
 
 type studioEpisodeCreateToolInput struct {
@@ -63,19 +73,20 @@ type studioSaveScriptToolInput struct {
 }
 
 type studioAssetUpsertToolInput struct {
-	ID             string `json:"id,omitempty" jsonschema:"Existing asset ID to update or delete; omit to create"`
-	ProjectID      string `json:"project_id" jsonschema:"Studio project ID"`
-	Kind           string `json:"kind,omitempty" jsonschema:"character|scene|prop"`
-	Name           string `json:"name,omitempty" jsonschema:"Display name of character, location, or prop"`
-	CodeTag        string `json:"code_tag,omitempty" jsonschema:"Consistent @Tag identifier (e.g. @Minh, @OldCafe)"`
-	Description    string `json:"description,omitempty" jsonschema:"Brief role or visual summary"`
-	Prompt         string `json:"prompt,omitempty" jsonschema:"Reference-sheet image generation prompt"`
-	PrimaryAssetID string `json:"primary_asset_id,omitempty" jsonschema:"Optional media asset ID for existing reference sheet"`
-	PrimaryPath    string `json:"primary_path,omitempty" jsonschema:"Optional reference sheet image file path inside workspace"`
-	VoiceProvider  string `json:"voice_provider,omitempty" jsonschema:"Optional voice provider note"`
-	VoiceID        string `json:"voice_id,omitempty" jsonschema:"Optional voice ID note"`
-	VoiceStyle     string `json:"voice_style,omitempty" jsonschema:"Optional voice tone note"`
-	Delete         bool   `json:"delete,omitempty" jsonschema:"Set true to delete asset by id"`
+	ID               string                                 `json:"id,omitempty" jsonschema:"Existing asset ID to update or delete; omit to create"`
+	ProjectID        string                                 `json:"project_id" jsonschema:"Studio project ID"`
+	Kind             string                                 `json:"kind,omitempty" jsonschema:"character|scene|prop"`
+	Name             string                                 `json:"name,omitempty" jsonschema:"Display name of character, location, or prop"`
+	CodeTag          string                                 `json:"code_tag,omitempty" jsonschema:"Consistent @Tag identifier (e.g. @Minh, @OldCafe)"`
+	Description      string                                 `json:"description,omitempty" jsonschema:"Brief role or visual summary"`
+	Prompt           string                                 `json:"prompt,omitempty" jsonschema:"Reference-sheet image generation prompt"`
+	ReferenceProfile *contracts.StudioAssetReferenceProfile `json:"reference_profile,omitempty" jsonschema:"Structured visual anchors, sheet layout, reference callout, and negative rules"`
+	PrimaryAssetID   string                                 `json:"primary_asset_id,omitempty" jsonschema:"Optional media asset ID for existing reference sheet"`
+	PrimaryPath      string                                 `json:"primary_path,omitempty" jsonschema:"Optional reference sheet image file path inside workspace"`
+	VoiceProvider    string                                 `json:"voice_provider,omitempty" jsonschema:"Optional voice provider note"`
+	VoiceID          string                                 `json:"voice_id,omitempty" jsonschema:"Optional voice ID note"`
+	VoiceStyle       string                                 `json:"voice_style,omitempty" jsonschema:"Optional voice tone note"`
+	Delete           bool                                   `json:"delete,omitempty" jsonschema:"Set true to delete asset by id"`
 }
 
 type studioShotUpsertToolInput struct {
@@ -87,9 +98,12 @@ type studioShotUpsertToolInput struct {
 	ShotMode        string                         `json:"shot_mode,omitempty" jsonschema:"single|grid_2x2|grid_3x3|r2v"`
 	DurationSec     *int                           `json:"duration_sec,omitempty" jsonschema:"Target clip duration in seconds"`
 	ImagePrompt     *string                        `json:"image_prompt,omitempty" jsonschema:"Keyframe image prompt"`
-	VideoPrompt     *string                        `json:"video_prompt,omitempty" jsonschema:"Video motion/camera/dialogue prompt"`
+	VideoPrompt     *string                        `json:"video_prompt,omitempty" jsonschema:"Video motion/camera prompt"`
+	DirectorNotes   *contracts.StudioDirectorNotes `json:"director_notes,omitempty" jsonschema:"Structured cinematography and acting direction notes"`
 	NarrationText   *string                        `json:"narration_text,omitempty" jsonschema:"Voiceover narration text for this shot"`
-	Dialogues       []contracts.StudioDialogueLine `json:"dialogues,omitempty" jsonschema:"Character dialogue lines for Drama mode"`
+	NarrationKind   *string                        `json:"narration_kind,omitempty" jsonschema:"narration (storytelling voiceover) or commentary (editorial commentary)"`
+	NarrationTone   *string                        `json:"narration_tone,omitempty" jsonschema:"Tone/style note for narration TTS"`
+	Dialogues       []contracts.StudioDialogueLine `json:"dialogues,omitempty" jsonschema:"Character dialogue lines with delivery (spoken|whisper|shout|inner_thought|off_screen)"`
 	RefAssetTags    []string                       `json:"ref_asset_tags,omitempty" jsonschema:"@Tag references used for visual consistency"`
 	KeyframeAssetID *string                        `json:"keyframe_asset_id,omitempty"`
 	KeyframePath    *string                        `json:"keyframe_path,omitempty"`
@@ -98,6 +112,7 @@ type studioShotUpsertToolInput struct {
 	AudioAssetID    *string                        `json:"audio_asset_id,omitempty"`
 	AudioPath       *string                        `json:"audio_path,omitempty"`
 	Status          *string                        `json:"status,omitempty" jsonschema:"pending|keyframe_ready|video_ready|tts_ready|qc_passed|failed"`
+	QCWaived        *bool                          `json:"qc_waived,omitempty" jsonschema:"Set true only after user explicitly waives a QC failure"`
 	ErrorText       *string                        `json:"error_text,omitempty" jsonschema:"Optional shot error detail when status=failed"`
 	Delete          bool                           `json:"delete,omitempty" jsonschema:"Set true to delete shot by id"`
 }
@@ -153,18 +168,28 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				return mcpError("studio service is unavailable")
 			}
 			p := contracts.StudioProjectCreatePayload{
-				Title:               in.Title,
-				Slug:                in.Slug,
-				Genre:               domainstudio.Genre(strings.TrimSpace(in.Genre)),
-				ProductionMode:      domainstudio.ProductionMode(strings.TrimSpace(in.ProductionMode)),
-				AspectRatio:         in.AspectRatio,
-				StylePrompt:         in.StylePrompt,
-				AutoApproveBatches:  in.AutoApproveBatches,
-				DefaultTextModel:    strings.TrimSpace(in.DefaultTextModel),
-				DefaultImageModel:   strings.TrimSpace(in.DefaultImageModel),
-				DefaultVideoModel:   strings.TrimSpace(in.DefaultVideoModel),
-				DefaultTTSModel:     strings.TrimSpace(in.DefaultTTSModel),
-				InitialEpisodeTitle: in.InitialEpisodeTitle,
+				Title:                  in.Title,
+				Slug:                   in.Slug,
+				Genre:                  domainstudio.Genre(strings.TrimSpace(in.Genre)),
+				ProductionMode:         domainstudio.ProductionMode(strings.TrimSpace(in.ProductionMode)),
+				AspectRatio:            in.AspectRatio,
+				StylePrompt:            in.StylePrompt,
+				AutoApproveBatches:     in.AutoApproveBatches,
+				DefaultTextModel:       strings.TrimSpace(in.DefaultTextModel),
+				DefaultImageModel:      strings.TrimSpace(in.DefaultImageModel),
+				DefaultVideoModel:      strings.TrimSpace(in.DefaultVideoModel),
+				DefaultTTSModel:        strings.TrimSpace(in.DefaultTTSModel),
+				ScriptLanguage:         strings.TrimSpace(in.ScriptLanguage),
+				DefaultImageResolution: strings.TrimSpace(in.DefaultImageResolution),
+				DefaultVideoResolution: strings.TrimSpace(in.DefaultVideoResolution),
+				DefaultVideoQuality:    domainstudio.VideoQuality(strings.TrimSpace(in.DefaultVideoQuality)),
+				DefaultShotMode:        domainstudio.ShotMode(strings.TrimSpace(in.DefaultShotMode)),
+				AudioStrategy:          domainstudio.AudioStrategy(strings.TrimSpace(in.AudioStrategy)),
+				NarratorVoiceProvider:  strings.TrimSpace(in.NarratorVoiceProvider),
+				NarratorVoiceID:        strings.TrimSpace(in.NarratorVoiceID),
+				NarratorVoiceStyle:     strings.TrimSpace(in.NarratorVoiceStyle),
+				StrictProjectConfig:    in.StrictProjectConfig,
+				InitialEpisodeTitle:    in.InitialEpisodeTitle,
 			}
 			if in.AutoApproveBatches {
 				return s.needsApproval(ctx, "studio_project_create", "", p,
@@ -295,19 +320,20 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				primaryPath = resolved
 			}
 			p := contracts.StudioAssetUpsertPayload{
-				ID:             strings.TrimSpace(in.ID),
-				ProjectID:      strings.TrimSpace(in.ProjectID),
-				Kind:           domainstudio.AssetKind(strings.TrimSpace(in.Kind)),
-				Name:           in.Name,
-				CodeTag:        in.CodeTag,
-				Description:    in.Description,
-				Prompt:         in.Prompt,
-				PrimaryAssetID: in.PrimaryAssetID,
-				PrimaryPath:    primaryPath,
-				VoiceProvider:  in.VoiceProvider,
-				VoiceID:        in.VoiceID,
-				VoiceStyle:     in.VoiceStyle,
-				Delete:         in.Delete,
+				ID:               strings.TrimSpace(in.ID),
+				ProjectID:        strings.TrimSpace(in.ProjectID),
+				Kind:             domainstudio.AssetKind(strings.TrimSpace(in.Kind)),
+				Name:             in.Name,
+				CodeTag:          in.CodeTag,
+				Description:      in.Description,
+				Prompt:           in.Prompt,
+				ReferenceProfile: in.ReferenceProfile,
+				PrimaryAssetID:   in.PrimaryAssetID,
+				PrimaryPath:      primaryPath,
+				VoiceProvider:    in.VoiceProvider,
+				VoiceID:          in.VoiceID,
+				VoiceStyle:       in.VoiceStyle,
+				Delete:           in.Delete,
 			}
 			if p.Delete {
 				if err := p.Validate(); err != nil {
@@ -332,6 +358,11 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if s.studio == nil {
 				return mcpError("studio service is unavailable")
 			}
+			var narKindPtr *domainstudio.NarrationKind
+			if in.NarrationKind != nil && strings.TrimSpace(*in.NarrationKind) != "" {
+				nk := domainstudio.NarrationKind(strings.TrimSpace(*in.NarrationKind))
+				narKindPtr = &nk
+			}
 			p := contracts.StudioShotUpsertPayload{
 				ID:            strings.TrimSpace(in.ID),
 				EpisodeID:     strings.TrimSpace(in.EpisodeID),
@@ -342,9 +373,13 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				DurationSec:   in.DurationSec,
 				ImagePrompt:   in.ImagePrompt,
 				VideoPrompt:   in.VideoPrompt,
+				DirectorNotes: in.DirectorNotes,
 				NarrationText: in.NarrationText,
+				NarrationKind: narKindPtr,
+				NarrationTone: in.NarrationTone,
 				Dialogues:     in.Dialogues,
 				RefAssetTags:  in.RefAssetTags,
+				QCWaived:      in.QCWaived,
 				ErrorText:     in.ErrorText,
 				Delete:        in.Delete,
 			}
@@ -459,7 +494,14 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				p.NarrationAudioPath = resolvedAudio
 			}
 
-			if p.Stage == contracts.StudioStageProbeShots {
+			prep := s.studioStageTargets(epDetail, p)
+			checkpointPhase := studioCheckpointPhaseForStage(string(p.Stage))
+			trusted := allFileTargetsTrusted(s.policy, prep)
+
+			// Non-paid local/analysis stages (script_normalize, extract_assets, author_shots, probe_shots, concat_video)
+			// run smoothly without approval popups when workspace targets are trusted.
+			if checkpointPhase == "" && trusted {
+				p.Approved = true
 				res, rerr := s.studio.RunStage(guardedCtx, p)
 				if rerr != nil {
 					return mcpError(rerr.Error())
@@ -467,8 +509,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 				return mcpJSON(s.projectRunStageForMCP(res))
 			}
 
-			prep := s.studioStageTargets(epDetail, p)
-			if epDetail.Project.AutoApproveBatches && allFileTargetsTrusted(s.policy, prep) {
+			if (epDetail.Project.AutoApproveBatches || s.isStudioPhaseApproved(p.EpisodeID, checkpointPhase)) && trusted {
 				p.Approved = true
 				res, rerr := s.studio.RunStage(guardedCtx, p)
 				if rerr != nil {
@@ -478,13 +519,31 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			}
 
 			title := fmt.Sprintf("Run studio stage %s", p.Stage)
+			if checkpointPhase == "checkpoint_1_visuals" {
+				title = "Checkpoint 1: Approve Asset & Storyboard Image Generation"
+			} else if checkpointPhase == "checkpoint_2_production" {
+				title = "Checkpoint 2: Approve Video & Speech Production"
+			}
 			summary := fmt.Sprintf("Run studio stage %q on %s / %s", p.Stage, epDetail.Project.Title, epDetail.Episode.Code)
 			if len(p.ShotIDs) > 0 {
 				summary = fmt.Sprintf("%s (%d shot(s))", summary, len(p.ShotIDs))
 			} else if len(p.AssetIDs) > 0 {
 				summary = fmt.Sprintf("%s (%d asset(s))", summary, len(p.AssetIDs))
 			}
+			if p2, ok := s.studio.(StudioPhase2Manager); ok && checkpointPhase != "" {
+				if pf, pferr := p2.RunBatchPreflight(guardedCtx, contracts.StudioBatchPreflightPayload{
+					ProjectID: epDetail.Project.ID,
+					EpisodeID: p.EpisodeID,
+					Stage:     string(p.Stage),
+					Model:     p.Model,
+				}); pferr == nil {
+					summary = fmt.Sprintf("%s — est. $%.4f (%d item(s))", summary, pf.EstimatedUSD, pf.ItemCount)
+				}
+			}
 			return s.needsApproval(ctx, "studio_episode_run_stage", "", p, title, summary, func(execCtx context.Context) (any, error) {
+				if checkpointPhase != "" {
+					s.markStudioPhaseApproved(p.EpisodeID, checkpointPhase)
+				}
 				p.Approved = true
 				res, rerr := s.studio.RunStage(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
 				if rerr != nil {

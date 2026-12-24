@@ -158,6 +158,21 @@ func sanitizeDiskProjectEnums(dp *domainstudio.Project) {
 	if ar := strings.TrimSpace(dp.AspectRatio); ar != "" && !slices.Contains(domainmedia.VideoAspectRatios(), ar) {
 		dp.AspectRatio = ""
 	}
+	if res := strings.TrimSpace(dp.DefaultImageResolution); res != "" && !slices.Contains(domainmedia.ImageResolutions(), res) {
+		dp.DefaultImageResolution = ""
+	}
+	if res := strings.TrimSpace(dp.DefaultVideoResolution); res != "" && !slices.Contains(domainmedia.VideoResolutions(), res) {
+		dp.DefaultVideoResolution = ""
+	}
+	if dp.DefaultVideoQuality != "" && domainstudio.ValidateVideoQuality(dp.DefaultVideoQuality) != nil {
+		dp.DefaultVideoQuality = ""
+	}
+	if dp.DefaultShotMode != "" && domainstudio.ValidateShotMode(dp.DefaultShotMode) != nil {
+		dp.DefaultShotMode = ""
+	}
+	if dp.AudioStrategy != "" && domainstudio.ValidateAudioStrategy(dp.AudioStrategy) != nil {
+		dp.AudioStrategy = ""
+	}
 }
 
 func (s *Service) sanitizeSyncedPath(ctx context.Context, baseDir, projectID, rawPath string) string {

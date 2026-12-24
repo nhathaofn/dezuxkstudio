@@ -64,6 +64,11 @@ func (s Studio) Register(r *realtime.Registry) {
 			return s.Service.SaveScript(engine.WithFileGuard(ctx, s.FileGuard), p)
 		})
 
+	realtime.Handle(r, contracts.ActionStudioImportScriptFile,
+		func(ctx context.Context, _ *realtime.Request, p contracts.StudioImportScriptFilePayload) (contracts.StudioImportScriptFileResult, error) {
+			return s.Service.ImportScriptFile(engine.WithFileGuard(ctx, s.FileGuard), p)
+		})
+
 	realtime.Handle(r, contracts.ActionStudioAssetUpsert,
 		func(ctx context.Context, _ *realtime.Request, p contracts.StudioAssetUpsertPayload) (contracts.StudioAssetUpsertResult, error) {
 			return s.Service.UpsertAsset(engine.WithFileGuard(ctx, s.FileGuard), p)

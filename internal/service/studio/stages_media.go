@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -43,6 +44,7 @@ func (s *Service) runGenerateAssets(ctx context.Context, proj domainstudio.Proje
 		}
 	}
 	model := firstNonEmpty(p.Model, proj.DefaultImageModel)
+	res := firstNonEmpty(p.Resolution, proj.DefaultImageResolution)
 
 	completed, failed := 0, 0
 	var lastErr error
@@ -52,12 +54,12 @@ func (s *Service) runGenerateAssets(ctx context.Context, proj domainstudio.Proje
 		}
 		s.reportBatchProgress(ctx, proj.ID, ep.ID, string(p.Stage), idx+1, len(targets), completed, failed, asset.ID, asset.Name, fmt.Sprintf("Generating asset reference: %s", asset.Name), contracts.BatchStatusRunning)
 
-		prompt := composePrompt(proj.StylePrompt, firstNonEmpty(asset.Prompt, asset.Description, asset.Name))
+		prompt := CompileAssetImagePrompt(proj, asset)
 		reqBytes, merr := json.Marshal(contracts.ImageGenerateInput{
 			Prompt:      prompt,
 			Model:       model,
 			AspectRatio: proj.AspectRatio,
-			Resolution:  p.Resolution,
+			Resolution:  res,
 			OutputDir:   outDir,
 		})
 		if merr != nil {
@@ -140,7 +142,6 @@ func (s *Service) runGenerateKeyframes(ctx context.Context, proj domainstudio.Pr
 	if aerr != nil {
 		s.log.WarnContext(ctx, "studio: failed to list assets for keyframe generation", "project_id", proj.ID, "error", aerr)
 	}
-	tagPathMap := buildAssetPathMap(assets)
 
 	filter := toSet(p.ShotIDs)
 	targets := make([]domainstudio.Shot, 0, len(shots))
@@ -161,7 +162,17 @@ func (s *Service) runGenerateKeyframes(ctx context.Context, proj domainstudio.Pr
 			return contracts.StudioRunStageResult{}, err
 		}
 	}
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
 	model := firstNonEmpty(p.Model, proj.DefaultImageModel)
+
+	compiledInputs := make([]contracts.ImageGenerateInput, len(targets))
+	for i, shot := range targets {
+		in, _, cerr := CompileKeyframeImageRequest(effCfg, shot, assets, model, p.Resolution, outDir)
+		if cerr != nil {
+			return contracts.StudioRunStageResult{}, cerr
+		}
+		compiledInputs[i] = in
+	}
 
 	completed, failed := 0, 0
 	var lastErr error
@@ -171,16 +182,9 @@ func (s *Service) runGenerateKeyframes(ctx context.Context, proj domainstudio.Pr
 		}
 		s.reportBatchProgress(ctx, proj.ID, ep.ID, string(p.Stage), idx+1, len(targets), completed, failed, shot.ID, shot.Title, fmt.Sprintf("Generating keyframe #%d: %s", shot.Seq, shot.Title), contracts.BatchStatusRunning)
 
-		refs := collectRefImages(shot.RefAssetTags, tagPathMap)
-		prompt := composePrompt(proj.StylePrompt, firstNonEmpty(shot.ImagePrompt, shot.Title))
-		reqBytes, merr := json.Marshal(contracts.ImageGenerateInput{
-			Prompt:          prompt,
-			ReferenceImages: refs,
-			Model:           model,
-			AspectRatio:     proj.AspectRatio,
-			Resolution:      p.Resolution,
-			OutputDir:       outDir,
-		})
+		kfIn := compiledInputs[idx]
+		prompt := kfIn.Prompt
+		reqBytes, merr := json.Marshal(kfIn)
 		if merr != nil {
 			failed++
 			lastErr = apperr.Internal(merr)
@@ -278,7 +282,6 @@ func (s *Service) runGenerateVideos(ctx context.Context, proj domainstudio.Proje
 	if aerr != nil {
 		s.log.WarnContext(ctx, "studio: failed to list assets for video generation", "project_id", proj.ID, "error", aerr)
 	}
-	tagPathMap := buildAssetPathMap(assets)
 
 	filter := toSet(p.ShotIDs)
 	targets := make([]domainstudio.Shot, 0, len(shots))
@@ -299,7 +302,17 @@ func (s *Service) runGenerateVideos(ctx context.Context, proj domainstudio.Proje
 			return contracts.StudioRunStageResult{}, err
 		}
 	}
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
 	model := firstNonEmpty(p.Model, proj.DefaultVideoModel)
+
+	compiledReqs := make(map[string]domainmedia.VideoRequest, len(targets))
+	for _, sh := range targets {
+		vidReq, _, cerr := CompileShotVideoRequest(effCfg, sh, assets, model, p.Resolution, outDir)
+		if cerr != nil {
+			return contracts.StudioRunStageResult{}, cerr
+		}
+		compiledReqs[sh.ID] = vidReq
+	}
 
 	// Run bounded workers up to config studio.max_concurrent_batch.
 	workers := 0
@@ -337,7 +350,7 @@ func (s *Service) runGenerateVideos(ctx context.Context, proj domainstudio.Proje
 					return
 				}
 
-				vidReq := buildShotVideoRequest(proj, shot, tagPathMap, model, p.Resolution, outDir)
+				vidReq := compiledReqs[shot.ID]
 				vidIn := videoRequestToNodeInput(vidReq)
 
 				reqBytes, merr := json.Marshal(vidIn)
@@ -499,7 +512,7 @@ func (s *Service) runGenerateTTS(ctx context.Context, proj domainstudio.Project,
 		if ctx.Err() != nil {
 			return contracts.StudioRunStageResult{}, ctx.Err()
 		}
-		segments := buildShotTTSSegments(shot, p.Model, proj.DefaultTTSModel, p.Voice, voiceBySpeaker)
+		segments := buildShotTTSSegmentsWithProject(proj, shot, p.Model, p.Voice, voiceBySpeaker)
 		if len(segments) == 0 {
 			continue
 		}
@@ -721,7 +734,12 @@ func (s *Service) runConcatVideo(ctx context.Context, proj domainstudio.Project,
 		return contracts.StudioRunStageResult{}, err
 	}
 
+	nowMs := time.Now().UnixMilli()
 	ep.Stage = domainstudio.StageExport
+	ep.FinalVideoPath = out.OutputPath
+	ep.FinalVideoAssetID = out.AssetID
+	ep.FinalVideoExportedAt = nowMs
+	ep.FinalVideoSource = string(domainstudio.FinalVideoSourceConcat)
 	if _, err := s.repo.UpdateEpisode(ctx, ep); err != nil {
 		return contracts.StudioRunStageResult{}, err
 	}
@@ -815,7 +833,7 @@ func (s *Service) RunShotDubMux(ctx context.Context, p contracts.StudioShotDubMu
 	textForDub := strings.TrimSpace(p.Text)
 	if audioPath == "" {
 		if textForDub == "" {
-			segments := buildShotTTSSegments(shot, p.ModelRef, proj.DefaultTTSModel, p.Voice, voiceBySpeaker)
+			segments := buildShotTTSSegmentsWithProject(proj, shot, p.ModelRef, p.Voice, voiceBySpeaker)
 			if len(segments) > 1 {
 
 				ttsCtx := domainmedia.ContextWithUsageMeta(ctx, domainmedia.UsageMeta{

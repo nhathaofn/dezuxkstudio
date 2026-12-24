@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { appConfig } from "../../config/appConfig";
 import type { VirtualListHandle } from "../../components/ui/VirtualList";
+import { getBridge } from "../../lib/bridge";
+import { pickBrowserFiles } from "../../lib/filePicker";
 import { AgentComposer } from "./AgentComposer";
 import { AgentHistoryList } from "./AgentHistoryList";
 import { AgentMessageList } from "./AgentMessageList";
@@ -31,10 +33,15 @@ const AgentChatPane: React.FC<AgentChatTabProps> = ({ connectedToCore }) => {
   const messages = useAgentStore((s) => s.messages);
   const approvals = useAgentStore((s) => s.approvals);
   const prompt = useAgentStore((s) => s.prompt);
+  const attachments = useAgentStore((s) => s.attachments);
+  const stagingAttachment = useAgentStore((s) => s.stagingAttachment);
   const skills = useAgentCustomizationsStore((s) => s.skills);
   const sending = useAgentStore((s) => s.sending);
   const busyAction = useAgentStore((s) => s.busyAction);
   const setPrompt = useAgentStore((s) => s.setPrompt);
+  const stageAttachmentFile = useAgentStore((s) => s.stageAttachmentFile);
+  const stageAttachmentBase64 = useAgentStore((s) => s.stageAttachmentBase64);
+  const removeAttachment = useAgentStore((s) => s.removeAttachment);
   const setActiveTab = useAgentDrawerStore((s) => s.setActiveTab);
   const connectProvider = useAgentStore((s) => s.connectProvider);
   const newChat = useAgentStore((s) => s.newChat);
@@ -60,7 +67,12 @@ const AgentChatPane: React.FC<AgentChatTabProps> = ({ connectedToCore }) => {
   const wrongProvider = Boolean(activeProvider && convOwnerId && convOwnerId !== activeProvider.id);
   const convOwnerName = convOwner?.name ?? convOwnerId ?? "";
   const canSend =
-    connectedToCore && !!activeProvider && !wrongProvider && !!prompt.trim() && !sending;
+    connectedToCore &&
+    !!activeProvider &&
+    !wrongProvider &&
+    (!!prompt.trim() || attachments.length > 0) &&
+    !sending &&
+    !stagingAttachment;
 
   const slashQuery = useMemo(() => {
     if (slashDismissedFor !== null && slashDismissedFor === prompt) return null;
@@ -209,6 +221,34 @@ const AgentChatPane: React.FC<AgentChatTabProps> = ({ connectedToCore }) => {
     inputRef.current?.focus();
   };
 
+  const handleAttachClick = useCallback(async () => {
+    const bridge = getBridge();
+    if (bridge) {
+      const selected = await bridge.BrowseStudioFile("attachment");
+      if (!selected?.length) return;
+      const [name, data] = selected;
+      await stageAttachmentBase64(name, data);
+      return;
+    }
+    const picked = await pickBrowserFiles({
+      accept: ".txt,.md,.markdown,.srt,.vtt,.fountain,.docx,.odt,.rtf,.pdf,.png,.jpg,.jpeg,.webp",
+      multiple: true,
+    });
+    for (const file of picked.files) {
+      await stageAttachmentFile(file);
+    }
+  }, [stageAttachmentBase64, stageAttachmentFile]);
+
+  const handleDropFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const list = Array.from(files);
+      for (const file of list) {
+        await stageAttachmentFile(file);
+      }
+    },
+    [stageAttachmentFile]
+  );
+
   const lastMsg = messages[messages.length - 1];
   const canRetry = !sending && !!activeProvider && !wrongProvider && lastMsg?.role === "error";
 
@@ -237,6 +277,8 @@ const AgentChatPane: React.FC<AgentChatTabProps> = ({ connectedToCore }) => {
         convOwnerName={convOwnerName}
         approvals={approvals}
         prompt={prompt}
+        attachments={attachments}
+        stagingAttachment={stagingAttachment}
         sending={sending}
         busyAction={busyAction}
         canSend={canSend}
@@ -250,6 +292,9 @@ const AgentChatPane: React.FC<AgentChatTabProps> = ({ connectedToCore }) => {
         onPromptChange={handlePromptChange}
         onKeyDown={handleKeyDown}
         onInsertSlashSkill={insertSlashSkill}
+        onAttachClick={() => void handleAttachClick()}
+        onDropFiles={(files) => void handleDropFiles(files)}
+        onRemoveAttachment={removeAttachment}
         onSend={send}
         onCancel={() => void cancelPrompt()}
       />

@@ -195,38 +195,223 @@ func EpisodeStages() []EpisodeStage {
 	}
 }
 
+// AudioStrategy controls how spoken dialogue, whispers, and narration are produced across video & TTS models.
+type AudioStrategy string
+
+const (
+	AudioStrategyHybrid AudioStrategy = "hybrid"
+	AudioStrategyTTSDub AudioStrategy = "tts_dub"
+	AudioStrategyNative AudioStrategy = "native_audio"
+)
+
+// AudioStrategies returns all supported project audio strategies in display order.
+func AudioStrategies() []AudioStrategy {
+	return []AudioStrategy{AudioStrategyHybrid, AudioStrategyTTSDub, AudioStrategyNative}
+}
+
+// VideoQuality controls quality tiers on video providers that support std/pro modes (e.g. Kling).
+type VideoQuality string
+
+const (
+	VideoQualityStd VideoQuality = "std"
+	VideoQualityPro VideoQuality = "pro"
+)
+
+// VideoQualities returns all supported video quality tiers in display order.
+func VideoQualities() []VideoQuality {
+	return []VideoQuality{VideoQualityStd, VideoQualityPro}
+}
+
+// SpeechDelivery classifies how a character dialogue line is delivered.
+type SpeechDelivery string
+
+const (
+	DeliverySpoken       SpeechDelivery = "spoken"
+	DeliveryWhisper      SpeechDelivery = "whisper"
+	DeliveryShout        SpeechDelivery = "shout"
+	DeliveryInnerThought SpeechDelivery = "inner_thought"
+	DeliveryOffScreen    SpeechDelivery = "off_screen"
+)
+
+// SpeechDeliveries returns all supported dialogue delivery modes in display order.
+func SpeechDeliveries() []SpeechDelivery {
+	return []SpeechDelivery{
+		DeliverySpoken,
+		DeliveryWhisper,
+		DeliveryShout,
+		DeliveryInnerThought,
+		DeliveryOffScreen,
+	}
+}
+
+// NarrationKind distinguishes narrative voiceover from editorial commentary.
+type NarrationKind string
+
+const (
+	NarrationKindNarration  NarrationKind = "narration"
+	NarrationKindCommentary NarrationKind = "commentary"
+)
+
+// NarrationKinds returns all supported narration kinds in display order.
+func NarrationKinds() []NarrationKind {
+	return []NarrationKind{NarrationKindNarration, NarrationKindCommentary}
+}
+
+// FinalVideoSource records which export path produced an episode's final MP4.
+type FinalVideoSource string
+
+const (
+	FinalVideoSourceConcat FinalVideoSource = "concat_video"
+	FinalVideoSourceEditor FinalVideoSource = "editor_export"
+)
+
+// FinalVideoSources returns all supported final video export sources.
+func FinalVideoSources() []FinalVideoSource {
+	return []FinalVideoSource{FinalVideoSourceConcat, FinalVideoSourceEditor}
+}
+
+// DirectorNotes captures structured cinematography and acting direction for a scene or shot.
+type DirectorNotes struct {
+	ShotSize        string `json:"shot_size,omitempty"`
+	CameraAngle     string `json:"camera_angle,omitempty"`
+	CameraMovement  string `json:"camera_movement,omitempty"`
+	LightingMood    string `json:"lighting_mood,omitempty"`
+	ColorPalette    string `json:"color_palette,omitempty"`
+	ActingDirection string `json:"acting_direction,omitempty"`
+	TransitionOut   string `json:"transition_out,omitempty"`
+	ContinuityNotes string `json:"continuity_notes,omitempty"`
+}
+
+// IsZero reports whether all DirectorNotes fields are empty.
+func (d *DirectorNotes) IsZero() bool {
+	if d == nil {
+		return true
+	}
+	return strings.TrimSpace(d.ShotSize) == "" &&
+		strings.TrimSpace(d.CameraAngle) == "" &&
+		strings.TrimSpace(d.CameraMovement) == "" &&
+		strings.TrimSpace(d.LightingMood) == "" &&
+		strings.TrimSpace(d.ColorPalette) == "" &&
+		strings.TrimSpace(d.ActingDirection) == "" &&
+		strings.TrimSpace(d.TransitionOut) == "" &&
+		strings.TrimSpace(d.ContinuityNotes) == ""
+}
+
+// Normalize trims whitespace on all DirectorNotes fields.
+func (d *DirectorNotes) Normalize() {
+	if d == nil {
+		return
+	}
+	d.ShotSize = strings.TrimSpace(d.ShotSize)
+	d.CameraAngle = strings.TrimSpace(d.CameraAngle)
+	d.CameraMovement = strings.TrimSpace(d.CameraMovement)
+	d.LightingMood = strings.TrimSpace(d.LightingMood)
+	d.ColorPalette = strings.TrimSpace(d.ColorPalette)
+	d.ActingDirection = strings.TrimSpace(d.ActingDirection)
+	d.TransitionOut = strings.TrimSpace(d.TransitionOut)
+	d.ContinuityNotes = strings.TrimSpace(d.ContinuityNotes)
+}
+
+// AssetReferenceProfile holds canonical visual anchors and hygiene rules for an asset bible entry.
+type AssetReferenceProfile struct {
+	SheetLayout      string   `json:"sheet_layout,omitempty"`
+	IdentityAnchors  string   `json:"identity_anchors,omitempty"`
+	FaceDetails      string   `json:"face_details,omitempty"`
+	OutfitDetails    string   `json:"outfit_details,omitempty"`
+	MaterialDetails  string   `json:"material_details,omitempty"`
+	ReferenceCallout string   `json:"reference_callout,omitempty"`
+	NegativeRules    []string `json:"negative_rules,omitempty"`
+}
+
+// IsZero reports whether all AssetReferenceProfile fields are empty.
+func (p *AssetReferenceProfile) IsZero() bool {
+	if p == nil {
+		return true
+	}
+	return strings.TrimSpace(p.SheetLayout) == "" &&
+		strings.TrimSpace(p.IdentityAnchors) == "" &&
+		strings.TrimSpace(p.FaceDetails) == "" &&
+		strings.TrimSpace(p.OutfitDetails) == "" &&
+		strings.TrimSpace(p.MaterialDetails) == "" &&
+		strings.TrimSpace(p.ReferenceCallout) == "" &&
+		len(p.NegativeRules) == 0
+}
+
+// Normalize trims whitespace and deduplicates negative rules on AssetReferenceProfile.
+func (p *AssetReferenceProfile) Normalize() {
+	if p == nil {
+		return
+	}
+	p.SheetLayout = strings.TrimSpace(p.SheetLayout)
+	p.IdentityAnchors = strings.TrimSpace(p.IdentityAnchors)
+	p.FaceDetails = strings.TrimSpace(p.FaceDetails)
+	p.OutfitDetails = strings.TrimSpace(p.OutfitDetails)
+	p.MaterialDetails = strings.TrimSpace(p.MaterialDetails)
+	p.ReferenceCallout = strings.TrimSpace(p.ReferenceCallout)
+	if len(p.NegativeRules) > 0 {
+		out := make([]string, 0, len(p.NegativeRules))
+		seen := make(map[string]bool, len(p.NegativeRules))
+		for _, r := range p.NegativeRules {
+			tr := strings.TrimSpace(r)
+			if tr == "" {
+				continue
+			}
+			k := strings.ToLower(tr)
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, tr)
+			}
+		}
+		p.NegativeRules = out
+	}
+}
+
 // Project represents a film studio project backed by SQLite + workspace JSON/media files.
 type Project struct {
-	ID                 string         `json:"id"`
-	Slug               string         `json:"slug"`
-	Title              string         `json:"title"`
-	Genre              Genre          `json:"genre"`
-	ProductionMode     ProductionMode `json:"production_mode"`
-	AspectRatio        string         `json:"aspect_ratio"`
-	StylePrompt        string         `json:"style_prompt"`
-	RootDir            string         `json:"root_dir"`
-	AutoApproveBatches bool           `json:"auto_approve_batches"`
-	DefaultTextModel   string         `json:"default_text_model"`
-	DefaultImageModel  string         `json:"default_image_model"`
-	DefaultVideoModel  string         `json:"default_video_model"`
-	DefaultTTSModel    string         `json:"default_tts_model"`
-	CreatedAt          int64          `json:"created_at"`
-	UpdatedAt          int64          `json:"updated_at"`
+	ID                     string         `json:"id"`
+	Slug                   string         `json:"slug"`
+	Title                  string         `json:"title"`
+	Genre                  Genre          `json:"genre"`
+	ProductionMode         ProductionMode `json:"production_mode"`
+	AspectRatio            string         `json:"aspect_ratio"`
+	StylePrompt            string         `json:"style_prompt"`
+	RootDir                string         `json:"root_dir"`
+	AutoApproveBatches     bool           `json:"auto_approve_batches"`
+	DefaultTextModel       string         `json:"default_text_model"`
+	DefaultImageModel      string         `json:"default_image_model"`
+	DefaultVideoModel      string         `json:"default_video_model"`
+	DefaultTTSModel        string         `json:"default_tts_model"`
+	ScriptLanguage         string         `json:"script_language,omitempty"`
+	DefaultImageResolution string         `json:"default_image_resolution,omitempty"`
+	DefaultVideoResolution string         `json:"default_video_resolution,omitempty"`
+	DefaultVideoQuality    VideoQuality   `json:"default_video_quality,omitempty"`
+	DefaultShotMode        ShotMode       `json:"default_shot_mode,omitempty"`
+	AudioStrategy          AudioStrategy  `json:"audio_strategy,omitempty"`
+	NarratorVoiceProvider  string         `json:"narrator_voice_provider,omitempty"`
+	NarratorVoiceID        string         `json:"narrator_voice_id,omitempty"`
+	NarratorVoiceStyle     string         `json:"narrator_voice_style,omitempty"`
+	StrictProjectConfig    bool           `json:"strict_project_config"`
+	CreatedAt              int64          `json:"created_at"`
+	UpdatedAt              int64          `json:"updated_at"`
 }
 
 // Episode represents one episode within a project.
 type Episode struct {
-	ID             string       `json:"id"`
-	ProjectID      string       `json:"project_id"`
-	Code           string       `json:"code"`
-	Title          string       `json:"title"`
-	Stage          EpisodeStage `json:"stage"`
-	RawScriptPath  string       `json:"raw_script_path"`
-	ScriptJSONPath string       `json:"script_json_path"`
-	AssetsJSONPath string       `json:"assets_json_path"`
-	ShotsJSONPath  string       `json:"shots_json_path"`
-	CreatedAt      int64        `json:"created_at"`
-	UpdatedAt      int64        `json:"updated_at"`
+	ID                   string       `json:"id"`
+	ProjectID            string       `json:"project_id"`
+	Code                 string       `json:"code"`
+	Title                string       `json:"title"`
+	Stage                EpisodeStage `json:"stage"`
+	RawScriptPath        string       `json:"raw_script_path"`
+	ScriptJSONPath       string       `json:"script_json_path"`
+	AssetsJSONPath       string       `json:"assets_json_path"`
+	ShotsJSONPath        string       `json:"shots_json_path"`
+	FinalVideoPath       string       `json:"final_video_path,omitempty"`
+	FinalVideoAssetID    string       `json:"final_video_asset_id,omitempty"`
+	FinalVideoExportedAt int64        `json:"final_video_exported_at,omitempty"`
+	FinalVideoSource     string       `json:"final_video_source,omitempty"`
+	CreatedAt            int64        `json:"created_at"`
+	UpdatedAt            int64        `json:"updated_at"`
 }
 
 // NormalizedScript is the structured screenplay representation produced by tool.script_normalize.
@@ -242,12 +427,13 @@ type NormalizedScript struct {
 
 // Scene groups dramatic or narrative beats sharing a location and time.
 type Scene struct {
-	Code      string `json:"code"`
-	Title     string `json:"title"`
-	Location  string `json:"location,omitempty"`
-	TimeOfDay string `json:"time_of_day,omitempty"`
-	Summary   string `json:"summary,omitempty"`
-	Beats     []Beat `json:"beats"`
+	Code          string         `json:"code"`
+	Title         string         `json:"title"`
+	Location      string         `json:"location,omitempty"`
+	TimeOfDay     string         `json:"time_of_day,omitempty"`
+	Summary       string         `json:"summary,omitempty"`
+	DirectorNotes *DirectorNotes `json:"director_notes,omitempty"`
+	Beats         []Beat         `json:"beats"`
 }
 
 // Beat is one narrative unit that maps to one or more storyboard shots.
@@ -264,34 +450,37 @@ type Beat struct {
 
 // DialogueLine represents a spoken line by a character in Drama mode.
 type DialogueLine struct {
-	Speaker string `json:"speaker"`
-	Line    string `json:"line"`
-	Emotion string `json:"emotion,omitempty"`
-	Cue     string `json:"cue,omitempty"`
+	Speaker  string         `json:"speaker"`
+	Line     string         `json:"line"`
+	Emotion  string         `json:"emotion,omitempty"`
+	Cue      string         `json:"cue,omitempty"`
+	Delivery SpeechDelivery `json:"delivery,omitempty"`
 }
 
 // NarrationSegment represents a voiceover segment in Narration mode.
 type NarrationSegment struct {
-	Text         string  `json:"text"`
-	Tone         string  `json:"tone,omitempty"`
-	EstimatedSec float64 `json:"estimated_sec,omitempty"`
+	Text         string        `json:"text"`
+	Kind         NarrationKind `json:"kind,omitempty"`
+	Tone         string        `json:"tone,omitempty"`
+	EstimatedSec float64       `json:"estimated_sec,omitempty"`
 }
 
 // AssetEntry represents a reusable visual/voice bible item (character, scene, or prop).
 type AssetEntry struct {
-	ID             string    `json:"id"`
-	ProjectID      string    `json:"project_id"`
-	Kind           AssetKind `json:"kind"`
-	Name           string    `json:"name"`
-	CodeTag        string    `json:"code_tag"`
-	Description    string    `json:"description"`
-	Prompt         string    `json:"prompt"`
-	PrimaryAssetID string    `json:"primary_asset_id"`
-	PrimaryPath    string    `json:"primary_path"`
-	VoiceProvider  string    `json:"voice_provider,omitempty"`
-	VoiceID        string    `json:"voice_id,omitempty"`
-	VoiceStyle     string    `json:"voice_style,omitempty"`
-	UpdatedAt      int64     `json:"updated_at"`
+	ID               string                 `json:"id"`
+	ProjectID        string                 `json:"project_id"`
+	Kind             AssetKind              `json:"kind"`
+	Name             string                 `json:"name"`
+	CodeTag          string                 `json:"code_tag"`
+	Description      string                 `json:"description"`
+	Prompt           string                 `json:"prompt"`
+	ReferenceProfile *AssetReferenceProfile `json:"reference_profile,omitempty"`
+	PrimaryAssetID   string                 `json:"primary_asset_id"`
+	PrimaryPath      string                 `json:"primary_path"`
+	VoiceProvider    string                 `json:"voice_provider,omitempty"`
+	VoiceID          string                 `json:"voice_id,omitempty"`
+	VoiceStyle       string                 `json:"voice_style,omitempty"`
+	UpdatedAt        int64                  `json:"updated_at"`
 }
 
 // Shot represents a single production shot in an episode storyboard.
@@ -306,7 +495,10 @@ type Shot struct {
 	Seed            *int           `json:"seed,omitempty"`
 	ImagePrompt     string         `json:"image_prompt"`
 	VideoPrompt     string         `json:"video_prompt"`
+	DirectorNotes   *DirectorNotes `json:"director_notes,omitempty"`
 	NarrationText   string         `json:"narration_text"`
+	NarrationKind   NarrationKind  `json:"narration_kind,omitempty"`
+	NarrationTone   string         `json:"narration_tone,omitempty"`
 	Dialogues       []DialogueLine `json:"dialogues,omitempty"`
 	RefAssetTags    []string       `json:"ref_asset_tags,omitempty"`
 	KeyframeAssetID string         `json:"keyframe_asset_id"`
@@ -316,6 +508,7 @@ type Shot struct {
 	AudioAssetID    string         `json:"audio_asset_id"`
 	AudioPath       string         `json:"audio_path"`
 	Status          ShotStatus     `json:"status"`
+	QCWaived        bool           `json:"qc_waived,omitempty"`
 	ErrorText       string         `json:"error_text"`
 	UpdatedAt       int64          `json:"updated_at"`
 }
@@ -387,6 +580,48 @@ func ValidateEpisodeStage(s EpisodeStage) error {
 	return nil
 }
 
+// ValidateAudioStrategy checks that s is a supported project audio strategy.
+func ValidateAudioStrategy(s AudioStrategy) error {
+	if !slices.Contains(AudioStrategies(), s) {
+		return apperr.Validation(fmt.Sprintf("unsupported audio strategy %q", s)).
+			WithMsg("errors.studio.invalid_audio_strategy", map[string]any{"value": string(s)})
+	}
+	return nil
+}
+
+// ValidateVideoQuality checks that q is a supported video quality tier.
+func ValidateVideoQuality(q VideoQuality) error {
+	if !slices.Contains(VideoQualities(), q) {
+		return apperr.Validation(fmt.Sprintf("unsupported video quality %q", q)).
+			WithMsg("errors.studio.invalid_video_quality", map[string]any{"value": string(q)})
+	}
+	return nil
+}
+
+// ValidateSpeechDelivery checks that d is a supported dialogue speech delivery value.
+func ValidateSpeechDelivery(d SpeechDelivery) error {
+	if d == "" {
+		return nil
+	}
+	if !slices.Contains(SpeechDeliveries(), d) {
+		return apperr.Validation(fmt.Sprintf("unsupported speech delivery %q", d)).
+			WithMsg("errors.studio.invalid_speech_delivery", map[string]any{"value": string(d)})
+	}
+	return nil
+}
+
+// ValidateNarrationKind checks that k is a supported narration kind.
+func ValidateNarrationKind(k NarrationKind) error {
+	if k == "" {
+		return nil
+	}
+	if !slices.Contains(NarrationKinds(), k) {
+		return apperr.Validation(fmt.Sprintf("unsupported narration kind %q", k)).
+			WithMsg("errors.studio.invalid_narration_kind", map[string]any{"value": string(k)})
+	}
+	return nil
+}
+
 // Normalize trims fields and applies defaults for a Project.
 func (p *Project) Normalize() {
 	p.ID = strings.TrimSpace(p.ID)
@@ -411,6 +646,33 @@ func (p *Project) Normalize() {
 	p.DefaultImageModel = strings.TrimSpace(p.DefaultImageModel)
 	p.DefaultVideoModel = strings.TrimSpace(p.DefaultVideoModel)
 	p.DefaultTTSModel = strings.TrimSpace(p.DefaultTTSModel)
+	p.ScriptLanguage = strings.TrimSpace(p.ScriptLanguage)
+	if p.ScriptLanguage == "" {
+		p.ScriptLanguage = "vi"
+	}
+	p.DefaultImageResolution = strings.TrimSpace(p.DefaultImageResolution)
+	if p.DefaultImageResolution == "" {
+		p.DefaultImageResolution = domainmedia.DefaultImageResolution
+	}
+	p.DefaultVideoResolution = strings.TrimSpace(p.DefaultVideoResolution)
+	if p.DefaultVideoResolution == "" {
+		p.DefaultVideoResolution = domainmedia.DefaultVideoResolution
+	}
+	p.DefaultVideoQuality = VideoQuality(strings.ToLower(strings.TrimSpace(string(p.DefaultVideoQuality))))
+	if p.DefaultVideoQuality == "" {
+		p.DefaultVideoQuality = VideoQualityStd
+	}
+	p.DefaultShotMode = ShotMode(strings.ToLower(strings.TrimSpace(string(p.DefaultShotMode))))
+	if p.DefaultShotMode == "" {
+		p.DefaultShotMode = ShotModeSingle
+	}
+	p.AudioStrategy = AudioStrategy(strings.ToLower(strings.TrimSpace(string(p.AudioStrategy))))
+	if p.AudioStrategy == "" {
+		p.AudioStrategy = AudioStrategyHybrid
+	}
+	p.NarratorVoiceProvider = strings.TrimSpace(p.NarratorVoiceProvider)
+	p.NarratorVoiceID = strings.TrimSpace(p.NarratorVoiceID)
+	p.NarratorVoiceStyle = strings.TrimSpace(p.NarratorVoiceStyle)
 }
 
 // Validate normalizes and verifies Project invariants.
@@ -433,6 +695,23 @@ func (p *Project) Validate() error {
 	if !slices.Contains(domainmedia.VideoAspectRatios(), p.AspectRatio) {
 		return apperr.Validation(fmt.Sprintf("unsupported aspect ratio %q", p.AspectRatio)).
 			WithMsg("errors.mediagen.invalid_aspect_ratio", map[string]any{"value": p.AspectRatio})
+	}
+	if !slices.Contains(domainmedia.ImageResolutions(), p.DefaultImageResolution) {
+		return apperr.Validation(fmt.Sprintf("unsupported image resolution %q", p.DefaultImageResolution)).
+			WithMsg("errors.mediagen.invalid_resolution", map[string]any{"value": p.DefaultImageResolution})
+	}
+	if !slices.Contains(domainmedia.VideoResolutions(), p.DefaultVideoResolution) {
+		return apperr.Validation(fmt.Sprintf("unsupported video resolution %q", p.DefaultVideoResolution)).
+			WithMsg("errors.mediagen.invalid_resolution", map[string]any{"value": p.DefaultVideoResolution})
+	}
+	if err := ValidateVideoQuality(p.DefaultVideoQuality); err != nil {
+		return err
+	}
+	if err := ValidateShotMode(p.DefaultShotMode); err != nil {
+		return err
+	}
+	if err := ValidateAudioStrategy(p.AudioStrategy); err != nil {
+		return err
 	}
 	return nil
 }
@@ -479,6 +758,12 @@ func (a *AssetEntry) Normalize() {
 	a.CodeTag = NormalizeCodeTag(a.CodeTag, a.Name)
 	a.Description = strings.TrimSpace(a.Description)
 	a.Prompt = strings.TrimSpace(a.Prompt)
+	if a.ReferenceProfile != nil {
+		a.ReferenceProfile.Normalize()
+		if a.ReferenceProfile.IsZero() {
+			a.ReferenceProfile = nil
+		}
+	}
 	a.PrimaryAssetID = strings.TrimSpace(a.PrimaryAssetID)
 	a.PrimaryPath = strings.TrimSpace(a.PrimaryPath)
 	a.VoiceProvider = strings.TrimSpace(a.VoiceProvider)
@@ -530,7 +815,22 @@ func (s *Shot) NormalizeWithDefaultDuration(defaultDurationSec int) {
 	}
 	s.ImagePrompt = strings.TrimSpace(s.ImagePrompt)
 	s.VideoPrompt = strings.TrimSpace(s.VideoPrompt)
+	if s.DirectorNotes != nil {
+		s.DirectorNotes.Normalize()
+		if s.DirectorNotes.IsZero() {
+			s.DirectorNotes = nil
+		}
+	}
 	s.NarrationText = strings.TrimSpace(s.NarrationText)
+	s.NarrationKind = NarrationKind(strings.ToLower(strings.TrimSpace(string(s.NarrationKind))))
+	s.NarrationTone = strings.TrimSpace(s.NarrationTone)
+	for i := range s.Dialogues {
+		s.Dialogues[i].Speaker = strings.TrimSpace(s.Dialogues[i].Speaker)
+		s.Dialogues[i].Line = strings.TrimSpace(s.Dialogues[i].Line)
+		s.Dialogues[i].Emotion = strings.TrimSpace(s.Dialogues[i].Emotion)
+		s.Dialogues[i].Cue = strings.TrimSpace(s.Dialogues[i].Cue)
+		s.Dialogues[i].Delivery = SpeechDelivery(strings.ToLower(strings.TrimSpace(string(s.Dialogues[i].Delivery))))
+	}
 	s.KeyframeAssetID = strings.TrimSpace(s.KeyframeAssetID)
 	s.KeyframePath = strings.TrimSpace(s.KeyframePath)
 	s.VideoAssetID = strings.TrimSpace(s.VideoAssetID)
@@ -577,6 +877,14 @@ func (s *Shot) ValidateWithLimits(maxDurationSec, defaultDurationSec int) error 
 	}
 	if err := ValidateShotMode(s.ShotMode); err != nil {
 		return err
+	}
+	if err := ValidateNarrationKind(s.NarrationKind); err != nil {
+		return err
+	}
+	for _, d := range s.Dialogues {
+		if err := ValidateSpeechDelivery(d.Delivery); err != nil {
+			return err
+		}
 	}
 	return ValidateShotStatus(s.Status)
 }
@@ -995,6 +1303,7 @@ type Repository interface {
 	GetEpisode(ctx context.Context, id string) (Episode, error)
 	CreateEpisode(ctx context.Context, ep Episode) (Episode, error)
 	UpdateEpisode(ctx context.Context, ep Episode) (Episode, error)
+	UpdateEpisodeFinalExport(ctx context.Context, episodeID, videoPath, assetID, source string, exportedAt int64) error
 
 	ListAssets(ctx context.Context, projectID string) ([]AssetEntry, error)
 	GetAsset(ctx context.Context, id string) (AssetEntry, error)

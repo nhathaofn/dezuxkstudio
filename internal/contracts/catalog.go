@@ -48,6 +48,7 @@ const (
 	ActionAgentConnect              = "agent:connect"
 	ActionAgentDisconnect           = "agent:disconnect"
 	ActionAgentSendPrompt           = "agent:send_prompt"
+	ActionAgentStageAttachment      = "agent:stage_attachment"
 	ActionAgentCancelPrompt         = "agent:cancel_prompt"
 	ActionAgentNewConversation      = "agent:new_conversation"
 	ActionAgentListConversations    = "agent:list_conversations"
@@ -197,6 +198,7 @@ func Actions() []ActionSpec {
 		{ActionAgentConnect, "Starts and initializes an isolated agent connection with DezuxkStudio MCP tools.", t[AgentProviderIDPayload](), t[AgentProviderInfo]()},
 		{ActionAgentDisconnect, "Disconnects the active agent connection.", t[Empty](), t[AgentListResult]()},
 		{ActionAgentSendPrompt, "Submits a chat prompt to the connected agent.", t[AgentSendPromptPayload](), t[AgentPromptResult]()},
+		{ActionAgentStageAttachment, "Stages an attached script, document, or image into the agent workspace and returns metadata/preview.", t[AgentStageAttachmentPayload](), t[AgentStageAttachmentResult]()},
 		{ActionAgentCancelPrompt, "Cancels the currently active agent prompt turn.", t[Empty](), t[Empty]()},
 		{ActionAgentNewConversation, "Starts a new agent chat; earlier chats stay in history.", t[Empty](), t[Empty]()},
 		{ActionAgentHistory, "Returns the current agent chat (empty for a new chat).", t[Empty](), t[AgentHistoryResult]()},
@@ -250,6 +252,7 @@ func Actions() []ActionSpec {
 		{ActionStudioEpisodeCreate, "Creates a new episode inside a studio project.", t[StudioEpisodeCreatePayload](), t[StudioEpisodeDetailResult]()},
 		{ActionStudioEpisodeGet, "Gets full episode detail including script, asset bible, shots, and export path.", t[StudioIDPayload](), t[StudioEpisodeDetailResult]()},
 		{ActionStudioEpisodeSaveScript, "Saves raw screenplay text or structured script edits for an episode.", t[StudioEpisodeSaveScriptPayload](), t[StudioEpisodeDetailResult]()},
+		{ActionStudioImportScriptFile, "Parses a screenplay file (.txt/.md/.srt/.docx/.pdf/.rtf/.odt) via docparse and optionally saves it to an episode.", t[StudioImportScriptFilePayload](), t[StudioImportScriptFileResult]()},
 		{ActionStudioAssetUpsert, "Creates, updates, or deletes a studio project asset bible entry.", t[StudioAssetUpsertPayload](), t[StudioAssetUpsertResult]()},
 		{ActionStudioShotUpsert, "Creates, updates, or deletes a storyboard shot inside an episode.", t[StudioShotUpsertPayload](), t[StudioShotUpsertResult]()},
 		{ActionStudioShotReorder, "Reorders storyboard shots in an episode.", t[StudioShotReorderPayload](), t[StudioShotListResult]()},
@@ -379,6 +382,11 @@ func Enums() []EnumSpec {
 		{"StudioShotMode", t[domainstudio.ShotMode](), stringsOf(domainstudio.ShotModes())},
 		{"StudioShotStatus", t[domainstudio.ShotStatus](), stringsOf(domainstudio.ShotStatuses())},
 		{"StudioEpisodeStage", t[domainstudio.EpisodeStage](), stringsOf(domainstudio.EpisodeStages())},
+		{"StudioAudioStrategy", t[domainstudio.AudioStrategy](), stringsOf(domainstudio.AudioStrategies())},
+		{"StudioVideoQuality", t[domainstudio.VideoQuality](), stringsOf(domainstudio.VideoQualities())},
+		{"StudioSpeechDelivery", t[domainstudio.SpeechDelivery](), stringsOf(domainstudio.SpeechDeliveries())},
+		{"StudioNarrationKind", t[domainstudio.NarrationKind](), stringsOf(domainstudio.NarrationKinds())},
+		{"StudioFinalVideoSource", t[domainstudio.FinalVideoSource](), stringsOf(domainstudio.FinalVideoSources())},
 		{"StudioRunStageAction", t[StudioRunStageAction](), stringsOf(StudioRunStageActions())},
 		{"StudioJobStatus", t[domainstudio.JobStatus](), stringsOf(domainstudio.JobStatuses())},
 		{"StudioJobKind", t[domainstudio.JobKind](), stringsOf(domainstudio.JobKinds())},

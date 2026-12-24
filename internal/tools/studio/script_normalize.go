@@ -37,6 +37,19 @@ var normalizedScriptSchema = json.RawMessage(`{
 					"location": {"type": "string"},
 					"time_of_day": {"type": "string"},
 					"summary": {"type": "string"},
+					"director_notes": {
+						"type": "object",
+						"properties": {
+							"shot_size": {"type": "string"},
+							"camera_angle": {"type": "string"},
+							"camera_movement": {"type": "string"},
+							"lighting_mood": {"type": "string"},
+							"color_palette": {"type": "string"},
+							"acting_direction": {"type": "string"},
+							"transition_out": {"type": "string"},
+							"continuity_notes": {"type": "string"}
+						}
+					},
 					"beats": {
 						"type": "array",
 						"items": {
@@ -58,7 +71,8 @@ var normalizedScriptSchema = json.RawMessage(`{
 											"speaker": {"type": "string"},
 											"line": {"type": "string"},
 											"emotion": {"type": "string"},
-											"cue": {"type": "string"}
+											"cue": {"type": "string"},
+											"delivery": {"type": "string", "enum": ["spoken", "whisper", "shout", "inner_thought", "off_screen"]}
 										}
 									}
 								},
@@ -69,6 +83,7 @@ var normalizedScriptSchema = json.RawMessage(`{
 										"required": ["text"],
 										"properties": {
 											"text": {"type": "string"},
+											"kind": {"type": "string", "enum": ["narration", "commentary"]},
 											"tone": {"type": "string"},
 											"estimated_sec": {"type": "number"}
 										}
@@ -113,6 +128,7 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 				Options: domainmedia.VideoAspectRatios(),
 				Default: domainmedia.DefaultVideoAspectRatio,
 			},
+			{Name: "script_language", Label: "Script language (e.g. vi, en)", Kind: engine.ParamText},
 			{Name: "model", Label: "Text LLM model (empty = Auto default)", Kind: engine.ParamText},
 			{Name: "project_dir", Label: "Episode or project directory (optional)", Kind: engine.ParamText, Role: engine.ParamRoleOutputDir},
 		},
@@ -152,7 +168,9 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 		maxDur := opts.StudioConfig.MaxShotDurationSec
 		sysPrompt := fmt.Sprintf("You are an expert film director and screenplay structurer. "+
 			"Accept any source format (standard screenplay INT./EXT., prose/novel, 2-column AV or timestamped documentary/TVC script, rough outline/treatment, or SRT/transcript) and convert it into a clean, faithful NormalizedScript JSON object. "+
-			"Hybrid audio separation: populate beat.dialogues for spoken character lines and beat.narrations for voiceover segments, and NEVER set both narrations and dialogues on the same beat—split consecutive narration and dialogue into separate sequential beats. "+
+			"Populate scene.director_notes (shot_size, camera_angle, camera_movement, lighting_mood, color_palette, acting_direction, transition_out, continuity_notes) for every scene. "+
+			"Hybrid audio separation and speech classification: populate beat.dialogues for character lines with explicit delivery (spoken, whisper, shout, inner_thought, off_screen) and beat.narrations for voiceover segments with explicit kind (narration for storytelling voiceover, commentary for analytical/editorial commentary). "+
+			"NEVER set both narrations and dialogues on the same beat—split consecutive narration and dialogue into separate sequential beats. "+
 			"Preserve the original human language verbatim in dialogue lines and narration text, and strip production/stage tags such as [SFX], [BGM], [CUT TO], or [V.O.] from spoken lines. "+
 			"Split each scene into concise visual beats (typically %d-%d seconds each) respecting natural spoken speech-duration pacing so spoken words fit comfortably within duration_sec. "+
 			"Write visual descriptions in clear English and use consistent ASCII @Tag identifiers in beat.asset_tags (e.g. @Hero, @Cafe). "+
@@ -191,6 +209,9 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 		script.Genre = genre
 		if strings.TrimSpace(script.AspectRatio) == "" {
 			script.AspectRatio = aspect
+		}
+		if strings.TrimSpace(script.Language) == "" && strings.TrimSpace(in.ScriptLanguage) != "" {
+			script.Language = strings.TrimSpace(in.ScriptLanguage)
 		}
 
 		renumber := len(chunks) > 1

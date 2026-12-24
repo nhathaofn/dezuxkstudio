@@ -68,8 +68,12 @@ func applyVideoModelDefaults(norm *domainmedia.VideoRequest, facts domainprovide
 	if defaultDurSec <= 0 {
 		defaultDurSec = domainmedia.DefaultVideoDurationSec
 	}
-	if !explicitDur && len(facts.Durations) > 0 {
-		norm.DurationSec = pickNearestInt(facts.Durations, defaultDurSec)
+	if len(facts.Durations) > 0 {
+		if !explicitDur {
+			norm.DurationSec = pickNearestInt(facts.Durations, defaultDurSec)
+		} else if !slices.Contains(facts.Durations, norm.DurationSec) {
+			norm.DurationSec = pickNearestInt(facts.Durations, norm.DurationSec)
+		}
 	}
 	if !explicitRes && len(facts.Resolutions) > 0 {
 		if !slices.Contains(facts.Resolutions, norm.Resolution) {

@@ -523,6 +523,9 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio stage input: %w", err)
 		}
+		if phase := studioCheckpointPhaseForStage(string(p.Stage)); phase != "" {
+			s.markStudioPhaseApproved(p.EpisodeID, phase)
+		}
 		p.Approved = true
 		res, err := s.studio.RunStage(guardedCtx, p)
 		if err != nil {
@@ -537,6 +540,9 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		var p contracts.StudioQueueEnqueuePayload
 		if err := json.Unmarshal([]byte(inputJSON), &p); err != nil {
 			return nil, true, fmt.Errorf("invalid studio queue input: %w", err)
+		}
+		if phase := studioCheckpointPhaseForStage(p.Stage); phase != "" {
+			s.markStudioPhaseApproved(p.EpisodeID, phase)
 		}
 		p.Approved = true
 		res, err := p2.EnqueueBatch(guardedCtx, p)

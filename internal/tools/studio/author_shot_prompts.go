@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,7 +36,22 @@ var shotPromptPackageSchema = json.RawMessage(`{
 					"duration_sec": {"type": "integer"},
 					"image_prompt": {"type": "string"},
 					"video_prompt": {"type": "string"},
+					"director_notes": {
+						"type": "object",
+						"properties": {
+							"shot_size": {"type": "string"},
+							"camera_angle": {"type": "string"},
+							"camera_movement": {"type": "string"},
+							"lighting_mood": {"type": "string"},
+							"color_palette": {"type": "string"},
+							"acting_direction": {"type": "string"},
+							"transition_out": {"type": "string"},
+							"continuity_notes": {"type": "string"}
+						}
+					},
 					"narration_text": {"type": "string"},
+					"narration_kind": {"type": "string", "enum": ["narration", "commentary"]},
+					"narration_tone": {"type": "string"},
 					"ref_asset_tags": {"type": "array", "items": {"type": "string"}},
 					"dialogues": {
 						"type": "array",
@@ -46,7 +62,8 @@ var shotPromptPackageSchema = json.RawMessage(`{
 								"speaker": {"type": "string"},
 								"line": {"type": "string"},
 								"emotion": {"type": "string"},
-								"cue": {"type": "string"}
+								"cue": {"type": "string"},
+								"delivery": {"type": "string", "enum": ["spoken", "whisper", "shout", "inner_thought", "off_screen"]}
 							}
 						}
 					}
@@ -94,6 +111,8 @@ func NewAuthorShotPromptsNode(opts Options) engine.Node {
 				Max:     opts.StudioConfig.MaxShotDurationSec,
 				Default: strconv.Itoa(opts.StudioConfig.DefaultShotDurationSec),
 			},
+			{Name: "target_video_provider", Label: "Target video provider ID (optional)", Kind: engine.ParamText},
+			{Name: "audio_strategy", Label: "Audio strategy (hybrid, tts_dub, native_audio)", Kind: engine.ParamSelect, Options: optionStrings(domainstudio.AudioStrategies()), Default: string(domainstudio.AudioStrategyHybrid)},
 			{Name: "style_prompt", Label: "Visual style prompt (optional)", Kind: engine.ParamText},
 			{Name: "model", Label: "Text LLM model (empty = Auto default)", Kind: engine.ParamText},
 			{Name: "project_dir", Label: "Episode or project directory (optional)", Kind: engine.ParamText, Role: engine.ParamRoleOutputDir},
@@ -151,15 +170,29 @@ func NewAuthorShotPromptsNode(opts Options) engine.Node {
 			return contracts.AuthorShotPromptsOutput{}, apperr.Validation("normalized_script_json must be a valid NormalizedScript JSON object")
 		}
 
+		targetProvider := strings.TrimSpace(in.TargetVideoProvider)
+		audioStrategy := strings.TrimSpace(in.AudioStrategy)
+		if audioStrategy == "" {
+			audioStrategy = string(domainstudio.AudioStrategyHybrid)
+		}
+		var allowedDurHint string
+		if len(in.AllowedDurations) > 0 {
+			ds := make([]string, len(in.AllowedDurations))
+			for i, d := range in.AllowedDurations {
+				ds[i] = strconv.Itoa(d)
+			}
+			allowedDurHint = " STRICTLY pick duration_sec from the target video model's allowed durations: [" + strings.Join(ds, ", ") + "]."
+		}
+
 		sysPrompt := fmt.Sprintf("You are an AI cinematography supervisor. Transform every beat of the normalized script into concrete, sequential video shots. "+
-			"Strictly separate Still vs Motion: "+
+			"Strictly separate Still vs Motion and populate director_notes (shot_size, camera_angle, camera_movement, lighting_mood, color_palette, acting_direction, transition_out, continuity_notes) on every shot: "+
 			"(1) image_prompt: static English keyframe composition ONLY (framing, character pose, wardrobe, facial expression, setting, lighting, @Tags; no camera motion or transition instructions); "+
-			"(2) video_prompt: motion ONLY (camera movement, character acting beats, physics, lip/speech cues); NEVER use edit-trigger verbs (replace, change, remove, delete, modify, extend, continue) in video_prompt—describe target motion narratively instead; "+
+			"(2) video_prompt: motion ONLY (camera movement, character acting beats, physics, lip/speech cues matching audio_strategy=%s and target_video_provider=%s); NEVER use edit-trigger verbs (replace, change, remove, delete, modify, extend, continue) in video_prompt—describe target motion narratively instead; "+
 			"NEVER include background music (BGM), subtitle/caption text, or watermark instructions in image_prompt or video_prompt; "+
 			"(3) ref_asset_tags matching canonical @Tags in the asset bible; "+
-			"(4) keep narration_text and dialogues verbatim in the original script language, and NEVER put both narration_text and dialogues on the same shot. "+
-			"Keep duration_sec realistic (%d-%d seconds per shot, default %ds).",
-			domainstudio.MinShotDurationSec, maxDur, defaultDur)
+			"(4) classify every dialogue line with delivery (spoken, whisper, shout, inner_thought, off_screen) and every narration with narration_kind (narration or commentary) and narration_tone; keep narration_text and dialogues verbatim in the original script language, and NEVER put both narration_text and dialogues on the same shot. "+
+			"Keep duration_sec realistic (%d-%d seconds per shot, default %ds).%s",
+			audioStrategy, targetProvider, domainstudio.MinShotDurationSec, maxDur, defaultDur, allowedDurHint)
 
 		sceneChunks := chunkNormalizedScenesByBeats(script.Scenes, opts.StudioConfig.AuthorShotsChunkBeats)
 		modelRef := strings.TrimSpace(in.Model)
@@ -202,6 +235,27 @@ func NewAuthorShotPromptsNode(opts Options) engine.Node {
 			pkg.Shots[i].NormalizeWithDefaultDuration(defaultDur)
 			if pkg.Shots[i].DurationSec > maxDur {
 				pkg.Shots[i].DurationSec = maxDur
+			}
+			if len(in.AllowedDurations) > 0 && !slices.Contains(in.AllowedDurations, pkg.Shots[i].DurationSec) {
+				best := in.AllowedDurations[0]
+				bestDiff := best - pkg.Shots[i].DurationSec
+				if bestDiff < 0 {
+					bestDiff = -bestDiff
+				}
+				for _, c := range in.AllowedDurations[1:] {
+					d := c - pkg.Shots[i].DurationSec
+					if d < 0 {
+						d = -d
+					}
+					if d < bestDiff {
+						best = c
+						bestDiff = d
+					}
+				}
+				pkg.Shots[i].DurationSec = best
+			}
+			if strings.TrimSpace(pkg.Shots[i].NarrationText) != "" && len(pkg.Shots[i].Dialogues) > 0 {
+				pkg.Shots[i].NarrationText = ""
 			}
 		}
 

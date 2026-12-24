@@ -79,17 +79,27 @@ type studioBatchPreflightToolInput struct {
 }
 
 type studioProjectUpdateToolInput struct {
-	ID                 string  `json:"id" jsonschema:"Studio project ID or slug"`
-	Title              *string `json:"title,omitempty" jsonschema:"Updated project title"`
-	Genre              *string `json:"genre,omitempty" jsonschema:"drama|narration"`
-	ProductionMode     *string `json:"production_mode,omitempty" jsonschema:"storyboard_i2v|r2v"`
-	AspectRatio        *string `json:"aspect_ratio,omitempty" jsonschema:"Target aspect ratio e.g. 16:9 or 9:16"`
-	StylePrompt        *string `json:"style_prompt,omitempty" jsonschema:"Updated style bible prompt"`
-	AutoApproveBatches *bool   `json:"auto_approve_batches,omitempty" jsonschema:"Whether trusted workspace studio batches skip approval prompts"`
-	DefaultTextModel   *string `json:"default_text_model,omitempty"`
-	DefaultImageModel  *string `json:"default_image_model,omitempty"`
-	DefaultVideoModel  *string `json:"default_video_model,omitempty"`
-	DefaultTTSModel    *string `json:"default_tts_model,omitempty"`
+	ID                     string  `json:"id" jsonschema:"Studio project ID or slug"`
+	Title                  *string `json:"title,omitempty" jsonschema:"Updated project title"`
+	Genre                  *string `json:"genre,omitempty" jsonschema:"drama|narration"`
+	ProductionMode         *string `json:"production_mode,omitempty" jsonschema:"storyboard_i2v|r2v"`
+	AspectRatio            *string `json:"aspect_ratio,omitempty" jsonschema:"Target aspect ratio e.g. 16:9 or 9:16"`
+	StylePrompt            *string `json:"style_prompt,omitempty" jsonschema:"Updated style bible prompt"`
+	AutoApproveBatches     *bool   `json:"auto_approve_batches,omitempty" jsonschema:"Whether trusted workspace studio batches skip approval prompts"`
+	DefaultTextModel       *string `json:"default_text_model,omitempty"`
+	DefaultImageModel      *string `json:"default_image_model,omitempty"`
+	DefaultVideoModel      *string `json:"default_video_model,omitempty"`
+	DefaultTTSModel        *string `json:"default_tts_model,omitempty"`
+	ScriptLanguage         *string `json:"script_language,omitempty"`
+	DefaultImageResolution *string `json:"default_image_resolution,omitempty"`
+	DefaultVideoResolution *string `json:"default_video_resolution,omitempty"`
+	DefaultVideoQuality    *string `json:"default_video_quality,omitempty" jsonschema:"std|pro"`
+	DefaultShotMode        *string `json:"default_shot_mode,omitempty" jsonschema:"single|grid_2x2|grid_3x3|r2v"`
+	AudioStrategy          *string `json:"audio_strategy,omitempty" jsonschema:"hybrid|tts_dub|native_audio"`
+	NarratorVoiceProvider  *string `json:"narrator_voice_provider,omitempty"`
+	NarratorVoiceID        *string `json:"narrator_voice_id,omitempty"`
+	NarratorVoiceStyle     *string `json:"narrator_voice_style,omitempty"`
+	StrictProjectConfig    *bool   `json:"strict_project_config,omitempty"`
 }
 
 type studioShotReorderToolInput struct {
@@ -200,7 +210,9 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 			if p.MaskPath != "" {
 				prep.Files = append(prep.Files, p.MaskPath)
 			}
-			if epDetail.Project.AutoApproveBatches && allFileTargetsTrusted(s.policy, prep) {
+			checkpointPhase := studioCheckpointPhaseForStage(p.Stage)
+			trusted := allFileTargetsTrusted(s.policy, prep)
+			if (checkpointPhase == "" || epDetail.Project.AutoApproveBatches || s.isStudioPhaseApproved(p.EpisodeID, checkpointPhase)) && trusted {
 				p.Approved = true
 				res, qerr := p2.EnqueueBatch(guardedCtx, p)
 				if qerr != nil {
@@ -209,8 +221,24 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 				return mcpJSON(res)
 			}
 			title := fmt.Sprintf("Enqueue durable batch %s", p.Stage)
+			if checkpointPhase == "checkpoint_1_visuals" {
+				title = "Checkpoint 1: Approve Asset & Storyboard Generation"
+			} else if checkpointPhase == "checkpoint_2_production" {
+				title = "Checkpoint 2: Approve Video & Speech Generation"
+			}
 			summary := fmt.Sprintf("Enqueue durable %q jobs on %s / %s", p.Stage, epDetail.Project.Title, epDetail.Episode.Code)
+			if pf, pferr := p2.RunBatchPreflight(guardedCtx, contracts.StudioBatchPreflightPayload{
+				ProjectID: epDetail.Project.ID,
+				EpisodeID: p.EpisodeID,
+				Stage:     p.Stage,
+				Model:     p.Model,
+			}); pferr == nil {
+				summary = fmt.Sprintf("%s — est. $%.4f (%d item(s))", summary, pf.EstimatedUSD, pf.ItemCount)
+			}
 			return s.needsApproval(ctx, "studio_queue_enqueue", "", p, title, summary, func(execCtx context.Context) (any, error) {
+				if checkpointPhase != "" {
+					s.markStudioPhaseApproved(p.EpisodeID, checkpointPhase)
+				}
 				p.Approved = true
 				return p2.EnqueueBatch(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
 			})
@@ -444,18 +472,43 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 				m := domainstudio.ProductionMode(strings.TrimSpace(*in.ProductionMode))
 				modePtr = &m
 			}
+			var qualityPtr *domainstudio.VideoQuality
+			if in.DefaultVideoQuality != nil {
+				q := domainstudio.VideoQuality(strings.TrimSpace(*in.DefaultVideoQuality))
+				qualityPtr = &q
+			}
+			var shotModePtr *domainstudio.ShotMode
+			if in.DefaultShotMode != nil {
+				sm := domainstudio.ShotMode(strings.TrimSpace(*in.DefaultShotMode))
+				shotModePtr = &sm
+			}
+			var audioStratPtr *domainstudio.AudioStrategy
+			if in.AudioStrategy != nil {
+				as := domainstudio.AudioStrategy(strings.TrimSpace(*in.AudioStrategy))
+				audioStratPtr = &as
+			}
 			p := contracts.StudioProjectUpdatePayload{
-				ID:                 strings.TrimSpace(in.ID),
-				Title:              in.Title,
-				Genre:              genrePtr,
-				ProductionMode:     modePtr,
-				AspectRatio:        in.AspectRatio,
-				StylePrompt:        in.StylePrompt,
-				AutoApproveBatches: in.AutoApproveBatches,
-				DefaultTextModel:   in.DefaultTextModel,
-				DefaultImageModel:  in.DefaultImageModel,
-				DefaultVideoModel:  in.DefaultVideoModel,
-				DefaultTTSModel:    in.DefaultTTSModel,
+				ID:                     strings.TrimSpace(in.ID),
+				Title:                  in.Title,
+				Genre:                  genrePtr,
+				ProductionMode:         modePtr,
+				AspectRatio:            in.AspectRatio,
+				StylePrompt:            in.StylePrompt,
+				AutoApproveBatches:     in.AutoApproveBatches,
+				DefaultTextModel:       in.DefaultTextModel,
+				DefaultImageModel:      in.DefaultImageModel,
+				DefaultVideoModel:      in.DefaultVideoModel,
+				DefaultTTSModel:        in.DefaultTTSModel,
+				ScriptLanguage:         in.ScriptLanguage,
+				DefaultImageResolution: in.DefaultImageResolution,
+				DefaultVideoResolution: in.DefaultVideoResolution,
+				DefaultVideoQuality:    qualityPtr,
+				DefaultShotMode:        shotModePtr,
+				AudioStrategy:          audioStratPtr,
+				NarratorVoiceProvider:  in.NarratorVoiceProvider,
+				NarratorVoiceID:        in.NarratorVoiceID,
+				NarratorVoiceStyle:     in.NarratorVoiceStyle,
+				StrictProjectConfig:    in.StrictProjectConfig,
 			}
 			if err := p.Validate(); err != nil {
 				return mcpError(err.Error())

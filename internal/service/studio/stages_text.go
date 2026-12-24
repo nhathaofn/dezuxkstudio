@@ -45,6 +45,10 @@ func (s *Service) RunStage(ctx context.Context, p contracts.StudioEpisodeRunStag
 	if err != nil {
 		return contracts.StudioRunStageResult{}, err
 	}
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
+	if err := effCfg.ValidateOverride(string(p.Stage), p.Model, p.Resolution); err != nil {
+		return contracts.StudioRunStageResult{}, err
+	}
 	if !proj.AutoApproveBatches && !p.Approved && isHeavyGenerationStage(p.Stage) {
 		return contracts.StudioRunStageResult{}, apperr.Validation("Batch execution requires approval when auto_approve_batches is disabled").
 			WithMsg("errors.studio.approval_required", nil).
@@ -94,12 +98,13 @@ func (s *Service) runScriptNormalize(ctx context.Context, proj domainstudio.Proj
 	}
 	model := firstNonEmpty(p.Model, proj.DefaultTextModel)
 	inBytes, err := json.Marshal(contracts.ScriptNormalizeInput{
-		RawScript:    rawScript,
-		Genre:        string(proj.Genre),
-		EpisodeTitle: ep.Title,
-		AspectRatio:  proj.AspectRatio,
-		Model:        model,
-		ProjectDir:   epRoot,
+		RawScript:      rawScript,
+		Genre:          string(proj.Genre),
+		EpisodeTitle:   ep.Title,
+		AspectRatio:    proj.AspectRatio,
+		ScriptLanguage: proj.ScriptLanguage,
+		Model:          model,
+		ProjectDir:     epRoot,
 	})
 	if err != nil {
 		return contracts.StudioRunStageResult{}, apperr.Internal(err)
@@ -126,6 +131,7 @@ func (s *Service) runScriptNormalize(ctx context.Context, proj domainstudio.Proj
 	if _, err := s.repo.UpdateEpisode(ctx, ep); err != nil {
 		return contracts.StudioRunStageResult{}, err
 	}
+	s.warnDiskMirror(ctx, "director_bible.md", s.writeDirectorBible(ctx, proj, ep, nil, nil))
 	detail, err := s.GetEpisode(ctx, ep.ID)
 	if err != nil {
 		return contracts.StudioRunStageResult{}, err
@@ -251,12 +257,21 @@ func (s *Service) runAuthorShots(ctx context.Context, proj domainstudio.Project,
 		return contracts.StudioRunStageResult{}, apperr.Internal(merr)
 	}
 
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
 	model := firstNonEmpty(p.Model, proj.DefaultTextModel)
+	shotModeDefault := string(proj.DefaultShotMode)
+	if shotModeDefault == "" && proj.ProductionMode == domainstudio.ModeR2V {
+		shotModeDefault = string(domainstudio.ShotModeR2V)
+	}
 	inBytes, err := json.Marshal(contracts.AuthorShotPromptsInput{
 		NormalizedScriptJSON: normRaw,
 		AssetBibleJSON:       string(bibleBytes),
 		ProductionMode:       string(proj.ProductionMode),
-		DefaultDurationSec:   s.cfg.DefaultShotDurationSec,
+		ShotModeDefault:      shotModeDefault,
+		DefaultDurationSec:   ClampDurationSec(s.cfg.DefaultShotDurationSec, effCfg.VideoAllowedDurations),
+		TargetVideoProvider:  effCfg.VideoProviderID,
+		AllowedDurations:     effCfg.VideoAllowedDurations,
+		AudioStrategy:        string(proj.AudioStrategy),
 		StylePrompt:          proj.StylePrompt,
 		Model:                model,
 		ProjectDir:           epRoot,
@@ -285,6 +300,7 @@ func (s *Service) runAuthorShots(ctx context.Context, proj domainstudio.Project,
 		pkg.Shots[i].Seq = i + 1
 		pkg.Shots[i].Status = domainstudio.ShotPending
 		pkg.Shots[i].NormalizeWithDefaultDuration(s.cfg.DefaultShotDurationSec)
+		pkg.Shots[i].DurationSec = ClampDurationSec(pkg.Shots[i].DurationSec, effCfg.VideoAllowedDurations)
 	}
 	savedShots, err := s.repo.ReplaceShots(ctx, ep.ID, pkg.Shots)
 	if err != nil {
@@ -300,6 +316,7 @@ func (s *Service) runAuthorShots(ctx context.Context, proj domainstudio.Project,
 		return contracts.StudioRunStageResult{}, err
 	}
 	s.warnDiskMirror(ctx, "shots.json", s.syncEpisodeShotsToDisk(ctx, proj, ep, savedShots))
+	s.warnDiskMirror(ctx, "director_bible.md", s.writeDirectorBible(ctx, proj, ep, nil, savedShots))
 
 	detail, err := s.GetEpisode(ctx, ep.ID)
 	if err != nil {

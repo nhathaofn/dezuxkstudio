@@ -91,8 +91,14 @@ func NormalizeVideoRequestWithLimits(req VideoRequest, maxDurationSec, defaultDu
 	req.EndImage = strings.TrimSpace(req.EndImage)
 	req.AspectRatio = strings.TrimSpace(req.AspectRatio)
 	req.Resolution = strings.ToLower(strings.TrimSpace(req.Resolution))
+	req.QualityMode = strings.ToLower(strings.TrimSpace(req.QualityMode))
 	req.OutputDir = strings.TrimSpace(req.OutputDir)
 	req.ReferenceImages = trimNonEmpty(req.ReferenceImages)
+	req.ReferenceLabels = trimNonEmpty(req.ReferenceLabels)
+
+	if req.QualityMode != "" && req.QualityMode != "std" && req.QualityMode != "pro" {
+		return req, validationErr("errors.mediagen.invalid_quality_mode", "Unsupported video quality mode: "+req.QualityMode, map[string]any{"value": req.QualityMode})
+	}
 
 	if req.Prompt == "" && req.StartImage == "" && len(req.ReferenceImages) == 0 {
 		return req, validationErr("errors.mediagen.prompt_or_image_required", "Prompt or at least one input image is required", nil)
@@ -128,6 +134,7 @@ func NormalizeTTSRequest(req TTSRequest) (TTSRequest, error) {
 	req.Voice = strings.TrimSpace(req.Voice)
 	req.Format = strings.ToLower(strings.TrimSpace(req.Format))
 	req.Language = strings.TrimSpace(req.Language)
+	req.StyleInstruction = strings.TrimSpace(req.StyleInstruction)
 	req.OutputDir = strings.TrimSpace(req.OutputDir)
 
 	if req.Text == "" {

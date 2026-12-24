@@ -16,12 +16,26 @@ export function cancelEpisodeRefresh() {
   episodeRefreshTimers.clear();
 }
 
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      const comma = result.indexOf(",");
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function createStageSlice(
   set: StudioSet,
   get: StudioGet
 ): Pick<
   StudioState,
   | "saveScript"
+  | "importScriptFile"
   | "upsertAsset"
   | "uploadAssetImage"
   | "upsertShot"
@@ -56,6 +70,30 @@ export function createStageSlice(
       } catch (err) {
         set({ error: toActionError(err), saving: false });
         return false;
+      }
+    },
+
+    importScriptFile: async (file) => {
+      const epId = get().activeEpisodeId;
+      if (!epId) return null;
+      set({ saving: true, error: null });
+      try {
+        const dataBase64 = await fileToBase64(file);
+        const res = await rtClient.request(Actions.STUDIO_IMPORT_SCRIPT_FILE, {
+          episode_id: epId,
+          file_name: file.name,
+          data_base64: dataBase64,
+          save_to_episode: true,
+        });
+        set((s) => ({
+          episodeDetail: res.episode ? normalizeEpisodeDetail(res.episode) : s.episodeDetail,
+          saving: false,
+          lastSummary: res.file_name,
+        }));
+        return res.text;
+      } catch (err) {
+        set({ error: toActionError(err), saving: false });
+        return null;
       }
     },
 

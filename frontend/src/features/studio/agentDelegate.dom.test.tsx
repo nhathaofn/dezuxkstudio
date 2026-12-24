@@ -27,6 +27,7 @@ const baseDetail: StudioEpisodeDetailResult = {
     style_prompt: "Rainy noir",
     root_dir: "C:/workspace/projects/delegate-noir",
     auto_approve_batches: false,
+    strict_project_config: true,
     default_text_model: "",
     default_image_model: "",
     default_video_model: "",

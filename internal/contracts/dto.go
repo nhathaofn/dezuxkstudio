@@ -481,6 +481,35 @@ func (p AgentSendPromptPayload) Validate() error {
 	return nil
 }
 
+// AgentStageAttachmentPayload stages a user-attached script, document, or reference image for agent chat.
+type AgentStageAttachmentPayload struct {
+	FileName   string `json:"file_name,omitempty"`
+	DataBase64 string `json:"data_base64,omitempty"`
+	FilePath   string `json:"file_path,omitempty"`
+}
+
+// Validate checks AgentStageAttachmentPayload.
+func (p AgentStageAttachmentPayload) Validate() error {
+	if strings.TrimSpace(p.FilePath) == "" && strings.TrimSpace(p.DataBase64) == "" {
+		return apperr.Validation("file_path or data_base64 is required")
+	}
+	if strings.TrimSpace(p.DataBase64) != "" && strings.TrimSpace(p.FileName) == "" {
+		return apperr.Validation("file_name is required when data_base64 is provided")
+	}
+	return nil
+}
+
+// AgentStageAttachmentResult describes a staged chat attachment ready to inject into a user prompt.
+type AgentStageAttachmentResult struct {
+	Path      string `json:"path"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"` // script | image | document
+	Format    string `json:"format"`
+	SizeBytes int64  `json:"size_bytes"`
+	Chars     int    `json:"chars,omitempty"`
+	Preview   string `json:"preview,omitempty"`
+}
+
 // AgentPromptResult acknowledges acceptance of an asynchronous prompt turn.
 type AgentPromptResult struct {
 	MessageID  string           `json:"message_id"`

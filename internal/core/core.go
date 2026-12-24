@@ -537,7 +537,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 	}
 
 	studioRepo := sqlite.NewStudioRepository(c.db, sqlite.WithStudioConfig(cfg.Studio))
-	preflightAdapter := &studioPreflightAdapter{provSvc: provSvc, studioRepo: studioRepo}
+	preflightAdapter := &studioPreflightAdapter{provSvc: provSvc, studioRepo: studioRepo, binSvc: binSvc}
 
 	wfSvc, err := workflow.New(workflow.Options{
 		Paths:             o.Paths,
@@ -562,6 +562,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		Media:         mediaSvc,
 		VideoMedia:    mediaGenSvc,
 		TextReadiness: preflightAdapter,
+		Readiness:     preflightAdapter,
 		AudioConcat: func(ctx context.Context, outDir string, items []studiosvc.AudioConcatItem, pauseMs int, prefix string) (string, error) {
 			toolItems := make([]studiotools.AudioConcatItem, len(items))
 			for i, it := range items {
@@ -582,20 +583,21 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 
 	editorRepo := sqlite.NewEditorRepository(c.db)
 	editorSvc, err = editorsvc.New(editorsvc.Options{
-		Repo:         editorRepo,
-		WorkspaceDir: tree.WorkspaceDir,
-		EditorDir:    tree.EditorDir,
-		ToolsDir:     o.Paths.Tools(),
-		StudioConfig: cfg.Studio,
-		EditorConfig: cfg.Editor,
-		Studio:       studioSvc,
-		Workflow:     wfSvc,
-		Media:        mediaSvc,
-		MediaGen:     mediaGenSvc,
-		Binaries:     binSvc,
-		Signer:       ticketSigner,
-		Emitter:      &editorHubEmitter{hub: c.hub},
-		Logger:       o.Logger,
+		Repo:           editorRepo,
+		WorkspaceDir:   tree.WorkspaceDir,
+		EditorDir:      tree.EditorDir,
+		ToolsDir:       o.Paths.Tools(),
+		StudioConfig:   cfg.Studio,
+		EditorConfig:   cfg.Editor,
+		Studio:         studioSvc,
+		OnStudioExport: studioSvc.RecordEpisodeFinalExport,
+		Workflow:       wfSvc,
+		Media:          mediaSvc,
+		MediaGen:       mediaGenSvc,
+		Binaries:       binSvc,
+		Signer:         ticketSigner,
+		Emitter:        &editorHubEmitter{hub: c.hub},
+		Logger:         o.Logger,
 	})
 	if err != nil {
 		return nil, err
@@ -824,6 +826,7 @@ func (m *mediaInspectorAdapter) InspectAsset(ctx context.Context, assetID string
 type studioPreflightAdapter struct {
 	provSvc    *providersvc.Service
 	studioRepo *sqlite.StudioRepository
+	binSvc     *binariessvc.Service
 }
 
 type editorHubEmitter struct {
@@ -1036,6 +1039,48 @@ func (a *studioPreflightAdapter) IsTextProviderReady(ctx context.Context) bool {
 		}
 	}
 	return false
+}
+
+func (a *studioPreflightAdapter) CheckCapabilityReadiness(ctx context.Context, purpose domainprovider.Purpose, modelRef string) contracts.StudioCapabilityReadiness {
+	if a == nil || a.provSvc == nil {
+		return contracts.StudioCapabilityReadiness{Ready: false, Reason: "provider service unavailable"}
+	}
+	res, err := a.provSvc.ResolveModel(ctx, purpose, strings.TrimSpace(modelRef))
+	if err != nil {
+		return contracts.StudioCapabilityReadiness{Ready: false, Model: strings.TrimSpace(modelRef), Reason: err.Error()}
+	}
+	return contracts.StudioCapabilityReadiness{
+		Ready:    true,
+		Provider: res.Ref.ProviderID,
+		Model:    res.Model.ModelID,
+	}
+}
+
+func (a *studioPreflightAdapter) ResolveModelFacts(ctx context.Context, purpose domainprovider.Purpose, modelRef string) *domainprovider.ModelFacts {
+	if a == nil || a.provSvc == nil {
+		return nil
+	}
+	res, err := a.provSvc.ResolveModel(ctx, purpose, strings.TrimSpace(modelRef))
+	if err != nil {
+		return nil
+	}
+	facts := res.Model.Facts
+	return &facts
+}
+
+func (a *studioPreflightAdapter) CheckBinaryReadiness(ctx context.Context, id domainbinaries.BinaryID) contracts.StudioCapabilityReadiness {
+	if a == nil || a.binSvc == nil {
+		return contracts.StudioCapabilityReadiness{Ready: false, Reason: "binaries service unavailable"}
+	}
+	exe, src, _, err := a.binSvc.Resolve(ctx, id)
+	if err != nil || strings.TrimSpace(exe) == "" {
+		reason := fmt.Sprintf("%s binary is not installed", id)
+		if err != nil {
+			reason = err.Error()
+		}
+		return contracts.StudioCapabilityReadiness{Ready: false, Reason: reason}
+	}
+	return contracts.StudioCapabilityReadiness{Ready: true, Provider: string(src), Model: string(id)}
 }
 
 const chatCoalesceMaxBytes = 4096

@@ -112,6 +112,7 @@ type VideoGenerateInput struct {
 	Model           string                `json:"model,omitempty"`
 	AspectRatio     string                `json:"aspect_ratio,omitempty"`
 	Resolution      string                `json:"resolution,omitempty"`
+	QualityMode     string                `json:"quality_mode,omitempty"`
 	Duration        int                   `json:"duration,omitempty"`
 	GenerateAudio   bool                  `json:"generate_audio,omitempty"`
 	Seed            *int                  `json:"seed,omitempty"`
@@ -132,25 +133,27 @@ type VideoGenerateOutput struct {
 
 // TTSGenerateInput is the merged input+params contract for tool.generate_tts.
 type TTSGenerateInput struct {
-	Text      string  `json:"text"`
-	Model     string  `json:"model,omitempty"`
-	Voice     string  `json:"voice,omitempty"`
-	Format    string  `json:"format,omitempty"`
-	Speed     float64 `json:"speed,omitempty"`
-	Language  string  `json:"language,omitempty"`
-	OutputDir string  `json:"output_dir,omitempty"`
+	Text             string  `json:"text"`
+	Model            string  `json:"model,omitempty"`
+	Voice            string  `json:"voice,omitempty"`
+	Format           string  `json:"format,omitempty"`
+	Speed            float64 `json:"speed,omitempty"`
+	Language         string  `json:"language,omitempty"`
+	StyleInstruction string  `json:"style_instruction,omitempty"`
+	OutputDir        string  `json:"output_dir,omitempty"`
 }
 
 // UnmarshalJSON tolerates speed encoded either as JSON number (1.2) or string ("1.2").
 func (in *TTSGenerateInput) UnmarshalJSON(data []byte) error {
 	type raw struct {
-		Text      string `json:"text"`
-		Model     string `json:"model,omitempty"`
-		Voice     string `json:"voice,omitempty"`
-		Format    string `json:"format,omitempty"`
-		Speed     any    `json:"speed,omitempty"`
-		Language  string `json:"language,omitempty"`
-		OutputDir string `json:"output_dir,omitempty"`
+		Text             string `json:"text"`
+		Model            string `json:"model,omitempty"`
+		Voice            string `json:"voice,omitempty"`
+		Format           string `json:"format,omitempty"`
+		Speed            any    `json:"speed,omitempty"`
+		Language         string `json:"language,omitempty"`
+		StyleInstruction string `json:"style_instruction,omitempty"`
+		OutputDir        string `json:"output_dir,omitempty"`
 	}
 	var r raw
 	if err := json.Unmarshal(data, &r); err != nil {
@@ -161,6 +164,7 @@ func (in *TTSGenerateInput) UnmarshalJSON(data []byte) error {
 	in.Voice = r.Voice
 	in.Format = r.Format
 	in.Language = r.Language
+	in.StyleInstruction = r.StyleInstruction
 	in.OutputDir = r.OutputDir
 	switch v := r.Speed.(type) {
 	case float64:
@@ -190,12 +194,13 @@ type TTSGenerateOutput struct {
 
 // ScriptNormalizeInput is the input+params contract for tool.script_normalize.
 type ScriptNormalizeInput struct {
-	RawScript    string `json:"raw_script"`
-	Genre        string `json:"genre,omitempty"`
-	EpisodeTitle string `json:"episode_title,omitempty"`
-	AspectRatio  string `json:"aspect_ratio,omitempty"`
-	Model        string `json:"model,omitempty"`
-	ProjectDir   string `json:"project_dir,omitempty"`
+	RawScript      string `json:"raw_script"`
+	Genre          string `json:"genre,omitempty"`
+	EpisodeTitle   string `json:"episode_title,omitempty"`
+	AspectRatio    string `json:"aspect_ratio,omitempty"`
+	ScriptLanguage string `json:"script_language,omitempty"`
+	Model          string `json:"model,omitempty"`
+	ProjectDir     string `json:"project_dir,omitempty"`
 }
 
 // ScriptNormalizeOutput is the structured result returned by tool.script_normalize.
@@ -232,6 +237,9 @@ type AuthorShotPromptsInput struct {
 	ProductionMode       string `json:"production_mode,omitempty"`
 	ShotModeDefault      string `json:"shot_mode_default,omitempty"`
 	DefaultDurationSec   int    `json:"default_duration_sec,omitempty"`
+	TargetVideoProvider  string `json:"target_video_provider,omitempty"`
+	AllowedDurations     []int  `json:"allowed_durations,omitempty"`
+	AudioStrategy        string `json:"audio_strategy,omitempty"`
 	StylePrompt          string `json:"style_prompt,omitempty"`
 	Model                string `json:"model,omitempty"`
 	ProjectDir           string `json:"project_dir,omitempty"`
@@ -660,6 +668,9 @@ func (in *AuthorShotPromptsInput) UnmarshalJSON(data []byte) error {
 		ProductionMode       string          `json:"production_mode,omitempty"`
 		ShotModeDefault      string          `json:"shot_mode_default,omitempty"`
 		DefaultDurationSec   int             `json:"default_duration_sec,omitempty"`
+		TargetVideoProvider  string          `json:"target_video_provider,omitempty"`
+		AllowedDurations     []int           `json:"allowed_durations,omitempty"`
+		AudioStrategy        string          `json:"audio_strategy,omitempty"`
 		StylePrompt          string          `json:"style_prompt,omitempty"`
 		Model                string          `json:"model,omitempty"`
 		ProjectDir           string          `json:"project_dir,omitempty"`
@@ -673,6 +684,9 @@ func (in *AuthorShotPromptsInput) UnmarshalJSON(data []byte) error {
 	in.ProductionMode = r.ProductionMode
 	in.ShotModeDefault = r.ShotModeDefault
 	in.DefaultDurationSec = r.DefaultDurationSec
+	in.TargetVideoProvider = r.TargetVideoProvider
+	in.AllowedDurations = r.AllowedDurations
+	in.AudioStrategy = r.AudioStrategy
 	in.StylePrompt = r.StylePrompt
 	in.Model = r.Model
 	in.ProjectDir = r.ProjectDir

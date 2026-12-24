@@ -37,21 +37,13 @@ func (s *Service) submitGeminiVideo(ctx context.Context, t targetSpec, req domai
 	}
 
 	instance := map[string]any{"prompt": req.Prompt}
-	if in.start != nil {
-		instance["image"] = map[string]any{
-			"bytesBase64Encoded": in.start.base64Text(),
-			"mimeType":           in.start.MimeType,
-		}
-	}
-	if in.end != nil {
-		instance["lastFrame"] = map[string]any{
-			"bytesBase64Encoded": in.end.base64Text(),
-			"mimeType":           in.end.MimeType,
-		}
-	}
 	if len(in.refs) > 0 {
-		refObjs := make([]map[string]any, len(in.refs))
-		for i, r := range in.refs {
+		refs := in.refs
+		if len(refs) > 3 {
+			refs = refs[:3]
+		}
+		refObjs := make([]map[string]any, len(refs))
+		for i, r := range refs {
 			refObjs[i] = map[string]any{
 				"image": map[string]any{
 					"bytesBase64Encoded": r.base64Text(),
@@ -61,13 +53,26 @@ func (s *Service) submitGeminiVideo(ctx context.Context, t targetSpec, req domai
 			}
 		}
 		instance["referenceImages"] = refObjs
+	} else {
+		if in.start != nil {
+			instance["image"] = map[string]any{
+				"bytesBase64Encoded": in.start.base64Text(),
+				"mimeType":           in.start.MimeType,
+			}
+		}
+		if in.end != nil {
+			instance["lastFrame"] = map[string]any{
+				"bytesBase64Encoded": in.end.base64Text(),
+				"mimeType":           in.end.MimeType,
+			}
+		}
 	}
 
 	params := map[string]any{
 		"aspectRatio":     req.AspectRatio,
 		"durationSeconds": req.DurationSec,
 	}
-	if isVertex {
+	if isVertex || strings.Contains(strings.ToLower(modelID), "veo-3") {
 		params["generateAudio"] = req.GenerateAudio
 	}
 	if req.Resolution == "720p" || req.Resolution == "1080p" {

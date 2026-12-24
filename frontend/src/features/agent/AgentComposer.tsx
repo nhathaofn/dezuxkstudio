@@ -1,9 +1,28 @@
-import React from "react";
-import { ArrowUp, Check, ShieldAlert, Sparkles, Square, X } from "lucide-react";
+import React, { useRef, useState } from "react";
+import {
+  ArrowUp,
+  Check,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Paperclip,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  X,
+} from "lucide-react";
 import { Button } from "../../components/ui/Button";
-import type { AgentApprovalRequest, AgentProviderInfo, SkillInfo } from "../../contracts/generated";
+import type {
+  AgentApprovalRequest,
+  AgentProviderInfo,
+  AgentStageAttachmentResult,
+  SkillInfo,
+} from "../../contracts/generated";
 import { useT } from "../../lib/i18n";
 import { useAgentStore } from "./useAgentStore";
+
+const CHAT_ATTACHMENT_ACCEPT =
+  ".txt,.md,.markdown,.srt,.vtt,.fountain,.docx,.odt,.rtf,.pdf,.png,.jpg,.jpeg,.webp";
 
 /** Compact model / reasoning switcher for the active provider, next to the send button. */
 const ComposerModelPicker: React.FC<{ provider: AgentProviderInfo; disabled: boolean }> = ({
@@ -66,6 +85,8 @@ export interface AgentComposerProps {
   convOwnerName: string;
   approvals: AgentApprovalRequest[];
   prompt: string;
+  attachments?: AgentStageAttachmentResult[];
+  stagingAttachment?: boolean;
   sending: boolean;
   busyAction: boolean;
   canSend: boolean;
@@ -79,6 +100,9 @@ export interface AgentComposerProps {
   onPromptChange: (val: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onInsertSlashSkill: (name: string) => void;
+  onAttachClick?: () => void;
+  onDropFiles?: (files: FileList | File[]) => void;
+  onRemoveAttachment?: (path: string) => void;
   onSend: () => void;
   onCancel: () => void;
 }
@@ -92,6 +116,8 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
   convOwnerName,
   approvals,
   prompt,
+  attachments = [],
+  stagingAttachment = false,
   sending,
   busyAction,
   canSend,
@@ -105,10 +131,46 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
   onPromptChange,
   onKeyDown,
   onInsertSlashSkill,
+  onAttachClick,
+  onDropFiles,
+  onRemoveAttachment,
   onSend,
   onCancel,
 }) => {
   const t = useT();
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerDisabled = !connectedToCore || !activeProvider || wrongProvider;
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (composerDisabled || !onDropFiles) return;
+    e.preventDefault();
+    if (!dragOver) setDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragOver(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (composerDisabled || !onDropFiles) return;
+    if (e.dataTransfer?.files?.length) {
+      onDropFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleAttachButton = () => {
+    if (composerDisabled || sending || stagingAttachment) return;
+    if (onAttachClick) {
+      onAttachClick();
+      return;
+    }
+    fileInputRef.current?.click();
+  };
   return (
     <>
       {approvals.length > 0 && (
@@ -201,8 +263,50 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
           </div>
         )}
         <div
-          className={`agent-composer__box${!activeProvider ? " agent-composer__box--compact" : ""}${!activeProvider || wrongProvider ? " is-disabled" : ""}`}
+          className={`agent-composer__box${!activeProvider ? " agent-composer__box--compact" : ""}${!activeProvider || wrongProvider ? " is-disabled" : ""}${dragOver ? " is-dragover" : ""}`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
         >
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={CHAT_ATTACHMENT_ACCEPT}
+            style={{ display: "none" }}
+            onChange={(e) => {
+              if (e.target.files?.length && onDropFiles) {
+                onDropFiles(e.target.files);
+              }
+              e.target.value = "";
+            }}
+          />
+          {attachments.length > 0 && (
+            <div className="agent-composer__attachments" aria-label={t("agent.chat.attachedFiles")}>
+              {attachments.map((att) => (
+                <span key={att.path} className="agent-composer__chip" title={att.path}>
+                  {att.kind === "image" ? <ImageIcon size={12} /> : <FileText size={12} />}
+                  <span className="agent-composer__chip-name">{att.name}</span>
+                  {att.chars ? (
+                    <span className="agent-composer__chip-meta">
+                      {t("agent.chat.attachedChars", { chars: att.chars })}
+                    </span>
+                  ) : null}
+                  {onRemoveAttachment && (
+                    <button
+                      type="button"
+                      className="agent-composer__chip-remove"
+                      onClick={() => onRemoveAttachment(att.path)}
+                      aria-label={t("agent.chat.removeAttachment", { name: att.name })}
+                      title={t("agent.chat.removeAttachment", { name: att.name })}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             ref={inputRef}
             className="agent-composer__input"
@@ -217,12 +321,29 @@ export const AgentComposer: React.FC<AgentComposerProps> = ({
                   ? t("agent.chat.wrongProviderPlaceholder", { provider: convOwnerName })
                   : t("agent.chat.placeholder", { name: activeProvider.name })
             }
-            disabled={!connectedToCore || !activeProvider || wrongProvider}
+            disabled={composerDisabled}
             aria-label={t("agent.chat.inputLabel")}
           />
           <div className="agent-composer__footer">
             {activeProvider && <ComposerModelPicker provider={activeProvider} disabled={sending} />}
             <div className="agent-composer__actions">
+              {(onAttachClick || onDropFiles) && activeProvider && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  onClick={handleAttachButton}
+                  disabled={composerDisabled || sending || stagingAttachment}
+                  title={t("agent.chat.attachFile")}
+                  aria-label={t("agent.chat.attachFile")}
+                >
+                  {stagingAttachment ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Paperclip size={14} />
+                  )}
+                </Button>
+              )}
               {sending ? (
                 <Button
                   size="sm"

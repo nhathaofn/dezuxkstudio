@@ -6,14 +6,24 @@ import { ErrorText } from "../../components/ui/ErrorText";
 import { Switch } from "../../components/ui/Switch";
 import {
   NodeTypes,
+  StudioAudioStrategyValues,
+  StudioShotModeValues,
+  StudioVideoQualityValues,
+  type StudioAudioStrategy,
   type StudioGenre,
   type StudioProductionMode,
   type StudioProject,
+  type StudioShotMode,
+  type StudioVideoQuality,
 } from "../../contracts/generated";
 import { isMessageKey, useT } from "../../lib/i18n";
 import { findParam, useNodeSpec } from "../workflow/useNodeSpecs";
 import { StylePresetPicker } from "./StylePresetPicker";
 import { useStudioStore } from "./useStudioStore";
+
+const SCRIPT_LANGUAGES = ["vi", "en", "ja", "ko", "zh", "fr", "es", "de"] as const;
+const IMAGE_RESOLUTIONS = ["1K", "2K", "4K"] as const;
+const VIDEO_RESOLUTIONS = ["480p", "720p", "1080p"] as const;
 
 export const CreateProjectDialog: React.FC<{
   onClose: () => void;
@@ -37,6 +47,13 @@ export const CreateProjectDialog: React.FC<{
   const [genre, setGenre] = useState("");
   const [productionMode, setProductionMode] = useState("");
   const [aspectRatio, setAspectRatio] = useState(initialAspectRatio ?? "");
+  const [scriptLanguage, setScriptLanguage] = useState("vi");
+  const [imageResolution, setImageResolution] = useState("1K");
+  const [videoResolution, setVideoResolution] = useState("720p");
+  const [videoQuality, setVideoQuality] = useState<StudioVideoQuality>("std");
+  const [shotMode, setShotMode] = useState<StudioShotMode>("single");
+  const [audioStrategy, setAudioStrategy] = useState<StudioAudioStrategy>("hybrid");
+  const [strictProjectConfig, setStrictProjectConfig] = useState(true);
   const [stylePrompt, setStylePrompt] = useState("");
   const [autoApproveBatches, setAutoApproveBatches] = useState(false);
 
@@ -55,6 +72,13 @@ export const CreateProjectDialog: React.FC<{
       ...(effectiveGenre ? { genre: effectiveGenre } : {}),
       ...(effectiveProductionMode ? { production_mode: effectiveProductionMode } : {}),
       ...(effectiveAspectRatio ? { aspect_ratio: effectiveAspectRatio } : {}),
+      script_language: scriptLanguage,
+      default_image_resolution: imageResolution,
+      default_video_resolution: videoResolution,
+      default_video_quality: videoQuality,
+      default_shot_mode: shotMode,
+      audio_strategy: audioStrategy,
+      strict_project_config: strictProjectConfig,
       style_prompt: stylePrompt.trim(),
       auto_approve_batches: autoApproveBatches,
     });
@@ -164,6 +188,126 @@ export const CreateProjectDialog: React.FC<{
           </div>
         </div>
 
+        <div className="studio-settings-pair">
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-lang">
+              {t("studio.modal.scriptLanguage")}
+            </label>
+            <select
+              id="studio-new-lang"
+              className="input-control"
+              value={scriptLanguage}
+              onChange={(e) => setScriptLanguage(e.target.value)}
+            >
+              {SCRIPT_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-audio-strategy">
+              {t("studio.modal.audioStrategy")}
+            </label>
+            <select
+              id="studio-new-audio-strategy"
+              className="input-control"
+              value={audioStrategy}
+              onChange={(e) => setAudioStrategy(e.target.value as StudioAudioStrategy)}
+            >
+              {StudioAudioStrategyValues.map((as) => {
+                const key = `studio.modal.audioStrategy.${as}`;
+                return (
+                  <option key={as} value={as}>
+                    {isMessageKey(key) ? t(key) : as}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+        </div>
+
+        <div className="studio-settings-pair">
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-img-res">
+              {t("studio.modal.imageResolution")}
+            </label>
+            <select
+              id="studio-new-img-res"
+              className="input-control"
+              value={imageResolution}
+              onChange={(e) => setImageResolution(e.target.value)}
+            >
+              {IMAGE_RESOLUTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-vid-res">
+              {t("studio.modal.videoResolution")}
+            </label>
+            <select
+              id="studio-new-vid-res"
+              className="input-control"
+              value={videoResolution}
+              onChange={(e) => setVideoResolution(e.target.value)}
+            >
+              {VIDEO_RESOLUTIONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="studio-settings-pair">
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-vid-quality">
+              {t("studio.modal.videoQuality")}
+            </label>
+            <select
+              id="studio-new-vid-quality"
+              className="input-control"
+              value={videoQuality}
+              onChange={(e) => setVideoQuality(e.target.value as StudioVideoQuality)}
+            >
+              {StudioVideoQualityValues.map((q) => {
+                const key = `studio.modal.videoQuality.${q}`;
+                return (
+                  <option key={q} value={q}>
+                    {isMessageKey(key) ? t(key) : q}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label className="field-label" htmlFor="studio-new-shot-mode">
+              {t("studio.modal.defaultShotMode")}
+            </label>
+            <select
+              id="studio-new-shot-mode"
+              className="input-control"
+              value={shotMode}
+              onChange={(e) => setShotMode(e.target.value as StudioShotMode)}
+            >
+              {StudioShotModeValues.map((sm) => (
+                <option key={sm} value={sm}>
+                  {sm}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <StylePresetPicker
           stylePrompt={stylePrompt}
           onChangeStylePrompt={setStylePrompt}
@@ -171,6 +315,15 @@ export const CreateProjectDialog: React.FC<{
           textareaId="studio-new-style"
           compact
         />
+
+        <div className="studio-switch-row">
+          <span className="field-label">{t("studio.modal.strictProjectConfig")}</span>
+          <Switch
+            checked={strictProjectConfig}
+            onCheckedChange={setStrictProjectConfig}
+            aria-label={t("studio.modal.strictProjectConfig")}
+          />
+        </div>
 
         <div className="studio-switch-row">
           <span className="field-label">{t("studio.modal.autoApprove")}</span>

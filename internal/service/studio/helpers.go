@@ -12,6 +12,7 @@ import (
 
 	"app/internal/apperr"
 	"app/internal/contracts"
+	domainprovider "app/internal/domain/provider"
 	domainstudio "app/internal/domain/studio"
 	"app/internal/engine"
 	"app/internal/fsutil"
@@ -312,6 +313,82 @@ func (s *Service) persistEpisodeToDisk(ctx context.Context, proj domainstudio.Pr
 			return werr
 		}
 	}
+	if normScript != nil || len(shots) > 0 {
+		assets, _ := s.repo.ListAssets(ctx, proj.ID)
+		md := RenderDirectorBibleMarkdown(proj, ep, normScript, assets, shots)
+		biblePath := filepath.Join(epRoot, "script", "director_bible.md")
+		if werr := s.writeGuardedFile(ctx, epRoot, biblePath, []byte(md), 0o644); werr != nil {
+			return werr
+		}
+	}
+	return nil
+}
+
+func (s *Service) writeDirectorBible(ctx context.Context, proj domainstudio.Project, ep domainstudio.Episode, normScript *domainstudio.NormalizedScript, shots []domainstudio.Shot) error {
+	epRoot := s.resolveEpisodeRoot(proj, ep.Code)
+	if epRoot == "" {
+		return nil
+	}
+	if normScript == nil && ep.ScriptJSONPath != "" {
+		normScript = s.readGuardedNormalizedScriptDomain(ctx, epRoot, ep.ScriptJSONPath)
+	}
+	if len(shots) == 0 && s.repo != nil {
+		shots, _ = s.repo.ListShots(ctx, ep.ID)
+	}
+	var assets []domainstudio.AssetEntry
+	if s.repo != nil {
+		assets, _ = s.repo.ListAssets(ctx, proj.ID)
+	}
+	md := RenderDirectorBibleMarkdown(proj, ep, normScript, assets, shots)
+	return s.writeGuardedFile(ctx, epRoot, filepath.Join(epRoot, "script", "director_bible.md"), []byte(md), 0o644)
+}
+
+func (s *Service) resolveEffectiveConfig(ctx context.Context, proj domainstudio.Project) EffectiveProjectConfig {
+	var videoFacts, imageFacts *domainprovider.ModelFacts
+	if s.readiness != nil {
+		videoFacts = s.readiness.ResolveModelFacts(ctx, domainprovider.PurposeVideo, proj.DefaultVideoModel)
+		imageFacts = s.readiness.ResolveModelFacts(ctx, domainprovider.PurposeImage, proj.DefaultImageModel)
+	}
+	return ResolveEffectiveProjectConfig(proj, videoFacts, imageFacts)
+}
+
+// RecordEpisodeFinalExport synchronizes an episode's final exported MP4 path, asset ID, source
+// (concat_video or editor_export), and timestamp into SQLite and episode.json.
+func (s *Service) RecordEpisodeFinalExport(ctx context.Context, episodeID, videoPath, assetID, source string, exportedAt int64) error {
+	if s.repo == nil {
+		return nil
+	}
+	epID := strings.TrimSpace(episodeID)
+	if epID == "" {
+		return nil
+	}
+	if exportedAt <= 0 {
+		exportedAt = time.Now().UnixMilli()
+	}
+	if err := s.repo.UpdateEpisodeFinalExport(ctx, epID, videoPath, assetID, source, exportedAt); err != nil {
+		return err
+	}
+	ep, err := s.repo.GetEpisode(ctx, epID)
+	if err != nil {
+		return nil
+	}
+	proj, err := s.repo.GetProject(ctx, ep.ProjectID)
+	if err != nil {
+		return nil
+	}
+	epRoot := s.resolveEpisodeRoot(proj, ep.Code)
+	if epRoot != "" {
+		rawText := s.readGuardedStringFile(ctx, epRoot, ep.RawScriptPath)
+		normPtr := s.readGuardedNormalizedScriptDomain(ctx, epRoot, ep.ScriptJSONPath)
+		shots, _ := s.repo.ListShots(ctx, ep.ID)
+		s.warnDiskMirror(ctx, "episode.json", s.persistEpisodeToDisk(ctx, proj, ep, rawText, normPtr, shots, ep.FinalVideoPath, ep.FinalVideoAssetID))
+	}
+	s.emit(contracts.EventStudioEpisodeUpdated, contracts.StudioEpisodeUpdatedEvent{
+		ProjectID: proj.ID,
+		EpisodeID: ep.ID,
+		Stage:     ep.Stage,
+		Reason:    "final_video_exported",
+	})
 	return nil
 }
 

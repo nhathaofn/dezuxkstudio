@@ -63,21 +63,22 @@ type EventEmitter interface {
 
 // Options configures the standalone Video Editor service.
 type Options struct {
-	Repo         domaineditor.Repository
-	WorkspaceDir string
-	EditorDir    string
-	ToolsDir     string
-	StudioConfig config.StudioConfig
-	EditorConfig config.EditorConfig
-	Studio       StudioEpisodeSource
-	Workflow     WorkflowRunner
-	Media        MediaLibrary
-	MediaGen     editortools.MediaGenerator
-	Binaries     BinaryResolver
-	Signer       *security.TicketSigner
-	Emitter      EventEmitter
-	FileGuard    engine.FileGuard
-	Logger       *slog.Logger
+	Repo           domaineditor.Repository
+	WorkspaceDir   string
+	EditorDir      string
+	ToolsDir       string
+	StudioConfig   config.StudioConfig
+	EditorConfig   config.EditorConfig
+	Studio         StudioEpisodeSource
+	OnStudioExport func(ctx context.Context, episodeID, videoPath, assetID, source string, exportedAt int64) error
+	Workflow       WorkflowRunner
+	Media          MediaLibrary
+	MediaGen       editortools.MediaGenerator
+	Binaries       BinaryResolver
+	Signer         *security.TicketSigner
+	Emitter        EventEmitter
+	FileGuard      engine.FileGuard
+	Logger         *slog.Logger
 }
 
 // ProjectSnapshot combines the SQLite record, authoritative document, undo availability, and cache URLs.
@@ -178,17 +179,18 @@ type ExportProjectParams struct {
 
 // Service manages standalone /editor projects, bounded server-side undo history, cache pipeline, and exports.
 type Service struct {
-	repo      domaineditor.Repository
-	studio    StudioEpisodeSource
-	workflow  WorkflowRunner
-	media     MediaLibrary
-	mediaGen  editortools.MediaGenerator
-	binaries  BinaryResolver
-	signer    *security.TicketSigner
-	emitter   EventEmitter
-	studioCfg config.StudioConfig
-	editorCfg config.EditorConfig
-	log       *slog.Logger
+	repo           domaineditor.Repository
+	studio         StudioEpisodeSource
+	onStudioExport func(ctx context.Context, episodeID, videoPath, assetID, source string, exportedAt int64) error
+	workflow       WorkflowRunner
+	media          MediaLibrary
+	mediaGen       editortools.MediaGenerator
+	binaries       BinaryResolver
+	signer         *security.TicketSigner
+	emitter        EventEmitter
+	studioCfg      config.StudioConfig
+	editorCfg      config.EditorConfig
+	log            *slog.Logger
 
 	dirMu        sync.RWMutex
 	workspaceDir string
@@ -228,23 +230,24 @@ func New(o Options) (*Service, error) {
 		editorDir = filepath.Clean(strings.TrimSpace(o.EditorDir))
 	}
 	s := &Service{
-		repo:         o.Repo,
-		studio:       o.Studio,
-		workflow:     o.Workflow,
-		media:        o.Media,
-		mediaGen:     o.MediaGen,
-		binaries:     o.Binaries,
-		signer:       o.Signer,
-		emitter:      o.Emitter,
-		studioCfg:    config.ResolveStudioConfig(o.StudioConfig),
-		editorCfg:    config.ResolveEditorConfig(o.EditorConfig),
-		log:          o.Logger,
-		workspaceDir: workspaceDir,
-		editorDir:    editorDir,
-		toolsDir:     toolsDir,
-		fileGuard:    o.FileGuard,
-		projectLocks: map[string]chan struct{}{},
-		history:      map[string]*projectHistory{},
+		repo:           o.Repo,
+		studio:         o.Studio,
+		onStudioExport: o.OnStudioExport,
+		workflow:       o.Workflow,
+		media:          o.Media,
+		mediaGen:       o.MediaGen,
+		binaries:       o.Binaries,
+		signer:         o.Signer,
+		emitter:        o.Emitter,
+		studioCfg:      config.ResolveStudioConfig(o.StudioConfig),
+		editorCfg:      config.ResolveEditorConfig(o.EditorConfig),
+		log:            o.Logger,
+		workspaceDir:   workspaceDir,
+		editorDir:      editorDir,
+		toolsDir:       toolsDir,
+		fileGuard:      o.FileGuard,
+		projectLocks:   map[string]chan struct{}{},
+		history:        map[string]*projectHistory{},
 	}
 	s.cachePool = newMediaCachePool(s)
 	return s, nil

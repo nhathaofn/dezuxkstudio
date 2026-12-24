@@ -30,6 +30,10 @@ func (s *Service) EnqueueBatch(ctx context.Context, p contracts.StudioQueueEnque
 	if err != nil {
 		return contracts.StudioQueueEnqueueResult{}, err
 	}
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
+	if err := effCfg.ValidateOverride(p.Stage, p.Model, p.Resolution); err != nil {
+		return contracts.StudioQueueEnqueueResult{}, err
+	}
 	if !proj.AutoApproveBatches && !p.Approved {
 		return contracts.StudioQueueEnqueueResult{}, apperr.Validation("Batch queue enqueue requires approval when auto_approve_batches is disabled").
 			WithMsg("errors.studio.approval_required", nil).
@@ -316,7 +320,7 @@ func (s *Service) enqueueShotVideos(ctx context.Context, proj domainstudio.Proje
 	if aerr != nil {
 		s.log.WarnContext(ctx, "studio: failed to list assets for video enqueue", "project_id", proj.ID, "error", aerr)
 	}
-	tagPaths := buildAssetPathMap(assets)
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
 	wantIDs := toSet(p.ShotIDs)
 	outDir := ""
 	if epRoot != "" {
@@ -340,7 +344,10 @@ func (s *Service) enqueueShotVideos(ctx context.Context, proj domainstudio.Proje
 			skipped++
 			continue
 		}
-		req := buildShotVideoRequest(proj, sh, tagPaths, modelRef, p.Resolution, outDir)
+		req, _, cerr := CompileShotVideoRequest(effCfg, sh, assets, modelRef, p.Resolution, outDir)
+		if cerr != nil {
+			return nil, skipped, estTotal, cerr
+		}
 		reqBytes, merr := json.Marshal(req)
 		if merr != nil {
 			return nil, skipped, estTotal, apperr.Internal(merr)
@@ -380,7 +387,7 @@ func (s *Service) enqueueShotKeyframes(ctx context.Context, proj domainstudio.Pr
 	if aerr != nil {
 		s.log.WarnContext(ctx, "studio: failed to list assets for keyframe enqueue", "project_id", proj.ID, "error", aerr)
 	}
-	tagPaths := buildAssetPathMap(assets)
+	effCfg := s.resolveEffectiveConfig(ctx, proj)
 	wantIDs := toSet(p.ShotIDs)
 	outDir := ""
 	if epRoot != "" {
@@ -404,16 +411,13 @@ func (s *Service) enqueueShotKeyframes(ctx context.Context, proj domainstudio.Pr
 			skipped++
 			continue
 		}
+		kfIn, _, cerr := CompileKeyframeImageRequest(effCfg, sh, assets, modelRef, p.Resolution, outDir)
+		if cerr != nil {
+			return nil, skipped, estTotal, cerr
+		}
 		payload := queuedImageJobRequest{
 			TargetKind: domainstudio.TargetKeyframe,
-			Input: contracts.ImageGenerateInput{
-				Model:           modelRef,
-				Prompt:          composePrompt(proj.StylePrompt, firstNonEmpty(sh.ImagePrompt, sh.VideoPrompt, sh.Title)),
-				ReferenceImages: collectRefImages(sh.RefAssetTags, tagPaths),
-				AspectRatio:     proj.AspectRatio,
-				Resolution:      strings.TrimSpace(p.Resolution),
-				OutputDir:       outDir,
-			},
+			Input:      kfIn,
 		}
 		reqBytes, merr := json.Marshal(payload)
 		if merr != nil {
@@ -478,9 +482,9 @@ func (s *Service) enqueueAssets(ctx context.Context, proj domainstudio.Project, 
 			TargetKind: domainstudio.TargetAsset,
 			Input: contracts.ImageGenerateInput{
 				Model:       modelRef,
-				Prompt:      composePrompt(proj.StylePrompt, firstNonEmpty(a.Prompt, a.Description, a.Name)),
+				Prompt:      CompileAssetImagePrompt(proj, a),
 				AspectRatio: proj.AspectRatio,
-				Resolution:  strings.TrimSpace(p.Resolution),
+				Resolution:  firstNonEmpty(p.Resolution, proj.DefaultImageResolution),
 				OutputDir:   outDir,
 			},
 		}
@@ -540,7 +544,7 @@ func (s *Service) enqueueShotTTS(ctx context.Context, proj domainstudio.Project,
 			skipped++
 			continue
 		}
-		segments := buildShotTTSSegments(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
+		segments := buildShotTTSSegmentsWithProject(proj, sh, p.Model, "", voiceBySpeaker)
 		if len(segments) == 0 {
 			skipped++
 			continue
@@ -560,10 +564,12 @@ func (s *Service) enqueueShotTTS(ctx context.Context, proj domainstudio.Project,
 		est = math.Round(est*10000) / 10000
 		payload := queuedTTSJobRequest{
 			Input: contracts.TTSGenerateInput{
-				Text:      txt,
-				Model:     modelRef,
-				Voice:     voiceID,
-				OutputDir: outDir,
+				Text:             txt,
+				Model:            modelRef,
+				Voice:            voiceID,
+				Language:         segments[0].Language,
+				StyleInstruction: segments[0].StyleInstruction,
+				OutputDir:        outDir,
 			},
 			Segments: segments,
 		}

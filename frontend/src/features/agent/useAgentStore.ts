@@ -24,6 +24,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   sending: false,
   error: null,
   prompt: "",
+  attachments: [],
+  stagingAttachment: false,
   messages: [],
   conversationId: "",
   conversations: [],

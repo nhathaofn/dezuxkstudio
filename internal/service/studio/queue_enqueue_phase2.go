@@ -110,7 +110,7 @@ func (s *Service) enqueueShotTTSDubMux(ctx context.Context, proj domainstudio.Pr
 		var segments []dialogueTTSSegment
 		modelRef, voiceID := resolveShotVoiceConfig(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
 		if strings.TrimSpace(sh.AudioPath) == "" {
-			segments = buildShotTTSSegments(sh, p.Model, proj.DefaultTTSModel, "", voiceBySpeaker)
+			segments = buildShotTTSSegmentsWithProject(proj, sh, p.Model, "", voiceBySpeaker)
 			if len(segments) > 0 {
 				modelRef = segments[0].ModelRef
 				voiceID = segments[0].VoiceID

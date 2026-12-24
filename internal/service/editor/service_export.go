@@ -106,13 +106,17 @@ func (s *Service) ExportProject(ctx context.Context, p ExportProjectParams) (con
 		}
 	}
 
+	var linkedEpisodeID string
+	var exportedAt int64
 	if unlock, lErr := s.lockProject(ctx, rec.ID); lErr == nil {
 		defer unlock()
 		freshRec, gErr := s.repo.GetProject(ctx, rec.ID)
 		if gErr == nil {
+			exportedAt = time.Now().UnixMilli()
 			freshRec.LastExportPath = out.OutputPath
 			freshRec.LastExportAssetID = assetID
-			freshRec.UpdatedAt = time.Now().UnixMilli()
+			freshRec.UpdatedAt = exportedAt
+			linkedEpisodeID = strings.TrimSpace(freshRec.StudioEpisodeID)
 			if _, uErr := s.repo.UpsertProject(ctx, freshRec); uErr != nil && s.log != nil {
 				s.log.WarnContext(ctx, "editor: failed to update last_export metadata", "project_id", rec.ID, "error", uErr)
 			}
@@ -121,6 +125,11 @@ func (s *Service) ExportProject(ctx context.Context, p ExportProjectParams) (con
 		}
 	} else if s.log != nil {
 		s.log.WarnContext(ctx, "editor: failed to lock project after export", "project_id", rec.ID, "error", lErr)
+	}
+	if linkedEpisodeID != "" && s.onStudioExport != nil {
+		if sErr := s.onStudioExport(ctx, linkedEpisodeID, out.OutputPath, assetID, "editor_export", exportedAt); sErr != nil && s.log != nil {
+			s.log.WarnContext(ctx, "editor: failed to sync final export back to studio episode", "episode_id", linkedEpisodeID, "error", sErr)
+		}
 	}
 	return out, nil
 }

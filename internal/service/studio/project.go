@@ -65,19 +65,33 @@ func (s *Service) CreateProject(ctx context.Context, p contracts.StudioProjectCr
 		}
 	}
 
+	strictCfg := true
+	if p.StrictProjectConfig != nil {
+		strictCfg = *p.StrictProjectConfig
+	}
 	proj, err := s.repo.CreateProject(ctx, domainstudio.Project{
-		Slug:               slug,
-		Title:              p.Title,
-		Genre:              p.Genre,
-		ProductionMode:     p.ProductionMode,
-		AspectRatio:        p.AspectRatio,
-		StylePrompt:        p.StylePrompt,
-		RootDir:            projRoot,
-		AutoApproveBatches: p.AutoApproveBatches,
-		DefaultTextModel:   p.DefaultTextModel,
-		DefaultImageModel:  p.DefaultImageModel,
-		DefaultVideoModel:  p.DefaultVideoModel,
-		DefaultTTSModel:    p.DefaultTTSModel,
+		Slug:                   slug,
+		Title:                  p.Title,
+		Genre:                  p.Genre,
+		ProductionMode:         p.ProductionMode,
+		AspectRatio:            p.AspectRatio,
+		StylePrompt:            p.StylePrompt,
+		RootDir:                projRoot,
+		AutoApproveBatches:     p.AutoApproveBatches,
+		DefaultTextModel:       p.DefaultTextModel,
+		DefaultImageModel:      p.DefaultImageModel,
+		DefaultVideoModel:      p.DefaultVideoModel,
+		DefaultTTSModel:        p.DefaultTTSModel,
+		ScriptLanguage:         p.ScriptLanguage,
+		DefaultImageResolution: p.DefaultImageResolution,
+		DefaultVideoResolution: p.DefaultVideoResolution,
+		DefaultVideoQuality:    p.DefaultVideoQuality,
+		DefaultShotMode:        p.DefaultShotMode,
+		AudioStrategy:          p.AudioStrategy,
+		NarratorVoiceProvider:  p.NarratorVoiceProvider,
+		NarratorVoiceID:        p.NarratorVoiceID,
+		NarratorVoiceStyle:     p.NarratorVoiceStyle,
+		StrictProjectConfig:    strictCfg,
 	})
 	if err != nil {
 		return contracts.StudioProjectDetailResult{}, err
@@ -218,6 +232,36 @@ func (s *Service) UpdateProject(ctx context.Context, p contracts.StudioProjectUp
 	}
 	if p.DefaultTTSModel != nil {
 		proj.DefaultTTSModel = strings.TrimSpace(*p.DefaultTTSModel)
+	}
+	if p.ScriptLanguage != nil {
+		proj.ScriptLanguage = strings.TrimSpace(*p.ScriptLanguage)
+	}
+	if p.DefaultImageResolution != nil {
+		proj.DefaultImageResolution = strings.TrimSpace(*p.DefaultImageResolution)
+	}
+	if p.DefaultVideoResolution != nil {
+		proj.DefaultVideoResolution = strings.TrimSpace(*p.DefaultVideoResolution)
+	}
+	if p.DefaultVideoQuality != nil {
+		proj.DefaultVideoQuality = *p.DefaultVideoQuality
+	}
+	if p.DefaultShotMode != nil {
+		proj.DefaultShotMode = *p.DefaultShotMode
+	}
+	if p.AudioStrategy != nil {
+		proj.AudioStrategy = *p.AudioStrategy
+	}
+	if p.NarratorVoiceProvider != nil {
+		proj.NarratorVoiceProvider = strings.TrimSpace(*p.NarratorVoiceProvider)
+	}
+	if p.NarratorVoiceID != nil {
+		proj.NarratorVoiceID = strings.TrimSpace(*p.NarratorVoiceID)
+	}
+	if p.NarratorVoiceStyle != nil {
+		proj.NarratorVoiceStyle = strings.TrimSpace(*p.NarratorVoiceStyle)
+	}
+	if p.StrictProjectConfig != nil {
+		proj.StrictProjectConfig = *p.StrictProjectConfig
 	}
 
 	updated, err := s.repo.UpdateProject(ctx, proj)
@@ -420,21 +464,30 @@ func (s *Service) GetEpisode(ctx context.Context, episodeID string) (contracts.S
 	epRoot := s.resolveEpisodeRoot(proj, ep.Code)
 	rawScript := s.readGuardedStringFile(ctx, epRoot, ep.RawScriptPath)
 	normScript := s.readGuardedNormalizedScriptDTO(ctx, epRoot, ep.ScriptJSONPath)
-	var finalPath, finalAssetID string
+	finalPath := ep.FinalVideoPath
+	finalAssetID := ep.FinalVideoAssetID
+	finalExportedAt := ep.FinalVideoExportedAt
+	finalSource := ep.FinalVideoSource
 	if meta := s.readEpisodeDiskMeta(ctx, epRoot); meta != nil {
-		finalPath = meta.FinalVideoPath
-		finalAssetID = meta.FinalVideoAssetID
+		if finalPath == "" {
+			finalPath = meta.FinalVideoPath
+		}
+		if finalAssetID == "" {
+			finalAssetID = meta.FinalVideoAssetID
+		}
 	}
 
 	return contracts.StudioEpisodeDetailResult{
-		Project:           projectToDTO(proj),
-		Episode:           episodeToDTO(ep),
-		Assets:            assetsToDTO(assets),
-		Shots:             shotsToDTO(shots),
-		RawScript:         rawScript,
-		NormalizedScript:  normScript,
-		FinalVideoPath:    finalPath,
-		FinalVideoAssetID: finalAssetID,
+		Project:              projectToDTO(proj),
+		Episode:              episodeToDTO(ep),
+		Assets:               assetsToDTO(assets),
+		Shots:                shotsToDTO(shots),
+		RawScript:            rawScript,
+		NormalizedScript:     normScript,
+		FinalVideoPath:       finalPath,
+		FinalVideoAssetID:    finalAssetID,
+		FinalVideoExportedAt: finalExportedAt,
+		FinalVideoSource:     finalSource,
 	}, nil
 }
 
@@ -574,18 +627,19 @@ func (s *Service) UpsertAsset(ctx context.Context, p contracts.StudioAssetUpsert
 		kind = domainstudio.AssetCharacter
 	}
 	saved, err := s.repo.UpsertAsset(ctx, domainstudio.AssetEntry{
-		ID:             strings.TrimSpace(p.ID),
-		ProjectID:      proj.ID,
-		Kind:           kind,
-		Name:           p.Name,
-		CodeTag:        p.CodeTag,
-		Description:    p.Description,
-		Prompt:         p.Prompt,
-		PrimaryAssetID: p.PrimaryAssetID,
-		PrimaryPath:    p.PrimaryPath,
-		VoiceProvider:  p.VoiceProvider,
-		VoiceID:        p.VoiceID,
-		VoiceStyle:     p.VoiceStyle,
+		ID:               strings.TrimSpace(p.ID),
+		ProjectID:        proj.ID,
+		Kind:             kind,
+		Name:             p.Name,
+		CodeTag:          p.CodeTag,
+		Description:      p.Description,
+		Prompt:           p.Prompt,
+		ReferenceProfile: assetRefProfileFromDTO(p.ReferenceProfile),
+		PrimaryAssetID:   p.PrimaryAssetID,
+		PrimaryPath:      p.PrimaryPath,
+		VoiceProvider:    p.VoiceProvider,
+		VoiceID:          p.VoiceID,
+		VoiceStyle:       p.VoiceStyle,
 	})
 	if err != nil {
 		return contracts.StudioAssetUpsertResult{}, err
@@ -706,8 +760,17 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 	if p.VideoPrompt != nil {
 		cur.VideoPrompt = *p.VideoPrompt
 	}
+	if p.DirectorNotes != nil {
+		cur.DirectorNotes = directorNotesFromDTO(p.DirectorNotes)
+	}
 	if p.NarrationText != nil {
 		cur.NarrationText = *p.NarrationText
+	}
+	if p.NarrationKind != nil {
+		cur.NarrationKind = *p.NarrationKind
+	}
+	if p.NarrationTone != nil {
+		cur.NarrationTone = strings.TrimSpace(*p.NarrationTone)
 	}
 	if p.Dialogues != nil {
 		cur.Dialogues = dialoguesFromDTO(p.Dialogues)
@@ -735,6 +798,9 @@ func (s *Service) UpsertShot(ctx context.Context, p contracts.StudioShotUpsertPa
 	}
 	if p.Status != nil {
 		cur.Status = *p.Status
+	}
+	if p.QCWaived != nil {
+		cur.QCWaived = *p.QCWaived
 	}
 	if p.ErrorText != nil {
 		cur.ErrorText = *p.ErrorText

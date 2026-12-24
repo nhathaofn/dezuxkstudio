@@ -1,12 +1,16 @@
 import { pickStudioFile } from "./pickStudioFile";
 import React, { useState } from "react";
-import { ArrowRight, FileText, Loader2, Save, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Clapperboard, FileText, Loader2, Save, Sparkles, Upload } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { NodeTypes, type StudioEpisodeDetailResult } from "../../contracts/generated";
 import { useT } from "../../lib/i18n";
-import { delegateStudioStageToAgent, isTextProviderConfigured } from "../agent/screenContext";
+import {
+  delegateStudioStageToAgent,
+  isTextProviderConfigured,
+  openAgentChatWithPrompt,
+} from "../agent/screenContext";
 import { useProvidersStore } from "../providers/useProvidersStore";
 import { useNodeSpec } from "../workflow/useNodeSpecs";
 import { useStudioStore } from "./useStudioStore";
@@ -18,6 +22,7 @@ export const ScriptStagePanel: React.FC<{
   const t = useT();
   const scriptSpec = useNodeSpec(NodeTypes.SCRIPT_NORMALIZE);
   const saveScript = useStudioStore((s) => s.saveScript);
+  const importScriptFile = useStudioStore((s) => s.importScriptFile);
   const runStage = useStudioStore((s) => s.runStage);
   const setActiveStage = useStudioStore((s) => s.setActiveStage);
   const saving = useStudioStore((s) => s.saving);
@@ -37,10 +42,25 @@ export const ScriptStagePanel: React.FC<{
   const handleFileImport = async () => {
     const file = await pickStudioFile("script");
     if (!file) return;
-    const text = await file.text();
-    setLocalDraft(text);
-    const ok = await saveScript(text);
-    if (ok) setLocalDraft(null);
+    const text = await importScriptFile(file);
+    if (text !== null) {
+      setLocalDraft(null);
+    }
+  };
+
+  const handleDirectWithAgent = async () => {
+    if (draft !== serverRaw && draft.trim().length > 0) {
+      const ok = await saveScript(draft);
+      if (!ok) return;
+      setLocalDraft(null);
+    }
+    openAgentChatWithPrompt(
+      t("studio.script.directWithAgentPrompt", {
+        projectId: detail.project.id,
+        episodeId: detail.episode.id,
+        title: detail.project.title,
+      })
+    );
   };
 
   const handleSaveScript = async () => {
@@ -95,20 +115,34 @@ export const ScriptStagePanel: React.FC<{
               <Save size={13} />
               {saving ? t("studio.common.saving") : t("studio.script.saveScript")}
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => void handleNormalize()}
-              disabled={busy || draft.trim().length === 0}
-              title={!hasTextProvider ? t("studio.agentDelegate.tooltip") : scriptSpec?.description}
-            >
-              {runningStage === "script_normalize" ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <Sparkles size={13} />
-              )}
-              {t("studio.script.normalize")}
-            </Button>
+            <div className="studio-toolbar">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleDirectWithAgent()}
+                disabled={busy}
+                title={t("studio.script.directWithAgentTooltip")}
+              >
+                <Clapperboard size={13} />
+                {t("studio.script.directWithAgent")}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleNormalize()}
+                disabled={busy || draft.trim().length === 0}
+                title={
+                  !hasTextProvider ? t("studio.agentDelegate.tooltip") : scriptSpec?.description
+                }
+              >
+                {runningStage === "script_normalize" ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Sparkles size={13} />
+                )}
+                {t("studio.script.normalize")}
+              </Button>
+            </div>
           </>
         }
       >

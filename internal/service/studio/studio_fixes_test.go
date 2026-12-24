@@ -288,11 +288,13 @@ func openFixesTestStudio(t *testing.T, autoApprove bool, turnPauseMs int) (conte
 func TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio(t *testing.T) {
 	ctx, svc, _, _, _, vidDrv, _, _, tmp := openFixesTestStudio(t, true, 200)
 	projRes, err := svc.CreateProject(ctx, contracts.StudioProjectCreatePayload{
-		Title:              "Drama R2V",
-		Genre:              domainstudio.GenreDrama,
-		ProductionMode:     domainstudio.ModeR2V,
-		DefaultVideoModel:  "kling/v2",
-		AutoApproveBatches: true,
+		Title:                  "Drama R2V",
+		Genre:                  domainstudio.GenreDrama,
+		ProductionMode:         domainstudio.ModeR2V,
+		DefaultVideoModel:      "kling/v2",
+		DefaultVideoResolution: "1080p",
+		DefaultVideoQuality:    domainstudio.VideoQualityPro,
+		AutoApproveBatches:     true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -329,6 +331,16 @@ func TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// StrictProjectConfig (default true) blocks resolution mismatch against project config.
+	if _, lockErr := svc.EnqueueBatch(ctx, contracts.StudioQueueEnqueuePayload{
+		EpisodeID:  epID,
+		Stage:      "generate_videos",
+		Resolution: "480p",
+		Force:      true,
+	}); !apperr.IsCode(lockErr, apperr.CodeValidation) {
+		t.Fatalf("expected StrictProjectConfig lock error on mismatched resolution, got %v", lockErr)
+	}
+
 	enq, err := svc.EnqueueBatch(ctx, contracts.StudioQueueEnqueuePayload{
 		EpisodeID:  epID,
 		Stage:      "generate_videos",
@@ -346,16 +358,19 @@ func TestStudioFixes_EnqueueVideosR2VSeedResolutionAndDramaAudio(t *testing.T) {
 	if len(vidDrv.requests) != 2 {
 		t.Fatalf("expected 2 video submit requests, got %d", len(vidDrv.requests))
 	}
-	byPrompt := make(map[string]domainmedia.VideoRequest, len(vidDrv.requests))
+	var r0, r1 domainmedia.VideoRequest
+	var ok0, ok1 bool
 	for _, req := range vidDrv.requests {
-		byPrompt[req.Prompt] = req
+		if strings.Contains(req.Prompt, "hero walks") {
+			r0, ok0 = req, true
+		} else if strings.Contains(req.Prompt, "fallback r2v") {
+			r1, ok1 = req, true
+		}
 	}
-	r0, ok0 := byPrompt["hero walks"]
-	if !ok0 || !r0.GenerateAudio || r0.Resolution != "1080p" || r0.Seed == nil || *r0.Seed != 4242 || len(r0.ReferenceImages) != 1 || r0.ReferenceImages[0] != heroImg {
+	if !ok0 || !r0.GenerateAudio || r0.Resolution != "1080p" || r0.QualityMode != "pro" || r0.Seed == nil || *r0.Seed != 4242 || len(r0.ReferenceImages) != 1 || r0.ReferenceImages[0] != heroImg {
 		t.Fatalf("unexpected shot 1 R2V request: %+v", r0)
 	}
-	r1, ok1 := byPrompt["fallback r2v"]
-	if !ok1 || !r1.GenerateAudio || r1.Resolution != "1080p" || len(r1.ReferenceImages) != 1 || r1.ReferenceImages[0] != kf2Img {
+	if !ok1 || !r1.GenerateAudio || r1.Resolution != "1080p" || r1.QualityMode != "pro" || len(r1.ReferenceImages) != 1 || r1.ReferenceImages[0] != kf2Img {
 		t.Fatalf("unexpected shot 2 R2V keyframe fallback request: %+v", r1)
 	}
 }

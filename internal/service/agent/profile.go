@@ -86,6 +86,15 @@ func (s *Service) systemPrompt(ctx context.Context, id domainagent.ProviderID) s
 			sb.WriteString(subagentsBlock)
 		}
 	}
+	if s.studio != nil {
+		sb.WriteString("\n\n<studio_director_routing>\n")
+		sb.WriteString("When the user requests film production, screenplay analysis, scene/shot breakdown, storyboard authoring, or attaches a script file (in /studio or chat):\n")
+		sb.WriteString("- Route immediately into the film-director skill workflow and inspect state first with studio_workflow_plan.\n")
+		sb.WriteString("- Project Config Authority is locked: NEVER override project models, resolutions, aspect ratio, video quality, audio strategy, or language in stage/queue calls; update the project first if the user asks for changes.\n")
+		sb.WriteString("- NEVER call standalone workflow_run_node for Studio stages (always use studio_* MCP tools so SQLite, disk JSON, preflight, queue, and 2-checkpoint approvals stay in sync).\n")
+		sb.WriteString("- Follow the 2-checkpoint default model (Checkpoint 1: Asset + Storyboard visuals; Checkpoint 2: Video + Speech production) when auto_approve_batches is false.\n")
+		sb.WriteString("</studio_director_routing>")
+	}
 	return sb.String()
 }
 
