@@ -141,6 +141,7 @@ type Service struct {
 	drivers                  map[domainagent.ProviderID]providerDriver
 	policy                   *AccessPolicy
 	grantsMu                 sync.Mutex
+	studioPhaseApprovals     map[string]bool
 	onAllowedDirs            func([]string)
 	approvals                *approvalStore
 	approvalRepo             ApprovalRepository

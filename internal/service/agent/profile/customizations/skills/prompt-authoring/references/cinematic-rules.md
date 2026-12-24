@@ -25,12 +25,17 @@ Write in continuous present-tense motion English describing **what moves over `d
 
 ---
 
-## 2. `@Tag` Handling: `storyboard_i2v` vs `r2v`
+## 2. Provider-Aware Reference Packaging & `@Tag` Handling
 
-| Project `production_mode` | How `@Tags` Bind | Prompt Writing Strategy |
-|---------------------------|------------------|-------------------------|
-| **`storyboard_i2v`** | `ref_asset_tags` + `image_prompt` attach Asset Bible reference sheets when generating the **start keyframe**. Video I2V animates from that rendered keyframe. | Pack `@Character` / `@Scene` / `@Prop` identity anchors into `image_prompt` and `ref_asset_tags`. Keep `video_prompt` focused on camera trajectory, performance, and motion relative to the already-grounded keyframe without inventing conflicting traits. |
-| **`r2v` (or `shot_mode: "r2v"`)** | `ref_asset_tags` pass Asset Bible reference images **directly into the video generator** (skipping start-frame keyframe generation). | Explicitly name `@Character` / `@Scene` / `@Prop` inside `video_prompt` alongside concise wardrobe/spatial anchors so the R2V model locks identity across every clip. Populate `ref_asset_tags` accurately on every shot. |
+| Target Video Provider | Reference Strategy | Automatic Packaging Behavior |
+|-----------------------|--------------------|------------------------------|
+| **`ark` / `ark-agent-plan` (Seedance)** | `first_frame` + `reference_image` (up to 4) | Sends Storyboard Keyframe as `first_frame` AND `@Character`/`@Scene`/`@Prop` images as `reference_image` with `[Image 1: @Tag]` mapping. |
+| **`gemini-aistudio` / `gemini-vertex` (Veo)** | Exclusive I2V (`image`) OR R2V (`referenceImages`, max 3) | R2V sends up to 3 prioritized `@Character` -> `@Scene` -> Storyboard/Prop refs; I2V sends Storyboard Keyframe. |
+| **`kling`** | I2V (`image2video`) OR Multi-Image (`image_list`, max 4) + `std`/`pro` | R2V sends up to 4 refs with `[Subject 1: @Tag]` labels; applies Project `default_video_quality` (`std`/`pro`). |
+| **`vidu`** | I2V (`/img2video`) OR R2V (`/reference2video`, `images[]`) | R2V automatically rewrites `@Tag` tokens in `video_prompt` to `@1`, `@2`, `@3` matching exact `images[]` order. |
+| **`openai` (Sora), `minimax`, `dashscope` (Wan), `grok`, `agnes`** | Single `StartImage` (I2V) | Requires Storyboard Keyframe (generated from all `@Tag` assets) as `StartImage` and injects `reference_callout` anchors. |
+
+Every `@Tag` listed in `ref_asset_tags` MUST have a generated `primary_path` image on disk before Keyframe/Video enqueue (Preflight hard-blocks missing `@Tag` references).
 
 ---
 

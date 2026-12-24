@@ -104,7 +104,7 @@ type StudioExtendedManager interface {
 }
 
 // StudioTier123Manager exposes agent-ergonomic workflow planning, batch refactoring,
-// contact-sheet visual inspection, and queue wait operations.
+// contact-sheet visual inspection, queue wait, and backend document script import.
 type StudioTier123Manager interface {
 	GetWorkflowPlan(ctx context.Context, episodeID string) (contracts.StudioWorkflowPlanResult, error)
 	BatchUpsertShots(ctx context.Context, p contracts.StudioShotsBatchUpsertPayload) (contracts.StudioShotListResult, error)
@@ -112,6 +112,7 @@ type StudioTier123Manager interface {
 	MergeAssets(ctx context.Context, p contracts.StudioAssetMergePayload) (contracts.StudioAssetRefactorResult, error)
 	InspectShots(ctx context.Context, p contracts.StudioInspectShotsPayload) (contracts.StudioInspectShotsResult, error)
 	WaitForQueue(ctx context.Context, p contracts.StudioQueueWaitPayload) (contracts.StudioQueueWaitResult, error)
+	ImportScriptFile(ctx context.Context, p contracts.StudioImportScriptFilePayload) (contracts.StudioImportScriptFileResult, error)
 }
 
 // WorkflowTemplateLister optionally lists canonical workflow templates built into WorkflowService.

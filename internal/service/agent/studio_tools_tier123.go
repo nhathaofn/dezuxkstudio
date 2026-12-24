@@ -21,8 +21,11 @@ type studioWorkflowPlanToolInput struct {
 }
 
 type studioShotBatchDialogueInput struct {
-	Speaker string `json:"speaker" jsonschema:"Speaker name or asset tag"`
-	Line    string `json:"line" jsonschema:"Spoken dialogue line"`
+	Speaker  string `json:"speaker" jsonschema:"Speaker name or asset tag"`
+	Line     string `json:"line" jsonschema:"Spoken dialogue line"`
+	Emotion  string `json:"emotion,omitempty" jsonschema:"Optional emotion cue"`
+	Cue      string `json:"cue,omitempty" jsonschema:"Optional acting cue"`
+	Delivery string `json:"delivery,omitempty" jsonschema:"spoken|whisper|shout|inner_thought|off_screen"`
 }
 
 type studioShotBatchItemToolInput struct {
@@ -34,9 +37,19 @@ type studioShotBatchItemToolInput struct {
 	DurationSec   *int                           `json:"duration_sec,omitempty" jsonschema:"Shot duration in integer seconds"`
 	ImagePrompt   *string                        `json:"image_prompt,omitempty" jsonschema:"Keyframe image generation prompt"`
 	VideoPrompt   *string                        `json:"video_prompt,omitempty" jsonschema:"Video motion/camera prompt"`
+	DirectorNotes *contracts.StudioDirectorNotes `json:"director_notes,omitempty" jsonschema:"Structured cinematography and acting direction notes"`
 	NarrationText *string                        `json:"narration_text,omitempty" jsonschema:"Narration line for this shot"`
-	Dialogues     []studioShotBatchDialogueInput `json:"dialogues,omitempty" jsonschema:"Optional speaker dialogue lines"`
+	NarrationKind *string                        `json:"narration_kind,omitempty" jsonschema:"narration|commentary"`
+	NarrationTone *string                        `json:"narration_tone,omitempty" jsonschema:"Tone/style cue for narration TTS"`
+	Dialogues     []studioShotBatchDialogueInput `json:"dialogues,omitempty" jsonschema:"Optional speaker dialogue lines with delivery mode"`
 	RefAssetTags  []string                       `json:"ref_asset_tags,omitempty" jsonschema:"Referenced @AssetTags e.g. @Minh"`
+	QCWaived      *bool                          `json:"qc_waived,omitempty" jsonschema:"Set true only after user explicitly waives QC failure"`
+}
+
+type studioImportScriptFileToolInput struct {
+	EpisodeID     string `json:"episode_id,omitempty" jsonschema:"Optional studio episode ID to save imported script directly into raw_screenplay.txt"`
+	FilePath      string `json:"file_path" jsonschema:"Trusted local path to a screenplay/document file (.txt, .md, .srt, .docx, .pdf, .rtf, .odt)"`
+	SaveToEpisode *bool  `json:"save_to_episode,omitempty" jsonschema:"When episode_id is set, save directly to raw_screenplay.txt (default true)"`
 }
 
 type studioShotsBatchUpsertToolInput struct {
@@ -98,6 +111,52 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 			return mcpJSON(res)
 		})
 
+	addMCPTool(server, "studio_import_script_file",
+		"Parse a local screenplay file (.txt, .md, .srt, .docx, .pdf, .rtf, .odt) using docparse on the backend and optionally save it directly into an episode's raw_screenplay.txt without bloating chat tokens.",
+		func(ctx context.Context, in studioImportScriptFileToolInput) (*mcp.CallToolResult, any, error) {
+			if s.studio == nil {
+				return mcpError("studio service is unavailable")
+			}
+			t123, ok := s.studio.(StudioTier123Manager)
+			if !ok {
+				return mcpError("studio script import unavailable")
+			}
+			rawPath := strings.TrimSpace(in.FilePath)
+			if rawPath == "" {
+				return mcpError("file_path is required")
+			}
+			if s.policy != nil {
+				resolved, verr := s.policy.ValidateRead(rawPath)
+				if verr != nil {
+					return mcpError(verr.Error())
+				}
+				rawPath = resolved
+			}
+			res, err := t123.ImportScriptFile(engine.WithFileGuard(ctx, s.CheckTrustedFile), contracts.StudioImportScriptFilePayload{
+				EpisodeID:     strings.TrimSpace(in.EpisodeID),
+				FilePath:      rawPath,
+				SaveToEpisode: in.SaveToEpisode,
+			})
+			if err != nil {
+				return mcpError(err.Error())
+			}
+			// Return compact summary without dumping gigantic raw text into chat context!
+			summary := map[string]any{
+				"file_name": res.FileName,
+				"format":    res.Format,
+				"chars":     res.Chars,
+				"preview":   res.Preview,
+				"truncated": res.Truncated,
+				"saved":     res.Saved,
+			}
+			if res.Episode != nil {
+				summary["episode_id"] = res.Episode.Episode.ID
+				summary["project_id"] = res.Episode.Project.ID
+				summary["raw_script_path"] = res.Episode.Episode.RawScriptPath
+			}
+			return mcpJSON(summary)
+		})
+
 	addMCPTool(server, "studio_shots_batch_upsert",
 		"Batch create, update, or atomically replace episode storyboard shots (validates ordering and limits against StudioConfig).",
 		func(ctx context.Context, in studioShotsBatchUpsertToolInput) (*mcp.CallToolResult, any, error) {
@@ -115,10 +174,18 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 					dialogues = make([]contracts.StudioDialogueLine, 0, len(item.Dialogues))
 					for _, d := range item.Dialogues {
 						dialogues = append(dialogues, contracts.StudioDialogueLine{
-							Speaker: strings.TrimSpace(d.Speaker),
-							Line:    d.Line,
+							Speaker:  strings.TrimSpace(d.Speaker),
+							Line:     d.Line,
+							Emotion:  strings.TrimSpace(d.Emotion),
+							Cue:      strings.TrimSpace(d.Cue),
+							Delivery: domainstudio.SpeechDelivery(strings.TrimSpace(d.Delivery)),
 						})
 					}
+				}
+				var narKindPtr *domainstudio.NarrationKind
+				if item.NarrationKind != nil && strings.TrimSpace(*item.NarrationKind) != "" {
+					nk := domainstudio.NarrationKind(strings.TrimSpace(*item.NarrationKind))
+					narKindPtr = &nk
 				}
 				items = append(items, contracts.StudioShotBatchItem{
 					ID:            strings.TrimSpace(item.ID),
@@ -129,9 +196,13 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 					DurationSec:   item.DurationSec,
 					ImagePrompt:   item.ImagePrompt,
 					VideoPrompt:   item.VideoPrompt,
+					DirectorNotes: item.DirectorNotes,
 					NarrationText: item.NarrationText,
+					NarrationKind: narKindPtr,
+					NarrationTone: item.NarrationTone,
 					Dialogues:     dialogues,
 					RefAssetTags:  item.RefAssetTags,
+					QCWaived:      item.QCWaived,
 				})
 			}
 			p := contracts.StudioShotsBatchUpsertPayload{

@@ -210,6 +210,11 @@ func (m Agent) Register(r *realtime.Registry) {
 			}, nil
 		})
 
+	realtime.Handle(r, contracts.ActionAgentStageAttachment,
+		func(ctx context.Context, _ *realtime.Request, p contracts.AgentStageAttachmentPayload) (contracts.AgentStageAttachmentResult, error) {
+			return m.Service.StageAttachment(ctx, p)
+		})
+
 	realtime.Handle(r, contracts.ActionAgentCancelPrompt,
 		func(ctx context.Context, _ *realtime.Request, _ contracts.Empty) (contracts.Empty, error) {
 			return contracts.Empty{}, m.Service.CancelPrompt(ctx)
