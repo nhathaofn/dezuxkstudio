@@ -1184,8 +1184,7 @@ export const en = {
     "Project configuration is locked: cannot override {field} to {actual} (project requires {expected}). Update project settings first.",
   "errors.studio.missing_asset_reference":
     "Shot #{shot} cannot be generated: missing reference asset ({reason}).",
-  "errors.studio.video_preflight_blocked":
-    "Shot #{shot} video preflight blocked: {reason}",
+  "errors.studio.video_preflight_blocked": "Shot #{shot} video preflight blocked: {reason}",
   "errors.studio.script_file_required": "Select a script file or upload content first.",
   "errors.studio.script_file_too_large": "Script file exceeds the maximum allowed size.",
   "errors.studio.invalid_script_file": "Uploaded script file payload is invalid.",

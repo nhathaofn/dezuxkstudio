@@ -131,7 +131,9 @@ export const ScriptStagePanel: React.FC<{
                 size="sm"
                 onClick={() => void handleNormalize()}
                 disabled={busy || draft.trim().length === 0}
-                title={!hasTextProvider ? t("studio.agentDelegate.tooltip") : scriptSpec?.description}
+                title={
+                  !hasTextProvider ? t("studio.agentDelegate.tooltip") : scriptSpec?.description
+                }
               >
                 {runningStage === "script_normalize" ? (
                   <Loader2 size={13} className="animate-spin" />

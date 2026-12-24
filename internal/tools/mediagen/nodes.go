@@ -222,10 +222,10 @@ func NewTTSNode(opts Options) engine.Node {
 		}
 
 		res, err := opts.Service.GenerateTTS(ctx, domainmedia.TTSRequest{
-			ModelRef:  in.Model,
-			Text:      in.Text,
-			Voice:     in.Voice,
-			Format:    in.Format,
+			ModelRef:         in.Model,
+			Text:             in.Text,
+			Voice:            in.Voice,
+			Format:           in.Format,
 			Speed:            in.Speed,
 			Language:         in.Language,
 			StyleInstruction: in.StyleInstruction,

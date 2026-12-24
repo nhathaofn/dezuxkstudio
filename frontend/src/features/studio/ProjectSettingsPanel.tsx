@@ -79,7 +79,9 @@ export const ProjectSettingsPanel: React.FC<{
   const [aspectRatio, setAspectRatio] = useState(project.aspect_ratio);
   const [scriptLanguage, setScriptLanguage] = useState(project.script_language || "vi");
   const [imageResolution, setImageResolution] = useState(project.default_image_resolution || "1K");
-  const [videoResolution, setVideoResolution] = useState(project.default_video_resolution || "720p");
+  const [videoResolution, setVideoResolution] = useState(
+    project.default_video_resolution || "720p"
+  );
   const [videoQuality, setVideoQuality] = useState<StudioVideoQuality>(
     project.default_video_quality || "std"
   );

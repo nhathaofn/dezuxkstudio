@@ -183,14 +183,14 @@ type Service struct {
 	studio         StudioEpisodeSource
 	onStudioExport func(ctx context.Context, episodeID, videoPath, assetID, source string, exportedAt int64) error
 	workflow       WorkflowRunner
-	media     MediaLibrary
-	mediaGen  editortools.MediaGenerator
-	binaries  BinaryResolver
-	signer    *security.TicketSigner
-	emitter   EventEmitter
-	studioCfg config.StudioConfig
-	editorCfg config.EditorConfig
-	log       *slog.Logger
+	media          MediaLibrary
+	mediaGen       editortools.MediaGenerator
+	binaries       BinaryResolver
+	signer         *security.TicketSigner
+	emitter        EventEmitter
+	studioCfg      config.StudioConfig
+	editorCfg      config.EditorConfig
+	log            *slog.Logger
 
 	dirMu        sync.RWMutex
 	workspaceDir string
@@ -234,20 +234,20 @@ func New(o Options) (*Service, error) {
 		studio:         o.Studio,
 		onStudioExport: o.OnStudioExport,
 		workflow:       o.Workflow,
-		media:        o.Media,
-		mediaGen:     o.MediaGen,
-		binaries:     o.Binaries,
-		signer:       o.Signer,
-		emitter:      o.Emitter,
-		studioCfg:    config.ResolveStudioConfig(o.StudioConfig),
-		editorCfg:    config.ResolveEditorConfig(o.EditorConfig),
-		log:          o.Logger,
-		workspaceDir: workspaceDir,
-		editorDir:    editorDir,
-		toolsDir:     toolsDir,
-		fileGuard:    o.FileGuard,
-		projectLocks: map[string]chan struct{}{},
-		history:      map[string]*projectHistory{},
+		media:          o.Media,
+		mediaGen:       o.MediaGen,
+		binaries:       o.Binaries,
+		signer:         o.Signer,
+		emitter:        o.Emitter,
+		studioCfg:      config.ResolveStudioConfig(o.StudioConfig),
+		editorCfg:      config.ResolveEditorConfig(o.EditorConfig),
+		log:            o.Logger,
+		workspaceDir:   workspaceDir,
+		editorDir:      editorDir,
+		toolsDir:       toolsDir,
+		fileGuard:      o.FileGuard,
+		projectLocks:   map[string]chan struct{}{},
+		history:        map[string]*projectHistory{},
 	}
 	s.cachePool = newMediaCachePool(s)
 	return s, nil

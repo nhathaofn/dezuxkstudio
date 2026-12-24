@@ -583,21 +583,21 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 
 	editorRepo := sqlite.NewEditorRepository(c.db)
 	editorSvc, err = editorsvc.New(editorsvc.Options{
-		Repo:         editorRepo,
-		WorkspaceDir: tree.WorkspaceDir,
-		EditorDir:    tree.EditorDir,
-		ToolsDir:     o.Paths.Tools(),
-		StudioConfig: cfg.Studio,
+		Repo:           editorRepo,
+		WorkspaceDir:   tree.WorkspaceDir,
+		EditorDir:      tree.EditorDir,
+		ToolsDir:       o.Paths.Tools(),
+		StudioConfig:   cfg.Studio,
 		EditorConfig:   cfg.Editor,
 		Studio:         studioSvc,
 		OnStudioExport: studioSvc.RecordEpisodeFinalExport,
 		Workflow:       wfSvc,
-		Media:        mediaSvc,
-		MediaGen:     mediaGenSvc,
-		Binaries:     binSvc,
-		Signer:       ticketSigner,
-		Emitter:      &editorHubEmitter{hub: c.hub},
-		Logger:       o.Logger,
+		Media:          mediaSvc,
+		MediaGen:       mediaGenSvc,
+		Binaries:       binSvc,
+		Signer:         ticketSigner,
+		Emitter:        &editorHubEmitter{hub: c.hub},
+		Logger:         o.Logger,
 	})
 	if err != nil {
 		return nil, err

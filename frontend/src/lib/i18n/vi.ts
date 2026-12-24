@@ -1181,8 +1181,7 @@ export const vi: Record<MessageKey, string> = {
     "Cấu hình Dự án đang khóa: không thể ghi đè {field} sang {actual} (dự án yêu cầu {expected}). Hãy cập nhật cài đặt Dự án trước.",
   "errors.studio.missing_asset_reference":
     "Không thể sinh shot #{shot}: thiếu ảnh tham chiếu ({reason}).",
-  "errors.studio.video_preflight_blocked":
-    "Chặn preflight video cho shot #{shot}: {reason}",
+  "errors.studio.video_preflight_blocked": "Chặn preflight video cho shot #{shot}: {reason}",
   "errors.studio.script_file_required": "Vui lòng chọn tệp kịch bản hoặc tải nội dung lên trước.",
   "errors.studio.script_file_too_large": "Tệp kịch bản vượt quá dung lượng tối đa cho phép.",
   "errors.studio.invalid_script_file": "Dữ liệu tệp kịch bản tải lên không hợp lệ.",

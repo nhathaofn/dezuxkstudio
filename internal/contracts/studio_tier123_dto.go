@@ -47,34 +47,34 @@ type StudioWorkflowPlanCounts struct {
 
 // StudioEffectiveProjectConfig exposes the authoritative resolved project configuration and target model constraints.
 type StudioEffectiveProjectConfig struct {
-	Genre                     domainstudio.Genre          `json:"genre"`
-	ProductionMode            domainstudio.ProductionMode `json:"production_mode"`
-	AspectRatio               string                      `json:"aspect_ratio"`
-	StylePrompt               string                      `json:"style_prompt,omitempty"`
-	ScriptLanguage            string                      `json:"script_language"`
-	DefaultTextModel          string                      `json:"default_text_model,omitempty"`
-	DefaultImageModel         string                      `json:"default_image_model,omitempty"`
-	DefaultVideoModel         string                      `json:"default_video_model,omitempty"`
-	DefaultTTSModel           string                      `json:"default_tts_model,omitempty"`
-	DefaultImageResolution    string                      `json:"default_image_resolution"`
-	DefaultVideoResolution    string                      `json:"default_video_resolution"`
-	DefaultVideoQuality       domainstudio.VideoQuality   `json:"default_video_quality"`
-	DefaultShotMode           domainstudio.ShotMode       `json:"default_shot_mode"`
-	AudioStrategy             domainstudio.AudioStrategy  `json:"audio_strategy"`
-	NarratorVoiceProvider     string                      `json:"narrator_voice_provider,omitempty"`
-	NarratorVoiceID           string                      `json:"narrator_voice_id,omitempty"`
-	NarratorVoiceStyle        string                      `json:"narrator_voice_style,omitempty"`
-	AutoApproveBatches        bool                        `json:"auto_approve_batches"`
-	StrictProjectConfig       bool                        `json:"strict_project_config"`
-	VideoProviderID           string                      `json:"video_provider_id,omitempty"`
-	VideoReferenceMode        string                      `json:"video_reference_mode,omitempty"`
-	VideoMaxRefImages         int                         `json:"video_max_ref_images,omitempty"`
-	VideoSupportsNativeAudio  bool                        `json:"video_supports_native_audio,omitempty"`
-	VideoAllowedDurations     []int                       `json:"video_allowed_durations,omitempty"`
-	VideoAllowedResolutions   []string                    `json:"video_allowed_resolutions,omitempty"`
-	VideoAllowedAspectRatios  []string                    `json:"video_allowed_aspect_ratios,omitempty"`
-	ImageAllowedResolutions   []string                    `json:"image_allowed_resolutions,omitempty"`
-	ImageAllowedAspectRatios  []string                    `json:"image_allowed_aspect_ratios,omitempty"`
+	Genre                    domainstudio.Genre          `json:"genre"`
+	ProductionMode           domainstudio.ProductionMode `json:"production_mode"`
+	AspectRatio              string                      `json:"aspect_ratio"`
+	StylePrompt              string                      `json:"style_prompt,omitempty"`
+	ScriptLanguage           string                      `json:"script_language"`
+	DefaultTextModel         string                      `json:"default_text_model,omitempty"`
+	DefaultImageModel        string                      `json:"default_image_model,omitempty"`
+	DefaultVideoModel        string                      `json:"default_video_model,omitempty"`
+	DefaultTTSModel          string                      `json:"default_tts_model,omitempty"`
+	DefaultImageResolution   string                      `json:"default_image_resolution"`
+	DefaultVideoResolution   string                      `json:"default_video_resolution"`
+	DefaultVideoQuality      domainstudio.VideoQuality   `json:"default_video_quality"`
+	DefaultShotMode          domainstudio.ShotMode       `json:"default_shot_mode"`
+	AudioStrategy            domainstudio.AudioStrategy  `json:"audio_strategy"`
+	NarratorVoiceProvider    string                      `json:"narrator_voice_provider,omitempty"`
+	NarratorVoiceID          string                      `json:"narrator_voice_id,omitempty"`
+	NarratorVoiceStyle       string                      `json:"narrator_voice_style,omitempty"`
+	AutoApproveBatches       bool                        `json:"auto_approve_batches"`
+	StrictProjectConfig      bool                        `json:"strict_project_config"`
+	VideoProviderID          string                      `json:"video_provider_id,omitempty"`
+	VideoReferenceMode       string                      `json:"video_reference_mode,omitempty"`
+	VideoMaxRefImages        int                         `json:"video_max_ref_images,omitempty"`
+	VideoSupportsNativeAudio bool                        `json:"video_supports_native_audio,omitempty"`
+	VideoAllowedDurations    []int                       `json:"video_allowed_durations,omitempty"`
+	VideoAllowedResolutions  []string                    `json:"video_allowed_resolutions,omitempty"`
+	VideoAllowedAspectRatios []string                    `json:"video_allowed_aspect_ratios,omitempty"`
+	ImageAllowedResolutions  []string                    `json:"image_allowed_resolutions,omitempty"`
+	ImageAllowedAspectRatios []string                    `json:"image_allowed_aspect_ratios,omitempty"`
 }
 
 // StudioCapabilityReadiness describes whether a single capability/binary is configured and ready.

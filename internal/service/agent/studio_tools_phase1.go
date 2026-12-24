@@ -73,20 +73,20 @@ type studioSaveScriptToolInput struct {
 }
 
 type studioAssetUpsertToolInput struct {
-	ID               string                               `json:"id,omitempty" jsonschema:"Existing asset ID to update or delete; omit to create"`
-	ProjectID        string                               `json:"project_id" jsonschema:"Studio project ID"`
-	Kind             string                               `json:"kind,omitempty" jsonschema:"character|scene|prop"`
-	Name             string                               `json:"name,omitempty" jsonschema:"Display name of character, location, or prop"`
-	CodeTag          string                               `json:"code_tag,omitempty" jsonschema:"Consistent @Tag identifier (e.g. @Minh, @OldCafe)"`
-	Description      string                               `json:"description,omitempty" jsonschema:"Brief role or visual summary"`
-	Prompt           string                               `json:"prompt,omitempty" jsonschema:"Reference-sheet image generation prompt"`
+	ID               string                                 `json:"id,omitempty" jsonschema:"Existing asset ID to update or delete; omit to create"`
+	ProjectID        string                                 `json:"project_id" jsonschema:"Studio project ID"`
+	Kind             string                                 `json:"kind,omitempty" jsonschema:"character|scene|prop"`
+	Name             string                                 `json:"name,omitempty" jsonschema:"Display name of character, location, or prop"`
+	CodeTag          string                                 `json:"code_tag,omitempty" jsonschema:"Consistent @Tag identifier (e.g. @Minh, @OldCafe)"`
+	Description      string                                 `json:"description,omitempty" jsonschema:"Brief role or visual summary"`
+	Prompt           string                                 `json:"prompt,omitempty" jsonschema:"Reference-sheet image generation prompt"`
 	ReferenceProfile *contracts.StudioAssetReferenceProfile `json:"reference_profile,omitempty" jsonschema:"Structured visual anchors, sheet layout, reference callout, and negative rules"`
-	PrimaryAssetID   string                               `json:"primary_asset_id,omitempty" jsonschema:"Optional media asset ID for existing reference sheet"`
-	PrimaryPath      string                               `json:"primary_path,omitempty" jsonschema:"Optional reference sheet image file path inside workspace"`
-	VoiceProvider    string                               `json:"voice_provider,omitempty" jsonschema:"Optional voice provider note"`
-	VoiceID          string                               `json:"voice_id,omitempty" jsonschema:"Optional voice ID note"`
-	VoiceStyle       string                               `json:"voice_style,omitempty" jsonschema:"Optional voice tone note"`
-	Delete           bool                                 `json:"delete,omitempty" jsonschema:"Set true to delete asset by id"`
+	PrimaryAssetID   string                                 `json:"primary_asset_id,omitempty" jsonschema:"Optional media asset ID for existing reference sheet"`
+	PrimaryPath      string                                 `json:"primary_path,omitempty" jsonschema:"Optional reference sheet image file path inside workspace"`
+	VoiceProvider    string                                 `json:"voice_provider,omitempty" jsonschema:"Optional voice provider note"`
+	VoiceID          string                                 `json:"voice_id,omitempty" jsonschema:"Optional voice ID note"`
+	VoiceStyle       string                                 `json:"voice_style,omitempty" jsonschema:"Optional voice tone note"`
+	Delete           bool                                   `json:"delete,omitempty" jsonschema:"Set true to delete asset by id"`
 }
 
 type studioShotUpsertToolInput struct {
