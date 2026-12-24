@@ -1352,6 +1352,7 @@ export const vi: Record<MessageKey, string> = {
   "studio.assets.noPreview": "Chưa có ảnh",
 
   "studio.storyboard.title": "Storyboard & Shots",
+  "studio.storyboard.listTitle": "Shots ({count})",
   "studio.storyboard.author": "Soạn Shot Prompts",
   "studio.storyboard.generateKeyframes": "Sinh Keyframe thiếu",
   "studio.storyboard.addShot": "Thêm Shot",

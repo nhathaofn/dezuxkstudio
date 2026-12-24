@@ -192,7 +192,7 @@ const StoryboardShotCard: React.FC<{
         </div>
 
         <div className="studio-detail-hero__fields">
-          <div className="studio-settings-pair studio-settings-pair--title-aspect">
+          <div className="studio-settings-pair">
             <div className="form-group">
               <label className="field-label" htmlFor={`sb-title-${shot.id}`}>
                 {t("studio.storyboard.shotTitle")}
@@ -663,6 +663,11 @@ export const StoryboardStagePanel: React.FC<{
             role="listbox"
             aria-label={t("studio.storyboard.title")}
           >
+            <div className="studio-ref-list__head">
+              <span className="studio-sidebar-title">
+                {t("studio.storyboard.listTitle", { count: detail.shots.length })}
+              </span>
+            </div>
             {detail.shots.map((shot, idx) => {
               const isSelected = activeShot?.id === shot.id;
               return (

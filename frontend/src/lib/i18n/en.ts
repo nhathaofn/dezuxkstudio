@@ -1356,6 +1356,7 @@ export const en = {
   "studio.assets.noPreview": "No preview yet",
 
   "studio.storyboard.title": "Storyboard",
+  "studio.storyboard.listTitle": "Shots ({count})",
   "studio.storyboard.author": "Author Shot Prompts",
   "studio.storyboard.generateKeyframes": "Generate Keyframes",
   "studio.storyboard.addShot": "Add Shot",
