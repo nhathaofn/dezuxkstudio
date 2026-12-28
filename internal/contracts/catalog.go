@@ -58,10 +58,12 @@ const (
 	ActionAgentListApprovals        = "agent:list_approvals"
 	ActionAgentResolveApproval      = "agent:resolve_approval"
 	ActionAgentSetUIContext         = "agent:set_ui_context"
+	ActionAgentUICommandAck         = "agent:ui_command_ack"
 	ActionAgentListAllowedDirs      = "agent:list_allowed_dirs"
 	ActionAgentAddAllowedDir        = "agent:add_allowed_dir"
 	ActionAgentRemoveAllowedDir     = "agent:remove_allowed_dir"
 	ActionAgentSetModel             = "agent:set_model"
+	ActionAgentQuota                = "agent:quota"
 	ActionAgentListCustomizations   = "agent:list_customizations"
 	ActionAgentReloadCustomizations = "agent:reload_customizations"
 	ActionAgentSaveSkill            = "agent:save_skill"
@@ -127,6 +129,7 @@ const (
 	EventAgentApprovals             = "agent:approvals"
 	EventAgentLoginPrompt           = "agent:login_prompt"
 	EventAgentCustomizationsChanged = "agent:customizations_changed"
+	EventAgentUICommand             = "agent:ui_command"
 	EventMediaAssetsChanged         = "media:assets_changed"
 	EventBinariesProgress           = "binaries:progress"
 )
@@ -208,10 +211,12 @@ func Actions() []ActionSpec {
 		{ActionAgentListApprovals, "Lists pending high-impact agent actions waiting for desktop UI approval.", t[Empty](), t[AgentApprovalListResult]()},
 		{ActionAgentResolveApproval, "Approves or rejects a pending agent action from the desktop UI.", t[AgentResolveApprovalPayload](), t[Empty]()},
 		{ActionAgentSetUIContext, "Updates the active UI screen context visible to the agent.", t[AgentUIContextPayload](), t[Empty]()},
+		{ActionAgentUICommandAck, "Acknowledges execution of an agent UI command from the frontend.", t[AgentUICommandAckPayload](), t[Empty]()},
 		{ActionAgentListAllowedDirs, "Lists user-approved workspace directories accessible to the agent.", t[Empty](), t[AgentAllowedDirsResult]()},
 		{ActionAgentAddAllowedDir, "Authorizes a directory for non-code agent file operations.", t[AgentAllowedDirPayload](), t[AgentAllowedDirsResult]()},
 		{ActionAgentRemoveAllowedDir, "Revokes agent access to an authorized directory.", t[AgentAllowedDirPayload](), t[AgentAllowedDirsResult]()},
 		{ActionAgentSetModel, "Selects the model and reasoning effort used by an agent provider.", t[AgentSetModelPayload](), t[AgentProviderInfo]()},
+		{ActionAgentQuota, "Fetches subscription quota usage windows for an agent provider (cached briefly).", t[AgentQuotaPayload](), t[AgentQuotaResult]()},
 		{ActionAgentListCustomizations, "Lists shared agent skills, subagents, and delegatable MCP tools.", t[Empty](), t[AgentCustomizationsResult]()},
 		{ActionAgentReloadCustomizations, "Re-syncs agent skills and subagents from disk with built-in templates.", t[Empty](), t[AgentCustomizationsResult]()},
 		{ActionAgentSaveSkill, "Creates or updates a shared agent skill markdown file.", t[AgentSaveSkillPayload](), t[AgentCustomizationsResult]()},
@@ -311,6 +316,7 @@ func Events() []EventSpec {
 		{EventAgentLoginPrompt, "A running agent sign-in needs the user: a page to open, a one-time code or a code to paste back.", t[AgentLoginPrompt]()},
 		{EventAgentApprovals, "Pending agent approval queue changed.", t[AgentApprovalListResult]()},
 		{EventAgentCustomizationsChanged, "Shared agent skills or subagents changed.", t[AgentCustomizationsResult]()},
+		{EventAgentUICommand, "Requests active UI clients to navigate, populate fields, focus cards, or trigger a screen action.", t[AgentUICommandEvent]()},
 		{EventProvidersChanged, "Provider credentials or custom providers changed.", t[ProvidersListResult]()},
 		{EventMediaAssetsChanged, "Media assets library content changed.", t[Empty]()},
 		{EventBinariesProgress, "Download progress of an external binary.", t[BinaryProgress]()},

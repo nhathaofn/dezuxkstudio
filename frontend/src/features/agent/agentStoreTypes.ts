@@ -8,6 +8,7 @@ import type {
   AgentProviderID,
   AgentProviderInfo,
   AgentProviderLinkItem,
+  AgentQuotaResult,
   AgentStageAttachmentResult,
   SubagentInvocation,
 } from "../../contracts/generated";
@@ -63,6 +64,8 @@ export interface AgentState {
   resolvingApprovalIds: Record<string, boolean>;
   allowedDirs: string[];
   providerLinks: Record<string, AgentProviderLinkItem>;
+  quotas: Partial<Record<AgentProviderID, AgentQuotaResult>>;
+  loadingQuotas: Partial<Record<AgentProviderID, boolean>>;
   loadingProviders: boolean;
   busyAction: boolean;
   /** What the user must do to finish a sign-in that is running right now, by provider. */
@@ -97,6 +100,7 @@ export interface AgentState {
   fetchApprovals: () => Promise<void>;
   fetchAllowedDirs: () => Promise<void>;
   probeProvider: (id: AgentProviderID) => Promise<void>;
+  fetchQuota: (id: AgentProviderID, refresh?: boolean) => Promise<void>;
   setCustomPath: (id: AgentProviderID, customPath: string) => Promise<void>;
   setModel: (id: AgentProviderID, model: string, effort: string) => Promise<void>;
   loginProvider: (id: AgentProviderID, apiKey?: string, method?: string) => Promise<void>;

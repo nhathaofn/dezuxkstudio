@@ -41,11 +41,17 @@ Every analysis package MUST satisfy:
    - Pick `duration_sec` strictly inside `effective_config.video_allowed_durations` when provided.
    - List every referenced `@Tag` in `ref_asset_tags`; ensure 100% of referenced `@Tags` have generated `primary_path` images on disk before Keyframes/Videos (Preflight hard-blocks missing `@Tag` references).
 
-## 4. Two-Checkpoint Default Execution Model
+## 4. Two-Checkpoint Default Execution Model & On-Screen Review
+Always surface data inside `/studio` cards instead of pasting long scripts, asset lists, or shot tables into chat:
+- After `studio_save_script` → call `studio_focus_view(project_id, episode_id, stage="script", force_reload=true)`.
+- After `studio_asset_upsert` → call `studio_focus_view(project_id, episode_id, stage="assets", target_kind="asset", target_ids=[...], force_reload=true)`.
+- After `studio_shots_batch_upsert` / `studio_shot_upsert` → call `studio_focus_view(project_id, episode_id, stage="storyboard", target_kind="shot", target_ids=[...], force_reload=true)`.
+- In chat, keep the review message concise: counts, estimated USD cost, key warnings/decisions, and approval prompt — tell the user to review the highlighted cards directly in the Studio window.
+
 When `auto_approve_batches = false`:
 - Analysis, director notes, asset/shot upserts, probes, inspections, and local `concat_video` run smoothly without noisy popups (except destructive deletes or `replace_all: true`).
-- **Checkpoint 1 (`checkpoint_1_visuals`)**: After completing Director analysis + Asset Bible + Shot prompts, present the summary & USD preflight estimate, then enqueue `generate_assets` and `generate_keyframes` (approving unlocks both under Checkpoint 1). Wait via `studio_queue_wait`.
-- **Checkpoint 2 (`checkpoint_2_production`)**: After verifying 100% of `@Tag` images and Storyboard keyframes exist, present the USD preflight estimate and enqueue `generate_videos` + required `generate_tts`/`tts_dub_mux`/`lipsync` (approving unlocks production under Checkpoint 2). Wait via `studio_queue_wait`.
+- **Checkpoint 1 (`checkpoint_1_visuals`)**: After completing Director analysis + Asset Bible + Shot prompts, focus the `assets` or `storyboard` stage with `studio_focus_view` so the user inspects the cards directly, present a concise summary & USD preflight estimate in chat, then enqueue `generate_assets` and `generate_keyframes` (approving unlocks both under Checkpoint 1). Wait via `studio_queue_wait`.
+- **Checkpoint 2 (`checkpoint_2_production`)**: After verifying 100% of `@Tag` images and Storyboard keyframes exist, focus `storyboard` or `video` via `studio_focus_view`, present a concise USD preflight estimate, and enqueue `generate_videos` + required `generate_tts`/`tts_dub_mux`/`lipsync` (approving unlocks production under Checkpoint 2). Wait via `studio_queue_wait`.
 - When `auto_approve_batches = true`, execute smoothly across both checkpoints.
 
 ## 5. QC & 4-Gate Definition of Done (DoD)

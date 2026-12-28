@@ -294,17 +294,19 @@ export const AgentDrawer: React.FC = () => {
       ) : activeTab === "customizations" ? (
         <AgentCustomizationsTab coreConnected={coreConnected} canEdit={canEditFolders} />
       ) : (
-        <div className="agent-connections-tab scrollable-pane">
+        <div className="agent-connections-tab scrollable-pane scroll-hidden">
           <div className="agent-connections-tab__bar">
+            <h3 className="agent-folders-section__title">{t("agent.connections.providers")}</h3>
             <Button
               variant="ghost"
               size="sm"
+              iconOnly
               onClick={() => void fetchProviders()}
               disabled={!coreConnected || loadingProviders}
               title={t("agent.connections.refresh")}
+              aria-label={t("agent.connections.refresh")}
             >
-              <RefreshCw size={12} className={loadingProviders ? "animate-spin" : ""} />
-              {t("agent.connections.refresh")}
+              <RefreshCw size={13} className={loadingProviders ? "animate-spin" : ""} />
             </Button>
           </div>
 
@@ -338,13 +340,13 @@ export const AgentDrawer: React.FC = () => {
                 </div>
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="ghost"
+                  iconOnly
                   onClick={handleOpenSettings}
                   title={t("agent.folders.openSettings")}
                   aria-label={t("agent.folders.openSettings")}
                 >
-                  <Settings size={12} />
-                  {t("agent.folders.settingsBtn")}
+                  <Settings size={13} />
                 </Button>
               </div>
             </div>

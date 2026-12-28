@@ -18,6 +18,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   resolvingApprovalIds: {},
   allowedDirs: [],
   providerLinks: {},
+  quotas: {},
+  loadingQuotas: {},
   loadingProviders: false,
   busyAction: false,
   loginPrompts: {},

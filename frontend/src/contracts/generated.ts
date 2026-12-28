@@ -363,6 +363,26 @@ export interface AgentProviderLinksResult {
   links: AgentProviderLinkItem[];
 }
 
+export interface AgentQuotaBucket {
+  id: string;
+  label: string;
+  window: string;
+  remaining_fraction: number;
+  reset_time?: string;
+}
+
+export interface AgentQuotaPayload {
+  id: AgentProviderID;
+  refresh?: boolean;
+}
+
+export interface AgentQuotaResult {
+  provider_id: AgentProviderID;
+  available: boolean;
+  buckets: AgentQuotaBucket[];
+  updated_at?: string;
+}
+
 export interface AgentResolveApprovalPayload {
   id: string;
   approve: boolean;
@@ -418,6 +438,30 @@ export interface AgentStageAttachmentResult {
   preview?: string;
 }
 
+export interface AgentUICommandAckPayload {
+  request_id: string;
+  ok: boolean;
+  error?: string;
+  route?: string;
+  feature?: string;
+  applied_fields?: string[];
+  skipped_fields?: string[];
+  message?: string;
+}
+
+export interface AgentUICommandEvent {
+  request_id: string;
+  action: string;
+  route?: string;
+  feature?: string;
+  fields?: Record<string, unknown>;
+  files?: string[];
+  state?: Record<string, unknown>;
+  studio?: AgentUIStudioFocus;
+  editor?: AgentUIEditorFocus;
+  highlight?: boolean;
+}
+
 export interface AgentUIContextPayload {
   route: string;
   note: string;
@@ -427,6 +471,24 @@ export interface AgentUIContextPayload {
   selected_asset_ids?: string[];
   settings?: Record<string, string>;
   last_result?: string;
+}
+
+export interface AgentUIEditorFocus {
+  project_id?: string;
+  episode_id?: string;
+  select_clip_ids?: string[];
+  playhead_ms?: number;
+}
+
+export interface AgentUIStudioFocus {
+  project_id?: string;
+  episode_id?: string;
+  stage?: string;
+  target_kind?: string;
+  target_id?: string;
+  target_ids?: string[];
+  drawer?: string;
+  force_reload?: boolean;
 }
 
 export interface AuthorShotPromptsInput {
@@ -3119,6 +3181,8 @@ export const Actions = {
   AGENT_RESOLVE_APPROVAL: "agent:resolve_approval",
   /** Updates the active UI screen context visible to the agent. */
   AGENT_SET_UI_CONTEXT: "agent:set_ui_context",
+  /** Acknowledges execution of an agent UI command from the frontend. */
+  AGENT_UI_COMMAND_ACK: "agent:ui_command_ack",
   /** Lists user-approved workspace directories accessible to the agent. */
   AGENT_LIST_ALLOWED_DIRS: "agent:list_allowed_dirs",
   /** Authorizes a directory for non-code agent file operations. */
@@ -3127,6 +3191,8 @@ export const Actions = {
   AGENT_REMOVE_ALLOWED_DIR: "agent:remove_allowed_dir",
   /** Selects the model and reasoning effort used by an agent provider. */
   AGENT_SET_MODEL: "agent:set_model",
+  /** Fetches subscription quota usage windows for an agent provider (cached briefly). */
+  AGENT_QUOTA: "agent:quota",
   /** Lists shared agent skills, subagents, and delegatable MCP tools. */
   AGENT_LIST_CUSTOMIZATIONS: "agent:list_customizations",
   /** Re-syncs agent skills and subagents from disk with built-in templates. */
@@ -3359,10 +3425,12 @@ export interface ActionMap {
   "agent:list_approvals": { payload: Empty; result: AgentApprovalListResult };
   "agent:resolve_approval": { payload: AgentResolveApprovalPayload; result: Empty };
   "agent:set_ui_context": { payload: AgentUIContextPayload; result: Empty };
+  "agent:ui_command_ack": { payload: AgentUICommandAckPayload; result: Empty };
   "agent:list_allowed_dirs": { payload: Empty; result: AgentAllowedDirsResult };
   "agent:add_allowed_dir": { payload: AgentAllowedDirPayload; result: AgentAllowedDirsResult };
   "agent:remove_allowed_dir": { payload: AgentAllowedDirPayload; result: AgentAllowedDirsResult };
   "agent:set_model": { payload: AgentSetModelPayload; result: AgentProviderInfo };
+  "agent:quota": { payload: AgentQuotaPayload; result: AgentQuotaResult };
   "agent:list_customizations": { payload: Empty; result: AgentCustomizationsResult };
   "agent:reload_customizations": { payload: Empty; result: AgentCustomizationsResult };
   "agent:save_skill": { payload: AgentSaveSkillPayload; result: AgentCustomizationsResult };
@@ -3530,6 +3598,8 @@ export const Events = {
   AGENT_APPROVALS: "agent:approvals",
   /** Shared agent skills or subagents changed. */
   AGENT_CUSTOMIZATIONS_CHANGED: "agent:customizations_changed",
+  /** Requests active UI clients to navigate, populate fields, focus cards, or trigger a screen action. */
+  AGENT_UI_COMMAND: "agent:ui_command",
   /** Provider credentials or custom providers changed. */
   PROVIDERS_CHANGED: "providers:changed",
   /** Media assets library content changed. */
@@ -3565,6 +3635,7 @@ export interface EventMap {
   "agent:login_prompt": AgentLoginPrompt;
   "agent:approvals": AgentApprovalListResult;
   "agent:customizations_changed": AgentCustomizationsResult;
+  "agent:ui_command": AgentUICommandEvent;
   "providers:changed": ProvidersListResult;
   "media:assets_changed": Empty;
   "binaries:progress": BinaryProgress;

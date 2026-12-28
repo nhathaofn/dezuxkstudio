@@ -368,6 +368,34 @@ type AgentSetModelPayload struct {
 	Effort string           `json:"effort"`
 }
 
+// AgentQuotaPayload requests subscription quota usage for a provider.
+type AgentQuotaPayload struct {
+	ID      agent.ProviderID `json:"id"`
+	Refresh bool             `json:"refresh,omitempty"`
+}
+
+// Validate checks provider id validity.
+func (p AgentQuotaPayload) Validate() error {
+	return agent.ValidateProviderID(p.ID)
+}
+
+// AgentQuotaBucket is one remaining-quota window (e.g. 5h or weekly).
+type AgentQuotaBucket struct {
+	ID                string  `json:"id"`
+	Label             string  `json:"label"`
+	Window            string  `json:"window"`
+	RemainingFraction float64 `json:"remaining_fraction"`
+	ResetTime         string  `json:"reset_time,omitempty"`
+}
+
+// AgentQuotaResult returns cached or freshly fetched subscription quota windows.
+type AgentQuotaResult struct {
+	ProviderID agent.ProviderID   `json:"provider_id"`
+	Available  bool               `json:"available"`
+	Buckets    []AgentQuotaBucket `json:"buckets"`
+	UpdatedAt  string             `json:"updated_at,omitempty"`
+}
+
 // Validate checks the provider identifier.
 func (p AgentSetModelPayload) Validate() error {
 	return agent.ValidateProviderID(p.ID)

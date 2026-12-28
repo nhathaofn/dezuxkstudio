@@ -2,6 +2,7 @@ import { batchChatEvents } from "../features/agent/batchChatEvents";
 import { setRenderPressure } from "../features/editor/engine/previewQuality";
 import { Events, NativeEvents } from "../contracts/generated";
 import { useAgentCustomizationsStore } from "../features/agent/useAgentCustomizationsStore";
+import { handleAgentUICommand } from "../features/agent/uiController";
 import { useAgentStore } from "../features/agent/useAgentStore";
 import { useBinariesStore } from "../features/binaries/useBinariesStore";
 import { useProvidersStore } from "../features/providers/useProvidersStore";
@@ -45,6 +46,9 @@ export function bootstrap(): void {
   rtClient.on(Events.AGENT_CUSTOMIZATIONS_CHANGED, (p) =>
     useAgentCustomizationsStore.getState().receiveCustomizations(p)
   );
+  rtClient.on(Events.AGENT_UI_COMMAND, (cmd) => {
+    void handleAgentUICommand(cmd);
+  });
   rtClient.on(Events.STUDIO_PROJECT_CHANGED, (p) =>
     projectStores.studio?.getState().receiveProjectChanged(p)
   );

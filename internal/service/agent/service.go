@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"app/internal/buildinfo"
+	"app/internal/contracts"
 	domainagent "app/internal/domain/agent"
 	"app/internal/paths"
 	"app/internal/safego"
@@ -82,6 +83,7 @@ type Options struct {
 	OnApprovalsChanged       func([]domainagent.ApprovalRequest)
 	OnLoginPrompt            func(domainagent.LoginPrompt) // the page/code the user must use to finish a running sign-in
 	OnCustomizationsChanged  func(domainagent.CustomizationsSnapshot)
+	OnUICommand              func(contracts.AgentUICommandEvent)
 	SpawnTransport           TransportFactory
 	ProbeAgyAuth             CodexAuthProber
 	RunCodexTurn             CodexTurnRunner
@@ -134,6 +136,13 @@ type Service struct {
 	onChatEvent             func(domainagent.ChatEvent)
 	onApprovalsChanged      func([]domainagent.ApprovalRequest)
 	onCustomizationsChanged func(domainagent.CustomizationsSnapshot)
+	onUICommand             func(contracts.AgentUICommandEvent)
+	uiCmdMu                 sync.Mutex
+	pendingUICmds           map[string]chan contracts.AgentUICommandAckPayload
+	uiCmdTimeout            time.Duration
+	quotaMu                 sync.Mutex
+	quotaCache              map[domainagent.ProviderID]cachedQuota
+	fetchAgyQuota           func(ctx context.Context, executable string) (domainagent.ProviderQuota, error)
 	spawnTransport          TransportFactory
 	spawnTransportCustom    bool
 	probeAgy                CodexAuthProber
@@ -273,6 +282,10 @@ func New(o Options) (*Service, error) {
 		onChatEvent:              o.OnChatEvent,
 		onApprovalsChanged:       o.OnApprovalsChanged,
 		onCustomizationsChanged:  o.OnCustomizationsChanged,
+		onUICommand:              o.OnUICommand,
+		pendingUICmds:            make(map[string]chan contracts.AgentUICommandAckPayload),
+		uiCmdTimeout:             defaultUICommandTimeout,
+		quotaCache:               make(map[domainagent.ProviderID]cachedQuota),
 		spawnTransport:           o.SpawnTransport,
 		spawnTransportCustom:     o.SpawnTransport != nil,
 		probeAgy:                 o.ProbeAgyAuth,

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentProviderInfo } from "../../contracts/generated";
 import { AgentModelPicker } from "./AgentModelPicker";
+import { useAgentStore } from "./useAgentStore";
 
 function makeProvider(overrides: Partial<AgentProviderInfo> = {}): AgentProviderInfo {
   return {
@@ -49,20 +50,65 @@ function makeProvider(overrides: Partial<AgentProviderInfo> = {}): AgentProvider
   };
 }
 
+const fetchQuotaMock = vi.fn().mockResolvedValue(undefined);
+
+beforeEach(() => {
+  fetchQuotaMock.mockClear();
+  useAgentStore.setState({
+    quotas: {
+      antigravity: {
+        provider_id: "antigravity",
+        available: true,
+        buckets: [
+          {
+            id: "gemini-5h",
+            label: "Five Hour Limit Remaining",
+            window: "5h",
+            remaining_fraction: 0.7,
+            reset_time: "2099-01-01T00:00:00Z",
+          },
+          {
+            id: "gemini-weekly",
+            label: "Weekly Limit Remaining",
+            window: "weekly",
+            remaining_fraction: 0.91,
+            reset_time: "2099-01-05T00:00:00Z",
+          },
+        ],
+      },
+    },
+    loadingQuotas: {},
+    fetchQuota: fetchQuotaMock,
+  });
+});
+
 afterEach(() => {
   cleanup();
 });
 
 describe("AgentModelPicker", () => {
-  it("shows concise default trigger label and expands grouped model families with effort pills", () => {
+  it("shows running model on trigger, replaces default row with 2 quota bars, and groups model families", () => {
     const onChange = vi.fn();
     render(<AgentModelPicker provider={makeProvider()} onChange={onChange} />);
 
     const trigger = screen.getByRole("button", { name: "Model" });
-    expect(trigger.textContent).toBe("Default");
+    expect(trigger.textContent).toContain("Gemini Helium");
+    expect(trigger.textContent).toContain("High");
 
     fireEvent.click(trigger);
     expect(screen.getByRole("dialog", { name: "Model" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /^Default/i })).toBeNull();
+    expect(screen.getByText("5-hour")).toBeTruthy();
+    expect(screen.getByText("70%")).toBeTruthy();
+    expect(screen.getByText("Weekly")).toBeTruthy();
+    expect(screen.getByText("91%")).toBeTruthy();
+    expect(screen.getAllByRole("progressbar")).toHaveLength(2);
+    expect(fetchQuotaMock).toHaveBeenCalledWith("antigravity");
+
+    // Refresh button requests uncached quota refresh.
+    fireEvent.click(screen.getByRole("button", { name: "Refresh quota" }));
+    expect(fetchQuotaMock).toHaveBeenCalledWith("antigravity", true);
+
     expect(screen.getByText("Gemini Neon")).toBeTruthy();
     expect(screen.queryByText("Orchestrator (Neon)")).toBeNull();
     expect(screen.queryByText("Orchestrator (Carbon)")).toBeNull();
@@ -111,8 +157,8 @@ describe("AgentModelPicker", () => {
     const search = screen.getByPlaceholderText(/Search models/i);
     fireEvent.change(search, { target: { value: "helium" } });
 
-    expect(screen.getByText("Gemini Helium")).toBeTruthy();
-    expect(screen.queryByText("Gemini Neon")).toBeNull();
+    expect(screen.getByRole("option", { name: /Gemini Helium/i })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Gemini Neon/i })).toBeNull();
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Model" })).toBeNull();

@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Search, Sparkles, X } from "lucide-react";
-import type { AgentProviderInfo } from "../../contracts/generated";
+import { Check, ChevronDown, RefreshCw, Search, Sparkles, X } from "lucide-react";
+import type { AgentProviderInfo, AgentQuotaBucket } from "../../contracts/generated";
 import { useT } from "../../lib/i18n";
+import { useAgentStore } from "./useAgentStore";
 import {
   filterModelsForProvider,
   findVariantByModelId,
@@ -11,9 +12,34 @@ import {
   matchesModelQuery,
   normalizeEffortKey,
   pickPreferredVariant,
-  resolveModelText,
   type ModelFamilyGroup,
 } from "./agentModelGrouping";
+
+function formatResetCountdown(iso?: string): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso) - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  const totalMin = Math.floor(ms / 60000);
+  const days = Math.floor(totalMin / (60 * 24));
+  const hours = Math.floor((totalMin % (60 * 24)) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${Math.max(1, mins)}m`;
+}
+
+function quotaToneClass(fraction: number): string {
+  if (fraction < 0.15) return "is-low";
+  if (fraction < 0.4) return "is-warn";
+  return "is-ok";
+}
+
+function quotaWindowLabel(bucket: AgentQuotaBucket, t: ReturnType<typeof useT>): string {
+  const w = (bucket.window || "").toLowerCase();
+  if (w === "5h" || w === "hour" || w === "session") return t("agent.quota.window5h");
+  if (w === "weekly" || w === "week" || w === "7d") return t("agent.quota.windowWeekly");
+  return bucket.label || bucket.window || bucket.id;
+}
 
 export interface AgentModelPickerProps {
   id?: string;
@@ -48,6 +74,10 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
 
+  const quota = useAgentStore((s) => s.quotas[provider.id]);
+  const quotaLoading = useAgentStore((s) => Boolean(s.loadingQuotas[provider.id]));
+  const fetchQuota = useAgentStore((s) => s.fetchQuota);
+
   const models = useMemo(
     () => filterModelsForProvider(provider.id, provider.models ?? []),
     [provider.id, provider.models]
@@ -60,22 +90,26 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
     () => findVariantByModelId(groups, provider.selected_model),
     [groups, provider.selected_model]
   );
-  const selectedModel = selectedMatch?.variant.model;
-  const separateEfforts = selectedModel?.efforts ?? [];
-
-  const currentModelObj = useMemo(
-    () => models.find((m) => m.id === provider.current_model),
-    [models, provider.current_model]
+  const currentMatch = useMemo(
+    () => findVariantByModelId(groups, provider.current_model),
+    [groups, provider.current_model]
   );
-  const currentModelName = resolveModelText(t, currentModelObj, "name");
+  const activeMatch = selectedMatch ?? currentMatch;
+  const activeModel = activeMatch?.variant.model;
+  const separateEfforts = activeModel?.efforts ?? [];
 
   const filteredGroups = useMemo(
     () => groups.filter((g) => matchesModelQuery(g, query)),
     [groups, query]
   );
 
-  const showDefaultRow = !query.trim();
-  const totalNavigable = (showDefaultRow ? 1 : 0) + filteredGroups.length;
+  const totalNavigable = filteredGroups.length;
+  const quotaBuckets = useMemo(
+    () => (quota?.available && quota.buckets?.length ? quota.buckets.slice(0, 2) : []),
+    [quota]
+  );
+  const showQuotaHeader =
+    !query.trim() && (quotaBuckets.length > 0 || (quotaLoading && !quota && provider.id === "antigravity"));
 
   useEffect(() => {
     if (!open) return;
@@ -109,40 +143,34 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
     } else {
       listRef.current?.focus();
     }
-  }, [open, showSearch]);
+    void fetchQuota(provider.id);
+  }, [open, showSearch, fetchQuota, provider.id]);
 
   if (models.length === 0) return null;
 
   const preferredEffortKey =
-    selectedMatch?.variant.effortKey ||
+    activeMatch?.variant.effortKey ||
     (provider.selected_effort ? normalizeEffortKey(provider.selected_effort) : "");
 
-  const triggerLabel = selectedMatch ? selectedMatch.group.baseName : t("agent.model.defaultShort");
-  const triggerEffort = selectedMatch?.variant.effortLabel
-    ? selectedMatch.variant.effortLabel
-    : separateEfforts.length > 0 && (provider.selected_effort || selectedModel?.default_effort)
-      ? formatEffortLabel(provider.selected_effort || selectedModel?.default_effort || "")
+  const triggerLabel = activeMatch ? activeMatch.group.baseName : t("agent.model.defaultShort");
+  const triggerEffort = activeMatch?.variant.effortLabel
+    ? activeMatch.variant.effortLabel
+    : separateEfforts.length > 0 && (provider.selected_effort || activeModel?.default_effort)
+      ? formatEffortLabel(provider.selected_effort || activeModel?.default_effort || "")
       : "";
 
   const triggerTitleParts: string[] = [];
-  if (selectedMatch) {
-    triggerTitleParts.push(selectedMatch.variant.displayName);
-    if (selectedMatch.variant.description) {
-      triggerTitleParts.push(selectedMatch.variant.description);
+  if (activeMatch) {
+    triggerTitleParts.push(activeMatch.variant.displayName);
+    if (activeMatch.variant.description) {
+      triggerTitleParts.push(activeMatch.variant.description);
     } else if (separateEfforts.length > 0 && provider.selected_effort) {
       triggerTitleParts.push(`${t("agent.model.effort")}: ${provider.selected_effort}`);
     }
   } else {
     triggerTitleParts.push(t("agent.model.providerDefault"));
-    if (currentModelName) {
-      triggerTitleParts.push(`${t("agent.model.running")}: ${currentModelName}`);
-    }
   }
   const triggerTitle = triggerTitleParts.join(" · ");
-
-  const defaultSubtitle = currentModelName
-    ? `${t("agent.model.running")}: ${currentModelName}`
-    : t("agent.model.providerDefault");
 
   const closeAndFocus = () => {
     setOpen(false);
@@ -157,17 +185,12 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
       setQuery("");
       return;
     }
-    const selectedGroupIdx = selectedMatch
-      ? groups.findIndex((g) => g.key === selectedMatch.group.key)
+    const activeGroupIdx = activeMatch
+      ? groups.findIndex((g) => g.key === activeMatch.group.key)
       : -1;
     setQuery("");
-    setActiveIdx(selectedGroupIdx >= 0 ? selectedGroupIdx + 1 : 0);
+    setActiveIdx(activeGroupIdx >= 0 ? activeGroupIdx : 0);
     setOpen(true);
-  };
-
-  const selectDefault = () => {
-    onChange("", "");
-    closeAndFocus();
   };
 
   const selectModelId = (modelId: string, effort = "") => {
@@ -199,12 +222,7 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
       setActiveIdx((prev) => (prev - 1 + totalNavigable) % totalNavigable);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (showDefaultRow && activeIdx === 0) {
-        selectDefault();
-        return;
-      }
-      const groupIdx = showDefaultRow ? activeIdx - 1 : activeIdx;
-      const targetGroup = filteredGroups[groupIdx];
+      const targetGroup = filteredGroups[activeIdx];
       if (targetGroup) {
         selectFamily(targetGroup);
       }
@@ -286,35 +304,81 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
             tabIndex={-1}
             aria-label={t("agent.model.label")}
           >
-            {showDefaultRow && (
+            {showQuotaHeader && (
               <>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={!selectedMatch}
-                  className={`agent-model-picker__row agent-model-picker__row--default${!selectedMatch ? " is-selected" : ""}${activeIdx === 0 ? " is-active" : ""}`}
-                  onMouseEnter={() => setActiveIdx(0)}
-                  onClick={selectDefault}
-                >
-                  <span className="agent-model-picker__check" aria-hidden="true">
-                    {!selectedMatch && <Check size={13} />}
-                  </span>
-                  <span className="agent-model-picker__row-text">
-                    <span className="agent-model-picker__row-name">
-                      {t("agent.model.defaultShort")}
-                    </span>
-                    <span className="agent-model-picker__row-meta" title={defaultSubtitle}>
-                      {defaultSubtitle}
-                    </span>
-                  </span>
-                </button>
+                <div className="agent-model-picker__quota" aria-label="Quota">
+                  <div className="agent-model-picker__quota-grid">
+                    {quotaBuckets.length > 0
+                      ? quotaBuckets.map((bucket) => {
+                          const pct = Math.max(
+                            0,
+                            Math.min(100, Math.round(bucket.remaining_fraction * 100))
+                          );
+                          const reset = formatResetCountdown(bucket.reset_time);
+                          const label = quotaWindowLabel(bucket, t);
+                          const tooltip = reset
+                            ? `${label}: ${pct}% · ${t("agent.quota.resetsIn", { time: reset })}`
+                            : `${label}: ${pct}%`;
+                          return (
+                            <div
+                              key={bucket.id}
+                              className="agent-model-picker__quota-item"
+                              title={tooltip}
+                            >
+                              <div className="agent-model-picker__quota-head">
+                                <span className="agent-model-picker__quota-label">{label}</span>
+                                <span
+                                  className={`agent-model-picker__quota-pct ${quotaToneClass(bucket.remaining_fraction)}`}
+                                >
+                                  {pct}%
+                                </span>
+                              </div>
+                              <div
+                                className="agent-model-picker__quota-track"
+                                role="progressbar"
+                                aria-valuenow={pct}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-label={label}
+                              >
+                                <div
+                                  className={`agent-model-picker__quota-fill ${quotaToneClass(bucket.remaining_fraction)}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })
+                      : [0, 1].map((i) => (
+                          <div key={i} className="agent-model-picker__quota-item is-loading">
+                            <div className="agent-model-picker__quota-head">
+                              <span className="agent-model-picker__quota-skeleton-text" />
+                            </div>
+                            <div className="agent-model-picker__quota-track" />
+                          </div>
+                        ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="agent-model-picker__quota-refresh"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void fetchQuota(provider.id, true);
+                    }}
+                    disabled={quotaLoading}
+                    aria-label={t("agent.quota.refresh")}
+                    title={t("agent.quota.refresh")}
+                  >
+                    <RefreshCw size={12} className={quotaLoading ? "animate-spin" : undefined} />
+                  </button>
+                </div>
                 {filteredGroups.length > 0 && <div className="agent-model-picker__divider" />}
               </>
             )}
 
             {filteredGroups.map((group, idx) => {
-              const navIdx = showDefaultRow ? idx + 1 : idx;
-              const isSelected = selectedMatch?.group.key === group.key;
+              const navIdx = idx;
+              const isSelected = activeMatch?.group.key === group.key;
               const showVariantPills = group.isVariantFamily && group.variants.length > 1;
               const singleVariant = group.variants[0];
               const isSingleEffort = group.isVariantFamily && group.variants.length === 1;
@@ -363,7 +427,8 @@ export const AgentModelPicker: React.FC<AgentModelPickerProps> = ({
                       aria-label={`${group.baseName} ${t("agent.model.effort")}`}
                     >
                       {group.variants.map((v) => {
-                        const isVariantSelected = provider.selected_model === v.model.id;
+                        const isVariantSelected =
+                          (provider.selected_model || provider.current_model) === v.model.id;
                         return (
                           <button
                             key={v.model.id}

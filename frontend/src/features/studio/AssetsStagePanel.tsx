@@ -1,5 +1,5 @@
 import { pickStudioFile } from "./pickStudioFile";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
   Grid,
@@ -33,6 +33,7 @@ import {
   isTextProviderConfigured,
 } from "../agent/screenContext";
 import { useProvidersStore } from "../providers/useProvidersStore";
+import { useAgentUIHighlightStore } from "../agent/uiController";
 import { useNodeSpec } from "../workflow/useNodeSpecs";
 import { SignedStudioImage } from "./SignedStudioMedia";
 import { useStudioStore } from "./useStudioStore";
@@ -245,6 +246,13 @@ const ReferenceAssetDetail: React.FC<{
   const openVersionDrawer = useStudioStore((s) => s.openVersionDrawer);
   const openGridModal = useStudioStore((s) => s.openGridModal);
   const openMaskModal = useStudioStore((s) => s.openMaskModal);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const studioTargetKind = useAgentUIHighlightStore((s) => s.studioTargetKind);
+  const studioTargetIds = useAgentUIHighlightStore((s) => s.studioTargetIds);
+  const studioFocusSeq = useAgentUIHighlightStore((s) => s.studioFocusSeq);
+  const studioClearDraftSeq = useAgentUIHighlightStore((s) => s.studioClearDraftSeq);
+  const isAgentFocused = studioTargetKind === "asset" && studioTargetIds.includes(asset.id);
+  const isPrimaryTarget = studioTargetKind === "asset" && studioTargetIds[0] === asset.id;
 
   const [draft, setDraft] = useState<{
     name?: string;
@@ -256,6 +264,19 @@ const ReferenceAssetDetail: React.FC<{
     voiceId?: string;
     voiceStyle?: string;
   }>({});
+
+  useEffect(() => {
+    if (studioClearDraftSeq > 0) setDraft({});
+  }, [studioClearDraftSeq]);
+
+  useEffect(() => {
+    if (studioFocusSeq > 0 && isPrimaryTarget) {
+      const el = cardRef.current;
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  }, [studioFocusSeq, isPrimaryTarget]);
 
   const name = draft.name ?? asset.name;
   const codeTag = draft.codeTag ?? asset.code_tag;
@@ -273,7 +294,11 @@ const ReferenceAssetDetail: React.FC<{
   };
 
   return (
-    <div className={`studio-item-card ${selected ? "studio-item-card--selected" : ""}`}>
+    <div
+      ref={cardRef}
+      data-agent-card-id={asset.id}
+      className={`studio-item-card ${selected ? "studio-item-card--selected" : ""} ${isAgentFocused ? "studio-item-card--agent-focus" : ""}`}
+    >
       <div className="studio-item-head">
         <div className="studio-item-head-left">
           <input
@@ -285,6 +310,9 @@ const ReferenceAssetDetail: React.FC<{
           />
           <Badge>{t(`studio.assets.kind.${kind}`)}</Badge>
           <strong>{asset.code_tag}</strong>
+          {isAgentFocused && (
+            <Badge className="studio-agent-review-badge">{t("studio.common.agentReviewBadge")}</Badge>
+          )}
         </div>
         <div className="studio-toolbar">
           <Button

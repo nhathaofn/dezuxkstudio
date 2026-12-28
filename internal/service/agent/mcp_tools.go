@@ -754,6 +754,7 @@ func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 
 	s.registerStudioTools(server)
 	s.registerEditorTools(server)
+	s.registerUITools(server)
 
 	return server
 }

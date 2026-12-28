@@ -1,7 +1,9 @@
-import React, { Suspense, useEffect } from "react";
+import React, { Suspense, useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { RouterNavigateBridge } from "../components/RouterNavigateBridge";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { useAgentDrawerStore } from "../features/agent/useAgentDrawerStore";
+import { setAgentUINavigator } from "../features/agent/uiController";
 import { useMediaLibraryStore } from "../features/media/useMediaLibraryStore";
 import { useScreenContextStore } from "../features/agent/screenContext";
 import { useT } from "../lib/i18n";
@@ -35,6 +37,12 @@ export const MainLayout: React.FC = () => {
   const showOnboarding = connected && sysMode === "desktop" && prefsLoaded && !onboardingCompleted;
   const screenContext = useScreenContextStore((s) => s.context);
   const t = useT();
+  const navRef = useRef<((path: string, opts?: { state?: unknown }) => void) | null>(null);
+
+  useEffect(() => {
+    setAgentUINavigator((path, opts) => navRef.current?.(path, opts));
+    return () => setAgentUINavigator(null);
+  }, []);
 
   // Keep the right-hand drawers mutually exclusive so workspace content keeps breathing room.
   useEffect(() => {
@@ -72,6 +80,7 @@ export const MainLayout: React.FC = () => {
 
   return (
     <div className="app-layout">
+      <RouterNavigateBridge navRef={navRef} />
       <AppHeader />
       <div className="app-workspace">
         <main

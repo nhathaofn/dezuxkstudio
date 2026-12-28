@@ -174,6 +174,27 @@ func (m Agent) Register(r *realtime.Registry) {
 			return m.toContractInfo(info), nil
 		})
 
+	realtime.Handle(r, contracts.ActionAgentQuota,
+		func(ctx context.Context, _ *realtime.Request, p contracts.AgentQuotaPayload) (contracts.AgentQuotaResult, error) {
+			if err := p.Validate(); err != nil {
+				return contracts.AgentQuotaResult{}, err
+			}
+			q, err := m.Service.GetQuota(ctx, p.ID, p.Refresh)
+			if err != nil {
+				return contracts.AgentQuotaResult{}, err
+			}
+			buckets := make([]contracts.AgentQuotaBucket, len(q.Buckets))
+			for i, b := range q.Buckets {
+				buckets[i] = contracts.AgentQuotaBucket(b)
+			}
+			return contracts.AgentQuotaResult{
+				ProviderID: q.ProviderID,
+				Available:  q.Available,
+				Buckets:    buckets,
+				UpdatedAt:  q.UpdatedAt,
+			}, nil
+		})
+
 	realtime.Handle(r, contracts.ActionAgentConnect,
 		func(ctx context.Context, _ *realtime.Request, p contracts.AgentProviderIDPayload) (contracts.AgentProviderInfo, error) {
 			if m.LockHostAdmin {
@@ -278,6 +299,15 @@ func (m Agent) Register(r *realtime.Registry) {
 				SelectedFiles: p.SelectedFiles, SelectedAssetIDs: p.SelectedAssetIDs,
 				Settings: p.Settings, LastResult: p.LastResult,
 			})
+			return contracts.Empty{}, nil
+		})
+
+	realtime.Handle(r, contracts.ActionAgentUICommandAck,
+		func(_ context.Context, _ *realtime.Request, p contracts.AgentUICommandAckPayload) (contracts.Empty, error) {
+			if err := p.Validate(); err != nil {
+				return contracts.Empty{}, err
+			}
+			m.Service.AckUICommand(p)
 			return contracts.Empty{}, nil
 		})
 

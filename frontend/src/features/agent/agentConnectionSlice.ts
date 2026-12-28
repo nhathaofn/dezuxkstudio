@@ -24,6 +24,7 @@ export function createAgentConnectionSlice(
   | "unlinkProvider"
   | "fetchAllowedDirs"
   | "probeProvider"
+  | "fetchQuota"
   | "setCustomPath"
   | "setModel"
   | "loginProvider"
@@ -276,6 +277,22 @@ export function createAgentConnectionSlice(
         set({ allowedDirs: res.dirs ?? [] });
       } catch (err) {
         set({ error: toActionError(err) });
+      }
+    },
+
+    fetchQuota: async (id, refresh = false) => {
+      if (get().loadingQuotas[id]) return;
+      set((s) => ({ loadingQuotas: { ...s.loadingQuotas, [id]: true } }));
+      try {
+        const res = await rtClient.request(Actions.AGENT_QUOTA, { id, refresh });
+        set((s) => ({
+          quotas: { ...s.quotas, [id]: res },
+          loadingQuotas: { ...s.loadingQuotas, [id]: false },
+        }));
+      } catch {
+        set((s) => ({
+          loadingQuotas: { ...s.loadingQuotas, [id]: false },
+        }));
       }
     },
 

@@ -656,6 +656,9 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		OnCustomizationsChanged: func(snap domainagent.CustomizationsSnapshot) {
 			c.hub.Publish(contracts.EventAgentCustomizationsChanged, contracts.NewAgentCustomizationsResult(snap))
 		},
+		OnUICommand: func(cmd contracts.AgentUICommandEvent) {
+			c.hub.Publish(contracts.EventAgentUICommand, cmd)
+		},
 	})
 	if err != nil {
 		return nil, err

@@ -1,5 +1,5 @@
 import { pickStudioFile } from "./pickStudioFile";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ArrowRight, Clapperboard, FileText, Loader2, Save, Sparkles, Upload } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -12,6 +12,7 @@ import {
   openAgentChatWithPrompt,
 } from "../agent/screenContext";
 import { useProvidersStore } from "../providers/useProvidersStore";
+import { useAgentUIHighlightStore } from "../agent/uiController";
 import { useNodeSpec } from "../workflow/useNodeSpecs";
 import { useStudioStore } from "./useStudioStore";
 
@@ -31,8 +32,15 @@ export const ScriptStagePanel: React.FC<{
   const hasTextProvider = isTextProviderConfigured(providerDefaults, modelOverride);
 
   const serverRaw = detail.raw_script ?? "";
+  const clearDraftSeq = useAgentUIHighlightStore((s) => s.studioClearDraftSeq);
   const [localDraft, setLocalDraft] = useState<string | null>(null);
   const draft = localDraft ?? serverRaw;
+
+  useEffect(() => {
+    if (clearDraftSeq > 0) {
+      setLocalDraft(null);
+    }
+  }, [clearDraftSeq]);
 
   const busy = saving || runningStage !== null;
   const parsed = detail.normalized_script;

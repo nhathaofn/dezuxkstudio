@@ -1932,3 +1932,15 @@
   color: var(--text-muted);
   word-break: break-all;
 }
+
+.studio-item-card--agent-focus {
+  border-color: var(--accent-primary, var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-primary, var(--accent)) 32%, transparent);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.studio-agent-review-badge {
+  background: color-mix(in srgb, var(--accent-primary, var(--accent)) 18%, transparent);
+  color: var(--accent-primary, var(--accent));
+  border-color: color-mix(in srgb, var(--accent-primary, var(--accent)) 45%, transparent);
+}

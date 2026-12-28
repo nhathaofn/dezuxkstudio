@@ -82,6 +82,23 @@ const (
 	AuthModeAPIKey       AuthMode = "api_key"
 )
 
+// QuotaBucket represents one remaining-quota window reported by a provider CLI (e.g. 5h, weekly).
+type QuotaBucket struct {
+	ID                string  `json:"id"`
+	Label             string  `json:"label"`
+	Window            string  `json:"window"`
+	RemainingFraction float64 `json:"remaining_fraction"`
+	ResetTime         string  `json:"reset_time,omitempty"`
+}
+
+// ProviderQuota holds account quota buckets fetched from the provider's official CLI.
+type ProviderQuota struct {
+	ProviderID ProviderID    `json:"provider_id"`
+	Available  bool          `json:"available"`
+	Buckets    []QuotaBucket `json:"buckets"`
+	UpdatedAt  string        `json:"updated_at,omitempty"`
+}
+
 // AllAuthModes returns every valid AuthMode.
 func AllAuthModes() []AuthMode {
 	return []AuthMode{

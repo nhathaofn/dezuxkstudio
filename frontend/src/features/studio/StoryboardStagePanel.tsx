@@ -1,5 +1,5 @@
 import { pickStudioFile } from "./pickStudioFile";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -30,6 +30,7 @@ import {
 import { isMessageKey, useT } from "../../lib/i18n";
 import { delegateStudioStageToAgent, isTextProviderConfigured } from "../agent/screenContext";
 import { useProvidersStore } from "../providers/useProvidersStore";
+import { useAgentUIHighlightStore } from "../agent/uiController";
 import { findParam, useNodeSpec } from "../workflow/useNodeSpecs";
 import { SignedStudioImage } from "./SignedStudioMedia";
 import { useStudioStore } from "./useStudioStore";
@@ -64,6 +65,13 @@ const StoryboardShotCard: React.FC<{
   const openVersionDrawer = useStudioStore((s) => s.openVersionDrawer);
   const openGridModal = useStudioStore((s) => s.openGridModal);
   const openMaskModal = useStudioStore((s) => s.openMaskModal);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const studioTargetKind = useAgentUIHighlightStore((s) => s.studioTargetKind);
+  const studioTargetIds = useAgentUIHighlightStore((s) => s.studioTargetIds);
+  const studioFocusSeq = useAgentUIHighlightStore((s) => s.studioFocusSeq);
+  const studioClearDraftSeq = useAgentUIHighlightStore((s) => s.studioClearDraftSeq);
+  const isAgentFocused = studioTargetKind === "shot" && studioTargetIds.includes(shot.id);
+  const isPrimaryTarget = studioTargetKind === "shot" && studioTargetIds[0] === shot.id;
 
   const [draft, setDraft] = useState<{
     title?: string;
@@ -76,6 +84,19 @@ const StoryboardShotCard: React.FC<{
     narrationText?: string;
     dialogues?: StudioDialogueLine[];
   }>({});
+
+  useEffect(() => {
+    if (studioClearDraftSeq > 0) setDraft({});
+  }, [studioClearDraftSeq]);
+
+  useEffect(() => {
+    if (studioFocusSeq > 0 && isPrimaryTarget) {
+      const el = cardRef.current;
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  }, [studioFocusSeq, isPrimaryTarget]);
 
   const title = draft.title ?? shot.title;
   const shotMode = draft.shotMode ?? shot.shot_mode;
@@ -132,12 +153,19 @@ const StoryboardShotCard: React.FC<{
   };
 
   return (
-    <div className="studio-item-card">
+    <div
+      ref={cardRef}
+      data-agent-card-id={shot.id}
+      className={`studio-item-card ${isAgentFocused ? "studio-item-card--agent-focus" : ""}`}
+    >
       <div className="studio-item-head">
         <div className="studio-item-head-left">
           <Badge>#{shot.seq}</Badge>
           {shot.scene_code && <Badge>{shot.scene_code}</Badge>}
           <Badge>{t(`studio.shotStatus.${shot.status}`)}</Badge>
+          {isAgentFocused && (
+            <Badge className="studio-agent-review-badge">{t("studio.common.agentReviewBadge")}</Badge>
+          )}
         </div>
         <div className="studio-toolbar">
           <Button

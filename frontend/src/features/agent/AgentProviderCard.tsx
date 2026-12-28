@@ -3,6 +3,7 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   FolderOpen,
   KeyRound,
   LogIn,
@@ -102,45 +103,21 @@ interface ModelPickerProps {
   onChange: (model: string, effort: string) => void;
 }
 
-// ModelPicker uses the grouped custom popover and lists only models reported by the provider's CLI.
+// Compact inline model picker using the grouped popover (with live quota bars inside).
 const ModelPicker: React.FC<ModelPickerProps> = ({ provider, disabled, onChange }) => {
-  const t = useT();
   const models = provider.models ?? [];
-  const currentModel = models.find((m) => m.id === provider.current_model);
-  const currentName = currentModel && resolveModelText(t, currentModel, "name");
-
-  if (models.length === 0) {
-    return (
-      <div className="agent-model-row">
-        <span className="agent-provider-meta__label">{t("agent.model.label")}:</span>
-        <span className="agent-model-row__hint">
-          {provider.id === "antigravity"
-            ? t("agent.model.connectToLoad")
-            : t("agent.model.unavailable")}
-        </span>
-      </div>
-    );
-  }
+  if (models.length === 0) return null;
+  void resolveModelText;
 
   return (
-    <div className="agent-model-row">
-      <label className="agent-provider-meta__label" htmlFor={`agent-model-${provider.id}`}>
-        {t("agent.model.label")}:
-      </label>
-      <AgentModelPicker
-        id={`agent-model-${provider.id}`}
-        provider={provider}
-        disabled={disabled}
-        variant="field"
-        placement="bottom"
-        onChange={onChange}
-      />
-      {provider.active && currentName && (
-        <span className="agent-model-row__hint">
-          {t("agent.model.running")}: {currentName}
-        </span>
-      )}
-    </div>
+    <AgentModelPicker
+      id={`agent-model-${provider.id}`}
+      provider={provider}
+      disabled={disabled}
+      variant="composer"
+      placement="bottom"
+      onChange={onChange}
+    />
   );
 };
 
@@ -224,6 +201,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
   const [probing, setProbing] = useState(false);
   const [customDraft, setCustomDraft] = useState<string | null>(null);
   const [showKeyForm, setShowKeyForm] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [confirmSystemLogout, setConfirmSystemLogout] = useState(false);
 
@@ -309,84 +287,64 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
     await logoutProvider(provider.id);
   };
 
+  const statusText = provider.supported ? badge.label : t("agent.connections.authUnsupported");
+  const headerTooltip = [
+    provider.executable,
+    provider.version,
+    authLabel(provider.auth_state, provider.account_info, t),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div className={`agent-provider-card${provider.active ? " agent-provider-card--active" : ""}`}>
       {feedback}
       <div className="agent-provider-card__top">
         <div className="agent-provider-card__identity">
           <div className="agent-provider-card__title-row">
-            <span className="agent-provider-card__name">{provider.name}</span>
-            <Badge>{provider.executable}</Badge>
+            <span className="agent-provider-card__name" title={headerTooltip}>
+              {provider.name}
+            </span>
+            {linkedCredKey && (
+              <Badge title={activeBillingSource}>{t("agent.connections.authModeApiKey")}</Badge>
+            )}
           </div>
+          <span className="agent-provider-card__status">
+            {badge.icon}
+            <span className={badge.labelClass}>{statusText}</span>
+            {provider.auth_state === "authenticated" && provider.account_info && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="agent-provider-card__account" title={provider.account_info}>
+                  {provider.account_info}
+                </span>
+              </>
+            )}
+          </span>
         </div>
 
-        <span className="agent-provider-card__status">
-          {badge.icon}
-          <span className={badge.labelClass}>
-            {provider.supported ? badge.label : t("agent.connections.authUnsupported")}
-          </span>
-        </span>
+        <div className="agent-provider-card__top-action">
+          {provider.active ? (
+            <Button size="sm" onClick={() => void disconnect()} disabled={disabled || busyAction}>
+              <Plug size={12} />
+              {t("agent.connections.disconnect")}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void connectProvider(provider.id)}
+              disabled={disabled || !canConnect || busyAction || provider.state === "connecting"}
+            >
+              <PlugZap size={12} />
+              {t("agent.connections.connect")}
+            </Button>
+          )}
+        </div>
       </div>
 
       {!provider.supported && provider.unsupported_reason && (
         <div className="agent-provider-note">{provider.unsupported_reason}</div>
-      )}
-
-      <div className="agent-provider-summary">
-        <span>{provider.version || "—"}</span>
-        <span aria-hidden="true">·</span>
-        <span title={provider.account_info || ""}>
-          {authLabel(provider.auth_state, provider.account_info, t)}
-        </span>
-      </div>
-
-      {provider.supported && provider.state !== "missing" && (
-        <ModelPicker
-          provider={provider}
-          disabled={disabled || probing || busyAction || provider.busy}
-          onChange={(model, effort) => void setModel(provider.id, model, effort)}
-        />
-      )}
-
-      {provider.supported && provider.state !== "missing" && compatibleCreds.length > 0 && (
-        <div className="agent-model-row">
-          <label
-            className="agent-provider-meta__label"
-            htmlFor={`agent-credential-link-${provider.id}`}
-          >
-            {t("agent.connections.linkedCredential")}:
-          </label>
-          <select
-            id={`agent-credential-link-${provider.id}`}
-            className="input-control agent-model-row__select"
-            value={linkedCredKey}
-            onChange={(e) => handleSelectLinkedCred(e.target.value)}
-            disabled={disabled || probing || busyAction}
-            aria-label={t("agent.connections.linkedCredAriaLabel")}
-          >
-            <option value="">{t("agent.connections.oauthDefault")}</option>
-            {compatibleCreds.map((c) => (
-              <option
-                key={`${c.providerId}:${c.credentialId}`}
-                value={`${c.providerId}:${c.credentialId}`}
-              >
-                {t("agent.connections.linkedApiKeyOption", {
-                  provider: c.providerName,
-                  credential: c.credentialName,
-                })}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {provider.active && (
-        <div className="agent-active-billing">
-          <span className="agent-active-billing__label">
-            {t("agent.connections.activeSource")}:
-          </span>
-          <Badge>{activeBillingSource}</Badge>
-        </div>
       )}
 
       {provider.last_error && (
@@ -423,23 +381,43 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         </div>
       )}
 
-      <div className="agent-provider-card__actions">
-        {provider.supported && provider.resolved_path && (
-          <>
-            {provider.auth_state === "authenticated" ? (
-              <Button size="sm" onClick={handleSignOutClick} disabled={disabled || busyAction}>
+      <div className="agent-provider-card__bar">
+        <div className="agent-provider-card__bar-left">
+          {provider.supported && provider.state !== "missing" && (
+            <ModelPicker
+              provider={provider}
+              disabled={disabled || probing || busyAction || provider.busy}
+              onChange={(model, effort) => void setModel(provider.id, model, effort)}
+            />
+          )}
+        </div>
+
+        <div className="agent-provider-card__bar-actions">
+          {provider.supported &&
+            provider.state !== "missing" &&
+            provider.resolved_path &&
+            (provider.auth_state === "authenticated" ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleSignOutClick}
+                disabled={disabled || busyAction}
+              >
                 <LogOut size={12} />
                 {t("agent.connections.signOut")}
               </Button>
             ) : (
               <>
                 <Button
+                  variant="ghost"
                   size="sm"
+                  iconOnly
                   onClick={() => setShowKeyForm((v) => !v)}
                   disabled={disabled || busyAction}
+                  title={t("agent.connections.apiKeyToggle")}
+                  aria-label={t("agent.connections.apiKeyToggle")}
                 >
-                  <KeyRound size={12} />
-                  {t("agent.connections.apiKeyToggle")}
+                  <KeyRound size={13} />
                 </Button>
                 <Button
                   size="sm"
@@ -450,31 +428,56 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
                   {t("agent.connections.signIn")}
                 </Button>
               </>
-            )}
-          </>
-        )}
-
-        {provider.active ? (
-          <Button size="sm" onClick={() => void disconnect()} disabled={disabled || busyAction}>
-            <Plug size={12} />
-            {t("agent.connections.disconnect")}
-          </Button>
-        ) : (
+            ))}
           <Button
-            variant="primary"
+            variant="ghost"
             size="sm"
-            onClick={() => void connectProvider(provider.id)}
-            disabled={disabled || !canConnect || busyAction || provider.state === "connecting"}
+            iconOnly
+            className={`agent-provider-card__chevron-btn${showDetails ? " is-open" : ""}`}
+            onClick={() => setShowDetails((v) => !v)}
+            aria-expanded={showDetails}
+            title={t("agent.connections.details")}
+            aria-label={t("agent.connections.details")}
           >
-            <PlugZap size={12} />
-            {t("agent.connections.connect")}
+            <ChevronDown size={14} />
           </Button>
-        )}
+        </div>
       </div>
 
-      <details className="form-disclosure">
-        <summary className="form-disclosure__summary">{t("agent.connections.details")}</summary>
-        <div className="form-disclosure__content">
+      {showDetails && (
+        <div className="agent-provider-card__details-panel">
+          {provider.supported && provider.state !== "missing" && compatibleCreds.length > 0 && (
+            <div className="agent-provider-detail-field">
+              <label
+                className="agent-provider-meta__label"
+                htmlFor={`agent-credential-link-${provider.id}`}
+              >
+                {t("agent.connections.linkedCredential")}
+              </label>
+              <select
+                id={`agent-credential-link-${provider.id}`}
+                className="input-control agent-model-row__select"
+                value={linkedCredKey}
+                onChange={(e) => handleSelectLinkedCred(e.target.value)}
+                disabled={disabled || probing || busyAction}
+                aria-label={t("agent.connections.linkedCredAriaLabel")}
+              >
+                <option value="">{t("agent.connections.oauthDefault")}</option>
+                {compatibleCreds.map((c) => (
+                  <option
+                    key={`${c.providerId}:${c.credentialId}`}
+                    value={`${c.providerId}:${c.credentialId}`}
+                  >
+                    {t("agent.connections.linkedApiKeyOption", {
+                      provider: c.providerName,
+                      credential: c.credentialName,
+                    })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="agent-provider-meta">
             <span className="agent-provider-meta__label">{t("agent.connections.version")}:</span>
             <span className="agent-provider-meta__val">{provider.version || "—"}</span>
@@ -546,12 +549,13 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
             {isDesktop() && (
               <Button
                 size="sm"
+                iconOnly
                 onClick={() => void handleBrowse()}
                 disabled={disabled || probing || busyAction}
                 title={t("agent.connections.browse")}
+                aria-label={t("agent.connections.browse")}
               >
-                <FolderOpen size={12} />
-                {t("agent.connections.browse")}
+                <FolderOpen size={13} />
               </Button>
             )}
             {isDirty && (
@@ -568,11 +572,13 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
             {Boolean(provider.custom_path) && !isDirty && (
               <Button
                 size="sm"
+                iconOnly
                 onClick={() => void handleResetPath()}
                 disabled={disabled || probing || busyAction}
+                title={t("agent.connections.clearPath")}
+                aria-label={t("agent.connections.clearPath")}
               >
-                <RotateCcw size={12} />
-                {t("agent.connections.clearPath")}
+                <RotateCcw size={13} />
               </Button>
             )}
           </div>
@@ -588,7 +594,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
             </Button>
           </div>
         </div>
-      </details>
+      )}
       {loginPrompt && <LoginPromptDialog provider={provider} prompt={loginPrompt} />}
       {confirmSystemLogout && (
         <Dialog
