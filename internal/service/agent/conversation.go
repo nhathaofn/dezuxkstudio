@@ -71,6 +71,7 @@ func (s *Service) switchConversation(id string, convProvider domainagent.Provide
 	s.activeSessionPromptHash = ""
 	s.sessionPrimed = false
 	clear(s.cliSessions)
+	clear(s.cliSessionPromptHashes)
 	clear(s.sentScreen)
 	s.mu.Unlock()
 	s.approvals.clear()
@@ -89,6 +90,7 @@ func (s *Service) resetConversationOnProviderChangeLocked(id domainagent.Provide
 	s.conversationProvider = ""
 	s.sessionPrimed = false
 	clear(s.cliSessions)
+	clear(s.cliSessionPromptHashes)
 	clear(s.sentScreen)
 }
 
@@ -181,6 +183,22 @@ func (s *Service) cliSessionFor(id domainagent.ProviderID) string {
 	return s.cliSessions[id]
 }
 
+func (s *Service) cliSessionPromptHashFor(id domainagent.ProviderID) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cliSessionPromptHashes[id]
+}
+
+func (s *Service) setCLISessionPromptHash(id domainagent.ProviderID, hash string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if hash == "" {
+		delete(s.cliSessionPromptHashes, id)
+	} else {
+		s.cliSessionPromptHashes[id] = hash
+	}
+}
+
 func (s *Service) restoreCLISessions(conversationID string, sessions map[domainagent.ProviderID]string) {
 	if conversationID == "" || len(sessions) == 0 {
 		return
@@ -202,6 +220,7 @@ func (s *Service) setCLISession(id domainagent.ProviderID, sessionID string) {
 	convID := s.conversationID
 	if sessionID == "" {
 		delete(s.cliSessions, id)
+		delete(s.cliSessionPromptHashes, id)
 	} else {
 		s.cliSessions[id] = sessionID
 	}

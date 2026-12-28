@@ -169,7 +169,7 @@ func (s *Service) runTurn(ctx context.Context, t *turn, client Transport, sessio
 	s.mu.Lock()
 	currentHash := s.activeSessionPromptHash
 	s.mu.Unlock()
-	if sessionID == "" || (currentHash != "" && currentHash != wantHash) {
+	if sessionID == "" || currentHash != wantHash {
 		cwd, err := s.ensureWorkspaceDir()
 		if err != nil {
 			return err
@@ -229,6 +229,19 @@ func (s *Service) runCLITurn(ctx context.Context, drv turnDriver, t *turn, promp
 	if resolved == "" {
 		return fmt.Errorf("%s executable not found", spec.ExecutableLabel)
 	}
+	// If the system prompt changed since this CLI session last ran (e.g. a skill or subagent was
+	// added/edited on disk), drop the stale resumable session so the turn starts fresh with history
+	// replay and the updated <skills>/<subagents> catalog.
+	wantHash := promptDigest(s.systemPrompt(ctx, t.providerID))
+	if s.cliSessionFor(t.providerID) != "" {
+		if prevHash := s.cliSessionPromptHashFor(t.providerID); prevHash != "" && prevHash != wantHash {
+			s.setCLISession(t.providerID, "")
+			if t.providerID == domainagent.ProviderCodex {
+				s.closeCodexAppServer()
+			}
+		}
+	}
+
 	run := func(withHistory bool) error {
 		h := history
 		sessionKey := "" // a new session always receives the screen context
@@ -239,6 +252,7 @@ func (s *Service) runCLITurn(ctx context.Context, drv turnDriver, t *turn, promp
 		fullPrompt := buildTurnPrompt(h, s.screenContextForTurn(sessionKey, ui), prompt, s.turnPromptOptions(t.providerID, h))
 		err := drv.runTurn(ctx, resolved, workDir, mcpSrv.url, mcpSrv.token, t.id, fullPrompt)
 		if err == nil {
+			s.setCLISessionPromptHash(t.providerID, wantHash)
 			s.rememberScreenContext(cliSessionKey(t.providerID, s.cliSessionFor(t.providerID)), ui)
 		}
 		return err

@@ -943,3 +943,151 @@ func TestRunSubagentStreamingGuardFallbackAndProviderFlags(t *testing.T) {
 		t.Fatalf("expected subscription mode to use host env without isolation, got isolated=%v env=%+v", isolatedSub, subEnvSub)
 	}
 }
+
+func TestFrontmatterMultilineBlockScalarsAndSlashWithAttachments(t *testing.T) {
+	raw := []byte("---\nname: multiline-skill\ndescription: >-\n  First line of description\n  second line of description.\nuser-invocable: true\nenabled: true\n---\n\n# Steps\n- Follow carefully\n")
+	parsed, err := parseMarkdownFrontmatter(raw)
+	if err != nil {
+		t.Fatalf("parseMarkdownFrontmatter multiline: %v", err)
+	}
+	wantDesc := "First line of description second line of description."
+	if got := fmString(parsed.Fields, "description"); got != wantDesc {
+		t.Fatalf("description = %q, want %q", got, wantDesc)
+	}
+	if !fmBool(parsed.Fields, "user-invocable", false) || !fmBool(parsed.Fields, "enabled", false) {
+		t.Fatalf("expected user-invocable & enabled true, got %+v", parsed.Fields)
+	}
+
+	dir := filepath.Join(t.TempDir(), "agent-customizations")
+	mgr := newCustomizationManager(dir)
+	if err := mgr.EnsureSynced(); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.SaveSkill("seo-writer", "Write SEO hooks", true, true, "Always open with a 3-second hook."); err != nil {
+		t.Fatal(err)
+	}
+
+	attachedPrompt := "[attached_file name=\"draft.txt\" kind=\"text\" format=\"txt\" path=\"C:/tmp/draft.txt\"]\nPreview:\nHello world\n[/attached_file]\n\n/seo-writer Polish this intro"
+	expanded := mgr.ExpandSlashInvocation(attachedPrompt)
+	if !strings.Contains(expanded, `<invoked_skill name="seo-writer">`) {
+		t.Fatalf("expected slash skill expanded with attachment prefix, got:\n%s", expanded)
+	}
+	if !strings.Contains(expanded, "[attached_file name=\"draft.txt\"") || !strings.Contains(expanded, "Polish this intro") {
+		t.Fatalf("expected attachment and user text preserved, got:\n%s", expanded)
+	}
+}
+
+func TestSaveSkillInvalidatesActiveCLISessionAndAppliesImmediately(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "codex.exe")
+	if err := os.WriteFile(exe, []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repo := newFakeRepo()
+	ctx := context.Background()
+
+	var mu sync.Mutex
+	var sawResume []string
+	var prompts []string
+	var sysPrompts []string
+	done := make(chan struct{}, 8)
+
+	var svc *Service
+	var err error
+	svc, err = New(Options{
+		Repo: repo, DataDir: dir, WorkspaceDir: filepath.Join(dir, "ws"), MediaDir: filepath.Join(dir, "media"),
+		ProfilesDir: filepath.Join(dir, "profiles"), Logger: slog.New(slog.DiscardHandler),
+		OnChatEvent: func(e domainagent.ChatEvent) {
+			if e.Type == domainagent.ChatEventDone || e.Type == domainagent.ChatEventError {
+				done <- struct{}{}
+			}
+		},
+		ProbeCodexAuth: func(context.Context, string, string) (domainagent.AuthState, string) {
+			return domainagent.AuthAuthenticated, "test"
+		},
+		RunCodexTurn: func(turnCtx context.Context, _, _, _, _, _, _, prompt string) error {
+			mu.Lock()
+			cur := svc.cliSessionFor(domainagent.ProviderCodex)
+			sawResume = append(sawResume, cur)
+			prompts = append(prompts, prompt)
+			sysPrompts = append(sysPrompts, svc.systemPrompt(turnCtx, domainagent.ProviderCodex))
+			mu.Unlock()
+			svc.setCLISession(domainagent.ProviderCodex, "thread-codex-1")
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	if _, err := svc.SetCustomPath(ctx, domainagent.ProviderCodex, exe); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Connect(ctx, domainagent.ProviderCodex); err != nil {
+		t.Fatal(err)
+	}
+
+	send := func(q string) {
+		t.Helper()
+		if _, _, err := svc.SendPrompt(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("turn timed out")
+		}
+	}
+
+	send("Hello first turn")
+	// Add a brand-new custom skill while the conversation & CLI session are active.
+	if _, err := svc.SaveSkill(ctx, "viral-hook", "Craft viral short hooks", true, true, "Start with curiosity gap."); err != nil {
+		t.Fatalf("SaveSkill: %v", err)
+	}
+	send("Now apply my new hook rules")
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(sawResume) != 2 {
+		t.Fatalf("expected 2 turns, got %d", len(sawResume))
+	}
+	if sawResume[1] != "" {
+		t.Fatalf("expected stale CLI session cleared after SaveSkill, got resumed=%q", sawResume[1])
+	}
+	if !strings.Contains(prompts[1], "[Recent conversation]") {
+		t.Fatalf("expected conversation history replayed on fresh session after skill change, got:\n%s", prompts[1])
+	}
+	if !strings.Contains(sysPrompts[1], "viral-hook") || !strings.Contains(sysPrompts[1], "Craft viral short hooks") {
+		t.Fatalf("expected newly saved custom skill in system prompt on next turn, got:\n%s", sysPrompts[1])
+	}
+
+	// Verify skill_read MCP tool accepts a leading slash (e.g. "/viral-hook").
+	mcpSrv, err := svc.ensureMCPServer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &mcp.StreamableClientTransport{
+		Endpoint:   mcpSrv.url,
+		HTTPClient: &http.Client{Transport: bearer{mcpSrv.token}},
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "skill-test"}, nil).Connect(ctx, transport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "skill_read",
+		Arguments: map[string]any{"name": "/viral-hook"},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("skill_read with leading slash failed: err=%v res=%+v", err, res)
+	}
+	if len(res.Content) == 0 {
+		t.Fatal("expected content from skill_read")
+	}
+	tc, _ := res.Content[0].(*mcp.TextContent)
+	if tc == nil || !strings.Contains(tc.Text, "Start with curiosity gap.") {
+		t.Fatalf("unexpected skill_read response: %+v", res.Content)
+	}
+}

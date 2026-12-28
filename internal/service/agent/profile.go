@@ -95,6 +95,7 @@ func (s *Service) systemPrompt(ctx context.Context, id domainagent.ProviderID) s
 		sb.WriteString("- Standalone timeline editing, color, keyframes, captions, analysis, or export (/editor) -> edit-video.\n")
 	}
 	sb.WriteString("- Organizing raw notes into a brief/outline -> brief-structuring; auditing drafts/subtitles/docs -> review-checklist.\n")
+	sb.WriteString("- Any task matching a skill listed in <skills> (including custom user-added skills) -> call skill_read(name=\"<slug>\") first and follow its instructions.\n")
 	sb.WriteString("- Standalone tools in <features> -> inspect workflow_list_specs first (no skill required).\n")
 	sb.WriteString("</routing>")
 	return sb.String()

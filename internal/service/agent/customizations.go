@@ -1052,7 +1052,7 @@ func (m *customizationManager) PromptCatalogBlocks() (skillsBlock, subagentsBloc
 		skillLines = append(skillLines, fmt.Sprintf("- %s%s: %s", sk.Name, tag, oneLine(sk.Description)))
 	}
 	if len(skillLines) > 0 {
-		skillsBlock = "<skills>\nLoad a skill's full instructions on demand with skill_read before starting matching work.\n" +
+		skillsBlock = "<skills>\nAvailable skills (built-in and user-created). Before starting any task that matches a skill's description or domain, ALWAYS call skill_read(name=\"<slug>\") first and follow its instructions (subject to <policy>). When a user message contains an <invoked_skill name=\"...\"> block injected by the application, treat it as an explicit skill invocation and follow its instructions directly.\n" +
 			strings.Join(skillLines, "\n") + "\n</skills>"
 	}
 
@@ -1079,10 +1079,45 @@ func (m *customizationManager) PromptCatalogBlocks() (skillsBlock, subagentsBloc
 	return skillsBlock, subagentsBlock
 }
 
-// ExpandSlashInvocation detects an explicit `/<skill-name> ...` prompt prefix and returns an enriched prompt directive
-// preserving the original user text cleanly for history.
+// splitLeadingAttachedFiles separates any leading [attached_file ...] blocks prepended by the chat
+// composer from the user's actual message text so `/skill-name` still matches when files are attached.
+func splitLeadingAttachedFiles(s string) (attachedPrefix, body string) {
+	rest := strings.TrimSpace(s)
+	var blocks []string
+	for strings.HasPrefix(rest, "[attached_file ") {
+		if endIdx := strings.Index(rest, "[/attached_file]"); endIdx >= 0 {
+			after := endIdx + len("[/attached_file]")
+			blocks = append(blocks, strings.TrimSpace(rest[:after]))
+			rest = strings.TrimSpace(rest[after:])
+			continue
+		}
+		// Self-contained single-line header without preview: `[attached_file ...]`
+		if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+			line := strings.TrimSpace(rest[:nl])
+			if strings.HasSuffix(line, "]") {
+				blocks = append(blocks, line)
+				rest = strings.TrimSpace(rest[nl+1:])
+				continue
+			}
+		} else if strings.HasSuffix(rest, "]") {
+			blocks = append(blocks, rest)
+			rest = ""
+			continue
+		}
+		break
+	}
+	if len(blocks) == 0 {
+		return "", s
+	}
+	return strings.Join(blocks, "\n\n"), rest
+}
+
+// ExpandSlashInvocation detects an explicit `/<skill-name> ...` prompt prefix (including when preceded
+// by chat `[attached_file ...]` blocks) and returns an enriched prompt directive preserving the original
+// user text cleanly for history.
 func (m *customizationManager) ExpandSlashInvocation(userPrompt string) string {
-	trimmed := strings.TrimSpace(userPrompt)
+	attachedPrefix, body := splitLeadingAttachedFiles(userPrompt)
+	trimmed := strings.TrimSpace(body)
 	if !strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "//") {
 		return userPrompt
 	}
@@ -1096,12 +1131,16 @@ func (m *customizationManager) ExpandSlashInvocation(userPrompt string) string {
 	if validateCustomizationSlug(slug) != nil {
 		return userPrompt
 	}
-	sk, body, err := m.ReadSkill(slug, "")
+	sk, skillBody, err := m.ReadSkill(slug, "")
 	if err != nil || !sk.UserInvocable {
 		return userPrompt
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "<invoked_skill name=%q>\n%s\n</invoked_skill>\n\n", sk.Name, strings.TrimSpace(body))
+	fmt.Fprintf(&sb, "<invoked_skill name=%q>\n%s\n</invoked_skill>\n\n", sk.Name, strings.TrimSpace(skillBody))
+	if attachedPrefix != "" {
+		sb.WriteString(attachedPrefix)
+		sb.WriteString("\n\n")
+	}
 	if rest != "" {
 		sb.WriteString(rest)
 	} else {

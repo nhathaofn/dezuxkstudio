@@ -626,7 +626,8 @@ func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 			if s.customizations == nil {
 				return mcpError("customizations storage is unavailable")
 			}
-			sk, content, err := s.customizations.ReadSkill(strings.TrimSpace(strings.ToLower(in.Name)), in.Resource)
+			skillSlug := strings.TrimPrefix(strings.TrimSpace(strings.ToLower(in.Name)), "/")
+			sk, content, err := s.customizations.ReadSkill(skillSlug, in.Resource)
 			if err != nil {
 				return mcpError(err.Error())
 			}

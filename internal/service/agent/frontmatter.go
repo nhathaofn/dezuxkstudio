@@ -60,7 +60,8 @@ func parseFrontmatterBlock(lines []string) (map[string]any, error) {
 	out := make(map[string]any)
 	var currentListKey string
 
-	for _, line := range lines {
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
@@ -93,6 +94,48 @@ func parseFrontmatterBlock(lines []string) (map[string]any, error) {
 		}
 
 		val := stripInlineYAMLComment(rawVal)
+		// Support YAML folded (>, >-, >+) and literal (|, |-, |+) block scalars so
+		// external SKILL.md files with multi-line descriptions load cleanly.
+		if val == ">" || val == ">-" || val == ">+" || val == "|" || val == "|-" || val == "|+" {
+			folded := strings.HasPrefix(val, ">")
+			var blockLines []string
+			baseIndent := -1
+			for i+1 < len(lines) {
+				next := lines[i+1]
+				if strings.TrimSpace(next) == "" {
+					blockLines = append(blockLines, "")
+					i++
+					continue
+				}
+				indent := len(next) - len(strings.TrimLeft(next, " \t"))
+				if indent == 0 {
+					break
+				}
+				if baseIndent < 0 {
+					baseIndent = indent
+				}
+				if indent < baseIndent {
+					break
+				}
+				blockLines = append(blockLines, next[baseIndent:])
+				i++
+			}
+			for len(blockLines) > 0 && strings.TrimSpace(blockLines[len(blockLines)-1]) == "" {
+				blockLines = blockLines[:len(blockLines)-1]
+			}
+			if folded {
+				var parts []string
+				for _, bl := range blockLines {
+					if s := strings.TrimSpace(bl); s != "" {
+						parts = append(parts, s)
+					}
+				}
+				out[key] = strings.Join(parts, " ")
+			} else {
+				out[key] = strings.Join(blockLines, "\n")
+			}
+			continue
+		}
 		if strings.HasPrefix(val, "[") && strings.HasSuffix(val, "]") {
 			out[key] = parseInlineYAMLList(val)
 			continue

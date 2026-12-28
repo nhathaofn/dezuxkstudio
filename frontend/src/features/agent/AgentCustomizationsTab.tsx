@@ -1,13 +1,14 @@
-import { useActionFeedback } from "../../components/ui/useActionFeedback";
 import React, { useMemo, useState } from "react";
 import {
-  Check,
+  ChevronRight,
+  CornerDownLeft,
+  FileText,
   FolderOpen,
   Pencil,
   Plus,
-  Power,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
   Trash2,
   Users,
@@ -15,7 +16,11 @@ import {
 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { Dialog } from "../../components/ui/Dialog";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { Switch } from "../../components/ui/Switch";
+import { useActionFeedback } from "../../components/ui/useActionFeedback";
+import { toast } from "../../components/ui/useToastStore";
 import {
   Actions,
   type AgentProviderID,
@@ -26,35 +31,19 @@ import { isDesktop } from "../../lib/bridge";
 import { useT } from "../../lib/i18n";
 import { rtClient } from "../../lib/rtClient";
 import { useSystemStore } from "../system/useSystemStore";
-import { toolLabel } from "./toolLabels";
+import { AgentCustomizationEditorDialog } from "./AgentCustomizationEditorDialog";
+import type { EditorDraft } from "./customizationSlug";
 import { useAgentCustomizationsStore } from "./useAgentCustomizationsStore";
+import { useAgentDrawerStore } from "./useAgentDrawerStore";
 import { useAgentStore } from "./useAgentStore";
 
 type FilterKind = "all" | "skills" | "subagents";
 
-type EditorState =
-  | null
-  | {
-      kind: "skill";
-      isNew: boolean;
-      name: string;
-      description: string;
-      userInvocable: boolean;
-      enabled: boolean;
-      body: string;
-    }
-  | {
-      kind: "subagent";
-      isNew: boolean;
-      name: string;
-      description: string;
-      skills: string[];
-      tools: string[];
-      provider: string;
-      model: string;
-      enabled: boolean;
-      body: string;
-    };
+type DeleteTarget = null | {
+  kind: "skill" | "subagent";
+  name: string;
+  builtIn: boolean;
+};
 
 export interface AgentCustomizationsTabProps {
   coreConnected: boolean;
@@ -71,7 +60,12 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
   const subagents = useAgentCustomizationsStore((s) => s.subagents);
   const availableTools = useAgentCustomizationsStore((s) => s.availableSubagentTools);
   const loading = useAgentCustomizationsStore((s) => s.loadingCustomizations);
+  const storeError = useAgentCustomizationsStore((s) => s.error);
+  const clearStoreError = useAgentCustomizationsStore((s) => s.clearError);
   const providers = useAgentStore((s) => s.providers);
+  const setPrompt = useAgentStore((s) => s.setPrompt);
+  const setActiveTab = useAgentDrawerStore((s) => s.setActiveTab);
+  const setChatView = useAgentDrawerStore((s) => s.setChatView);
 
   const reloadCustomizations = useAgentCustomizationsStore((s) => s.reloadCustomizations);
   const saveSkill = useAgentCustomizationsStore((s) => s.saveSkill);
@@ -82,25 +76,92 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
   const restoreSubagent = useAgentCustomizationsStore((s) => s.restoreSubagent);
 
   const [filter, setFilter] = useState<FilterKind>("all");
-  const [editor, setEditor] = useState<EditorState>(null);
+  const [query, setQuery] = useState("");
+  const [editorDraft, setEditorDraft] = useState<EditorDraft | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const activeSkills = useMemo(() => skills.filter((s) => !s.tombstoned && s.enabled), [skills]);
+  const liveSkills = useMemo(() => skills.filter((s) => !s.tombstoned), [skills]);
+  const liveSubagents = useMemo(() => subagents.filter((s) => !s.tombstoned), [subagents]);
+  const activeSkills = useMemo(() => liveSkills.filter((s) => s.enabled), [liveSkills]);
+  const activeSubagentsCount = useMemo(
+    () => liveSubagents.filter((s) => s.enabled).length,
+    [liveSubagents]
+  );
+
+  const removedSkills = useMemo(() => skills.filter((s) => s.tombstoned), [skills]);
+  const removedSubagents = useMemo(() => subagents.filter((s) => s.tombstoned), [subagents]);
+
+  const trimmedQuery = query.trim().toLowerCase();
+
+  const filteredSkills = useMemo(() => {
+    if (!trimmedQuery) return liveSkills;
+    return liveSkills.filter(
+      (sk) =>
+        sk.name.toLowerCase().includes(trimmedQuery) ||
+        sk.description.toLowerCase().includes(trimmedQuery)
+    );
+  }, [liveSkills, trimmedQuery]);
+
+  const filteredSubagents = useMemo(() => {
+    if (!trimmedQuery) return liveSubagents;
+    return liveSubagents.filter(
+      (sa) =>
+        sa.name.toLowerCase().includes(trimmedQuery) ||
+        sa.description.toLowerCase().includes(trimmedQuery) ||
+        (sa.skills ?? []).some((n) => n.toLowerCase().includes(trimmedQuery))
+    );
+  }, [liveSubagents, trimmedQuery]);
+
+  const showSkills = filter === "all" || filter === "skills";
+  const showSubagents = filter === "all" || filter === "subagents";
+  const visibleCount =
+    (showSkills ? filteredSkills.length : 0) + (showSubagents ? filteredSubagents.length : 0);
+
+  const removedItems = useMemo(() => {
+    const list: Array<{ kind: "skill" | "subagent"; name: string; description: string }> = [];
+    if (showSkills) {
+      for (const sk of removedSkills) {
+        if (
+          !trimmedQuery ||
+          sk.name.toLowerCase().includes(trimmedQuery) ||
+          sk.description.toLowerCase().includes(trimmedQuery)
+        ) {
+          list.push({ kind: "skill", name: sk.name, description: sk.description });
+        }
+      }
+    }
+    if (showSubagents) {
+      for (const sa of removedSubagents) {
+        if (
+          !trimmedQuery ||
+          sa.name.toLowerCase().includes(trimmedQuery) ||
+          sa.description.toLowerCase().includes(trimmedQuery)
+        ) {
+          list.push({ kind: "subagent", name: sa.name, description: sa.description });
+        }
+      }
+    }
+    return list;
+  }, [showSkills, showSubagents, removedSkills, removedSubagents, trimmedQuery]);
 
   const startNewSkill = () => {
-    setEditor({
+    clearStoreError();
+    setEditorDraft({
       kind: "skill",
       isNew: true,
       name: "",
       description: "",
       userInvocable: true,
       enabled: true,
-      body: "## Goal\n\n## Steps\n- ",
+      body: "## Goal\n\n## Steps\n1. ",
     });
   };
 
   const startEditSkill = (sk: SkillInfo) => {
-    setEditor({
+    clearStoreError();
+    setEditorDraft({
       kind: "skill",
       isNew: false,
       name: sk.name,
@@ -108,11 +169,15 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
       userInvocable: sk.user_invocable,
       enabled: sk.enabled,
       body: sk.body,
+      builtIn: sk.built_in,
+      sourceState: sk.source_state,
+      resources: sk.resources,
     });
   };
 
   const startNewSubagent = () => {
-    setEditor({
+    clearStoreError();
+    setEditorDraft({
       kind: "subagent",
       isNew: true,
       name: "",
@@ -127,7 +192,8 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
   };
 
   const startEditSubagent = (sa: SubagentInfo) => {
-    setEditor({
+    clearStoreError();
+    setEditorDraft({
       kind: "subagent",
       isNew: false,
       name: sa.name,
@@ -138,54 +204,85 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
       model: sa.model ?? "",
       enabled: sa.enabled,
       body: sa.body,
+      builtIn: sa.built_in,
+      sourceState: sa.source_state,
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editor || saving) return;
+  const handleSaveDraft = async (draft: EditorDraft): Promise<boolean> => {
+    if (saving) return false;
     setSaving(true);
     try {
       let ok = false;
-      if (editor.kind === "skill") {
+      if (draft.kind === "skill") {
         ok = await saveSkill({
-          name: editor.name.trim().toLowerCase(),
-          description: editor.description.trim(),
-          user_invocable: editor.userInvocable,
-          enabled: editor.enabled,
-          body: editor.body,
+          name: draft.name,
+          description: draft.description,
+          user_invocable: draft.userInvocable,
+          enabled: draft.enabled,
+          body: draft.body,
         });
       } else {
         ok = await saveSubagent({
-          name: editor.name.trim().toLowerCase(),
-          description: editor.description.trim(),
-          skills: editor.skills,
-          tools: editor.tools,
-          provider: (editor.provider || undefined) as AgentProviderID | undefined,
-          model: editor.model.trim() || undefined,
-          enabled: editor.enabled,
-          body: editor.body,
+          name: draft.name,
+          description: draft.description,
+          skills: draft.skills,
+          tools: draft.tools,
+          provider: (draft.provider || undefined) as AgentProviderID | undefined,
+          model: draft.model || undefined,
+          enabled: draft.enabled,
+          body: draft.body,
         });
       }
       if (ok) {
-        setEditor(null);
+        toast.success(
+          draft.isNew
+            ? t("agent.cust.toast.created", { name: draft.name })
+            : t("agent.cust.toast.saved", { name: draft.name })
+        );
       }
+      return ok;
     } finally {
       setSaving(false);
     }
   };
 
-  const toggleSkillEnabled = async (sk: SkillInfo) => {
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.kind === "skill") {
+        await deleteSkill(deleteTarget.name);
+      } else {
+        await deleteSubagent(deleteTarget.name);
+      }
+      toast.success(t("agent.cust.toast.deleted", { name: deleteTarget.name }));
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleRestore = async (kind: "skill" | "subagent", name: string) => {
+    if (kind === "skill") {
+      await restoreSkill(name);
+    } else {
+      await restoreSubagent(name);
+    }
+    toast.success(t("agent.cust.toast.restored", { name }));
+  };
+
+  const toggleSkillEnabled = async (sk: SkillInfo, nextEnabled: boolean) => {
     await saveSkill({
       name: sk.name,
       description: sk.description,
       user_invocable: sk.user_invocable,
-      enabled: !sk.enabled,
+      enabled: nextEnabled,
       body: sk.body,
     });
   };
 
-  const toggleSubagentEnabled = async (sa: SubagentInfo) => {
+  const toggleSubagentEnabled = async (sa: SubagentInfo, nextEnabled: boolean) => {
     await saveSubagent({
       name: sa.name,
       description: sa.description,
@@ -193,16 +290,20 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
       tools: sa.tools ?? [],
       provider: sa.provider,
       model: sa.model,
-      enabled: !sa.enabled,
+      enabled: nextEnabled,
       body: sa.body,
     });
   };
 
-  const toggleEditorList = (field: "skills" | "tools", value: string) => {
-    if (!editor || editor.kind !== "subagent") return;
-    const cur = editor[field];
-    const next = cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value];
-    setEditor({ ...editor, [field]: next });
+  const handleUseSkillInChat = (skillName: string) => {
+    setPrompt(`/${skillName} `);
+    setChatView("chat");
+    setActiveTab("chat");
+  };
+
+  const handleReload = async () => {
+    await reloadCustomizations();
+    toast.info(t("agent.cust.toast.reloaded"));
   };
 
   const mode = useSystemStore((s) => s.info?.mode);
@@ -214,378 +315,325 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
     );
   };
 
-  const stateBadgeLabel = (state: SkillInfo["source_state"]) => {
-    switch (state) {
-      case "managed":
-        return t("agent.cust.state.managed");
-      case "user_modified":
-        return t("agent.cust.state.user_modified");
-      case "user_only":
-        return t("agent.cust.state.user_only");
-      case "tombstone":
-        return t("agent.cust.state.tombstone");
+  const renderStateBadge = (state: SkillInfo["source_state"]) => {
+    if (state === "user_only") {
+      return <Badge className="agent-cust-badge--custom">{t("agent.cust.state.user_only")}</Badge>;
     }
+    if (state === "user_modified") {
+      return (
+        <Badge className="agent-cust-badge--modified">{t("agent.cust.state.user_modified")}</Badge>
+      );
+    }
+    return null;
   };
 
-  const showSkills = filter === "all" || filter === "skills";
-  const showSubagents = filter === "all" || filter === "subagents";
-  const visibleCount = (showSkills ? skills.length : 0) + (showSubagents ? subagents.length : 0);
+  const existingNamesForDraft = useMemo(() => {
+    if (!editorDraft) return [];
+    return editorDraft.kind === "skill"
+      ? liveSkills.map((s) => s.name)
+      : liveSubagents.map((s) => s.name);
+  }, [editorDraft, liveSkills, liveSubagents]);
 
   return (
-    <div className="agent-cust-tab scrollable-pane">
+    <div className="agent-cust-tab">
       {feedback}
-      <div className="agent-cust-bar">
-        <SegmentedControl
-          size="xs"
-          ariaLabel={t("agent.cust.filterAll")}
-          value={filter}
-          onChange={(val) => setFilter(val as "all" | "skills" | "subagents")}
-          options={[
-            { value: "all", label: t("agent.cust.filterAll") },
-            { value: "skills", label: t("agent.cust.filterSkills", { count: skills.length }) },
-            {
-              value: "subagents",
-              label: t("agent.cust.filterSubagents", { count: subagents.length }),
-            },
-          ]}
-        />
-        <div className="agent-cust-tab__tools">
-          <Button
-            variant="ghost"
+
+      <div className="agent-cust-toolbar">
+        <div className="agent-cust-bar">
+          <SegmentedControl
             size="xs"
-            iconOnly
-            onClick={() => void reloadCustomizations()}
-            disabled={!coreConnected || loading}
-            title={t("agent.cust.reload")}
-            aria-label={t("agent.cust.reload")}
-          >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-          </Button>
-          {canEdit && (
+            ariaLabel={t("agent.cust.filterAll")}
+            value={filter}
+            onChange={(val) => setFilter(val as FilterKind)}
+            options={[
+              { value: "all", label: t("agent.cust.filterAll") },
+              {
+                value: "skills",
+                label: t("agent.cust.filterSkills", { count: liveSkills.length }),
+              },
+              {
+                value: "subagents",
+                label: t("agent.cust.filterSubagents", { count: liveSubagents.length }),
+              },
+            ]}
+          />
+          <div className="agent-cust-tab__tools">
             <Button
               variant="ghost"
               size="xs"
               iconOnly
-              onClick={openCustomizationsFolder}
-              disabled={!coreConnected || !canOpenFolder}
-              title={!canOpenFolder ? t("system.desktopOnly") : t("agent.cust.openFolder")}
-              aria-label={t("agent.cust.openFolder")}
+              onClick={() => void handleReload()}
+              disabled={!coreConnected || loading}
+              title={t("agent.cust.reload")}
+              aria-label={t("agent.cust.reload")}
             >
-              <FolderOpen size={13} />
+              <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
             </Button>
+            {canEdit && (
+              <Button
+                variant="ghost"
+                size="xs"
+                iconOnly
+                onClick={openCustomizationsFolder}
+                disabled={!coreConnected || !canOpenFolder}
+                title={!canOpenFolder ? t("system.desktopOnly") : t("agent.cust.openFolder")}
+                aria-label={t("agent.cust.openFolder")}
+              >
+                <FolderOpen size={13} />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="agent-cust-actionbar">
+          <div className="agent-cust-search">
+            <Search size={12} className="agent-cust-search__icon" />
+            <input
+              type="text"
+              className="agent-cust-search__input"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("agent.cust.searchPlaceholder")}
+              aria-label={t("agent.cust.searchPlaceholder")}
+            />
+            {query && (
+              <button
+                type="button"
+                className="agent-cust-search__clear"
+                onClick={() => setQuery("")}
+                aria-label={t("agent.cust.clearSearch")}
+                title={t("agent.cust.clearSearch")}
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          {canEdit && (
+            <div className="agent-cust-create">
+              {filter !== "subagents" && (
+                <Button
+                  size="xs"
+                  variant={filter === "skills" ? "primary" : "soft"}
+                  onClick={startNewSkill}
+                  disabled={!coreConnected}
+                >
+                  <Plus size={12} />
+                  {t("agent.cust.newSkill")}
+                </Button>
+              )}
+              {filter !== "skills" && (
+                <Button
+                  size="xs"
+                  variant={filter === "subagents" ? "primary" : "soft"}
+                  onClick={startNewSubagent}
+                  disabled={!coreConnected}
+                >
+                  <Plus size={12} />
+                  {t("agent.cust.newSubagent")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      {!canEdit && <p className="agent-cust-locked">{t("agent.cust.lockedHint")}</p>}
+      <div className="agent-cust-content scrollable-pane">
+        {!canEdit && <p className="agent-cust-locked">{t("agent.cust.lockedHint")}</p>}
 
-      {canEdit && (
-        <div className="agent-cust-create">
-          <Button size="xs" variant="secondary" onClick={startNewSkill} disabled={!coreConnected}>
-            <Plus size={12} />
-            {t("agent.cust.newSkill")}
-          </Button>
-          <Button
-            size="xs"
-            variant="secondary"
-            onClick={startNewSubagent}
-            disabled={!coreConnected}
-          >
-            <Plus size={12} />
-            {t("agent.cust.newSubagent")}
-          </Button>
-        </div>
-      )}
-
-      {editor && (
-        <form className="agent-cust-editor" onSubmit={(e) => void handleSave(e)}>
-          <div className="agent-cust-editor__head">
-            <h3 className="agent-cust-editor__title">
-              {editor.kind === "skill"
-                ? editor.isNew
-                  ? t("agent.cust.form.skillTitleNew")
-                  : t("agent.cust.form.skillTitleEdit", { name: editor.name })
-                : editor.isNew
-                  ? t("agent.cust.form.subagentTitleNew")
-                  : t("agent.cust.form.subagentTitleEdit", { name: editor.name })}
-            </h3>
-            <Button size="sm" iconOnly type="button" onClick={() => setEditor(null)}>
-              <X size={12} />
-            </Button>
-          </div>
-
-          <label className="agent-cust-field">
-            <span>{t("agent.cust.form.name")}</span>
-            <input
-              type="text"
-              required
-              disabled={!editor.isNew}
-              pattern="[a-z0-9][a-z0-9_-]*"
-              placeholder={t("agent.cust.form.namePlaceholder")}
-              value={editor.name}
-              onChange={(e) => setEditor({ ...editor, name: e.target.value })}
-            />
-          </label>
-
-          <label className="agent-cust-field">
-            <span>{t("agent.cust.form.description")}</span>
-            <input
-              type="text"
-              required
-              placeholder={t("agent.cust.form.descriptionPlaceholder")}
-              value={editor.description}
-              onChange={(e) => setEditor({ ...editor, description: e.target.value })}
-            />
-          </label>
-
-          <div className="agent-cust-checks">
-            <label className="agent-cust-check">
-              <input
-                type="checkbox"
-                checked={editor.enabled}
-                onChange={(e) => setEditor({ ...editor, enabled: e.target.checked })}
-              />
-              <span>{t("agent.cust.form.enabled")}</span>
-            </label>
-            {editor.kind === "skill" && (
-              <label className="agent-cust-check">
-                <input
-                  type="checkbox"
-                  checked={editor.userInvocable}
-                  onChange={(e) => setEditor({ ...editor, userInvocable: e.target.checked })}
-                />
-                <span>{t("agent.cust.form.userInvocable")}</span>
-              </label>
+        {visibleCount === 0 ? (
+          <div className="agent-cust-empty-box">
+            <p className="agent-cust-empty">
+              {trimmedQuery ? t("agent.cust.noSearchMatch") : t("agent.cust.empty")}
+            </p>
+            {trimmedQuery ? (
+              <Button size="xs" variant="ghost" onClick={() => setQuery("")}>
+                {t("agent.cust.clearSearch")}
+              </Button>
+            ) : (
+              canEdit && (
+                <Button
+                  size="xs"
+                  variant="soft"
+                  onClick={filter === "subagents" ? startNewSubagent : startNewSkill}
+                  disabled={!coreConnected}
+                >
+                  <Plus size={12} />
+                  {filter === "subagents" ? t("agent.cust.newSubagent") : t("agent.cust.newSkill")}
+                </Button>
+              )
             )}
           </div>
-
-          {editor.kind === "subagent" && (
-            <>
-              <div className="agent-cust-row">
-                <label className="agent-cust-field">
-                  <span>{t("agent.cust.form.providerOverride")}</span>
-                  <select
-                    value={editor.provider}
-                    onChange={(e) => setEditor({ ...editor, provider: e.target.value })}
-                  >
-                    <option value="">{t("agent.cust.form.providerAuto")}</option>
-                    {providers
-                      .filter((p) => p.supported)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-
-                <label className="agent-cust-field">
-                  <span>{t("agent.cust.form.modelOverride")}</span>
-                  <input
-                    type="text"
-                    placeholder={t("agent.cust.form.modelPlaceholder")}
-                    value={editor.model}
-                    onChange={(e) => setEditor({ ...editor, model: e.target.value })}
-                  />
-                </label>
-              </div>
-
-              {activeSkills.length > 0 && (
-                <div className="agent-cust-field">
-                  <span>{t("agent.cust.form.boundSkills")}</span>
-                  <div className="agent-cust-pillgrid">
-                    {activeSkills.map((sk) => {
-                      const picked = editor.skills.includes(sk.name);
-                      return (
-                        <button
-                          key={sk.name}
-                          type="button"
-                          className={`agent-cust-pick${picked ? " is-picked" : ""}`}
-                          onClick={() => toggleEditorList("skills", sk.name)}
-                        >
-                          {picked && <Check size={10} />}
-                          <span>{sk.name}</span>
-                        </button>
-                      );
-                    })}
+        ) : (
+          <div className="agent-cust-sections">
+            {showSkills && filteredSkills.length > 0 && (
+              <section className="agent-cust-section" aria-label={t("agent.cust.sectionSkills")}>
+                {filter === "all" && (
+                  <div className="agent-cust-section__head">
+                    <span>{t("agent.cust.sectionSkills")}</span>
+                    <span className="agent-cust-section__count">
+                      {t("agent.cust.activeSummary", {
+                        active: activeSkills.length,
+                        total: liveSkills.length,
+                      })}
+                    </span>
                   </div>
-                </div>
-              )}
-
-              <div className="agent-cust-field">
-                <span>{t("agent.cust.form.allowedTools")}</span>
-                <div className="agent-cust-pillgrid">
-                  {availableTools.map((toolName) => {
-                    const picked = editor.tools.includes(toolName);
-                    return (
+                )}
+                <div className="agent-cust-list">
+                  {filteredSkills.map((sk) => (
+                    <div
+                      key={`skill-${sk.name}`}
+                      className={`agent-cust-item${!sk.enabled ? " is-muted" : ""}`}
+                    >
                       <button
-                        key={toolName}
                         type="button"
-                        className={`agent-cust-pick${picked ? " is-picked" : ""}`}
-                        onClick={() => toggleEditorList("tools", toolName)}
-                        title={toolName}
+                        className="agent-cust-item__body"
+                        onClick={() => startEditSkill(sk)}
                       >
-                        {picked && <Check size={10} />}
-                        <span>{toolLabel(t, toolName)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-
-          <label className="agent-cust-field">
-            <span>{t("agent.cust.form.body")}</span>
-            <textarea
-              rows={6}
-              value={editor.body}
-              onChange={(e) => setEditor({ ...editor, body: e.target.value })}
-            />
-          </label>
-
-          <div className="agent-cust-editor__actions">
-            <Button size="sm" type="button" onClick={() => setEditor(null)}>
-              {t("agent.cust.form.cancel")}
-            </Button>
-            <Button variant="primary" size="sm" type="submit" disabled={saving || !coreConnected}>
-              <Check size={12} />
-              {t("agent.cust.form.save")}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {visibleCount === 0 ? (
-        <p className="agent-cust-empty">{t("agent.cust.empty")}</p>
-      ) : (
-        <div className="agent-cust-list">
-          {showSkills &&
-            skills.map((sk) => (
-              <div
-                key={`skill-${sk.name}`}
-                className={`agent-cust-card${!sk.enabled || sk.tombstoned ? " is-muted" : ""}`}
-              >
-                <div className="agent-cust-card__top">
-                  <div className="agent-cust-card__title">
-                    <Sparkles size={13} />
-                    <strong>{sk.name}</strong>
-                    {sk.user_invocable && !sk.tombstoned && (
-                      <code className="agent-cust-slash">/{sk.name}</code>
-                    )}
-                    <Badge>{stateBadgeLabel(sk.source_state)}</Badge>
-                    {!sk.enabled && !sk.tombstoned && <Badge>{t("agent.cust.disabled")}</Badge>}
-                  </div>
-                  {canEdit && (
-                    <div className="agent-cust-card__actions">
-                      {sk.tombstoned ? (
-                        <Button
-                          size="sm"
-                          onClick={() => void restoreSkill(sk.name)}
-                          disabled={!coreConnected}
-                        >
-                          <RotateCcw size={11} />
-                          {t("agent.cust.restore")}
-                        </Button>
-                      ) : (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            iconOnly
-                            onClick={() => void toggleSkillEnabled(sk)}
-                            disabled={!coreConnected}
-                            title={sk.enabled ? t("agent.cust.disable") : t("agent.cust.enable")}
-                            aria-label={
-                              sk.enabled ? t("agent.cust.disable") : t("agent.cust.enable")
+                        <div className="agent-cust-item__title">
+                          <Sparkles
+                            size={12}
+                            className={
+                              sk.enabled
+                                ? "agent-cust-item__icon agent-cust-item__icon--active"
+                                : "agent-cust-item__icon"
                             }
-                          >
-                            <Power size={12} />
-                          </Button>
+                          />
+                          <strong className="agent-cust-item__name">{sk.name}</strong>
+                          {sk.user_invocable && (
+                            <code className="agent-cust-slash">/{sk.name}</code>
+                          )}
+                          {renderStateBadge(sk.source_state)}
+                        </div>
+                        <p className="agent-cust-item__desc">{sk.description}</p>
+                        {(sk.resources?.length ?? 0) > 0 && (
+                          <div className="agent-cust-item__meta">
+                            <span className="agent-cust-meta-chip">
+                              <FileText size={10} />
+                              {t("agent.cust.resourceCount", { count: sk.resources!.length })}
+                            </span>
+                          </div>
+                        )}
+                      </button>
+
+                      <div className="agent-cust-item__controls">
+                        {sk.enabled && sk.user_invocable && (
                           <Button
                             variant="ghost"
                             size="xs"
                             iconOnly
-                            onClick={() => startEditSkill(sk)}
-                            disabled={!coreConnected}
-                            title={t("agent.cust.edit")}
-                            aria-label={t("agent.cust.edit")}
+                            onClick={() => handleUseSkillInChat(sk.name)}
+                            title={t("agent.cust.useInChat", { name: sk.name })}
+                            aria-label={t("agent.cust.useInChat", { name: sk.name })}
                           >
-                            <Pencil size={12} />
+                            <CornerDownLeft size={12} />
                           </Button>
-                          {sk.built_in && sk.source_state === "user_modified" && (
+                        )}
+                        {canEdit && (
+                          <>
                             <Button
                               variant="ghost"
                               size="xs"
                               iconOnly
-                              onClick={() => void restoreSkill(sk.name)}
+                              onClick={() => startEditSkill(sk)}
                               disabled={!coreConnected}
-                              title={t("agent.cust.restore")}
-                              aria-label={t("agent.cust.restore")}
+                              title={t("agent.cust.edit")}
+                              aria-label={t("agent.cust.edit")}
                             >
-                              <RotateCcw size={12} />
+                              <Pencil size={12} />
                             </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            iconOnly
-                            onClick={() => void deleteSkill(sk.name)}
-                            disabled={!coreConnected}
-                            title={t("agent.cust.delete")}
-                            aria-label={t("agent.cust.delete")}
-                          >
-                            <Trash2 size={12} />
-                          </Button>
-                        </>
-                      )}
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: "skill",
+                                  name: sk.name,
+                                  builtIn: sk.built_in,
+                                })
+                              }
+                              disabled={!coreConnected}
+                              title={t("agent.cust.delete")}
+                              aria-label={t("agent.cust.delete")}
+                            >
+                              <Trash2 size={12} />
+                            </Button>
+                            <Switch
+                              className="agent-cust-item__switch"
+                              checked={sk.enabled}
+                              disabled={!coreConnected}
+                              onCheckedChange={(checked) => void toggleSkillEnabled(sk, checked)}
+                              title={sk.enabled ? t("agent.cust.disable") : t("agent.cust.enable")}
+                              aria-label={
+                                sk.enabled ? t("agent.cust.disable") : t("agent.cust.enable")
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
                     </div>
-                  )}
+                  ))}
                 </div>
-                <p className="agent-cust-card__desc">{sk.description}</p>
-              </div>
-            ))}
+              </section>
+            )}
 
-          {showSubagents &&
-            subagents.map((sa) => (
-              <div
-                key={`subagent-${sa.name}`}
-                className={`agent-cust-card${!sa.enabled || sa.tombstoned ? " is-muted" : ""}`}
-              >
-                <div className="agent-cust-card__top">
-                  <div className="agent-cust-card__title">
-                    <Users size={13} />
-                    <strong>{sa.name}</strong>
-                    <Badge>{stateBadgeLabel(sa.source_state)}</Badge>
-                    {!sa.enabled && !sa.tombstoned && <Badge>{t("agent.cust.disabled")}</Badge>}
-                    {sa.provider && <Badge>{sa.provider}</Badge>}
+            {showSubagents && filteredSubagents.length > 0 && (
+              <section className="agent-cust-section" aria-label={t("agent.cust.sectionSubagents")}>
+                {filter === "all" && (
+                  <div className="agent-cust-section__head">
+                    <span>{t("agent.cust.sectionSubagents")}</span>
+                    <span className="agent-cust-section__count">
+                      {t("agent.cust.activeSummary", {
+                        active: activeSubagentsCount,
+                        total: liveSubagents.length,
+                      })}
+                    </span>
                   </div>
-                  {canEdit && (
-                    <div className="agent-cust-card__actions">
-                      {sa.tombstoned ? (
-                        <Button
-                          size="sm"
-                          onClick={() => void restoreSubagent(sa.name)}
-                          disabled={!coreConnected}
-                        >
-                          <RotateCcw size={11} />
-                          {t("agent.cust.restore")}
-                        </Button>
-                      ) : (
-                        <>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            iconOnly
-                            onClick={() => void toggleSubagentEnabled(sa)}
-                            disabled={!coreConnected}
-                            title={sa.enabled ? t("agent.cust.disable") : t("agent.cust.enable")}
-                            aria-label={
-                              sa.enabled ? t("agent.cust.disable") : t("agent.cust.enable")
+                )}
+                <div className="agent-cust-list">
+                  {filteredSubagents.map((sa) => (
+                    <div
+                      key={`subagent-${sa.name}`}
+                      className={`agent-cust-item${!sa.enabled ? " is-muted" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="agent-cust-item__body"
+                        onClick={() => startEditSubagent(sa)}
+                      >
+                        <div className="agent-cust-item__title">
+                          <Users
+                            size={12}
+                            className={
+                              sa.enabled
+                                ? "agent-cust-item__icon agent-cust-item__icon--active"
+                                : "agent-cust-item__icon"
                             }
-                          >
-                            <Power size={12} />
-                          </Button>
+                          />
+                          <strong className="agent-cust-item__name">{sa.name}</strong>
+                          {sa.provider && <Badge>{sa.provider}</Badge>}
+                          {renderStateBadge(sa.source_state)}
+                        </div>
+                        <p className="agent-cust-item__desc">{sa.description}</p>
+                        <div className="agent-cust-item__meta">
+                          {(sa.skills?.length ?? 0) > 0 && (
+                            <span className="agent-cust-meta-chip">
+                              {t("agent.cust.metaSkills", {
+                                list: (sa.skills ?? []).join(", "),
+                              })}
+                            </span>
+                          )}
+                          <span className="agent-cust-meta-chip">
+                            {(sa.tools?.length ?? 0) > 0
+                              ? t("agent.cust.metaTools", { count: sa.tools!.length })
+                              : t("agent.cust.metaReadOnly")}
+                          </span>
+                        </div>
+                      </button>
+
+                      {canEdit && (
+                        <div className="agent-cust-item__controls">
                           <Button
                             variant="ghost"
                             size="xs"
@@ -597,51 +645,125 @@ export const AgentCustomizationsTab: React.FC<AgentCustomizationsTabProps> = ({
                           >
                             <Pencil size={12} />
                           </Button>
-                          {sa.built_in && sa.source_state === "user_modified" && (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              iconOnly
-                              onClick={() => void restoreSubagent(sa.name)}
-                              disabled={!coreConnected}
-                              title={t("agent.cust.restore")}
-                              aria-label={t("agent.cust.restore")}
-                            >
-                              <RotateCcw size={12} />
-                            </Button>
-                          )}
                           <Button
                             variant="ghost"
                             size="xs"
                             iconOnly
-                            onClick={() => void deleteSubagent(sa.name)}
+                            onClick={() =>
+                              setDeleteTarget({
+                                kind: "subagent",
+                                name: sa.name,
+                                builtIn: sa.built_in,
+                              })
+                            }
                             disabled={!coreConnected}
                             title={t("agent.cust.delete")}
                             aria-label={t("agent.cust.delete")}
                           >
                             <Trash2 size={12} />
                           </Button>
-                        </>
+                          <Switch
+                            className="agent-cust-item__switch"
+                            checked={sa.enabled}
+                            disabled={!coreConnected}
+                            onCheckedChange={(checked) => void toggleSubagentEnabled(sa, checked)}
+                            title={sa.enabled ? t("agent.cust.disable") : t("agent.cust.enable")}
+                            aria-label={
+                              sa.enabled ? t("agent.cust.disable") : t("agent.cust.enable")
+                            }
+                          />
+                        </div>
                       )}
                     </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {removedItems.length > 0 && (
+          <details className="agent-cust-removed">
+            <summary className="agent-cust-removed__summary">
+              <ChevronRight size={12} className="agent-cust-removed__chevron" />
+              <span>{t("agent.cust.removedSection", { count: removedItems.length })}</span>
+            </summary>
+            <div className="agent-cust-removed__list">
+              {removedItems.map((item) => (
+                <div key={`removed-${item.kind}-${item.name}`} className="agent-cust-removed__row">
+                  <div className="agent-cust-removed__info">
+                    {item.kind === "skill" ? <Sparkles size={11} /> : <Users size={11} />}
+                    <strong>{item.name}</strong>
+                  </div>
+                  {canEdit && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => void handleRestore(item.kind, item.name)}
+                      disabled={!coreConnected}
+                    >
+                      <RotateCcw size={11} />
+                      {t("agent.cust.restore")}
+                    </Button>
                   )}
                 </div>
-                <p className="agent-cust-card__desc">{sa.description}</p>
-                {!sa.tombstoned && (
-                  <div className="agent-cust-card__meta">
-                    {(sa.skills?.length ?? 0) > 0 && (
-                      <span>skills: {(sa.skills ?? []).join(", ")}</span>
-                    )}
-                    <span>
-                      {(sa.tools?.length ?? 0) > 0
-                        ? `tools: ${(sa.tools ?? []).length}`
-                        : "tools: read-only"}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ))}
-        </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+
+      {editorDraft && (
+        <AgentCustomizationEditorDialog
+          initialDraft={editorDraft}
+          existingNames={existingNamesForDraft}
+          activeSkills={activeSkills}
+          availableTools={availableTools}
+          providers={providers}
+          coreConnected={coreConnected}
+          canEdit={canEdit}
+          saving={saving}
+          error={storeError}
+          onClearError={clearStoreError}
+          onClose={() => setEditorDraft(null)}
+          onSave={handleSaveDraft}
+          onRestoreBuiltIn={handleRestore}
+        />
+      )}
+
+      {deleteTarget && (
+        <Dialog
+          size="sm"
+          title={
+            deleteTarget.kind === "skill"
+              ? t("agent.cust.deleteDialog.skillTitle", { name: deleteTarget.name })
+              : t("agent.cust.deleteDialog.subagentTitle", { name: deleteTarget.name })
+          }
+          busy={deleting}
+          onClose={() => setDeleteTarget(null)}
+          footer={
+            <>
+              <Button size="sm" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                {t("agent.cust.form.cancel")}
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => void handleConfirmDelete()}
+                disabled={deleting || !coreConnected}
+              >
+                <Trash2 size={12} />
+                {t("agent.cust.delete")}
+              </Button>
+            </>
+          }
+        >
+          <p className="agent-cust-delete-msg">
+            {deleteTarget.builtIn
+              ? t("agent.cust.deleteDialog.builtInBody")
+              : t("agent.cust.deleteDialog.customBody")}
+          </p>
+        </Dialog>
       )}
     </div>
   );

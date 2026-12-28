@@ -180,6 +180,8 @@ type Service struct {
 	turns                   sync.WaitGroup                    // running turn goroutines, waited for on Close
 	sessionPrimed           bool                              // the active ACP session already received the conversation history
 	cliSessions             map[domainagent.ProviderID]string // resumable Codex thread / Claude session per provider
+	cliSessionPromptHashes  map[domainagent.ProviderID]string // systemPrompt digest active when each CLI session ran
+	customizationsDigest    string                            // digest of last synced <skills>/<subagents> prompt catalog
 	models                  *modelState
 	uiContext               UIContext
 	states                  map[domainagent.ProviderID]domainagent.ConnectionState
@@ -304,6 +306,7 @@ func New(o Options) (*Service, error) {
 		models:                   newModelState(),
 		runningTurns:             make(map[*turn]struct{}),
 		cliSessions:              make(map[domainagent.ProviderID]string),
+		cliSessionPromptHashes:   make(map[domainagent.ProviderID]string),
 		states:                   make(map[domainagent.ProviderID]domainagent.ConnectionState),
 		authStates:               make(map[domainagent.ProviderID]domainagent.AuthState),
 		authModes:                make(map[domainagent.ProviderID]domainagent.AuthMode),
@@ -360,6 +363,7 @@ func New(o Options) (*Service, error) {
 			s.log.WarnContext(context.Background(), "agent: failed to recover ambiguous approvals", "error", recErr)
 		}
 	}
+	s.customizationsDigest = s.currentCustomizationsDigest()
 	cleanupStaleAgentArtifacts(s.profilesDir)
 	return s, nil
 }
@@ -400,6 +404,7 @@ func (s *Service) SetWorkspaceDirs(workspaceDir, mediaDir string) {
 	s.activeSessionPromptHash = ""
 	s.sessionPrimed = false
 	s.cliSessions = make(map[domainagent.ProviderID]string)
+	s.cliSessionPromptHashes = make(map[domainagent.ProviderID]string)
 	s.mu.Unlock()
 
 	s.closeCodexAppServer()
@@ -641,6 +646,35 @@ func (s *Service) ListCustomizations(_ context.Context) (domainagent.Customizati
 	return s.customizations.Snapshot(avail)
 }
 
+func (s *Service) currentCustomizationsDigest() string {
+	if s.customizations == nil {
+		return ""
+	}
+	skBlock, subBlock := s.customizations.PromptCatalogBlocks()
+	return promptDigest(skBlock + "\n---\n" + subBlock)
+}
+
+// invalidateSessionsForCustomizationChange clears active provider sessions whenever skills or
+// subagents change so the very next turn (even mid-conversation) starts with the updated catalog
+// and replays conversation history cleanly.
+func (s *Service) invalidateSessionsForCustomizationChange() {
+	s.mu.Lock()
+	var staleProviders []domainagent.ProviderID
+	for id, sessID := range s.cliSessions {
+		if sessID != "" {
+			staleProviders = append(staleProviders, id)
+		}
+	}
+	clear(s.cliSessionPromptHashes)
+	s.activeSessionPromptHash = ""
+	s.mu.Unlock()
+
+	for _, id := range staleProviders {
+		s.setCLISession(id, "")
+	}
+	s.closeCodexAppServer()
+}
+
 // ReloadCustomizations re-syncs disk customizations with built-ins and emits an updated snapshot.
 func (s *Service) ReloadCustomizations(_ context.Context) (domainagent.CustomizationsSnapshot, error) {
 	avail := s.availableSubagentTools()
@@ -656,6 +690,14 @@ func (s *Service) ReloadCustomizations(_ context.Context) (domainagent.Customiza
 	snap, err := s.customizations.Snapshot(avail)
 	if err != nil {
 		return domainagent.CustomizationsSnapshot{}, err
+	}
+	nextDigest := s.currentCustomizationsDigest()
+	s.mu.Lock()
+	changed := s.customizationsDigest != nextDigest
+	s.customizationsDigest = nextDigest
+	s.mu.Unlock()
+	if changed {
+		s.invalidateSessionsForCustomizationChange()
 	}
 	s.notifyCustomizationsChanged(snap)
 	return snap, nil
