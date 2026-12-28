@@ -87,15 +87,7 @@ func NewExtractAssetsNode(opts Options) engine.Node {
 			return contracts.ExtractAssetsOutput{}, apperr.Validation("normalized_script_json must be a valid NormalizedScript JSON object")
 		}
 
-		sysPrompt := "You are a film production designer creating a visual Asset Bible. " +
-			"Extract every distinct recurring character, scene/location, and important prop from the normalized script. " +
-			"Skip one-off unnamed background extras, and reuse any already-extracted canonical @Tags listed in the prompt without emitting duplicates. " +
-			"Assign a unique ASCII @Tag to each asset (e.g. @Minh, @OldCafe, @SilverKey). " +
-			"Populate reference_profile for EVERY asset (sheet_layout, identity_anchors, face_details, outfit_details, material_details, reference_callout, negative_rules). " +
-			"MANDATORY 1-Sheet Standard for characters (sheet_layout='character_sheet_1img'): write a single composite English reference sheet prompt combining a crisp close-up facial portrait (front and three-quarter profile) AND 3 full-body turnaround views from the neck down WITHOUT head (front, side, back) focusing strictly on outfit silhouette, fabrics, footwear, and body proportions; MUST specify plain solid neutral light-gray studio background, no background scenery, no text, no labels, no watermark, no unrelated props, tools, or extra objects. " +
-			"MANDATORY Standard for props (sheet_layout='prop_3view'): 3 clean angles (front, three-quarter, detail close-up) on plain solid neutral studio background, no human hands, no text, no labels, no watermark, no background scenery. " +
-			"MANDATORY Standard for scenes (sheet_layout='scene_establishing'): clean establishing environment frame with fixed lighting and time of day, completely empty of characters/people, no text or signage typos, no watermark. " +
-			"Incorporate the provided visual style prompt when present."
+		sysPrompt := domainstudio.ExtractAssetsSystemPrompt()
 
 		sceneChunks := chunkNormalizedScenesByScenes(script.Scenes, opts.StudioConfig.ExtractAssetsChunkScenes)
 		modelRef := strings.TrimSpace(in.Model)

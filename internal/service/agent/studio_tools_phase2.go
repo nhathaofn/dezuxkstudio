@@ -317,6 +317,7 @@ func (s *Service) registerStudioPhase2Tools(server *mcpToolset) {
 					return s.needsApproval(ctx, "studio_queue_control", "", p, "Retry studio queue jobs",
 						fmt.Sprintf("Retry failed/canceled studio queue jobs (%s)", targetLabel),
 						func(execCtx context.Context) (any, error) {
+							p.Approved = true
 							return p2.ControlQueue(engine.WithFileGuard(execCtx, s.CheckTrustedFile), p)
 						})
 				}

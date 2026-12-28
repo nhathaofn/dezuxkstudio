@@ -184,15 +184,9 @@ func NewAuthorShotPromptsNode(opts Options) engine.Node {
 			allowedDurHint = " STRICTLY pick duration_sec from the target video model's allowed durations: [" + strings.Join(ds, ", ") + "]."
 		}
 
-		sysPrompt := fmt.Sprintf("You are an AI cinematography supervisor. Transform every beat of the normalized script into concrete, sequential video shots. "+
-			"Strictly separate Still vs Motion and populate director_notes (shot_size, camera_angle, camera_movement, lighting_mood, color_palette, acting_direction, transition_out, continuity_notes) on every shot: "+
-			"(1) image_prompt: static English keyframe composition ONLY (framing, character pose, wardrobe, facial expression, setting, lighting, @Tags; no camera motion or transition instructions); "+
-			"(2) video_prompt: motion ONLY (camera movement, character acting beats, physics, lip/speech cues matching audio_strategy=%s and target_video_provider=%s); NEVER use edit-trigger verbs (replace, change, remove, delete, modify, extend, continue) in video_prompt—describe target motion narratively instead; "+
-			"NEVER include background music (BGM), subtitle/caption text, or watermark instructions in image_prompt or video_prompt; "+
-			"(3) ref_asset_tags matching canonical @Tags in the asset bible; "+
-			"(4) classify every dialogue line with delivery (spoken, whisper, shout, inner_thought, off_screen) and every narration with narration_kind (narration or commentary) and narration_tone; keep narration_text and dialogues verbatim in the original script language, and NEVER put both narration_text and dialogues on the same shot. "+
-			"Keep duration_sec realistic (%d-%d seconds per shot, default %ds).%s",
-			audioStrategy, targetProvider, domainstudio.MinShotDurationSec, maxDur, defaultDur, allowedDurHint)
+		sysPrompt := domainstudio.AuthorShotPromptsSystemPrompt(
+			audioStrategy, targetProvider, domainstudio.MinShotDurationSec, maxDur, defaultDur, allowedDurHint,
+		)
 
 		sceneChunks := chunkNormalizedScenesByBeats(script.Scenes, opts.StudioConfig.AuthorShotsChunkBeats)
 		modelRef := strings.TrimSpace(in.Model)

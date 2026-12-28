@@ -153,6 +153,9 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 				"saved":     res.Saved,
 			}
 			if res.Episode != nil {
+				if res.Saved {
+					s.invalidateStudioPhaseApprovals(res.Episode.Episode.ID)
+				}
 				summary["episode_id"] = res.Episode.Episode.ID
 				summary["project_id"] = res.Episode.Project.ID
 				summary["raw_script_path"] = res.Episode.Episode.RawScriptPath
@@ -233,6 +236,7 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 								if berr != nil {
 									return nil, berr
 								}
+								s.invalidateStudioPhaseApprovals(p.EpisodeID)
 								return s.projectBatchUpsertPayloadResult(p, res, nil, false, nil), nil
 							})
 					}
@@ -247,6 +251,7 @@ func (s *Service) registerStudioTier123Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
+			s.invalidateStudioPhaseApprovals(p.EpisodeID)
 			return mcpJSON(s.projectBatchUpsertPayloadResult(p, res, preExistingIDs, needsBeforeSnapshot, in.Compact))
 		})
 

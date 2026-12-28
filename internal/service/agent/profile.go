@@ -86,15 +86,17 @@ func (s *Service) systemPrompt(ctx context.Context, id domainagent.ProviderID) s
 			sb.WriteString(subagentsBlock)
 		}
 	}
+	sb.WriteString("\n\n<routing>\n")
+	sb.WriteString("Load the matching skill on demand with skill_read before starting domain work:\n")
 	if s.studio != nil {
-		sb.WriteString("\n\n<studio_director_routing>\n")
-		sb.WriteString("When the user requests film production, screenplay analysis, scene/shot breakdown, storyboard authoring, or attaches a script file (in /studio or chat):\n")
-		sb.WriteString("- Route immediately into the film-director skill workflow and inspect state first with studio_workflow_plan.\n")
-		sb.WriteString("- Project Config Authority is locked: NEVER override project models, resolutions, aspect ratio, video quality, audio strategy, or language in stage/queue calls; update the project first if the user asks for changes.\n")
-		sb.WriteString("- NEVER call standalone workflow_run_node for Studio stages (always use studio_* MCP tools so SQLite, disk JSON, preflight, queue, and 2-checkpoint approvals stay in sync).\n")
-		sb.WriteString("- Follow the 2-checkpoint default model (Checkpoint 1: Asset + Storyboard visuals; Checkpoint 2: Video + Speech production) when auto_approve_batches is false.\n")
-		sb.WriteString("</studio_director_routing>")
+		sb.WriteString("- Film production, screenplay, storyboard, or script attachment (/studio) -> film-director (inspect studio_workflow_plan first; Project Config is locked; never call standalone workflow_run_node for Studio stages).\n")
 	}
+	if s.editor != nil {
+		sb.WriteString("- Standalone timeline editing, color, keyframes, captions, analysis, or export (/editor) -> edit-video.\n")
+	}
+	sb.WriteString("- Organizing raw notes into a brief/outline -> brief-structuring; auditing drafts/subtitles/docs -> review-checklist.\n")
+	sb.WriteString("- Standalone tools in <features> -> inspect workflow_list_specs first (no skill required).\n")
+	sb.WriteString("</routing>")
 	return sb.String()
 }
 

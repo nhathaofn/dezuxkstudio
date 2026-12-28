@@ -141,8 +141,8 @@ type deleteFileToolInput struct {
 }
 
 type skillReadToolInput struct {
-	Name     string `json:"name" jsonschema:"Skill slug listed in <skills>"`
-	Resource string `json:"resource,omitempty" jsonschema:"Optional companion file inside the skill directory; defaults to SKILL.md"`
+	Name     string `json:"name" jsonschema:"Skill slug listed in <skills>, or \"shared\" to read a shared SSOT contract"`
+	Resource string `json:"resource,omitempty" jsonschema:"Optional companion file inside the skill directory (or filename in shared/); defaults to SKILL.md"`
 }
 
 type inspectAssetToolInput struct {
@@ -621,7 +621,7 @@ func (s *Service) buildToolsetFiltered(filter func(string) bool) *mcpToolset {
 		})
 
 	addMCPTool(server, "skill_read",
-		"Load a skill's full markdown instructions (SKILL.md) or companion resource on demand.",
+		"Load a skill's full instructions (SKILL.md), a companion resource, or a shared SSOT contract (name=\"shared\", resource=\"<file>.md\") on demand.",
 		func(_ context.Context, in skillReadToolInput) (*mcp.CallToolResult, any, error) {
 			if s.customizations == nil {
 				return mcpError("customizations storage is unavailable")

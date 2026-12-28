@@ -34,15 +34,15 @@ var allowedStudioStages = map[string]bool{
 }
 
 var featureToRoute = map[string]string{
-	contracts.NodeTypeWatermarkRemover:     "/watermark",
-	contracts.NodeTypeVideoWMRemove:        "/watermark",
-	contracts.NodeTypeImageGenerate:        "/image",
-	contracts.NodeTypeVideoGenerate:        "/video",
-	contracts.NodeTypeTTSGenerate:          "/tts",
-	contracts.NodeTypeEditorExport:         "/editor",
-	contracts.NodeTypeScriptNormalize:      "/studio",
-	contracts.NodeTypeExtractAssets:        "/studio",
-	contracts.NodeTypeAuthorShotPrompts:    "/studio",
+	contracts.NodeTypeWatermarkRemover:  "/watermark",
+	contracts.NodeTypeVideoWMRemove:     "/watermark",
+	contracts.NodeTypeImageGenerate:     "/image",
+	contracts.NodeTypeVideoGenerate:     "/video",
+	contracts.NodeTypeTTSGenerate:       "/tts",
+	contracts.NodeTypeEditorExport:      "/editor",
+	contracts.NodeTypeScriptNormalize:   "/studio",
+	contracts.NodeTypeExtractAssets:     "/studio",
+	contracts.NodeTypeAuthorShotPrompts: "/studio",
 }
 
 var fileFieldNames = map[string]bool{
@@ -66,7 +66,7 @@ type uiNavigateToolInput struct {
 }
 
 type uiSetFieldsToolInput struct {
-	Feature string         `json:"feature" jsonschema:"Target screen feature node type (e.g. tool.watermark_remover, tool.video_watermark_remove, tool.image_generate, tool.video_generate, tool.tts_generate)"`
+	Feature string         `json:"feature" jsonschema:"Target screen feature node type (e.g. tool.watermark_remover, tool.video_watermark_remove, tool.generate_image, tool.generate_video, tool.generate_tts)"`
 	Fields  map[string]any `json:"fields,omitempty" jsonschema:"Input fields and settings keyed by the feature's engine.Spec param names (e.g. prompt, model, aspect_ratio, resolution, duration, corner, workers, inplace, output_dir, text, voice, speed, format, language)"`
 	Files   []string       `json:"files,omitempty" jsonschema:"Trusted local media file paths to load into the screen's file input list"`
 }
@@ -124,7 +124,7 @@ func (s *Service) registerUITools(server *mcpToolset) {
 			feature := strings.TrimSpace(in.Feature)
 			route, ok := featureToRoute[feature]
 			if !ok {
-				return mcpError(fmt.Sprintf("feature %q does not have a live UI form adapter; supported: tool.watermark_remover, tool.video_watermark_remove, tool.image_generate, tool.video_generate, tool.tts_generate", feature))
+				return mcpError(fmt.Sprintf("feature %q does not have a live UI form adapter; supported: tool.watermark_remover, tool.video_watermark_remove, tool.generate_image, tool.generate_video, tool.generate_tts", feature))
 			}
 			if route == "/studio" || route == "/editor" {
 				return mcpError(fmt.Sprintf("use studio_focus_view or editor_focus_view for %q", feature))
@@ -160,6 +160,9 @@ func (s *Service) registerUITools(server *mcpToolset) {
 			if applied && !ack.OK {
 				return mcpError(ack.Error)
 			}
+			if applied && ack.OK {
+				s.syncUIContextFromSetFields(feature, route, sanitizedFields, validatedFiles)
+			}
 			return mcpJSON(map[string]any{
 				"ok":             applied && ack.OK,
 				"applied_to_ui":  applied,
@@ -185,28 +188,13 @@ func (s *Service) registerUITools(server *mcpToolset) {
 			}
 			route, ok := featureToRoute[feature]
 			if !ok || route == "/studio" || route == "/editor" {
-				return mcpError(fmt.Sprintf("cannot trigger run on feature %q; supported: tool.watermark_remover, tool.video_watermark_remove, tool.image_generate, tool.video_generate, tool.tts_generate", feature))
+				return mcpError(fmt.Sprintf("cannot trigger run on feature %q; supported: tool.watermark_remover, tool.video_watermark_remove, tool.generate_image, tool.generate_video, tool.generate_tts", feature))
 			}
 
 			destructive := s.detectUIDestructive(ctx, feature, ui)
 			isPaid := isPaidWorkflowNode(feature, map[string]any{})
 			execRun := func(execCtx context.Context) (any, error) {
-				cmd := contracts.AgentUICommandEvent{
-					Action:  contracts.UICommandTriggerRun,
-					Route:   route,
-					Feature: feature,
-				}
-				ack, applied := s.DispatchUICommand(execCtx, cmd)
-				if applied && !ack.OK {
-					return nil, fmt.Errorf("%s", ack.Error)
-				}
-				return map[string]any{
-					"ok":            applied && ack.OK,
-					"applied_to_ui": applied,
-					"route":         route,
-					"feature":       feature,
-					"message":       uiAckMessage(applied, ack, fmt.Sprintf("Triggered %s on %s.", feature, route)),
-				}, nil
+				return s.executeUITriggerRun(execCtx, feature, route)
 			}
 
 			if len(destructive) > 0 || isPaid {
@@ -413,6 +401,60 @@ func (s *Service) validateUIFields(ctx context.Context, feature string, fields m
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) executeUITriggerRun(execCtx context.Context, feature, route string) (any, error) {
+	feature = strings.TrimSpace(feature)
+	if route = strings.TrimSpace(route); route == "" {
+		var ok bool
+		route, ok = featureToRoute[feature]
+		if !ok || route == "/studio" || route == "/editor" {
+			return nil, fmt.Errorf("cannot trigger run on feature %q", feature)
+		}
+	}
+	cmd := contracts.AgentUICommandEvent{
+		Action:  contracts.UICommandTriggerRun,
+		Route:   route,
+		Feature: feature,
+	}
+	ack, applied := s.DispatchUICommand(execCtx, cmd)
+	if applied && !ack.OK {
+		return nil, fmt.Errorf("%s", ack.Error)
+	}
+	return map[string]any{
+		"ok":            applied && ack.OK,
+		"applied_to_ui": applied,
+		"route":         route,
+		"feature":       feature,
+		"message":       uiAckMessage(applied, ack, fmt.Sprintf("Triggered %s on %s.", feature, route)),
+	}, nil
+}
+
+func (s *Service) syncUIContextFromSetFields(feature, route string, fields map[string]any, files []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.uiContext.Feature != feature {
+		s.uiContext.Feature = feature
+		s.uiContext.Route = route
+		s.uiContext.Settings = make(map[string]string, len(fields))
+	} else {
+		if route != "" {
+			s.uiContext.Route = route
+		}
+		if s.uiContext.Settings == nil {
+			s.uiContext.Settings = make(map[string]string, len(fields))
+		}
+	}
+	for k, v := range fields {
+		if v == nil {
+			delete(s.uiContext.Settings, k)
+			continue
+		}
+		s.uiContext.Settings[k] = fmt.Sprint(v)
+	}
+	if len(files) > 0 {
+		s.uiContext.SelectedFiles = append([]string(nil), files...)
+	}
 }
 
 func (s *Service) detectUIDestructive(ctx context.Context, feature string, ui UIContext) []string {

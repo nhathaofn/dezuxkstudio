@@ -238,3 +238,26 @@ func (s *Service) markStudioPhaseApproved(episodeID, phase string) {
 	}
 	s.studioPhaseApprovals[epID+":"+ph] = true
 }
+
+// invalidateStudioPhaseApprovals revokes cached in-memory checkpoint grants for an episode
+// whenever its script or storyboard content changes so stale cost approvals are never reused.
+func (s *Service) invalidateStudioPhaseApprovals(episodeID string) {
+	epID := strings.TrimSpace(episodeID)
+	if epID == "" {
+		return
+	}
+	prefix := epID + ":"
+	s.grantsMu.Lock()
+	defer s.grantsMu.Unlock()
+	for k := range s.studioPhaseApprovals {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.studioPhaseApprovals, k)
+		}
+	}
+}
+
+func (s *Service) clearStudioPhaseApprovals() {
+	s.grantsMu.Lock()
+	defer s.grantsMu.Unlock()
+	clear(s.studioPhaseApprovals)
+}

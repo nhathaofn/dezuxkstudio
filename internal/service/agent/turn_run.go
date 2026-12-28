@@ -432,6 +432,9 @@ func (s *Service) flushGuard(t *turn, emit bool) {
 	}
 }
 
+// defaultContinuationWait bounds how long an approval continuation waits for an in-flight turn to finish.
+const defaultContinuationWait = 30 * time.Second
+
 // triggerContinuationTurn executes an asynchronous continuation prompt in the conversation with incremented continuation depth.
 func (s *Service) triggerContinuationTurn(conversationID, feedback string, nextDepth int) {
 	s.mu.Lock()
@@ -440,25 +443,39 @@ func (s *Service) triggerContinuationTurn(conversationID, feedback string, nextD
 		return
 	}
 	prevTurn := s.turn
+	closeCh := s.closeCh
 	s.turns.Add(1)
 	s.mu.Unlock()
 
 	safego.Go("agent.continuation", func() {
 		defer s.turns.Done()
 		if prevTurn != nil {
-			waitDur := s.limits.InterruptWait
-			if waitDur <= 0 {
-				waitDur = 2 * time.Second
+			waitDur := defaultContinuationWait
+			if s.limits.InterruptWait > waitDur {
+				waitDur = s.limits.InterruptWait
 			}
+			if s.limits.TurnTimeout > 0 && s.limits.TurnTimeout < waitDur {
+				waitDur = s.limits.TurnTimeout
+			}
+			timer := time.NewTimer(waitDur)
+			defer timer.Stop()
 			select {
 			case <-prevTurn.done:
-			case <-time.After(waitDur):
+			case <-closeCh:
+				return
+			case <-timer.C:
 			}
 		}
 
 		s.mu.Lock()
-		if s.closing || s.turn != nil {
+		if s.closing {
 			s.mu.Unlock()
+			return
+		}
+		if s.turn != nil {
+			s.mu.Unlock()
+			s.log.Warn("agent: skipped approval continuation turn because another turn is still active",
+				"conversation_id", conversationID, "next_depth", nextDepth)
 			return
 		}
 		s.continuationDepth = nextDepth

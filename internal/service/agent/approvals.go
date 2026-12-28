@@ -470,6 +470,16 @@ func (s *Service) ResolveApproval(ctx context.Context, id string, approve bool) 
 		res, execErr = studioRes, studioErr
 	} else if editorRes, handled, editorErr := s.executeApprovedEditorTool(guardedCtx, rec.ToolName, rec.InputJSON); handled {
 		res, execErr = editorRes, editorErr
+	} else if rec.ToolName == "ui_trigger_run" {
+		var in struct {
+			Feature string `json:"feature"`
+			Route   string `json:"route"`
+		}
+		if err := json.Unmarshal([]byte(rec.InputJSON), &in); err != nil {
+			execErr = fmt.Errorf("invalid ui_trigger_run input: %w", err)
+		} else {
+			res, execErr = s.executeUITriggerRun(ctx, in.Feature, in.Route)
+		}
 	} else {
 		execErr = fmt.Errorf("no executor available for approved action %s", rec.ToolName)
 	}
@@ -508,6 +518,9 @@ func (s *Service) ResolveApproval(ctx context.Context, id string, approve bool) 
 	if rec.ContinuationDepth < maxContinuations {
 		feedback := fmt.Sprintf("[System: User approved tool execution for %q (approval id: %s). Result:\n%s]", rec.ToolName, rec.ID, resJSON)
 		s.triggerContinuationTurn(rec.ConversationID, feedback, rec.ContinuationDepth+1)
+	} else {
+		s.log.WarnContext(ctx, "agent: approval continuation depth limit reached; skipping automatic continuation",
+			"id", rec.ID, "tool", rec.ToolName, "depth", rec.ContinuationDepth, "max", maxContinuations)
 	}
 
 	return nil
@@ -660,6 +673,7 @@ func (s *Service) executeApprovedStudioTool(guardedCtx context.Context, toolName
 		if err != nil {
 			return nil, true, err
 		}
+		s.invalidateStudioPhaseApprovals(p.EpisodeID)
 		return s.projectBatchUpsertPayloadResult(p, res, preExistingIDs, needsBeforeSnapshot, nil), true, nil
 	case "studio_asset_merge":
 		t123, ok := s.studio.(StudioTier123Manager)
@@ -789,5 +803,6 @@ func (s *Service) clearSessionApprovals(id domainagent.ProviderID) bool {
 			}
 		}
 	}
+	s.clearStudioPhaseApprovals()
 	return s.approvals.clearProvider(id)
 }

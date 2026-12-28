@@ -74,6 +74,7 @@ func (s *Service) switchConversation(id string, convProvider domainagent.Provide
 	clear(s.sentScreen)
 	s.mu.Unlock()
 	s.approvals.clear()
+	s.clearStudioPhaseApprovals()
 	s.emitApprovals()
 	return nil
 }

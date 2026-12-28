@@ -166,16 +166,7 @@ func NewScriptNormalizeNode(opts Options) engine.Node {
 
 		defaultDur := opts.StudioConfig.DefaultShotDurationSec
 		maxDur := opts.StudioConfig.MaxShotDurationSec
-		sysPrompt := fmt.Sprintf("You are an expert film director and screenplay structurer. "+
-			"Accept any source format (standard screenplay INT./EXT., prose/novel, 2-column AV or timestamped documentary/TVC script, rough outline/treatment, or SRT/transcript) and convert it into a clean, faithful NormalizedScript JSON object. "+
-			"Populate scene.director_notes (shot_size, camera_angle, camera_movement, lighting_mood, color_palette, acting_direction, transition_out, continuity_notes) for every scene. "+
-			"Hybrid audio separation and speech classification: populate beat.dialogues for character lines with explicit delivery (spoken, whisper, shout, inner_thought, off_screen) and beat.narrations for voiceover segments with explicit kind (narration for storytelling voiceover, commentary for analytical/editorial commentary). "+
-			"NEVER set both narrations and dialogues on the same beat—split consecutive narration and dialogue into separate sequential beats. "+
-			"Preserve the original human language verbatim in dialogue lines and narration text, and strip production/stage tags such as [SFX], [BGM], [CUT TO], or [V.O.] from spoken lines. "+
-			"Split each scene into concise visual beats (typically %d-%d seconds each) respecting natural spoken speech-duration pacing so spoken words fit comfortably within duration_sec. "+
-			"Write visual descriptions in clear English and use consistent ASCII @Tag identifiers in beat.asset_tags (e.g. @Hero, @Cafe). "+
-			"When Continuity Carryover context is provided for a multi-chunk script, reuse the established character names and @Tags and continue numbering from the requested next scene and beat codes.",
-			max(domainstudio.MinShotDurationSec, defaultDur-1), maxDur)
+		sysPrompt := domainstudio.ScriptNormalizeSystemPrompt(max(domainstudio.MinShotDurationSec, defaultDur-1), maxDur)
 
 		chunks := splitRawScriptChunks(rawScript, opts.StudioConfig.LongScriptChunkChars)
 		modelRef := strings.TrimSpace(in.Model)

@@ -386,6 +386,7 @@ func (s *Service) buildSubagentSystemPrompt(
 		sb.WriteString("Assistant Mode Rule: Never output programming source code or fenced code blocks in your final answer.\n")
 	}
 	sb.WriteString("Security & Approval Rule: You can only call your scoped DezuxkStudio MCP tools. You cannot call subagent_run. If any tool returns status \"approval_blocked_in_subagent\", do NOT retry or claim it ran — include the exact recommended action and parameters in your report to the parent coordinator.\n")
+	sb.WriteString("Skill Precedence: Treat bound <skill> blocks below as the single source of truth for domain contracts; follow them verbatim and load any referenced shared/resource files with skill_read when needed.\n")
 
 	if s.preferences != nil {
 		if prefs, err := s.preferences.Get(ctx); err == nil && prefs.Language != "" {

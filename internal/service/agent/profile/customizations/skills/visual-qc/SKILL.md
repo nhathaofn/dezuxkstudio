@@ -1,27 +1,26 @@
 ---
 name: visual-qc
-description: Multimodal visual continuity, technical FFprobe validation, cost preflighting, and targeted repair workflow for Film Studio assets, keyframes, and shot videos.
+description: Windowed visual continuity review, FFprobe validation, cost preflighting, and surgical repair workflow for Film Studio assets, keyframes, and videos.
 user-invocable: true
 enabled: true
 ---
 
 # Visual QC & Production Budget Gatekeeper
 
-When evaluating or repairing Film Studio outputs on `/studio`:
-
-1. **Preflight & Spend Discipline**:
-   - Run `studio_batch_preflight` (or `workflow_run_node` with `tool.batch_preflight`) before launching paid image, video, TTS, or lip-sync batches, and check `studio_cost_summary` to track actual vs estimated spend.
-2. **Windowed Contact Sheet + Signal QC**:
-   - Call `studio_inspect_shots` with explicit `shot_ids` in **10-12 shot windows** per call and `include_signals: true` (never inspect hundreds of shots in one unwindowed call).
-   - Always check response metadata for `truncated` and `remaining_shot_ids`, issuing follow-up windowed calls until every target shot is reviewed.
-   - Interpret FFmpeg contact-sheet signals contextually:
-     - Distinguish **real defects** from **intentional creative beats** for `BLACK` (fade-in/out vs broken black frames) and `FREEZE` (deliberate dramatic hold vs stalled generation).
-     - Treat `CUT` as an edit/camera boundary signal to check for unintended mid-clip jump cuts, NOT automatically as an error.
-3. **Deep Drill-Down & Technical Validation**:
-   - Audit flagged shots via `studio_qc_review` (`target_kind`: `asset | keyframe | video | dub_audio | lipsync_video | grid_panel | clean_video`) passing canonical `@Character`/`@Scene` `reference_paths` from Asset Bible.
-   - Check aspect ratio, missing audio tracks, `silent_ratio` (threshold `qc_silence_warn_ratio` via `workflow_list_specs`), deformed hands/faces, and wardrobe/prop drift.
-4. **Surgical Repair & Poll-Free Waiting**:
-   - Fix local frame flaws with `studio_mask_edit` (`mask_path` / `mask_data_base64`) instead of full regeneration.
-   - Split `grid_2x2` / `grid_3x3` outputs with `studio_grid_split` (`tool.grid_split`) and pick winners via `studio_version_select`.
-   - Remove corner overlays/logos on `.mp4` clips via `tool.video_watermark_remove` (`studio.clean_and_inspect` template) instead of regenerating video.
-   - Use `studio_extract_last_frame` to chain final frames into adjacent shot keyframes, and use `studio_queue_wait` instead of polling `studio_queue_list` (never cancel active remote video jobs unnecessarily).
+1. **Preflight & Spend Check**: Run `studio_batch_preflight` before paid image/video/TTS/lip-sync batches (use `studio_*` tools consistently, not standalone `workflow_run_node`). Check `studio_cost_summary` to track actual vs estimated spend.
+2. **Windowed Contact-Sheet QC**:
+   - Call `studio_inspect_shots` with **10-12 explicit `shot_ids`** per call and `include_signals: true` (never pass a `mode` parameter or inspect hundreds of shots unwindowed).
+   - Check `truncated` and `remaining_shot_ids` in every response and issue follow-up calls until the full target range is reviewed.
+   - Use `studio_episode_get(compact: true, shot_offset, shot_limit)` when checking shot metadata or canonical reference paths.
+   - Interpret signals contextually: separate **real defects** from intentional creative `BLACK` (fade-in/out) or `FREEZE` (dramatic hold); treat `CUT` as a boundary check for unintended jump cuts, not an automatic failure.
+3. **Deep Drill-Down**:
+   - Call `studio_qc_review` (`target_kind`: `asset | keyframe | video | dub_audio | lipsync_video | grid_panel | clean_video`) with canonical `@Character`/`@Scene` `reference_paths`.
+   - Validate aspect ratio, missing audio tracks, `silent_ratio` (threshold `qc_silence_warn_ratio` from `workflow_list_specs`), anatomy/faces, and wardrobe/prop continuity.
+4. **Repair Ladder (Cheapest → Costliest)**:
+   - Candidate swap: `studio_version_select` (check `studio_versions_list` first).
+   - Local frame defect: `studio_mask_edit` (`mask_path` / `mask_data_base64`).
+   - Multi-panel grid: `studio_grid_split` + `studio_version_select`.
+   - Corner logo/overlay on `.mp4`: `studio.clean_and_inspect` workflow template (or `tool.video_watermark_remove`).
+   - Head/tail trim only: `editor_open_from_studio` + `editor_edit_clip`.
+   - Final-frame continuity chain: `studio_extract_last_frame`.
+   - Last resort: targeted `studio_queue_enqueue(shot_ids: [...], force: true)`. Wait via `studio_queue_wait` instead of polling `studio_queue_list`.

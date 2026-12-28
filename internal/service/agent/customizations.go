@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	domainagent "app/internal/domain/agent"
+	domainstudio "app/internal/domain/studio"
 	"app/internal/fsutil"
 )
 
@@ -38,6 +39,7 @@ type customizationManifest struct {
 	Version   int                       `json:"version"`
 	Entries   map[string]manifestRecord `json:"entries"`
 	Resources map[string]manifestRecord `json:"resources,omitempty"`
+	Shared    map[string]manifestRecord `json:"shared,omitempty"`
 }
 
 type builtinCustomization struct {
@@ -61,14 +63,27 @@ type customizationManager struct {
 	rootDir          string
 	builtins         map[string]builtinCustomization // relPath (slash) -> built-in file
 	builtinResources map[string]builtinResource      // relPath (slash) -> built-in companion resource
+	builtinShared    map[string]builtinResource      // relPath (slash) -> shared SSOT contract
 }
 
 func newCustomizationManager(rootDir string) *customizationManager {
 	builtins, resources := loadBuiltinCustomizations()
+	shared := make(map[string]builtinResource)
+	for fileName, content := range domainstudio.SharedContractFiles() {
+		rel := "shared/" + fileName
+		norm := normalizeCustomizationBytes([]byte(content))
+		shared[rel] = builtinResource{
+			ParentSkill: "shared",
+			RelPath:     rel,
+			Content:     norm,
+			Hash:        sha256HexBytes(norm),
+		}
+	}
 	return &customizationManager{
 		rootDir:          rootDir,
 		builtins:         builtins,
 		builtinResources: resources,
+		builtinShared:    shared,
 	}
 }
 
@@ -156,6 +171,7 @@ func (m *customizationManager) ensureDirsLocked() error {
 		m.rootDir,
 		filepath.Join(m.rootDir, "skills"),
 		filepath.Join(m.rootDir, "subagents"),
+		filepath.Join(m.rootDir, "shared"),
 	} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("customizations: create dir %s: %w", dir, err)
@@ -169,6 +185,7 @@ func (m *customizationManager) loadManifestLocked() (customizationManifest, erro
 		Version:   1,
 		Entries:   map[string]manifestRecord{},
 		Resources: map[string]manifestRecord{},
+		Shared:    map[string]manifestRecord{},
 	}
 	if m.rootDir == "" {
 		return mf, nil
@@ -188,6 +205,9 @@ func (m *customizationManager) loadManifestLocked() (customizationManifest, erro
 	}
 	if mf.Resources == nil {
 		mf.Resources = map[string]manifestRecord{}
+	}
+	if mf.Shared == nil {
+		mf.Shared = map[string]manifestRecord{}
 	}
 	if mf.Version == 0 {
 		mf.Version = 1
@@ -380,6 +400,23 @@ func (m *customizationManager) ensureSyncedLocked() error {
 			content:          res.Content,
 			hash:             res.Hash,
 			parentTombstoned: parentTombstoned,
+		})
+		if err != nil {
+			return err
+		}
+		if changed {
+			dirty = true
+		}
+	}
+
+	// 2b. Reconcile shared SSOT contract files (shared/*.md).
+	for rel, res := range m.builtinShared {
+		changed, err := m.reconcileBuiltinFileLocked(mf.Shared, builtinSyncSpec{
+			kind:    domainagent.CustomizationSkill,
+			name:    "shared",
+			rel:     rel,
+			content: res.Content,
+			hash:    res.Hash,
 		})
 		if err != nil {
 			return err
@@ -647,6 +684,7 @@ func (m *customizationManager) listSkillResourcesLocked(name string) []string {
 }
 
 // ReadSkill loads a skill's SKILL.md body (or a named companion file inside skills/<name>/).
+// Special name "shared" reads canonical SSOT contract files materialized under shared/.
 func (m *customizationManager) ReadSkill(name, resource string) (domainagent.SkillInfo, string, error) {
 	if err := validateCustomizationSlug(name); err != nil {
 		return domainagent.SkillInfo{}, "", err
@@ -655,6 +693,24 @@ func (m *customizationManager) ReadSkill(name, resource string) (domainagent.Ski
 	defer m.mu.Unlock()
 	if err := m.ensureSyncedLocked(); err != nil {
 		return domainagent.SkillInfo{}, "", err
+	}
+	if name == "shared" {
+		resList := m.listDirMarkdownLocked(filepath.Join(m.rootDir, "shared"))
+		info := domainagent.SkillInfo{
+			Name:        "shared",
+			Description: "Shared SSOT contracts",
+			Enabled:     true,
+			Resources:   resList,
+		}
+		resPath := strings.TrimSpace(resource)
+		if resPath == "" {
+			return info, "Available shared contracts: " + strings.Join(resList, ", "), nil
+		}
+		content, err := readContainedFile(filepath.Join(m.rootDir, "shared"), resPath, "shared")
+		if err != nil {
+			return domainagent.SkillInfo{}, "", err
+		}
+		return info, content, nil
 	}
 	mf, err := m.loadManifestLocked()
 	if err != nil {
@@ -677,28 +733,51 @@ func (m *customizationManager) ReadSkill(name, resource string) (domainagent.Ski
 		return *found, found.Body, nil
 	}
 
-	skillDir := filepath.Join(m.rootDir, "skills", name)
-	cleanRel := filepath.Clean(filepath.FromSlash(resPath))
-	if filepath.IsAbs(cleanRel) || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(filepath.Separator)) {
-		return domainagent.SkillInfo{}, "", fmt.Errorf("invalid skill resource path %q", resource)
-	}
-	candidate := filepath.Join(skillDir, cleanRel)
-	realRoot, err := filepath.EvalSymlinks(skillDir)
+	content, err := readContainedFile(filepath.Join(m.rootDir, "skills", name), resPath, name)
 	if err != nil {
 		return domainagent.SkillInfo{}, "", err
+	}
+	return *found, content, nil
+}
+
+func (m *customizationManager) listDirMarkdownLocked(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(strings.ToLower(e.Name()), ".md") {
+			continue
+		}
+		out = append(out, e.Name())
+	}
+	sort.Strings(out)
+	return out
+}
+
+func readContainedFile(rootDir, resource, owner string) (string, error) {
+	cleanRel := filepath.Clean(filepath.FromSlash(strings.TrimSpace(resource)))
+	if filepath.IsAbs(cleanRel) || cleanRel == ".." || strings.HasPrefix(cleanRel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("invalid skill resource path %q", resource)
+	}
+	candidate := filepath.Join(rootDir, cleanRel)
+	realRoot, err := filepath.EvalSymlinks(rootDir)
+	if err != nil {
+		return "", err
 	}
 	realTarget, err := filepath.EvalSymlinks(candidate)
 	if err != nil {
-		return domainagent.SkillInfo{}, "", fmt.Errorf("resource %q not found in skill %q", resource, name)
+		return "", fmt.Errorf("resource %q not found in skill %q", resource, owner)
 	}
 	if !isWithinDir(realTarget, realRoot) {
-		return domainagent.SkillInfo{}, "", fmt.Errorf("resource %q escapes skill folder", resource)
+		return "", fmt.Errorf("resource %q escapes skill folder", resource)
 	}
 	b, err := os.ReadFile(realTarget)
 	if err != nil {
-		return domainagent.SkillInfo{}, "", err
+		return "", err
 	}
-	return *found, string(b), nil
+	return string(b), nil
 }
 
 // ResolveSubagent returns an active subagent specification together with the markdown bodies of all bound skills.

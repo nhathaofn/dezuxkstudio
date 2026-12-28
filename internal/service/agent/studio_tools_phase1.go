@@ -285,6 +285,7 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			if err != nil {
 				return mcpError(err.Error())
 			}
+			s.invalidateStudioPhaseApprovals(in.EpisodeID)
 			return mcpJSON(s.projectEpisodeForMCP(res, episodeMCPViewOpts{}))
 		})
 
@@ -437,6 +438,9 @@ func (s *Service) registerStudioPhase1Tools(server *mcpToolset) {
 			res, err := s.studio.UpsertShot(engine.WithFileGuard(ctx, s.CheckTrustedFile), p)
 			if err != nil {
 				return mcpError(err.Error())
+			}
+			if p.ID == "" || p.ImagePrompt != nil || p.VideoPrompt != nil || p.NarrationText != nil || len(p.Dialogues) > 0 {
+				s.invalidateStudioPhaseApprovals(p.EpisodeID)
 			}
 			return mcpJSON(s.projectShotUpsertForMCP(res))
 		})

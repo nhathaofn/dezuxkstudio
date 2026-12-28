@@ -199,6 +199,8 @@ type Service struct {
 	codexAppServerBroken map[string]bool // executables whose app-server failed to start (use codex exec)
 	spawnCodexAppServer  func(key, executable string, args, env []string, workDir string) (*codexAppServer, error)
 	closing              bool
+	closeCh              chan struct{}
+	closeOnce            sync.Once
 	catalogCtx           context.Context
 	cancelCatalog        context.CancelFunc
 	catalogWG            sync.WaitGroup
@@ -310,6 +312,7 @@ func New(o Options) (*Service, error) {
 		cachedVersions:           make(map[domainagent.ProviderID]cachedProbe),
 		authProbes:               make(map[domainagent.ProviderID]cachedProbe),
 		sentScreen:               make(map[string]string),
+		closeCh:                  make(chan struct{}),
 
 		codexAppServerBroken: make(map[string]bool),
 		spawnCodexAppServer:  startCodexAppServer,
@@ -430,6 +433,9 @@ func (s *Service) ValidateWorkspaceRoot(raw string) (string, error) {
 func (s *Service) Close() error {
 	s.mu.Lock()
 	s.closing = true
+	if s.closeCh != nil {
+		s.closeOnce.Do(func() { close(s.closeCh) })
+	}
 	if s.cancelCatalog != nil {
 		s.cancelCatalog()
 	}
@@ -448,6 +454,7 @@ func (s *Service) Close() error {
 	}
 	cleanupStaleAgentArtifacts(s.profilesDir)
 	s.approvals.clear()
+	s.clearStudioPhaseApprovals()
 	s.linksMu.Lock()
 	s.providerLinks = nil
 	s.mediaInspector = nil
