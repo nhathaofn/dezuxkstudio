@@ -838,32 +838,378 @@
   gap: var(--space-1);
   flex: 1 1 auto;
   min-width: 0;
+  position: static;
 }
 
-.agent-composer__select {
-  flex: 0 1 auto;
+/* Custom grouped model picker (shared by composer & provider card) */
+.agent-model-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   min-width: 0;
-  max-width: 50%;
-  field-sizing: content;
+  max-width: 100%;
+}
+
+.agent-model-picker--composer {
+  position: static;
+}
+
+.agent-model-picker--field {
+  flex: 1 1 200px;
+  min-width: 0;
+  position: static;
+}
+
+.agent-model-picker__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  max-width: 100%;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: var(--type-control);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.agent-model-picker--composer .agent-model-picker__trigger {
   height: 28px;
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
   border: var(--border-width) solid transparent;
   background-color: transparent;
-  color: var(--text-secondary);
-  font-size: var(--type-control);
-  text-overflow: ellipsis;
-  cursor: pointer;
 }
 
-.agent-composer__select:hover:not(:disabled) {
-  border-color: var(--border-default);
+.agent-model-picker--composer .agent-model-picker__trigger:hover:not(:disabled),
+.agent-model-picker--composer.is-open .agent-model-picker__trigger {
+  background-color: var(--bg-surface-elevated);
+  border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 
-.agent-composer__select:disabled {
+.agent-model-picker--composer .agent-model-picker__trigger.has-selection {
+  color: var(--text-primary);
+}
+
+.agent-model-picker--field .agent-model-picker__trigger {
+  width: 100%;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-2-5);
+  border: var(--border-width) solid var(--border-default);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.agent-model-picker--field .agent-model-picker__trigger:hover:not(:disabled),
+.agent-model-picker--field.is-open .agent-model-picker__trigger {
+  border-color: var(--border-strong);
+}
+
+.agent-model-picker__trigger:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.agent-model-picker__trigger:focus-visible {
+  border-color: var(--border-focus);
+  outline: none;
+}
+
+.agent-model-picker__trigger-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.agent-model-picker__trigger.has-selection .agent-model-picker__trigger-icon {
+  color: var(--accent);
+}
+
+.agent-model-picker__trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.agent-model-picker--field .agent-model-picker__trigger-label {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+.agent-model-picker__trigger-effort {
+  flex-shrink: 0;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-soft);
+  color: var(--text-accent);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.agent-model-picker__chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform var(--transition-fast);
+}
+
+.agent-model-picker.is-open .agent-model-picker__chevron {
+  transform: rotate(180deg);
+}
+
+.agent-model-picker__popover {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--border-default);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.agent-model-picker--composer.agent-model-picker--top .agent-model-picker__popover {
+  bottom: calc(100% - var(--space-1));
+  left: var(--space-3);
+  right: var(--space-3);
+  max-width: var(--dialog-width-sm);
+}
+
+.agent-model-picker--field.agent-model-picker--bottom .agent-model-picker__popover {
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  max-width: var(--dialog-width-sm);
+}
+
+.agent-model-picker__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-2) var(--space-2-5);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+  background-color: var(--bg-canvas);
+}
+
+.agent-model-picker__search-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.agent-model-picker__search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-control);
+  outline: none;
+}
+
+.agent-model-picker__search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.agent-model-picker__search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.agent-model-picker__search-clear:hover {
+  background-color: var(--bg-surface-muted);
+  color: var(--text-primary);
+}
+
+.agent-model-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 300px;
+  padding: var(--space-1-5);
+  overflow-y: auto;
+  outline: none;
+}
+
+.agent-model-picker__divider {
+  height: var(--border-width);
+  margin: var(--space-1) var(--space-1-5);
+  background-color: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.agent-model-picker__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 2px var(--space-1-5) 2px 0;
+  border-radius: var(--radius-md);
+  transition: background-color var(--transition-fast);
+}
+
+.agent-model-picker__row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: var(--space-1) var(--space-1-5) var(--space-1-5) 0;
+}
+
+.agent-model-picker__row--stacked .agent-model-picker__efforts {
+  align-self: flex-start;
+  margin-left: calc(var(--space-2) + 14px + var(--space-1-5));
+  flex-wrap: wrap;
+}
+
+.agent-model-picker__row--default {
+  width: 100%;
+  padding: var(--space-1-5) var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.agent-model-picker__row:hover,
+.agent-model-picker__row.is-active {
+  background-color: var(--bg-surface-elevated);
+}
+
+.agent-model-picker__row.is-selected {
+  background-color: var(--accent-soft);
+}
+
+.agent-model-picker__row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-1-5) var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.agent-model-picker__check {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.agent-model-picker__row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.agent-model-picker__row-name {
+  font-size: var(--type-control);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+  line-height: var(--line-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-model-picker__row.is-selected .agent-model-picker__row-name {
+  font-weight: var(--weight-semibold);
+}
+
+.agent-model-picker__row-meta {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: var(--line-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-model-picker__efforts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--bg-surface-muted) 55%, transparent);
+}
+
+.agent-model-picker__row.is-selected .agent-model-picker__efforts {
+  background-color: color-mix(in srgb, var(--bg-surface) 75%, transparent);
+}
+
+.agent-model-picker__pill {
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.25;
+  padding: 3px var(--space-1-5);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.agent-model-picker__pill:hover {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.agent-model-picker__pill.is-selected {
+  background-color: var(--bg-surface);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-default));
+  color: var(--text-accent);
+  font-weight: var(--weight-semibold);
+}
+
+.agent-model-picker__pill--static {
+  margin-right: var(--space-1);
+  background-color: var(--bg-surface-muted);
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.agent-model-picker__pill--static:hover {
+  background-color: var(--bg-surface-muted);
+  color: var(--text-secondary);
+}
+
+.agent-model-picker__empty {
+  padding: var(--space-4) var(--space-3);
+  text-align: center;
+  font-size: var(--type-control);
+  color: var(--text-muted);
 }
 
 /* Keyboard hint sits under the box so it never overlaps the model pickers in a narrow panel. */
@@ -1334,6 +1680,7 @@
 
 /* Model picker (lists exactly what the provider CLI reports) */
 .agent-model-row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1368,12 +1715,12 @@
   outline-offset: calc(var(--focus-width) * -1);
 }
 
-.agent-composer__select:focus {
-  outline: none;
-}
-
-.agent-composer__select:focus-visible {
-  border-color: var(--border-focus);
+.agent-model-picker__trigger:focus-visible,
+.agent-model-picker__pill:focus-visible,
+.agent-model-picker__row-main:focus-visible,
+.agent-model-picker__row--default:focus-visible {
+  outline: var(--focus-width) solid var(--border-focus);
+  outline-offset: calc(var(--focus-width) * -1);
 }
 
 .agent-drawer .ds-button:focus-visible,

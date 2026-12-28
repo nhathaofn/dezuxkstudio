@@ -191,3 +191,24 @@ func TestCodexTurnSelectionDefaultsToXHigh(t *testing.T) {
 		t.Fatalf("model without xhigh must fall back to its DefaultEffort, got %+v", got)
 	}
 }
+
+func TestFilterProviderModelsForAntigravity(t *testing.T) {
+	models := []domainagent.ModelOption{
+		{ID: "gemini-neon-high", Name: "Gemini Neon (High)"},
+		{ID: "orchestrator-neon", Name: "Orchestrator (Neon)"},
+		{ID: "orchestrator-carbon", Name: "Orchestrator (Carbon)"},
+		{ID: "claude-opus-5.5-low", Name: "Claude Opus 5.5 (Low)"},
+		{ID: "gemini-carbon-medium", Name: "Gemini Carbon (Medium)"},
+		{ID: "opus-via-claude", Name: "Claude Opus"},
+	}
+
+	agy := filterProviderModels(domainagent.ProviderAntigravity, models)
+	if len(agy) != 2 || agy[0].ID != "gemini-neon-high" || agy[1].ID != "gemini-carbon-medium" {
+		t.Fatalf("expected only Gemini models for Antigravity, got %+v", agy)
+	}
+
+	claude := filterProviderModels(domainagent.ProviderClaude, models)
+	if len(claude) != len(models) {
+		t.Fatalf("Claude provider catalog must remain unfiltered, got %d of %d", len(claude), len(models))
+	}
+}

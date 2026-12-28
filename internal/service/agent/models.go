@@ -202,9 +202,31 @@ func (s *Service) sessionDefaultModel(id domainagent.ProviderID) string {
 	return s.models.sessionDefault[id]
 }
 
+// filterProviderModels removes models we intentionally hide from a provider's catalog.
+// For Google Antigravity, Orchestrator and Claude models are excluded from the picker.
+func filterProviderModels(id domainagent.ProviderID, models []domainagent.ModelOption) []domainagent.ModelOption {
+	if id != domainagent.ProviderAntigravity || len(models) == 0 {
+		return models
+	}
+	out := make([]domainagent.ModelOption, 0, len(models))
+	for _, m := range models {
+		lowerID := strings.ToLower(m.ID)
+		lowerName := strings.ToLower(m.Name)
+		if strings.Contains(lowerID, "orchestrator") || strings.Contains(lowerName, "orchestrator") {
+			continue
+		}
+		if strings.Contains(lowerID, "claude") || strings.Contains(lowerName, "claude") {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // applyACPSessionModels records the models an ACP session offers and applies the user's selection.
 func (s *Service) applyACPSessionModels(ctx context.Context, id domainagent.ProviderID, client Transport, sessionID string) {
 	models, current := client.AvailableModels()
+	models = filterProviderModels(id, models)
 	if len(models) == 0 {
 		return
 	}

@@ -19,59 +19,28 @@ import type {
   SkillInfo,
 } from "../../contracts/generated";
 import { useT } from "../../lib/i18n";
+import { AgentModelPicker } from "./AgentModelPicker";
 import { useAgentStore } from "./useAgentStore";
 
 const CHAT_ATTACHMENT_ACCEPT =
   ".txt,.md,.markdown,.srt,.vtt,.fountain,.docx,.odt,.rtf,.pdf,.png,.jpg,.jpeg,.webp";
 
-/** Compact model / reasoning switcher for the active provider, next to the send button. */
+/** Compact custom model / reasoning switcher for the active provider, in the composer footer. */
 const ComposerModelPicker: React.FC<{ provider: AgentProviderInfo; disabled: boolean }> = ({
   provider,
   disabled,
 }) => {
-  const t = useT();
   const setModel = useAgentStore((s) => s.setModel);
-  const models = provider.models ?? [];
-  if (models.length === 0) return null;
-  const selected = models.find((m) => m.id === provider.selected_model);
-  const efforts = selected?.efforts ?? [];
+  if ((provider.models ?? []).length === 0) return null;
   return (
     <div className="agent-composer__model">
-      <select
-        className="agent-composer__select"
-        value={provider.selected_model}
-        onChange={(e) => void setModel(provider.id, e.target.value, "")}
+      <AgentModelPicker
+        provider={provider}
         disabled={disabled}
-        aria-label={t("agent.model.label")}
-        title={selected?.description || t("agent.model.label")}
-      >
-        <option value="">{t("agent.model.providerDefault")}</option>
-        {models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
-      </select>
-      {efforts.length > 0 && (
-        <select
-          className="agent-composer__select"
-          value={provider.selected_effort}
-          onChange={(e) => void setModel(provider.id, provider.selected_model, e.target.value)}
-          disabled={disabled}
-          aria-label={t("agent.model.effort")}
-          title={t("agent.model.effort")}
-        >
-          <option value="">
-            {t("agent.model.effortDefault")}
-            {selected?.default_effort ? ` (${selected.default_effort})` : ""}
-          </option>
-          {efforts.map((e) => (
-            <option key={e} value={e}>
-              {e}
-            </option>
-          ))}
-        </select>
-      )}
+        variant="composer"
+        placement="top"
+        onChange={(model, effort) => void setModel(provider.id, model, effort)}
+      />
     </div>
   );
 };

@@ -26,6 +26,8 @@ import { Dialog } from "../../components/ui/Dialog";
 import { getBridge, isDesktop } from "../../lib/bridge";
 import { translateServerMessage, useT, type MessageKey } from "../../lib/i18n";
 import { useProvidersStore } from "../providers/useProvidersStore";
+import { AgentModelPicker } from "./AgentModelPicker";
+import { resolveModelText } from "./agentModelGrouping";
 import { LoginPromptDialog } from "./LoginPromptDialog";
 import { useAgentStore } from "./useAgentStore";
 
@@ -100,31 +102,12 @@ interface ModelPickerProps {
   onChange: (model: string, effort: string) => void;
 }
 
-/**
- * A model's name/description. Models the CLI cannot enumerate itself (aliases such as "opus") come from the
- * registry without text, so the UI supplies it in the user's language; models the CLI lists keep its own text.
- */
-function modelText(
-  t: ReturnType<typeof useT>,
-  model: { id: string; name: string; description?: string } | undefined,
-  field: "name" | "description"
-): string {
-  if (!model) return "";
-  const key = `agent.model.alias.${model.id}.${field}`;
-  return (
-    translateServerMessage(t, key, undefined) ??
-    (field === "name" ? model.name : (model.description ?? ""))
-  );
-}
-
-// ModelPicker lists exactly the models the provider's CLI reports (never a hardcoded list).
+// ModelPicker uses the grouped custom popover and lists only models reported by the provider's CLI.
 const ModelPicker: React.FC<ModelPickerProps> = ({ provider, disabled, onChange }) => {
   const t = useT();
   const models = provider.models ?? [];
-  const selected = models.find((m) => m.id === provider.selected_model);
-  const efforts = selected?.efforts ?? [];
   const currentModel = models.find((m) => m.id === provider.current_model);
-  const currentName = currentModel && modelText(t, currentModel, "name");
+  const currentName = currentModel && resolveModelText(t, currentModel, "name");
 
   if (models.length === 0) {
     return (
@@ -144,40 +127,14 @@ const ModelPicker: React.FC<ModelPickerProps> = ({ provider, disabled, onChange 
       <label className="agent-provider-meta__label" htmlFor={`agent-model-${provider.id}`}>
         {t("agent.model.label")}:
       </label>
-      <select
+      <AgentModelPicker
         id={`agent-model-${provider.id}`}
-        className="input-control agent-model-row__select"
-        value={provider.selected_model}
-        onChange={(e) => onChange(e.target.value, "")}
+        provider={provider}
         disabled={disabled}
-        title={modelText(t, selected, "description")}
-      >
-        <option value="">{t("agent.model.providerDefault")}</option>
-        {models.map((m) => (
-          <option key={m.id} value={m.id} title={modelText(t, m, "description") || m.id}>
-            {modelText(t, m, "name")}
-          </option>
-        ))}
-      </select>
-      {efforts.length > 0 && (
-        <select
-          aria-label={t("agent.model.effort")}
-          className="input-control agent-model-row__select agent-model-row__select--effort"
-          value={provider.selected_effort}
-          onChange={(e) => onChange(provider.selected_model, e.target.value)}
-          disabled={disabled}
-        >
-          <option value="">
-            {t("agent.model.effortDefault")}
-            {selected?.default_effort ? ` (${selected.default_effort})` : ""}
-          </option>
-          {efforts.map((e) => (
-            <option key={e} value={e}>
-              {e}
-            </option>
-          ))}
-        </select>
-      )}
+        variant="field"
+        placement="bottom"
+        onChange={onChange}
+      />
       {provider.active && currentName && (
         <span className="agent-model-row__hint">
           {t("agent.model.running")}: {currentName}
