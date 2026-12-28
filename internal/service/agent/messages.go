@@ -27,6 +27,7 @@ const (
 	msgTooManyApprovals          = "agent.err.tooManyApprovals" // {max}
 	msgSuperseded                = "agent.err.superseded"
 	msgSignInFailed              = "agent.err.signInFailed" // {detail}
+	msgServerModeAPIKeyOnly      = "agent.err.serverModeAPIKeyOnly"
 	msgConversationGone          = "agent.err.conversationGone"
 	msgConversationWrongProvider = "agent.err.conversationWrongProvider" // {provider}
 )

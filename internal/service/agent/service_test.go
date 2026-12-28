@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -814,15 +815,16 @@ func (m *mockTransport) Close() error {
 
 func TestServiceConnectChatAndIsolatedCLIs(t *testing.T) {
 	dir := t.TempDir()
-	dummyAgy := filepath.Join(dir, "agy.exe")
+	dummyAgy, _ := loginFake(t, dir, "Signed in as host@example.com (Google OAuth).", false, 0)
 	dummyCodex := filepath.Join(dir, "codex.exe")
 	dummyClaude := filepath.Join(dir, "claude.exe")
-	for _, p := range []string{dummyAgy, dummyCodex, dummyClaude} {
+	for _, p := range []string{dummyCodex, dummyClaude} {
 		if err := os.WriteFile(p, []byte("stub"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 
+	var agySignedIn atomic.Bool
 	repo := newFakeRepo()
 	var chats []domainagent.ChatEvent
 	var mu sync.Mutex
@@ -851,6 +853,12 @@ func TestServiceConnectChatAndIsolatedCLIs(t *testing.T) {
 			currentMock.onEvent = onEvent
 			currentMock.onExit = onExit
 			return currentMock, nil
+		},
+		ProbeAgyAuth: func(context.Context, string, string) (domainagent.AuthState, string) {
+			if agySignedIn.Load() {
+				return domainagent.AuthAuthenticated, "Signed in as host@example.com (Google OAuth)."
+			}
+			return domainagent.AuthUnauthenticated, ""
 		},
 		ProbeCodexAuth: func(context.Context, string, string) (domainagent.AuthState, string) {
 			return domainagent.AuthAuthenticated, "Logged in as isolated-test"
@@ -910,20 +918,18 @@ func TestServiceConnectChatAndIsolatedCLIs(t *testing.T) {
 		t.Fatal("expected unauthenticated antigravity Connect to fail")
 	}
 
-	// Interactive Google OAuth login (empty API key) triggers ACP authenticate and sets OAuth mode.
+	// Interactive Google OAuth login (empty API key) runs `agy login` on host env and sets Subscription mode.
+	agySignedIn.Store(true)
 	agyOAuth, err := svc.Login(ctx, domainagent.ProviderAntigravity, "")
-	if err != nil || agyOAuth.AuthState != domainagent.AuthAuthenticated || !strings.Contains(agyOAuth.AccountInfo, "Google AI Pro") {
-		t.Fatalf("expected antigravity OAuth Sign in to succeed with tier label, got info=%+v err=%v", agyOAuth, err)
-	}
-	settingsPath := filepath.Join(dir, "agent-profiles", "antigravity", "home", ".gemini", "antigravity-cli", "settings.json")
-	oauthSettings, err := os.ReadFile(settingsPath)
-	if err != nil || strings.Contains(string(oauthSettings), `"modelProvider": "gemini"`) {
-		t.Fatalf("expected OAuth mode settings.json to omit modelProvider=gemini, got %q err=%v", string(oauthSettings), err)
+	if err != nil || agyOAuth.AuthState != domainagent.AuthAuthenticated || agyOAuth.AuthMode != domainagent.AuthModeSubscription {
+		t.Fatalf("expected antigravity OAuth Sign in to succeed in subscription mode, got info=%+v err=%v", agyOAuth, err)
 	}
 
-	// Switching to isolated Gemini API key must switch back to modelProvider=gemini.
+	// Switching to isolated Gemini API key must switch to API key mode and enforce modelProvider=gemini on Connect.
+	agySignedIn.Store(false)
+	svc.probeAgy = svc.secrets.probeAgyAuthCLI
 	agyLoggedIn, err := svc.Login(ctx, domainagent.ProviderAntigravity, "AIza-isolated-test-key")
-	if err != nil || agyLoggedIn.AuthState != domainagent.AuthAuthenticated || agyLoggedIn.AccountInfo != "Isolated Gemini API key" {
+	if err != nil || agyLoggedIn.AuthMode != domainagent.AuthModeAPIKey || agyLoggedIn.AuthState != domainagent.AuthAuthenticated || agyLoggedIn.AccountInfo != "Isolated Gemini API key" {
 		t.Fatalf("expected antigravity Login with API key to succeed, got info=%+v err=%v", agyLoggedIn, err)
 	}
 
@@ -936,6 +942,7 @@ func TestServiceConnectChatAndIsolatedCLIs(t *testing.T) {
 	}
 
 	// Verify isolated agy mcp_config.json and settings.json (with modelProvider=gemini) were generated under ProfilesDir.
+	settingsPath := filepath.Join(dir, "agent-profiles", "antigravity", "home", ".gemini", "antigravity-cli", "settings.json")
 	mcpFile := filepath.Join(dir, "agent-profiles", "antigravity", "home", ".gemini", "config", "mcp_config.json")
 	if _, err := os.Stat(mcpFile); err != nil {
 		t.Fatalf("expected isolated agy mcp_config.json at %s: %v", mcpFile, err)
@@ -1007,9 +1014,55 @@ func TestServiceConnectChatAndIsolatedCLIs(t *testing.T) {
 	}
 
 	// Logout clears Antigravity isolated Gemini API key cleanly.
+	svc.probeAgy = func(context.Context, string, string) (domainagent.AuthState, string) {
+		return domainagent.AuthUnauthenticated, ""
+	}
 	agyLoggedOut, err := svc.Logout(ctx, domainagent.ProviderAntigravity)
 	if err != nil || agyLoggedOut.AuthState != domainagent.AuthUnauthenticated {
 		t.Fatalf("expected antigravity Logout to clear isolated auth, got info=%+v err=%v", agyLoggedOut, err)
+	}
+}
+
+func TestServerModeBlocksSubscriptionAllowsAPIKey(t *testing.T) {
+	dir := t.TempDir()
+	dummyCodex := writeFakeCLI(t, dir, "codex")
+	svc, err := New(Options{
+		Repo:         newFakeRepo(),
+		DataDir:      dir,
+		WorkspaceDir: filepath.Join(dir, "ws"),
+		MediaDir:     filepath.Join(dir, "media"),
+		ProfilesDir:  filepath.Join(dir, "profiles"),
+		ServerMode:   true,
+		Logger:       slog.New(slog.DiscardHandler),
+		ProbeCodexAuth: func(context.Context, string, string) (domainagent.AuthState, string) {
+			return domainagent.AuthAuthenticated, "Logged in using ChatGPT"
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	ctx := context.Background()
+	if _, err := svc.SetCustomPath(ctx, domainagent.ProviderCodex, dummyCodex); err != nil {
+		t.Fatal(err)
+	}
+
+	// Consumer subscription Login and Connect must be blocked in server mode.
+	if _, err := svc.Login(ctx, domainagent.ProviderCodex, ""); err == nil {
+		t.Fatal("expected subscription Login to be blocked in server mode")
+	}
+	if _, err := svc.Connect(ctx, domainagent.ProviderCodex); err == nil {
+		t.Fatal("expected subscription Connect to be blocked in server mode")
+	}
+
+	// Isolated API key Login and Connect must succeed in server mode.
+	if _, err := svc.Login(ctx, domainagent.ProviderCodex, "sk-test-server-key"); err != nil {
+		t.Fatalf("expected API key Login to succeed in server mode: %v", err)
+	}
+	info, err := svc.Connect(ctx, domainagent.ProviderCodex)
+	if err != nil || !info.Active || info.AuthMode != domainagent.AuthModeAPIKey {
+		t.Fatalf("expected API key Connect to succeed in server mode: info=%+v err=%v", info, err)
 	}
 }
 

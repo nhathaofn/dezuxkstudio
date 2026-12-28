@@ -12,14 +12,11 @@ import (
 
 	domainagent "app/internal/domain/agent"
 	"app/internal/fsutil"
+	"app/internal/proc"
 )
 
 func agyAPIKeyPath(profileRoot string) string {
 	return filepath.Join(profileRoot, "gemini_api_key")
-}
-
-func agyOAuthPath(profileRoot string) string {
-	return filepath.Join(profileRoot, "oauth_account")
 }
 
 func (ps profileSecrets) loadAgyAPIKey(profileRoot string) string {
@@ -29,28 +26,32 @@ func (ps profileSecrets) loadAgyAPIKey(profileRoot string) string {
 	return ps.read(agyAPIKeyPath(profileRoot)) // OS credential store
 }
 
-func loadAgyOAuthLabel(profileRoot string) string {
-	if profileRoot == "" {
-		return ""
-	}
-	raw, err := os.ReadFile(agyOAuthPath(profileRoot))
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(raw))
-}
-
-func (ps profileSecrets) probeAgyAuth(profileRoot string) (domainagent.AuthState, string) {
-	if profileRoot == "" {
-		return domainagent.AuthUnknown, ""
-	}
-	if ps.loadAgyAPIKey(profileRoot) != "" {
+// probeAgyAuthCLI checks Antigravity authentication:
+//   - If an isolated Gemini API key is configured, returns API key auth without touching host Antigravity.
+//   - Otherwise runs `agy login --status` on the host environment (1:1 with the user's computer) with
+//     GEMINI_API_KEY/GOOGLE_API_KEY stripped so it strictly verifies native Google OAuth subscription auth.
+func (ps profileSecrets) probeAgyAuthCLI(ctx context.Context, executable, profileRoot string) (domainagent.AuthState, string) {
+	if profileRoot != "" && ps.loadAgyAPIKey(profileRoot) != "" {
 		return domainagent.AuthAuthenticated, "Isolated Gemini API key"
 	}
-	if label := loadAgyOAuthLabel(profileRoot); label != "" {
-		return domainagent.AuthAuthenticated, label
+	if executable == "" {
+		return domainagent.AuthUnknown, ""
 	}
-	return domainagent.AuthUnauthenticated, ""
+	cmd := proc.Command(ctx, executable, "login", "--status")
+	cmd.Env = providerEnv(domainagent.ProviderAntigravity, nil)
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return domainagent.AuthUnknown, ""
+	}
+	text := strings.TrimSpace(string(out))
+	lower := strings.ToLower(text)
+	if err != nil || strings.Contains(lower, "not signed in") || strings.Contains(lower, "not logged in") {
+		return domainagent.AuthUnauthenticated, ""
+	}
+	if line := firstLineTrimmed(text); line != "" {
+		return domainagent.AuthAuthenticated, line
+	}
+	return domainagent.AuthAuthenticated, "Google OAuth"
 }
 
 func (ps profileSecrets) saveAgyAPIKey(profileRoot, apiKey string) error {
@@ -64,61 +65,41 @@ func (ps profileSecrets) saveAgyAPIKey(profileRoot, apiKey string) error {
 	if err := os.MkdirAll(profileRoot, 0o700); err != nil {
 		return fmt.Errorf("agent: create antigravity profile dir: %w", err)
 	}
-	_ = os.Remove(agyOAuthPath(profileRoot))
 	if err := ps.write(agyAPIKeyPath(profileRoot), trimmed); err != nil {
 		return fmt.Errorf("agent: store isolated gemini api key: %w", err)
 	}
 	return nil
 }
 
-func (ps profileSecrets) saveAgyOAuth(profileRoot, tierName string) error {
-	if profileRoot == "" {
-		return fmt.Errorf("agent: antigravity profile root is required")
-	}
-	if err := os.MkdirAll(profileRoot, 0o700); err != nil {
-		return fmt.Errorf("agent: create antigravity profile dir: %w", err)
-	}
-	ps.remove(agyAPIKeyPath(profileRoot))
-	label := "Google OAuth (OS keyring)"
-	if trimmedTier := strings.TrimSpace(tierName); trimmedTier != "" {
-		label = "Google OAuth · " + trimmedTier + " (OS keyring)"
-	}
-	if err := fsutil.WriteFileAtomic(agyOAuthPath(profileRoot), []byte(label+"\n"), 0o600); err != nil {
-		return fmt.Errorf("agent: write oauth_account marker: %w", err)
-	}
-	return nil
-}
-
-func (ps profileSecrets) clearAgyAuth(profileRoot string) {
+func (ps profileSecrets) clearAgyAPIKey(profileRoot string) {
 	if profileRoot == "" {
 		return
 	}
 	ps.remove(agyAPIKeyPath(profileRoot))
-	_ = os.Remove(agyOAuthPath(profileRoot))
 }
 
-func (ps profileSecrets) prepareAgyProfileMode(profileRoot, mcpURL, mcpToken string, devMode bool) (string, map[string]string, error) {
-	useOAuth := ps.loadAgyAPIKey(profileRoot) == "" && loadAgyOAuthLabel(profileRoot) != ""
-	return ps.prepareAgyProfileWithOptions(profileRoot, mcpURL, mcpToken, useOAuth, devMode)
+// agyUsesIsolatedAPIKey reports whether Antigravity should run in isolated API key mode (either via
+// an explicit linked provider credential or a stored isolated Gemini API key).
+func (s *Service) agyUsesIsolatedAPIKey(profileRoot string, hasLinked bool) bool {
+	return hasLinked || s.secrets.loadAgyAPIKey(profileRoot) != ""
 }
 
-func (ps profileSecrets) prepareAgyProfileWithMode(profileRoot, mcpURL, mcpToken string, useOAuth bool) (string, map[string]string, error) {
-	return ps.prepareAgyProfileWithOptions(profileRoot, mcpURL, mcpToken, useOAuth, false)
-}
-
-func (ps profileSecrets) prepareAgyProfileWithOptions(profileRoot, mcpURL, mcpToken string, useOAuth, devMode bool) (string, map[string]string, error) {
+// prepareAgyIsolatedProfile creates an isolated HOME and settings.json with modelProvider="gemini" for
+// API key mode so Antigravity never reads or falls back to the host Google OAuth subscription.
+func (ps profileSecrets) prepareAgyIsolatedProfile(profileRoot, mcpURL, mcpToken string, devMode bool) (string, map[string]string, error) {
 	if profileRoot == "" {
 		return "", nil, fmt.Errorf("agent: antigravity profile root is required")
 	}
 	homeDir := filepath.Join(profileRoot, "home")
-	geminiConfigDir := filepath.Join(homeDir, ".gemini", "config")
-	cliDir := filepath.Join(homeDir, ".gemini", "antigravity-cli")
+	geminiDir := filepath.Join(homeDir, ".gemini")
+	geminiConfigDir := filepath.Join(geminiDir, "config")
+	cliDir := filepath.Join(geminiDir, "antigravity-cli")
 	appDataDir := filepath.Join(homeDir, "AppData", "Roaming")
 	localAppDataDir := filepath.Join(homeDir, "AppData", "Local")
 	xdgConfigDir := filepath.Join(homeDir, ".config")
 	xdgDataDir := filepath.Join(homeDir, ".local", "share")
 
-	for _, dir := range []string{homeDir, geminiConfigDir, cliDir, appDataDir, localAppDataDir, xdgConfigDir, xdgDataDir} {
+	for _, dir := range []string{homeDir, geminiDir, geminiConfigDir, cliDir, appDataDir, localAppDataDir, xdgConfigDir, xdgDataDir} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return "", nil, fmt.Errorf("agent: create antigravity profile dir %s: %w", dir, err)
 		}
@@ -147,11 +128,11 @@ func (ps profileSecrets) prepareAgyProfileWithOptions(profileRoot, mcpURL, mcpTo
 		return "", nil, fmt.Errorf("agent: write isolated mcp_config.json: %w", err)
 	}
 
-	// Unless user explicitly signed in via Google OAuth, force modelProvider="gemini" so agy never reads
-	// Windows OS Credential Manager keyring behind the user's back. In assistant mode, deny built-in coding tools.
+	// Force modelProvider="gemini" so API key mode never reads the host OS keyring behind the user's back.
 	settingsCfg := map[string]any{
 		"enableTelemetry": false,
 		"toolPermission":  "request-review",
+		"modelProvider":   "gemini",
 	}
 	if devMode {
 		settingsCfg["toolPermission"] = "auto"
@@ -178,9 +159,6 @@ func (ps profileSecrets) prepareAgyProfileWithOptions(profileRoot, mcpURL, mcpTo
 			},
 		}
 	}
-	if !useOAuth {
-		settingsCfg["modelProvider"] = "gemini"
-	}
 	settingsBytes, err := json.MarshalIndent(settingsCfg, "", "  ")
 	if err != nil {
 		return "", nil, err
@@ -203,12 +181,20 @@ func (ps profileSecrets) prepareAgyProfileWithOptions(profileRoot, mcpURL, mcpTo
 		envOverrides["HOMEDRIVE"] = vol
 		envOverrides["HOMEPATH"] = homePath
 	}
-	if !useOAuth {
-		if apiKey := ps.loadAgyAPIKey(profileRoot); apiKey != "" {
-			envOverrides["GEMINI_API_KEY"] = apiKey
-		}
+	if apiKey := ps.loadAgyAPIKey(profileRoot); apiKey != "" {
+		envOverrides["GEMINI_API_KEY"] = apiKey
 	}
 	return homeDir, envOverrides, nil
+}
+
+// agyIsolatedACPDirArgs returns absolute --gemini-dir and --app-data-dir flags for isolated API key mode.
+func agyIsolatedACPDirArgs(profileRoot string) []string {
+	if profileRoot == "" {
+		return nil
+	}
+	geminiDir := filepath.Join(profileRoot, "home", ".gemini")
+	appDataDir := filepath.Join(geminiDir, "antigravity-cli")
+	return []string{"--gemini-dir", geminiDir, "--app-data-dir", appDataDir}
 }
 
 func cleanupAgyProfileToken(profileRoot string) {
@@ -221,81 +207,61 @@ func cleanupAgyProfileToken(profileRoot string) {
 	}
 }
 
-// loginAgyOAuth signs the isolated profile in with Google through the agent's own ACP authenticate flow.
-func (s *Service) loginAgyOAuth(ctx context.Context, spec domainagent.ProviderSpec, executable string) error {
-	workDir, err := s.ensureWorkspaceDir()
-	if err != nil {
+// loginAgyInteractive signs the host Antigravity CLI in using its official `agy login` command so
+// authentication stays 1:1 with the computer's Antigravity installation.
+func (s *Service) loginAgyInteractive(ctx context.Context, executable, profileRoot, method string) error {
+	s.secrets.clearAgyAPIKey(profileRoot)
+	env := providerEnv(domainagent.ProviderAntigravity, nil)
+	if err := s.interactiveLoginWithMethod(ctx, domainagent.ProviderAntigravity, executable, env, method); err != nil {
 		return err
 	}
-	profileRoot := s.profileDirFor(domainagent.ProviderAntigravity)
-	_, agyEnvMap, err := s.secrets.prepareAgyProfileWithMode(profileRoot, "", "", true)
-	if err != nil {
-		return err
-	}
-	procEnv := providerEnv(domainagent.ProviderAntigravity, agyEnvMap)
-
-	// ctx is already bounded by Login (Limits.LoginTimeout).
-	transport, err := s.spawnTransport(ctx, executable, spec.ACPArgs, workDir, procEnv, nil, nil)
-	if err != nil {
-		return fmt.Errorf("agy login failed: %w", err)
-	}
-	defer func() { _ = transport.Close() }()
-
-	initCtx, initCancel := context.WithTimeout(ctx, s.limits.InitializeTimeout)
-	defer initCancel()
-	initRes, err := transport.Initialize(initCtx, clientName, s.appVersion)
-	if err != nil {
-		return fmt.Errorf("agy login initialize failed: %w", err)
-	}
-	methodID, err := pickAuthMethod(spec, initRes)
-	if err != nil {
-		return err
-	}
-
-	tierName, err := transport.Authenticate(ctx, methodID)
-	if err != nil {
-		return fmt.Errorf("agy Google sign-in failed: %w", err)
-	}
-	if err := s.secrets.saveAgyOAuth(profileRoot, tierName); err != nil {
-		return err
+	if state, _ := s.probeAgy(ctx, executable, profileRoot); state != domainagent.AuthAuthenticated {
+		return fmt.Errorf("antigravity login completed without an active session")
 	}
 	return nil
 }
 
-// prepareAgySubProfile prepares an isolated, disposable home directory for a single Antigravity subagent run,
-// preserving parent OAuth files or API key while scoping mcp_config.json to the subagent's scoped token.
-func (ps profileSecrets) prepareAgySubProfile(parentProfileRoot, subProfileRoot, mcpURL, mcpToken string) (map[string]string, func(), error) {
-	return ps.prepareAgySubProfileWithLink(parentProfileRoot, subProfileRoot, mcpURL, mcpToken, false)
+// logoutAgy clears either the isolated Gemini API key (API key mode) or signs out the host Antigravity
+// CLI via `agy logout` (Subscription mode, after user confirmation).
+func (ps profileSecrets) logoutAgy(ctx context.Context, executable, profileRoot string) error {
+	hadAPIKey := profileRoot != "" && ps.loadAgyAPIKey(profileRoot) != ""
+	ps.clearAgyAPIKey(profileRoot)
+	cleanupAgyProfileToken(profileRoot)
+	if hadAPIKey || executable == "" {
+		return nil
+	}
+	cmd := proc.Command(ctx, executable, "logout")
+	cmd.Env = providerEnv(domainagent.ProviderAntigravity, nil)
+	out, err := cmd.CombinedOutput()
+	lower := strings.ToLower(string(out))
+	if err != nil && !strings.Contains(lower, "not signed in") && !strings.Contains(lower, "not logged in") {
+		return fmt.Errorf("antigravity logout failed: %s", redactSecrets(strings.TrimSpace(string(out))))
+	}
+	return nil
 }
 
-func (ps profileSecrets) prepareAgySubProfileWithLink(parentProfileRoot, subProfileRoot, mcpURL, mcpToken string, useLinkedSecret bool) (map[string]string, func(), error) {
-	if parentProfileRoot == "" || subProfileRoot == "" {
-		return nil, func() {}, fmt.Errorf("agent: antigravity parent and subagent profile roots are required")
+// prepareAgySubProfileWithLink prepares the environment for a single Antigravity subagent run:
+//   - Subscription mode: uses the host environment (zero token copying) with MCP passed via ACP session/new.
+//   - API key mode: uses a disposable isolated home directory with modelProvider="gemini".
+func (ps profileSecrets) prepareAgySubProfileWithLink(parentProfileRoot, subProfileRoot, mcpURL, mcpToken string, useLinkedSecret bool) (map[string]string, bool, func(), error) {
+	if !useLinkedSecret && ps.loadAgyAPIKey(parentProfileRoot) == "" {
+		// Subscription mode: share host Antigravity auth directly without copying credentials.
+		return nil, false, func() {}, nil
 	}
-	useOAuth := !useLinkedSecret && ps.loadAgyAPIKey(parentProfileRoot) == "" && loadAgyOAuthLabel(parentProfileRoot) != ""
-	_, envOverrides, err := ps.prepareAgyProfileWithOptions(subProfileRoot, mcpURL, mcpToken, useOAuth, false)
+	if parentProfileRoot == "" || subProfileRoot == "" {
+		return nil, false, func() {}, fmt.Errorf("agent: antigravity parent and subagent profile roots are required")
+	}
+	_, envOverrides, err := ps.prepareAgyIsolatedProfile(subProfileRoot, mcpURL, mcpToken, false)
 	if err != nil {
-		return nil, func() {}, err
+		return nil, false, func() {}, err
 	}
 	cleanup := func() { _ = os.RemoveAll(subProfileRoot) }
-
-	if useOAuth {
-		parentGemini := filepath.Join(parentProfileRoot, "home", ".gemini")
-		subGemini := filepath.Join(subProfileRoot, "home", ".gemini")
-		skip := map[string]bool{
-			"config/mcp_config.json":        true,
-			"antigravity-cli/settings.json": true,
-		}
-		if copyErr := copyDirSkipping(parentGemini, subGemini, skip); copyErr != nil {
-			cleanup()
-			return nil, func() {}, fmt.Errorf("agent: copy antigravity oauth state: %w", copyErr)
-		}
-	} else if !useLinkedSecret {
+	if !useLinkedSecret {
 		if apiKey := ps.loadAgyAPIKey(parentProfileRoot); apiKey != "" {
 			envOverrides["GEMINI_API_KEY"] = apiKey
 		}
 	}
-	return envOverrides, cleanup, nil
+	return envOverrides, true, cleanup, nil
 }
 
 func copyDirSkipping(srcRoot, dstRoot string, skipRel map[string]bool) error {

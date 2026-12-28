@@ -22,6 +22,7 @@ import {
 } from "../../contracts/generated";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { Dialog } from "../../components/ui/Dialog";
 import { getBridge, isDesktop } from "../../lib/bridge";
 import { translateServerMessage, useT, type MessageKey } from "../../lib/i18n";
 import { useProvidersStore } from "../providers/useProvidersStore";
@@ -238,7 +239,11 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
   }, [builtins, provider.compatible_providers]);
 
   const activeBillingSource = useMemo(() => {
-    if (!linkedCredKey) return t("agent.connections.oauthDefault");
+    if (!linkedCredKey) {
+      return provider.auth_mode === "api_key"
+        ? t("agent.connections.authModeApiKey")
+        : t("agent.connections.oauthDefault");
+    }
     const found = compatibleCreds.find(
       (c) => `${c.providerId}:${c.credentialId}` === linkedCredKey
     );
@@ -248,7 +253,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
           credential: found.credentialName,
         })
       : t("agent.connections.oauthDefault");
-  }, [linkedCredKey, compatibleCreds, t]);
+  }, [linkedCredKey, compatibleCreds, provider.auth_mode, t]);
 
   const handleSelectLinkedCred = (val: string) => {
     const [targetProviderId, credId] = val.split(":");
@@ -263,6 +268,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
   const [customDraft, setCustomDraft] = useState<string | null>(null);
   const [showKeyForm, setShowKeyForm] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [confirmSystemLogout, setConfirmSystemLogout] = useState(false);
 
   const customInput = customDraft ?? (provider.custom_path || "");
   const isDirty = customDraft !== null && customDraft !== (provider.custom_path || "");
@@ -325,6 +331,25 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
     await loginProvider(provider.id, apiKeyDraft.trim());
     setApiKeyDraft("");
     setShowKeyForm(false);
+  };
+
+  const handleSignOutClick = () => {
+    if (linkedCredKey) {
+      void unlinkProvider(provider.id).catch(() => {});
+      return;
+    }
+    // Subscription sign-out invokes the system CLI logout (1:1 with the host machine),
+    // so require explicit confirmation before signing out the user's host CLI session.
+    if (provider.auth_mode !== "api_key") {
+      setConfirmSystemLogout(true);
+      return;
+    }
+    void logoutProvider(provider.id);
+  };
+
+  const handleConfirmSystemLogout = async () => {
+    setConfirmSystemLogout(false);
+    await logoutProvider(provider.id);
   };
 
   return (
@@ -445,11 +470,7 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         {provider.supported && provider.resolved_path && (
           <>
             {provider.auth_state === "authenticated" ? (
-              <Button
-                size="sm"
-                onClick={() => void logoutProvider(provider.id)}
-                disabled={disabled || busyAction}
-              >
+              <Button size="sm" onClick={handleSignOutClick} disabled={disabled || busyAction}>
                 <LogOut size={12} />
                 {t("agent.connections.signOut")}
               </Button>
@@ -612,6 +633,34 @@ export const AgentProviderCard: React.FC<AgentProviderCardProps> = ({
         </div>
       </details>
       {loginPrompt && <LoginPromptDialog provider={provider} prompt={loginPrompt} />}
+      {confirmSystemLogout && (
+        <Dialog
+          title={t("agent.logoutConfirm.title", { name: provider.name })}
+          size="sm"
+          onClose={() => setConfirmSystemLogout(false)}
+          footer={
+            <>
+              <Button type="button" onClick={() => setConfirmSystemLogout(false)}>
+                {t("agent.login.cancel")}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => void handleConfirmSystemLogout()}
+              >
+                {t("agent.logoutConfirm.confirm")}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {t("agent.logoutConfirm.desc", {
+              name: provider.name,
+              executable: provider.executable,
+            })}
+          </p>
+        </Dialog>
+      )}
     </div>
   );
 };

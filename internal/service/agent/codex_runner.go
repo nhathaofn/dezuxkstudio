@@ -15,7 +15,19 @@ import (
 	"app/internal/fsutil"
 	"app/internal/proc"
 	"app/internal/safego"
+	providersvc "app/internal/service/provider"
 )
+
+func codexAPIKeyPath(profileRoot string) string {
+	return filepath.Join(profileRoot, "openai_api_key")
+}
+
+func (ps profileSecrets) loadCodexAPIKey(profileRoot string) string {
+	if profileRoot == "" {
+		return ""
+	}
+	return ps.read(codexAPIKeyPath(profileRoot)) // OS credential store
+}
 
 func prepareCodexProfile(profileRoot string) (map[string]string, error) {
 	if profileRoot == "" {
@@ -29,35 +41,61 @@ func prepareCodexProfile(profileRoot string) (map[string]string, error) {
 	}, nil
 }
 
-func prepareCodexSubProfile(parentRoot, subRoot string, useLinkedSecret bool) (map[string]string, func(), error) {
+// codexTurnEnv builds the environment overrides for a Codex process:
+//   - API key mode (linked provider or isolated API key): isolates CODEX_HOME to profileRoot and injects OPENAI_API_KEY.
+//   - Subscription mode: leaves CODEX_HOME unset so Codex uses the host ~/.codex session 1:1 (zero token copying),
+//     while profileRoot is still created for DezuxkStudio's ephemeral instructions file.
+func (s *Service) codexTurnEnv(profileRoot string, linked *providersvc.ResolvedLink) (map[string]string, bool, error) {
+	if profileRoot == "" {
+		return nil, false, fmt.Errorf("agent: codex profile root is required")
+	}
+	if err := os.MkdirAll(profileRoot, 0o700); err != nil {
+		return nil, false, fmt.Errorf("agent: create codex profile dir: %w", err)
+	}
+	if linked != nil {
+		return map[string]string{"CODEX_HOME": profileRoot}, true, nil
+	}
+	if apiKey := s.secrets.loadCodexAPIKey(profileRoot); apiKey != "" {
+		return map[string]string{
+			"CODEX_HOME":     profileRoot,
+			"OPENAI_API_KEY": apiKey,
+		}, true, nil
+	}
+	return map[string]string{}, false, nil
+}
+
+func (ps profileSecrets) prepareCodexSubProfile(parentRoot, subRoot string, useLinkedSecret bool) (map[string]string, func(), error) {
 	if parentRoot == "" || subRoot == "" {
 		return nil, func() {}, fmt.Errorf("agent: codex parent and subagent profile roots are required")
 	}
-	envMap, err := prepareCodexProfile(subRoot)
-	if err != nil {
-		return nil, func() {}, err
+	if err := os.MkdirAll(subRoot, 0o700); err != nil {
+		return nil, func() {}, fmt.Errorf("agent: create codex subagent dir: %w", err)
 	}
 	cleanup := func() { _ = os.RemoveAll(subRoot) }
-	if !useLinkedSecret {
-		if err := copyFileIfRegular(filepath.Join(parentRoot, "auth.json"), filepath.Join(subRoot, "auth.json")); err != nil {
-			cleanup()
-			return nil, func() {}, fmt.Errorf("agent: copy codex auth.json: %w", err)
-		}
+	if useLinkedSecret {
+		return map[string]string{"CODEX_HOME": subRoot}, cleanup, nil
 	}
-	return envMap, cleanup, nil
+	if apiKey := ps.loadCodexAPIKey(parentRoot); apiKey != "" {
+		return map[string]string{
+			"CODEX_HOME":     subRoot,
+			"OPENAI_API_KEY": apiKey,
+		}, cleanup, nil
+	}
+	// Subscription mode: share the host ~/.codex session directly (zero token copying).
+	return map[string]string{}, cleanup, nil
 }
 
-func probeCodexAuth(ctx context.Context, executable, profileRoot string) (domainagent.AuthState, string) {
-	if executable == "" || profileRoot == "" {
-		return domainagent.AuthUnknown, ""
+func (ps profileSecrets) probeCodexAuth(ctx context.Context, executable, profileRoot string) (domainagent.AuthState, string) {
+	if profileRoot != "" && ps.loadCodexAPIKey(profileRoot) != "" {
+		return domainagent.AuthAuthenticated, "Isolated OpenAI API key"
 	}
-	envMap, err := prepareCodexProfile(profileRoot)
-	if err != nil {
+	if executable == "" {
 		return domainagent.AuthUnknown, ""
 	}
 	// The caller bounds ctx (Limits.AuthProbeTimeout).
+	// Subscription mode: check the host Codex session 1:1 with OPENAI_API_KEY stripped.
 	cmd := proc.Command(ctx, executable, "login", "status")
-	cmd.Env = providerEnv(domainagent.ProviderCodex, envMap)
+	cmd.Env = providerEnv(domainagent.ProviderCodex, nil)
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return domainagent.AuthUnknown, "" // a slow probe says nothing about the sign-in
@@ -70,49 +108,46 @@ func probeCodexAuth(ctx context.Context, executable, profileRoot string) (domain
 	return domainagent.AuthAuthenticated, firstLineTrimmed(text)
 }
 
-func loginCodex(ctx context.Context, executable, profileRoot, apiKey string) error {
-	envMap, err := prepareCodexProfile(profileRoot)
-	if err != nil {
-		return err
+func (ps profileSecrets) loginCodex(_ context.Context, _ string, profileRoot, apiKey string) error {
+	if profileRoot == "" {
+		return fmt.Errorf("agent: codex profile root is required")
 	}
 	trimmedKey := strings.TrimSpace(apiKey)
 	if trimmedKey == "" {
 		return fmt.Errorf("codex: an API key is required (interactive sign-in is loginCodexInteractive)")
 	}
-	cmd := proc.Command(ctx, executable, "login", "--with-api-key") // the caller bounds ctx (Limits.LoginTimeout)
-	cmd.Env = providerEnv(domainagent.ProviderCodex, envMap)
-	cmd.Stdin = strings.NewReader(trimmedKey + "\n")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := redactSecrets(strings.TrimSpace(string(out)))
-		if msg == "" {
-			msg = err.Error()
-		}
-		return fmt.Errorf("codex login failed: %s", msg)
+	if err := os.MkdirAll(profileRoot, 0o700); err != nil {
+		return fmt.Errorf("agent: create codex profile dir: %w", err)
+	}
+	if err := ps.write(codexAPIKeyPath(profileRoot), trimmedKey); err != nil {
+		return fmt.Errorf("codex: store isolated api key: %w", err)
 	}
 	return nil
 }
 
-// loginCodexInteractive signs the isolated CODEX_HOME in with the device-code flow: the UI shows the page
-// and one-time code, so it works the same on a machine without a browser callback.
-func (s *Service) loginCodexInteractive(ctx context.Context, executable, profileRoot string) error {
-	envMap, err := prepareCodexProfile(profileRoot)
-	if err != nil {
-		return err
+// loginCodexInteractive signs the host Codex CLI in using its official `codex login` (browser PKCE)
+// or fallback `codex login --device-auth`, staying 1:1 with the computer's Codex installation.
+func (s *Service) loginCodexInteractive(ctx context.Context, executable, profileRoot, method string) error {
+	if profileRoot != "" {
+		s.secrets.remove(codexAPIKeyPath(profileRoot))
 	}
-	return s.interactiveLogin(ctx, domainagent.ProviderCodex, executable, providerEnv(domainagent.ProviderCodex, envMap))
+	return s.interactiveLoginWithMethod(ctx, domainagent.ProviderCodex, executable, providerEnv(domainagent.ProviderCodex, nil), method)
 }
 
-func logoutCodex(ctx context.Context, executable, profileRoot string) error {
-	envMap, err := prepareCodexProfile(profileRoot)
-	if err != nil {
-		return err
+func (ps profileSecrets) logoutCodex(ctx context.Context, executable, profileRoot string) error {
+	hadAPIKey := profileRoot != "" && ps.loadCodexAPIKey(profileRoot) != ""
+	if profileRoot != "" {
+		ps.remove(codexAPIKeyPath(profileRoot))
+		_ = os.Remove(filepath.Join(profileRoot, "auth.json"))
+	}
+	if hadAPIKey || executable == "" {
+		return nil
 	}
 	cmd := proc.Command(ctx, executable, "logout") // the caller bounds ctx (Limits.AuthProbeTimeout)
-	cmd.Env = providerEnv(domainagent.ProviderCodex, envMap)
+	cmd.Env = providerEnv(domainagent.ProviderCodex, nil)
 	out, err := cmd.CombinedOutput()
 	if err != nil && !strings.Contains(strings.ToLower(string(out)), "not logged in") {
-		return fmt.Errorf("codex logout failed: %s", strings.TrimSpace(string(out)))
+		return fmt.Errorf("codex logout failed: %s", redactSecrets(strings.TrimSpace(string(out))))
 	}
 	return nil
 }
@@ -361,7 +396,8 @@ func (a *codexStreamAccumulator) handleLine(raw string) {
 // runCodexExecTurn runs one turn through `codex exec --json`. It is the fallback for CLIs without a
 // working app-server: replies arrive only when each message is complete (no token streaming).
 func (s *Service) runCodexExecTurn(ctx context.Context, executable, profileRoot, workspaceDir, mcpURL, mcpToken, messageID, prompt string) error {
-	envMap, err := prepareCodexProfile(profileRoot)
+	linked := s.activeLinkedSecret()
+	envMap, _, err := s.codexTurnEnv(profileRoot, linked)
 	if err != nil {
 		return err
 	}
@@ -377,7 +413,7 @@ func (s *Service) runCodexExecTurn(ctx context.Context, executable, profileRoot,
 	if modelArgs := codexModelArgs(s.codexTurnSelection(s.effectiveSelection(domainagent.ProviderCodex))); len(modelArgs) > 0 {
 		args = append(args[:len(args)-1:len(args)-1], append(modelArgs, "-")...) // keep "-" (stdin prompt) last
 	}
-	env := envWithLinkedSecret(domainagent.ProviderCodex, envMap, s.activeLinkedSecret())
+	env := envWithLinkedSecret(domainagent.ProviderCodex, envMap, linked)
 	acc := &codexStreamAccumulator{
 		providerID: domainagent.ProviderCodex,
 		messageID:  messageID,
@@ -391,7 +427,7 @@ func (s *Service) runCodexExecTurn(ctx context.Context, executable, profileRoot,
 		workspaceDir,
 		env,
 		prompt,
-		"check isolated Codex login",
+		"check Codex login",
 		acc,
 	)
 	if err == nil && acc.threadID != "" {

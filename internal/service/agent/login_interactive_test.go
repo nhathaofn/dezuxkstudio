@@ -109,7 +109,7 @@ func (e *loginEnv) waitPrompt(t *testing.T) domainagent.LoginPrompt {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if p, ok := e.last(); ok {
+		if p, ok := e.last(); ok && (p.URL != "" || p.Code != "") {
 			return p
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -118,15 +118,27 @@ func (e *loginEnv) waitPrompt(t *testing.T) domainagent.LoginPrompt {
 	return domainagent.LoginPrompt{}
 }
 
-func TestDeviceCodeLoginShowsPageAndCodeThenSucceeds(t *testing.T) {
+func TestBrowserLoginAndDeviceCodeFallback(t *testing.T) {
+	// Primary Codex login is browser PKCE OAuth (`codex login`), offering device-code fallback.
 	e := newLoginEnv(t)
-	exe, _ := loginFake(t, t.TempDir(), "Open https://auth.example.test/device|Enter this one-time code|AB12-CD34EF", false, 0)
+	exe, _ := loginFake(t, t.TempDir(), "Starting local login server on http://localhost:1455.|Open https://auth.openai.com/oauth/authorize?state=1", false, 0)
 	if err := e.svc.interactiveLogin(context.Background(), domainagent.ProviderCodex, exe, os.Environ()); err != nil {
 		t.Fatal(err)
 	}
 	p := e.waitPrompt(t)
-	if p.URL != "https://auth.example.test/device" || p.Code != "AB12-CD34EF" || p.PasteCode || !p.OpenURL || p.ProviderID != domainagent.ProviderCodex {
-		t.Fatalf("prompt = %+v (codex shows a code, needs no paste, and the app opens the page)", p)
+	if p.URL != "https://auth.openai.com/oauth/authorize?state=1" || !p.WaitingBrowser || !p.HasAlternate || p.OpenURL || p.Method != "browser" {
+		t.Fatalf("browser prompt = %+v", p)
+	}
+
+	// Fallback Codex login (`method="device"`) runs `--device-auth`, shows code, and app opens page.
+	e2 := newLoginEnv(t)
+	exe2, _ := loginFake(t, t.TempDir(), "Open https://auth.example.test/device|Enter this one-time code|AB12-CD34EF", false, 0)
+	if err := e2.svc.interactiveLoginWithMethod(context.Background(), domainagent.ProviderCodex, exe2, os.Environ(), "device"); err != nil {
+		t.Fatal(err)
+	}
+	p2 := e2.waitPrompt(t)
+	if p2.URL != "https://auth.example.test/device" || p2.Code != "AB12-CD34EF" || p2.PasteCode || !p2.OpenURL || p2.Method != "device" || p2.ProviderID != domainagent.ProviderCodex {
+		t.Fatalf("device prompt = %+v", p2)
 	}
 }
 

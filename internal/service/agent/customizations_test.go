@@ -783,6 +783,9 @@ func TestRunSubagentStreamingGuardFallbackAndProviderFlags(t *testing.T) {
 			events = append(events, evt)
 			mu.Unlock()
 		},
+		ProbeAgyAuth: func(context.Context, string, string) (domainagent.AuthState, string) {
+			return domainagent.AuthAuthenticated, "Signed in as test@example.com (Google OAuth)."
+		},
 		ProbeClaudeAuth: func(context.Context, string, string) (domainagent.AuthState, string) {
 			return domainagent.AuthUnauthenticated, ""
 		},
@@ -806,9 +809,6 @@ func TestRunSubagentStreamingGuardFallbackAndProviderFlags(t *testing.T) {
 	}
 	if _, err := svc.SetCustomPath(ctx, domainagent.ProviderClaude, dummyClaude); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := svc.Login(ctx, domainagent.ProviderAntigravity, ""); err != nil {
-		t.Fatalf("Login antigravity OAuth: %v", err)
 	}
 	if _, err := svc.Connect(ctx, domainagent.ProviderAntigravity); err != nil {
 		t.Fatalf("Connect antigravity: %v", err)
@@ -907,13 +907,18 @@ func TestRunSubagentStreamingGuardFallbackAndProviderFlags(t *testing.T) {
 		t.Fatalf("expected ephemeral model_instructions_file in codex args: %v", codexArgs)
 	}
 
-	agySubRoot := filepath.Join(profiles, "antigravity", "subagents", "sub-agy-1")
-	envMap, agyCleanup, err := svc.secrets.prepareAgySubProfile(filepath.Join(profiles, "antigravity"), agySubRoot, "http://127.0.0.1:9999/mcp", "tok-123")
-	if err != nil {
-		t.Fatalf("prepareAgySubProfile: %v", err)
+	// Antigravity subagent in API key mode must isolate HOME and write scoped MCP bearer token.
+	agyParent := filepath.Join(profiles, "antigravity")
+	if err := svc.secrets.saveAgyAPIKey(agyParent, "AIza-subagent-test"); err != nil {
+		t.Fatalf("saveAgyAPIKey: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(agySubRoot, "home", ".gemini", "oauth_creds.json")); err != nil {
-		t.Fatalf("expected oauth_creds copied to ephemeral subprofile: %v", err)
+	agySubRoot := filepath.Join(agyParent, "subagents", "sub-agy-1")
+	envMap, isolated, agyCleanup, err := svc.secrets.prepareAgySubProfileWithLink(agyParent, agySubRoot, "http://127.0.0.1:9999/mcp", "tok-123", false)
+	if err != nil {
+		t.Fatalf("prepareAgySubProfileWithLink: %v", err)
+	}
+	if !isolated {
+		t.Fatalf("expected isolated=true in API key mode")
 	}
 	if envMap["HOME"] == "" || !strings.Contains(envMap["HOME"], "sub-agy-1") {
 		t.Fatalf("expected isolated HOME inside agy subprofile, got %+v", envMap)
@@ -925,5 +930,16 @@ func TestRunSubagentStreamingGuardFallbackAndProviderFlags(t *testing.T) {
 	agyCleanup()
 	if _, err := os.Stat(agySubRoot); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected agy subprofile cleaned up, stat err=%v", err)
+	}
+
+	// Subscription mode (no isolated API key, no link) shares host auth without copying tokens.
+	svc.secrets.clearAgyAPIKey(agyParent)
+	subEnvSub, isolatedSub, cleanupSub, err := svc.secrets.prepareAgySubProfileWithLink(agyParent, agySubRoot, "http://127.0.0.1:9999/mcp", "tok-456", false)
+	if err != nil {
+		t.Fatalf("prepareAgySubProfileWithLink (subscription): %v", err)
+	}
+	defer cleanupSub()
+	if isolatedSub || len(subEnvSub) != 0 {
+		t.Fatalf("expected subscription mode to use host env without isolation, got isolated=%v env=%+v", isolatedSub, subEnvSub)
 	}
 }

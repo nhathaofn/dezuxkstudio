@@ -477,7 +477,7 @@ func (s *Service) runCodexSubagent(
 ) error {
 	profileRoot := s.profileDirFor(domainagent.ProviderCodex)
 	subRoot := filepath.Join(profileRoot, "subagents", runID)
-	envMap, cleanSubDir, err := prepareCodexSubProfile(profileRoot, subRoot, linked != nil)
+	envMap, cleanSubDir, err := s.secrets.prepareCodexSubProfile(profileRoot, subRoot, linked != nil)
 	if err != nil {
 		return err
 	}
@@ -523,7 +523,7 @@ func (s *Service) runAntigravitySubagent(
 ) error {
 	parentRoot := s.profileDirFor(domainagent.ProviderAntigravity)
 	subRoot := filepath.Join(parentRoot, "subagents", runID)
-	agyEnvMap, cleanup, err := s.secrets.prepareAgySubProfileWithLink(parentRoot, subRoot, mcpURL, mcpToken, linked != nil)
+	agyEnvMap, isolated, cleanup, err := s.secrets.prepareAgySubProfileWithLink(parentRoot, subRoot, mcpURL, mcpToken, linked != nil)
 	if err != nil {
 		return err
 	}
@@ -531,6 +531,10 @@ func (s *Service) runAntigravitySubagent(
 
 	spec := domainagent.Registry[domainagent.ProviderAntigravity]
 	procEnv := envWithLinkedSecret(domainagent.ProviderAntigravity, agyEnvMap, linked)
+	acpArgs := s.acpArgsFor(spec)
+	if isolated {
+		acpArgs = append(append([]string(nil), acpArgs...), agyIsolatedACPDirArgs(subRoot)...)
+	}
 	var titlesMu sync.Mutex
 	acpTitles := make(map[string]string)
 
@@ -575,7 +579,7 @@ func (s *Service) runAntigravitySubagent(
 	transport, err := s.spawnSubagentTransport(
 		ctx,
 		executable,
-		s.acpArgsFor(spec),
+		acpArgs,
 		workDir,
 		procEnv,
 		effectiveTools,
@@ -586,6 +590,9 @@ func (s *Service) runAntigravitySubagent(
 		return err
 	}
 	defer func() { _ = transport.Close() }()
+	if mcpSetter, ok := transport.(interface{ SetMCPServer(string, string) }); ok {
+		mcpSetter.SetMCPServer(mcpURL, mcpToken)
+	}
 
 	initCtx, initCancel := context.WithTimeout(ctx, s.limits.InitializeTimeout)
 	defer initCancel()

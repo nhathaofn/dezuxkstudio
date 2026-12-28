@@ -73,6 +73,23 @@ func AllAuthStates() []AuthState {
 	}
 }
 
+// AuthMode describes whether a provider authenticates via the host CLI's native subscription session
+// or via an isolated/linked API key.
+type AuthMode string
+
+const (
+	AuthModeSubscription AuthMode = "subscription"
+	AuthModeAPIKey       AuthMode = "api_key"
+)
+
+// AllAuthModes returns every valid AuthMode.
+func AllAuthModes() []AuthMode {
+	return []AuthMode{
+		AuthModeSubscription,
+		AuthModeAPIKey,
+	}
+}
+
 // Source indicates where the provider executable was resolved.
 type Source string
 
@@ -164,6 +181,12 @@ var providerSpecs = []ProviderSpec{
 		VersionArgs:          []string{"--version"},
 		CredentialEnv:        []string{"GEMINI_API_KEY", "GOOGLE_API_KEY"},
 		AuthMethodPreference: []string{"oauth-personal"},
+		Login: LoginSpec{
+			Args:         []string{"login"},
+			OpensBrowser: true,
+			AltArgs:      []string{"login", "--no-browser"},
+			AltPasteCode: true,
+		},
 		Install: InstallSpec{
 			Scheme:     SchemeManifest,
 			BaseURL:    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app",
@@ -186,7 +209,11 @@ var providerSpecs = []ProviderSpec{
 		ACPArgs:       nil,
 		VersionArgs:   []string{"--version"},
 		CredentialEnv: []string{"OPENAI_API_KEY"},
-		Login:         LoginSpec{Args: []string{"login", "--device-auth"}},
+		Login: LoginSpec{
+			Args:         []string{"login"},
+			OpensBrowser: true,
+			AltArgs:      []string{"login", "--device-auth"},
+		},
 		// `codex exec resume` and the app-server's thread/resume.
 		SessionGoneErrors: []string{"no rollout found", "thread/resume failed"},
 		Install: InstallSpec{
@@ -213,7 +240,7 @@ var providerSpecs = []ProviderSpec{
 		ACPArgs:       nil,
 		VersionArgs:   []string{"--version"},
 		CredentialEnv: []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"},
-		Login:         LoginSpec{Args: []string{"auth", "login"}, PasteCode: true, OpensBrowser: true},
+		Login:         LoginSpec{Args: []string{"auth", "login", "--claudeai"}, PasteCode: true, OpensBrowser: true},
 		// `claude --resume`.
 		SessionGoneErrors: []string{"no conversation found with session id"},
 		Install: InstallSpec{
@@ -273,6 +300,7 @@ type ProviderInfo struct {
 	Supported           bool              `json:"supported"`
 	UnsupportedReason   string            `json:"unsupported_reason"`
 	AuthState           AuthState         `json:"auth_state"`
+	AuthMode            AuthMode          `json:"auth_mode,omitempty"`
 	AccountInfo         string            `json:"account_info"`
 	IsolatedProfileDir  string            `json:"isolated_profile_dir"`
 	ProtocolVersion     int               `json:"protocol_version"`

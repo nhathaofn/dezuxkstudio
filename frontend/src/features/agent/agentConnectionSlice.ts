@@ -108,6 +108,7 @@ export function createAgentConnectionSlice(
         set((s) => ({
           providerLinks: { ...s.providerLinks, [agentProviderId]: item },
         }));
+        void get().probeProvider(agentProviderId as AgentProviderID);
       } catch (err) {
         set({ error: toActionError(err) });
         throw err;
@@ -124,6 +125,7 @@ export function createAgentConnectionSlice(
           delete next[agentProviderId];
           return { providerLinks: next };
         });
+        void get().probeProvider(agentProviderId as AgentProviderID);
       } catch (err) {
         set({ error: toActionError(err) });
         throw err;
@@ -173,10 +175,14 @@ export function createAgentConnectionSlice(
       }
     },
 
-    loginProvider: async (id, apiKey = "") => {
+    loginProvider: async (id, apiKey = "", method = "") => {
       set({ busyAction: true, error: null });
       try {
-        const updated = await rtClient.request(Actions.AGENT_LOGIN, { id, api_key: apiKey });
+        const updated = await rtClient.request(Actions.AGENT_LOGIN, {
+          id,
+          api_key: apiKey,
+          ...(method ? { method } : {}),
+        });
         get().receiveStatus(updated);
         set({ busyAction: false });
       } catch (err) {

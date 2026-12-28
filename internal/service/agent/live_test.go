@@ -67,49 +67,31 @@ func TestLiveIsolatedAgents(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	// 1. Verify Codex isolated CODEX_HOME does NOT reuse user's external ~/.codex login.
+	// 1. Probe Codex 1:1 with host CLI session (~/.codex).
 	codexInfo, err := svc.Probe(ctx, domainagent.ProviderCodex)
 	if err != nil {
 		t.Fatalf("Probe codex failed: %v", err)
 	}
 	if codexInfo.ResolvedPath != "" {
-		t.Logf("Codex probe: state=%s auth=%s profile=%s", codexInfo.State, codexInfo.AuthState, codexInfo.IsolatedProfileDir)
-		if codexInfo.AuthState != domainagent.AuthUnauthenticated {
-			t.Fatalf("expected isolated fresh CODEX_HOME to be unauthenticated, got %s", codexInfo.AuthState)
-		}
-		if _, err := svc.Connect(ctx, domainagent.ProviderCodex); err == nil {
-			t.Fatal("expected Connect codex on unauthenticated isolated profile to fail")
-		}
+		t.Logf("Codex probe: state=%s auth=%s mode=%s account=%q path=%s", codexInfo.State, codexInfo.AuthState, codexInfo.AuthMode, codexInfo.AccountInfo, codexInfo.ResolvedPath)
 	}
 
-	// 2. Verify Claude isolated CLAUDE_CONFIG_DIR does NOT reuse user's external ~/.claude login.
+	// 2. Probe Claude 1:1 with host CLI session (~/.claude).
 	claudeInfo, err := svc.Probe(ctx, domainagent.ProviderClaude)
 	if err != nil {
 		t.Fatalf("Probe claude failed: %v", err)
 	}
 	if claudeInfo.ResolvedPath != "" {
-		t.Logf("Claude probe: state=%s auth=%s profile=%s", claudeInfo.State, claudeInfo.AuthState, claudeInfo.IsolatedProfileDir)
-		if claudeInfo.AuthState != domainagent.AuthUnauthenticated {
-			t.Fatalf("expected isolated fresh CLAUDE_CONFIG_DIR to be unauthenticated, got %s", claudeInfo.AuthState)
-		}
-		if _, err := svc.Connect(ctx, domainagent.ProviderClaude); err == nil {
-			t.Fatal("expected Connect claude on unauthenticated isolated profile to fail")
-		}
+		t.Logf("Claude probe: state=%s auth=%s mode=%s account=%q path=%s", claudeInfo.State, claudeInfo.AuthState, claudeInfo.AuthMode, claudeInfo.AccountInfo, claudeInfo.ResolvedPath)
 	}
 
-	// 3. Verify Antigravity isolated profile does NOT reuse Windows OS Credential Manager keyring.
+	// 3. Probe Antigravity 1:1 with host CLI session (agy login --status).
 	agyProbe, err := svc.Probe(ctx, domainagent.ProviderAntigravity)
 	if err != nil {
 		t.Fatalf("Probe antigravity failed: %v", err)
 	}
 	if agyProbe.ResolvedPath != "" {
-		t.Logf("Agy probe: state=%s auth=%s profile=%s", agyProbe.State, agyProbe.AuthState, agyProbe.IsolatedProfileDir)
-		if agyProbe.AuthState != domainagent.AuthUnauthenticated {
-			t.Fatalf("expected fresh isolated Antigravity profile to be unauthenticated, got %s", agyProbe.AuthState)
-		}
-		if _, err := svc.Connect(ctx, domainagent.ProviderAntigravity); err == nil {
-			t.Fatal("expected Connect antigravity without isolated Gemini API key to fail")
-		}
+		t.Logf("Agy probe: state=%s auth=%s mode=%s account=%q path=%s", agyProbe.State, agyProbe.AuthState, agyProbe.AuthMode, agyProbe.AccountInfo, agyProbe.ResolvedPath)
 	}
 
 	if geminiKey := strings.TrimSpace(os.Getenv("DEZUXK_TEST_GEMINI_API_KEY")); geminiKey != "" && agyProbe.ResolvedPath != "" {

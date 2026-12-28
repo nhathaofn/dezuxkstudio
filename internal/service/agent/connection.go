@@ -89,22 +89,33 @@ func (s *Service) Connect(ctx context.Context, id domainagent.ProviderID) (domai
 	}
 
 	var authState domainagent.AuthState
+	var authMode domainagent.AuthMode
 	var accountInfo string
 	if linkedSecret != nil {
 		authState = domainagent.AuthAuthenticated
+		authMode = domainagent.AuthModeAPIKey
 		accountInfo = fmt.Sprintf("Linked API Key: %s", linkedSecret.ProviderID)
 	} else {
-		// The isolated profile must be signed in before the ACP process is spawned.
+		if sd.hasIsolatedAPIKey() {
+			authMode = domainagent.AuthModeAPIKey
+		} else {
+			authMode = domainagent.AuthModeSubscription
+			if s.serverMode {
+				err := localize(fmt.Errorf("server mode requires an API key for %s; consumer subscriptions can only be used in the desktop app", spec.Name), msgServerModeAPIKeyOnly, map[string]string{"name": spec.Name})
+				return s.failConnect(id, spec, resolved, source, customPath, domainagent.StateUnauthenticated, err), toUserError(apperr.CodeUnavailable, err)
+			}
+		}
 		authState, accountInfo = sd.probeAuth(ctx, resolved)
 	}
 	s.mu.Lock()
 	s.authStates[id] = authState
+	s.authModes[id] = authMode
 	s.accountInfos[id] = accountInfo
 	s.mu.Unlock()
 	if authState != domainagent.AuthAuthenticated {
 		// CRITICAL DESIGN RULE: NO AUTO-FALLBACK.
 		// Absolutely NEVER automatically fallback from OAuth/Subscription to API key.
-		err := localize(fmt.Errorf("isolated %s profile is not signed in; click Sign in or enter an API key first", spec.Name), msgNotSignedIn, map[string]string{"name": spec.Name})
+		err := localize(fmt.Errorf("%s is not signed in; click Sign in or enter an API key first", spec.Name), msgNotSignedIn, map[string]string{"name": spec.Name})
 		return s.failConnect(id, spec, resolved, source, customPath, domainagent.StateUnauthenticated, err), toUserError(apperr.CodeUnauthorized, err)
 	}
 
@@ -117,7 +128,7 @@ func (s *Service) Connect(ctx context.Context, id domainagent.ProviderID) (domai
 	s.mu.Unlock()
 	s.emitStatus(connectingInfo)
 
-	procEnv, err := sd.sessionEnv(mcpSrv.url, mcpSrv.token)
+	procEnv, isolated, err := sd.sessionEnv(mcpSrv.url, mcpSrv.token, linkedSecret != nil)
 	if err != nil {
 		return s.failConnect(id, spec, resolved, source, customPath, domainagent.StateError, err), apperr.Unavailable(err.Error())
 	}
@@ -128,10 +139,15 @@ func (s *Service) Connect(ctx context.Context, id domainagent.ProviderID) (domai
 	}
 	s.setActiveLinkedSecret(linkedSecret)
 
+	acpArgs := s.acpArgsFor(spec)
+	if isolated && id == domainagent.ProviderAntigravity {
+		acpArgs = append(append([]string(nil), acpArgs...), agyIsolatedACPDirArgs(s.profileDirFor(id))...)
+	}
+
 	transport, err := s.spawnTransport(
 		ctx,
 		resolved,
-		s.acpArgsFor(spec),
+		acpArgs,
 		workDir,
 		procEnv,
 		func(upd SessionUpdate) { s.handleSessionUpdate(connToken, upd) },
@@ -139,6 +155,9 @@ func (s *Service) Connect(ctx context.Context, id domainagent.ProviderID) (domai
 	)
 	if err != nil {
 		return s.failConnect(id, spec, resolved, source, customPath, domainagent.StateError, err), apperr.Unavailable(err.Error())
+	}
+	if mcpSetter, ok := transport.(interface{ SetMCPServer(string, string) }); ok {
+		mcpSetter.SetMCPServer(mcpSrv.url, mcpSrv.token)
 	}
 
 	initCtx, cancel := context.WithTimeout(ctx, s.limits.InitializeTimeout)
@@ -234,21 +253,33 @@ func (s *Service) connectPerTurnCLI(
 	}
 
 	var authState domainagent.AuthState
+	var authMode domainagent.AuthMode
 	var accountInfo string
 	if linkedSecret != nil {
 		authState = domainagent.AuthAuthenticated
+		authMode = domainagent.AuthModeAPIKey
 		accountInfo = fmt.Sprintf("Linked API Key: %s", linkedSecret.ProviderID)
 	} else {
+		if drv.hasIsolatedAPIKey() {
+			authMode = domainagent.AuthModeAPIKey
+		} else {
+			authMode = domainagent.AuthModeSubscription
+			if s.serverMode {
+				err := localize(fmt.Errorf("server mode requires an API key for %s; consumer subscriptions can only be used in the desktop app", spec.Name), msgServerModeAPIKeyOnly, map[string]string{"name": spec.Name})
+				return s.failConnect(id, spec, resolved, source, customPath, domainagent.StateUnauthenticated, err), toUserError(apperr.CodeUnavailable, err)
+			}
+		}
 		authState, accountInfo = s.probeProviderAuth(ctx, id, spec, resolved)
 	}
 	s.mu.Lock()
 	s.authStates[id] = authState
+	s.authModes[id] = authMode
 	s.accountInfos[id] = accountInfo
 	s.mu.Unlock()
 	if authState != domainagent.AuthAuthenticated {
 		// CRITICAL DESIGN RULE: NO AUTO-FALLBACK.
 		// Absolutely NEVER automatically fallback from OAuth/Subscription to API key.
-		err := localize(fmt.Errorf("isolated %s profile is not signed in; click Sign in first", spec.Name), msgNotSignedIn, map[string]string{"name": spec.Name})
+		err := localize(fmt.Errorf("%s is not signed in; click Sign in first", spec.Name), msgNotSignedIn, map[string]string{"name": spec.Name})
 		return s.failConnect(id, spec, resolved, source, customPath, domainagent.StateUnauthenticated, err), toUserError(apperr.CodeUnauthorized, err)
 	}
 	s.setActiveLinkedSecret(linkedSecret)

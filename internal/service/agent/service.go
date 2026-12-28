@@ -59,6 +59,7 @@ type Options struct {
 	CustomizationsDir        string
 	ProtectedDirs            []string
 	DeveloperMode            bool // opt-in unrestricted developer/coding mode (disabled by default)
+	ServerMode               bool // headless server mode: consumer subscription OAuth is blocked (API keys only)
 	SkipTrustedApproval      bool
 	AppVersion               string
 	Limits                   Limits        // zero fields use DefaultLimits
@@ -82,6 +83,7 @@ type Options struct {
 	OnLoginPrompt            func(domainagent.LoginPrompt) // the page/code the user must use to finish a running sign-in
 	OnCustomizationsChanged  func(domainagent.CustomizationsSnapshot)
 	SpawnTransport           TransportFactory
+	ProbeAgyAuth             CodexAuthProber
 	RunCodexTurn             CodexTurnRunner
 	ProbeCodexAuth           CodexAuthProber
 	RunClaudeTurn            CodexTurnRunner
@@ -103,6 +105,7 @@ type Service struct {
 	profilesDir       string
 	customizationsDir string
 	developerMode     bool
+	serverMode        bool
 	appVersion        string
 	limits            Limits
 	log               *slog.Logger
@@ -133,6 +136,7 @@ type Service struct {
 	onCustomizationsChanged func(domainagent.CustomizationsSnapshot)
 	spawnTransport          TransportFactory
 	spawnTransportCustom    bool
+	probeAgy                CodexAuthProber
 	runCodex                CodexTurnRunner
 	probeCodex              CodexAuthProber
 	runClaude               CodexTurnRunner
@@ -171,6 +175,7 @@ type Service struct {
 	uiContext               UIContext
 	states                  map[domainagent.ProviderID]domainagent.ConnectionState
 	authStates              map[domainagent.ProviderID]domainagent.AuthState
+	authModes               map[domainagent.ProviderID]domainagent.AuthMode
 	accountInfos            map[domainagent.ProviderID]string
 	lastErrors              map[domainagent.ProviderID]error       // may carry an i18n key (localizedError)
 	cachedVersions          map[domainagent.ProviderID]cachedProbe // CLI --version results
@@ -245,6 +250,7 @@ func New(o Options) (*Service, error) {
 		profilesDir:              o.ProfilesDir,
 		customizationsDir:        custDir,
 		developerMode:            o.DeveloperMode,
+		serverMode:               o.ServerMode,
 		appVersion:               version,
 		limits:                   limits,
 		log:                      o.Logger,
@@ -269,6 +275,7 @@ func New(o Options) (*Service, error) {
 		onCustomizationsChanged:  o.OnCustomizationsChanged,
 		spawnTransport:           o.SpawnTransport,
 		spawnTransportCustom:     o.SpawnTransport != nil,
+		probeAgy:                 o.ProbeAgyAuth,
 		runCodex:                 o.RunCodexTurn,
 		probeCodex:               o.ProbeCodexAuth,
 		runClaude:                o.RunClaudeTurn,
@@ -284,6 +291,7 @@ func New(o Options) (*Service, error) {
 		cliSessions:              make(map[domainagent.ProviderID]string),
 		states:                   make(map[domainagent.ProviderID]domainagent.ConnectionState),
 		authStates:               make(map[domainagent.ProviderID]domainagent.AuthState),
+		authModes:                make(map[domainagent.ProviderID]domainagent.AuthMode),
 		accountInfos:             make(map[domainagent.ProviderID]string),
 		lastErrors:               make(map[domainagent.ProviderID]error),
 		cachedVersions:           make(map[domainagent.ProviderID]cachedProbe),
@@ -304,11 +312,14 @@ func New(o Options) (*Service, error) {
 			return s.spawnScopedTransport(context.Background(), executable, args, workDir, env, s.toolNames(), onEvent, onExit)
 		}
 	}
+	if s.probeAgy == nil {
+		s.probeAgy = s.secrets.probeAgyAuthCLI
+	}
 	if s.runCodex == nil {
 		s.runCodex = s.runCodexTurn
 	}
 	if s.probeCodex == nil {
-		s.probeCodex = probeCodexAuth
+		s.probeCodex = s.secrets.probeCodexAuth
 	}
 	if s.runClaude == nil {
 		s.runClaude = s.runClaudeTurn

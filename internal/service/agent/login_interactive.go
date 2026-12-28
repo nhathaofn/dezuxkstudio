@@ -14,15 +14,15 @@ import (
 	"app/internal/safego"
 )
 
-// Interactive sign-in. The CLI is run in the app's isolated profile; what it prints (the page to open,
-// a one-time code) is passed to the UI as a LoginPrompt, and a code the user pastes back is written to
-// the CLI's stdin. Nothing here knows a CLI by name: the command and whether it wants a pasted code come
-// from the registry (ProviderSpec.Login).
+// Interactive sign-in. The CLI is run using its official vendor sign-in command; what it prints (the
+// page to open, a one-time device code, or a paste-code prompt) is passed to the UI as a LoginPrompt,
+// and a code the user pastes back is written to the CLI's stdin. Nothing here knows a CLI by name:
+// the primary and fallback commands come from the registry (ProviderSpec.Login).
 
 var (
 	// ANSI colour/cursor sequences and OSC-8 hyperlinks that terminals render but a UI must not show.
 	reANSI = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-	reURL  = regexp.MustCompile(`https://[^\s<>"']+`)
+	reURL  = regexp.MustCompile(`https?://[^\s<>"']+`)
 	// A one-time device code such as EB40-Z9TLH: groups of letters/digits joined by a dash.
 	reCode = regexp.MustCompile(`\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b`)
 )
@@ -40,22 +40,80 @@ type loginSession struct {
 	stdin  io.WriteCloser
 }
 
+type resolvedLoginCmd struct {
+	args         []string
+	pasteCode    bool
+	opensBrowser bool
+	hasAlternate bool
+	method       string
+}
+
+func resolveLoginCmd(spec domainagent.LoginSpec, method string) (resolvedLoginCmd, error) {
+	m := strings.ToLower(strings.TrimSpace(method))
+	useAlt := (m == "device" || m == "manual") && len(spec.AltArgs) > 0
+	if useAlt {
+		return resolvedLoginCmd{
+			args:         spec.AltArgs,
+			pasteCode:    spec.AltPasteCode,
+			opensBrowser: false,
+			hasAlternate: false,
+			method:       m,
+		}, nil
+	}
+	if len(spec.Args) == 0 {
+		return resolvedLoginCmd{}, apperr.Validation("this provider has no interactive sign-in command")
+	}
+	activeMethod := "browser"
+	if !spec.OpensBrowser {
+		activeMethod = "device"
+	}
+	return resolvedLoginCmd{
+		args:         spec.Args,
+		pasteCode:    spec.PasteCode,
+		opensBrowser: spec.OpensBrowser,
+		hasAlternate: len(spec.AltArgs) > 0,
+		method:       activeMethod,
+	}, nil
+}
+
 // parseLoginPrompt extracts the page and one-time code from a CLI's sign-in output.
 func parseLoginPrompt(output string) (url, code string) {
 	clean := reANSI.ReplaceAllString(output, "")
-	if m := reURL.FindString(clean); m != "" {
-		url = strings.TrimRight(m, ".,;)")
+	for _, m := range reURL.FindAllString(clean, -1) {
+		trimmed := strings.TrimRight(m, ".,;)")
+		// Prefer external https sign-in URLs over local callback notices like http://localhost:1455.
+		if strings.HasPrefix(trimmed, "https://") {
+			url = trimmed
+			break
+		}
+		if url == "" {
+			url = trimmed
+		}
 	}
 	code = reCode.FindString(clean)
 	return url, code
 }
 
-// interactiveLogin runs the provider's sign-in command and returns when the CLI exits. The UI is told
-// what to do through onLoginPrompt; SubmitLoginCode and CancelLogin act on the running session.
+func outputAsksForPastedCode(output string) bool {
+	lower := strings.ToLower(reANSI.ReplaceAllString(output, ""))
+	return strings.Contains(lower, "paste code") ||
+		strings.Contains(lower, "authorization code") ||
+		strings.Contains(lower, "enter the code") ||
+		strings.Contains(lower, "paste the code")
+}
+
+// interactiveLogin runs the provider's primary sign-in command and returns when the CLI exits.
 func (s *Service) interactiveLogin(ctx context.Context, id domainagent.ProviderID, executable string, env []string) error {
+	return s.interactiveLoginWithMethod(ctx, id, executable, env, "")
+}
+
+// interactiveLoginWithMethod runs the provider's official sign-in command (primary browser OAuth or
+// optional fallback device/manual method) and streams prompts to the UI via onLoginPrompt.
+func (s *Service) interactiveLoginWithMethod(ctx context.Context, id domainagent.ProviderID, executable string, env []string, method string) error {
 	spec := domainagent.Registry[id].Login
-	if len(spec.Args) == 0 {
-		return apperr.Validation("this provider has no interactive sign-in command")
+	resolved, err := resolveLoginCmd(spec, method)
+	if err != nil {
+		return err
 	}
 	runCtx, cancel := context.WithCancel(ctx) // the caller bounds ctx (Limits.LoginTimeout)
 	defer cancel()
@@ -75,13 +133,13 @@ func (s *Service) interactiveLogin(ctx context.Context, id domainagent.ProviderI
 		s.loginMu.Unlock()
 	}()
 
-	cmd := proc.Command(runCtx, executable, spec.Args...)
+	cmd := proc.Command(runCtx, executable, resolved.args...)
 	cmd.Env = env
 	out, w := io.Pipe()
 	defer out.Close()
 	defer w.Close()
 	cmd.Stdout, cmd.Stderr = w, w
-	if spec.PasteCode {
+	if resolved.pasteCode {
 		stdin, err := cmd.StdinPipe()
 		if err != nil {
 			return fmt.Errorf("%s sign-in: %w", id, err)
@@ -96,12 +154,26 @@ func (s *Service) interactiveLogin(ctx context.Context, id domainagent.ProviderI
 	}
 	defer proc.Release(cmd)
 
+	// Emit an initial prompt right away for browser-callback flows (like `agy login` or `codex login`)
+	// so the UI immediately shows waiting status and a cancel/fallback button even if the CLI stays quiet.
+	initial := domainagent.LoginPrompt{
+		ProviderID:     id,
+		PasteCode:      resolved.pasteCode,
+		OpenURL:        !resolved.opensBrowser,
+		WaitingBrowser: resolved.opensBrowser,
+		HasAlternate:   resolved.hasAlternate,
+		Method:         resolved.method,
+	}
+	if resolved.opensBrowser {
+		s.emitLoginPrompt(initial)
+	}
+
 	var tail strings.Builder
 	read := make(chan struct{})
 	safego.Go("agent-login-output", func() {
 		defer close(read)
 		defer out.Close()
-		s.watchLoginOutput(id, spec, out, &tail)
+		s.watchLoginOutput(id, resolved, initial, out, &tail)
 	})
 	waitErr := cmd.Wait()
 	_ = w.Close()
@@ -117,9 +189,12 @@ func (s *Service) interactiveLogin(ctx context.Context, id domainagent.ProviderI
 
 // watchLoginOutput reads the CLI's output, tells the UI whenever the page or code it shows changes, and
 // keeps the last part for an error message.
-func (s *Service) watchLoginOutput(id domainagent.ProviderID, spec domainagent.LoginSpec, r io.Reader, tail *strings.Builder) {
+func (s *Service) watchLoginOutput(id domainagent.ProviderID, resolved resolvedLoginCmd, initial domainagent.LoginPrompt, r io.Reader, tail *strings.Builder) {
 	var seen strings.Builder
-	var last domainagent.LoginPrompt
+	last := domainagent.LoginPrompt{}
+	if resolved.opensBrowser {
+		last = initial
+	}
 	buf := make([]byte, 4096)
 	for {
 		n, err := r.Read(buf)
@@ -130,9 +205,20 @@ func (s *Service) watchLoginOutput(id domainagent.ProviderID, spec domainagent.L
 				seen.Reset()
 				seen.WriteString(keep)
 			}
-			url, code := parseLoginPrompt(seen.String())
+			raw := seen.String()
+			url, code := parseLoginPrompt(raw)
+			paste := resolved.pasteCode && (outputAsksForPastedCode(raw) || url != "")
 			if url != "" || code != "" {
-				p := domainagent.LoginPrompt{ProviderID: id, URL: url, Code: code, PasteCode: spec.PasteCode, OpenURL: !spec.OpensBrowser}
+				p := domainagent.LoginPrompt{
+					ProviderID:     id,
+					URL:            url,
+					Code:           code,
+					PasteCode:      paste,
+					OpenURL:        !resolved.opensBrowser,
+					WaitingBrowser: resolved.opensBrowser && code == "",
+					HasAlternate:   resolved.hasAlternate,
+					Method:         resolved.method,
+				}
 				if p != last {
 					last = p
 					s.emitLoginPrompt(p)

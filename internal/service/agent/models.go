@@ -312,12 +312,13 @@ type codexCatalogJSON struct {
 }
 
 func (s *Service) loadCodexModels(ctx context.Context, executable string) ([]domainagent.ModelOption, error) {
-	envMap, err := prepareCodexProfile(s.profileDirFor(domainagent.ProviderCodex))
+	linked := s.activeLinkedSecret()
+	envMap, _, err := s.codexTurnEnv(s.profileDirFor(domainagent.ProviderCodex), linked)
 	if err != nil {
 		return nil, err
 	}
 	cmd := proc.Command(ctx, executable, "debug", "models") // ensureModelCatalog bounds ctx
-	cmd.Env = providerEnv(domainagent.ProviderCodex, envMap)
+	cmd.Env = envWithLinkedSecret(domainagent.ProviderCodex, envMap, linked)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("codex debug models: %w", err)

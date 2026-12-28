@@ -53,22 +53,28 @@ type ManagedCopy struct {
 	Path    string
 }
 
-// LoginSpec declares how a CLI signs the app's isolated profile in interactively.
+// LoginSpec declares how a CLI signs in interactively using its official vendor command.
 type LoginSpec struct {
-	// Args is the sign-in command, run with the isolated profile's environment. Empty: no such command
-	// (the provider signs in over its own protocol).
+	// Args is the primary sign-in command (typically browser PKCE OAuth).
 	Args []string
-	// PasteCode: the CLI waits for the code the web page shows, read from its stdin.
+	// PasteCode: the CLI accepts or waits for a pasted code on stdin.
 	PasteCode bool
 	// OpensBrowser: the CLI opens the sign-in page itself; otherwise the app opens it.
 	OpensBrowser bool
+	// AltArgs is an optional fallback sign-in command (e.g. device-code or --no-browser).
+	AltArgs []string
+	// AltPasteCode: the fallback command waits for a pasted code on stdin.
+	AltPasteCode bool
 }
 
 // LoginPrompt is what the user must do to finish a sign-in that is running right now.
 type LoginPrompt struct {
-	ProviderID ProviderID
-	URL        string // page to open
-	Code       string // one-time code to type on that page ("" when the page needs none)
-	PasteCode  bool   // after signing in on the page, the code it shows must be pasted back
-	OpenURL    bool   // the app should open URL (the CLI does not)
+	ProviderID     ProviderID
+	URL            string // page to open
+	Code           string // one-time code to type on that page ("" when the page needs none)
+	PasteCode      bool   // after signing in on the page, a code can be pasted back
+	OpenURL        bool   // the app should open URL (the CLI does not)
+	WaitingBrowser bool   // the CLI opened the browser and will finish automatically after callback
+	HasAlternate   bool   // an alternate login method (device-code / no-browser) is available
+	Method         string // active login method ("browser" | "device" | "manual")
 }

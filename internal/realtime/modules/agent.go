@@ -126,7 +126,7 @@ func (m Agent) Register(r *realtime.Registry) {
 			if m.LockHostAdmin {
 				return contracts.AgentProviderInfo{}, hostAdminLockedError()
 			}
-			info, err := m.Service.Login(ctx, p.ID, p.APIKey)
+			info, err := m.Service.LoginWithMethod(ctx, p.ID, p.APIKey, p.Method)
 			if err != nil {
 				return m.toContractInfo(info), err
 			}

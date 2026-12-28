@@ -13,6 +13,7 @@ import (
 	domainagent "app/internal/domain/agent"
 	"app/internal/fsutil"
 	"app/internal/proc"
+	providersvc "app/internal/service/provider"
 
 	"github.com/google/uuid"
 )
@@ -52,6 +53,31 @@ func (ps profileSecrets) prepareClaudeProfile(profileRoot string) (map[string]st
 	return envMap, nil
 }
 
+// prepareClaudeTurnEnv builds the environment overrides for a Claude CLI process:
+//   - API key mode (linked provider or isolated API key): isolates CLAUDE_CONFIG_DIR to profileRoot and injects ANTHROPIC_API_KEY.
+//   - Subscription mode: leaves CLAUDE_CONFIG_DIR unset so Claude uses the host ~/.claude session 1:1 (zero token copying),
+//     while profileRoot is still created for DezuxkStudio's ephemeral MCP config files.
+func (ps profileSecrets) prepareClaudeTurnEnv(profileRoot string, linked *providersvc.ResolvedLink) (map[string]string, error) {
+	if profileRoot == "" {
+		return nil, fmt.Errorf("agent: claude profile root is required")
+	}
+	for _, dir := range []string{profileRoot, filepath.Join(profileRoot, "projects")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("agent: create claude profile dir %s: %w", dir, err)
+		}
+	}
+	if linked != nil {
+		return map[string]string{"CLAUDE_CONFIG_DIR": profileRoot}, nil
+	}
+	if apiKey := ps.loadClaudeAPIKey(profileRoot); apiKey != "" {
+		return map[string]string{
+			"CLAUDE_CONFIG_DIR": profileRoot,
+			"ANTHROPIC_API_KEY": apiKey,
+		}, nil
+	}
+	return map[string]string{}, nil
+}
+
 func (ps profileSecrets) prepareClaudeSubProfile(parentRoot, subRoot string, useLinkedSecret bool) (map[string]string, func(), error) {
 	if parentRoot == "" || subRoot == "" {
 		return nil, func() {}, fmt.Errorf("agent: claude parent and subagent profile roots are required")
@@ -62,43 +88,29 @@ func (ps profileSecrets) prepareClaudeSubProfile(parentRoot, subRoot string, use
 		}
 	}
 	cleanup := func() { _ = os.RemoveAll(subRoot) }
-	envMap := map[string]string{
-		"CLAUDE_CONFIG_DIR": subRoot,
-	}
 	if useLinkedSecret {
-		return envMap, cleanup, nil
+		return map[string]string{"CLAUDE_CONFIG_DIR": subRoot}, cleanup, nil
 	}
 	if apiKey := ps.loadClaudeAPIKey(parentRoot); apiKey != "" {
-		envMap["ANTHROPIC_API_KEY"] = apiKey
-		return envMap, cleanup, nil
+		return map[string]string{
+			"CLAUDE_CONFIG_DIR": subRoot,
+			"ANTHROPIC_API_KEY": apiKey,
+		}, cleanup, nil
 	}
-	// Copy file-based OAuth state when present; if OAuth lives only in OS keyring keyed by parentRoot,
-	// keep CLAUDE_CONFIG_DIR on parentRoot while still isolating the subagent's MCP config file in subRoot.
-	copiedCreds := false
-	for _, name := range []string{".credentials.json", ".claude.json"} {
-		src := filepath.Join(parentRoot, name)
-		if info, err := os.Lstat(src); err == nil && info.Mode().IsRegular() {
-			if err := copyFileIfRegular(src, filepath.Join(subRoot, name)); err != nil {
-				cleanup()
-				return nil, func() {}, fmt.Errorf("agent: copy claude %s: %w", name, err)
-			}
-			if name == ".credentials.json" {
-				copiedCreds = true
-			}
-		}
-	}
-	if !copiedCreds {
-		envMap["CLAUDE_CONFIG_DIR"] = parentRoot
-	}
-	return envMap, cleanup, nil
+	// Subscription mode: share host ~/.claude directly without copying credential files.
+	return map[string]string{}, cleanup, nil
 }
 
-func (ps profileSecrets) claudeIsolatedEnv(profileRoot string) ([]string, error) {
-	envMap, err := ps.prepareClaudeProfile(profileRoot)
-	if err != nil {
-		return nil, err
+func (ps profileSecrets) claudeProbeEnv(profileRoot string) ([]string, error) {
+	if profileRoot != "" && ps.loadClaudeAPIKey(profileRoot) != "" {
+		envMap, err := ps.prepareClaudeProfile(profileRoot)
+		if err != nil {
+			return nil, err
+		}
+		return providerEnv(domainagent.ProviderClaude, envMap), nil
 	}
-	return providerEnv(domainagent.ProviderClaude, envMap), nil
+	// Subscription mode: probe the host ~/.claude session 1:1 with API key vars stripped.
+	return providerEnv(domainagent.ProviderClaude, nil), nil
 }
 
 type claudeAuthStatusJSON struct {
@@ -128,10 +140,10 @@ func formatClaudeAccountInfo(st claudeAuthStatusJSON) string {
 }
 
 func (ps profileSecrets) probeClaudeAuth(ctx context.Context, executable, profileRoot string) (domainagent.AuthState, string) {
-	if executable == "" || profileRoot == "" {
+	if executable == "" {
 		return domainagent.AuthUnknown, ""
 	}
-	env, err := ps.claudeIsolatedEnv(profileRoot)
+	env, err := ps.claudeProbeEnv(profileRoot)
 	if err != nil {
 		return domainagent.AuthUnknown, ""
 	}
@@ -176,40 +188,32 @@ func (ps profileSecrets) loginClaude(ctx context.Context, executable, profileRoo
 	return fmt.Errorf("claude: an API key is required (interactive sign-in is loginClaudeInteractive)")
 }
 
-// loginClaudeInteractive signs the isolated CLAUDE_CONFIG_DIR in through the browser: the CLI opens the
-// page and waits for the code it shows, which the user pastes in the app.
-func (s *Service) loginClaudeInteractive(ctx context.Context, executable, profileRoot string) error {
-	if _, err := s.secrets.prepareClaudeProfile(profileRoot); err != nil {
-		return err
+// loginClaudeInteractive signs the host Claude CLI in through the browser (`claude auth login --claudeai`),
+// keeping authentication 1:1 with the computer's Claude installation.
+func (s *Service) loginClaudeInteractive(ctx context.Context, executable, profileRoot, method string) error {
+	if profileRoot != "" {
+		s.secrets.remove(claudeAPIKeyPath(profileRoot))
 	}
-	s.secrets.remove(claudeAPIKeyPath(profileRoot))
-	env, err := s.secrets.claudeIsolatedEnv(profileRoot)
-	if err != nil {
-		return err
-	}
-	if err := s.interactiveLogin(ctx, domainagent.ProviderClaude, executable, env); err != nil {
+	env := providerEnv(domainagent.ProviderClaude, nil)
+	if err := s.interactiveLoginWithMethod(ctx, domainagent.ProviderClaude, executable, env, method); err != nil {
 		return err
 	}
 	if state, _ := s.probeClaude(ctx, executable, profileRoot); state != domainagent.AuthAuthenticated {
-		return fmt.Errorf("claude login completed without active credentials in isolated profile")
+		return fmt.Errorf("claude login completed without active credentials")
 	}
 	return nil
 }
 
 func (ps profileSecrets) logoutClaude(ctx context.Context, executable, profileRoot string) error {
-	if profileRoot == "" {
-		return nil
+	hadAPIKey := profileRoot != "" && ps.loadClaudeAPIKey(profileRoot) != ""
+	if profileRoot != "" {
+		ps.remove(claudeAPIKeyPath(profileRoot))
 	}
-	ps.remove(claudeAPIKeyPath(profileRoot))
-	if executable == "" {
+	if hadAPIKey || executable == "" {
 		return nil
-	}
-	env, err := ps.claudeIsolatedEnv(profileRoot)
-	if err != nil {
-		return err
 	}
 	cmd := proc.Command(ctx, executable, "auth", "logout") // the caller bounds ctx
-	cmd.Env = env
+	cmd.Env = providerEnv(domainagent.ProviderClaude, nil)
 	out, err := cmd.CombinedOutput()
 	lower := strings.ToLower(string(out))
 	if err != nil && !strings.Contains(lower, "not logged in") && !strings.Contains(lower, "logged out") {
@@ -606,7 +610,8 @@ func extractClaudeAnyText(content any) string {
 }
 
 func (s *Service) runClaudeTurn(ctx context.Context, executable, profileRoot, workspaceDir, mcpURL, mcpToken, messageID, prompt string) error {
-	envMap, err := s.secrets.prepareClaudeProfile(profileRoot)
+	linked := s.activeLinkedSecret()
+	envMap, err := s.secrets.prepareClaudeTurnEnv(profileRoot, linked)
 	if err != nil {
 		return err
 	}
@@ -615,7 +620,7 @@ func (s *Service) runClaudeTurn(ctx context.Context, executable, profileRoot, wo
 		return err
 	}
 	defer cleanup()
-	env := envWithLinkedSecret(domainagent.ProviderClaude, envMap, s.activeLinkedSecret())
+	env := envWithLinkedSecret(domainagent.ProviderClaude, envMap, linked)
 	env = append(env, claudeMCPTimeoutEnv(s.limits.MCPToolTimeout)...)
 
 	args := buildClaudeArgs(mcpCfgPath, s.systemPrompt(ctx, domainagent.ProviderClaude), s.developerMode)

@@ -69,7 +69,7 @@ func newRestoreEnv(t *testing.T, id domainagent.ProviderID) *restoreEnv {
 	opts := Options{
 		Repo: e.repo, DataDir: dir, WorkspaceDir: filepath.Join(dir, "ws"), MediaDir: filepath.Join(dir, "media"),
 		ProfilesDir: filepath.Join(dir, "profiles"), Logger: slog.New(slog.DiscardHandler),
-		ProbeCodexAuth: authed, ProbeClaudeAuth: authed,
+		ProbeAgyAuth: authed, ProbeCodexAuth: authed, ProbeClaudeAuth: authed,
 		OnStatusChanged: func(info domainagent.ProviderInfo) {
 			e.mu.Lock()
 			e.events = append(e.events, info)

@@ -15,6 +15,7 @@ import (
 	"app/internal/proc"
 	"app/internal/progress"
 	"app/internal/safego"
+	providersvc "app/internal/service/provider"
 )
 
 // List inspects all registered agent providers concurrently and returns their current info.
@@ -75,7 +76,7 @@ func (s *Service) probeWithPaths(ctx context.Context, id domainagent.ProviderID,
 		version = s.probeVersionCached(ctx, id, resolved, spec.VersionArgs)
 	}
 
-	authState, accountInfo := s.probeProviderAuth(ctx, id, spec, resolved)
+	authState, authMode, accountInfo := s.probeProviderAuthWithMode(ctx, id, spec, resolved)
 	s.refreshModelCatalogAsync(id, resolved)
 
 	s.mu.Lock()
@@ -83,21 +84,44 @@ func (s *Service) probeWithPaths(ctx context.Context, id domainagent.ProviderID,
 		s.authStates[id] = authState
 		s.accountInfos[id] = accountInfo
 	}
+	if authMode != "" {
+		s.authModes[id] = authMode
+	}
 	info := s.buildInfoLocked(spec, resolved, source, customPath, version)
 	s.mu.Unlock()
 	return info, nil
 }
 
 func (s *Service) probeProviderAuth(ctx context.Context, id domainagent.ProviderID, spec domainagent.ProviderSpec, resolved string) (domainagent.AuthState, string) {
+	state, _, account := s.probeProviderAuthWithMode(ctx, id, spec, resolved)
+	return state, account
+}
+
+func (s *Service) probeProviderAuthWithMode(ctx context.Context, id domainagent.ProviderID, spec domainagent.ProviderSpec, resolved string) (domainagent.AuthState, domainagent.AuthMode, string) {
 	if !spec.Supported {
-		return domainagent.AuthUnsupported, ""
-	}
-	if resolved == "" {
-		return domainagent.AuthUnknown, ""
+		return domainagent.AuthUnsupported, "", ""
 	}
 	drv := s.driver(id)
+	// Check opt-in provider link first so API-key-linked providers immediately show API Key mode.
+	if store := s.providerLinksStore(); store != nil {
+		runnerDriver := "cli"
+		if _, ok := drv.(sessionDriver); ok {
+			runnerDriver = "acp"
+		}
+		if linked, lErr := providersvc.ResolveLinkedSecret(ctx, string(id), runnerDriver, store, s.secrets.store); lErr == nil && linked != nil {
+			return domainagent.AuthAuthenticated, domainagent.AuthModeAPIKey, fmt.Sprintf("Linked API Key: %s", linked.ProviderID)
+		}
+	}
+	mode := domainagent.AuthModeSubscription
+	if drv.hasIsolatedAPIKey() {
+		mode = domainagent.AuthModeAPIKey
+	}
+	if resolved == "" {
+		return domainagent.AuthUnknown, mode, ""
+	}
 	if drv.cheapAuthProbe() {
-		return drv.probeAuth(ctx, resolved) // a local file read, cheap enough to run every time
+		state, account := drv.probeAuth(ctx, resolved)
+		return state, mode, account
 	}
 	// CLI auth checks spawn the CLI; reuse a fresh result instead of re-running it on every call.
 	s.mu.Lock()
@@ -105,7 +129,7 @@ func (s *Service) probeProviderAuth(ctx context.Context, id domainagent.Provider
 	if ok && cached.fresh(resolved, s.limits.StatusCacheTTL) {
 		state, account := s.authStates[id], s.accountInfos[id]
 		s.mu.Unlock()
-		return state, account
+		return state, mode, account
 	}
 	s.mu.Unlock()
 
@@ -117,7 +141,7 @@ func (s *Service) probeProviderAuth(ctx context.Context, id domainagent.Provider
 		s.authProbes[id] = cachedProbe{executable: resolved, at: time.Now()}
 		s.mu.Unlock()
 	}
-	return state, account
+	return state, mode, account
 }
 
 // invalidateStatus forces the next Probe of id to re-run the CLI auth and version checks.
@@ -177,14 +201,28 @@ func (s *Service) SetCustomPath(ctx context.Context, id domainagent.ProviderID, 
 	return info, nil
 }
 
-// Login authenticates the provider's isolated profile inside DezuxkStudio without touching the user's global CLI config.
+// Login authenticates a provider via its primary official CLI sign-in or an isolated API key.
 func (s *Service) Login(ctx context.Context, id domainagent.ProviderID, apiKey string) (domainagent.ProviderInfo, error) {
+	return s.LoginWithMethod(ctx, id, apiKey, "")
+}
+
+// LoginWithMethod authenticates a provider using either an isolated API key or the official CLI
+// sign-in flow (method: ""/"browser" for default browser OAuth, "device"/"manual" for fallback).
+func (s *Service) LoginWithMethod(ctx context.Context, id domainagent.ProviderID, apiKey, method string) (domainagent.ProviderInfo, error) {
 	if err := domainagent.ValidateProviderID(id); err != nil {
 		return domainagent.ProviderInfo{}, err
 	}
 	spec := domainagent.Registry[id]
 	if !spec.Supported {
 		return domainagent.ProviderInfo{}, apperr.Validation(spec.UnsupportedReason)
+	}
+	if s.serverMode && strings.TrimSpace(apiKey) == "" {
+		return domainagent.ProviderInfo{}, userError(
+			apperr.CodeUnavailable,
+			msgServerModeAPIKeyOnly,
+			fmt.Sprintf("server mode requires an API key for %s; consumer subscriptions can only be used in the desktop app", spec.Name),
+			map[string]string{"name": spec.Name},
+		)
 	}
 	resolved, _, _, err := s.resolveExecutable(ctx, spec)
 	if err != nil {
@@ -200,7 +238,7 @@ func (s *Service) Login(ctx context.Context, id domainagent.ProviderID, apiKey s
 	stopKeepAlive := progress.KeepAlive(loginCtx)
 	defer stopKeepAlive()
 	drv := s.driver(id)
-	loginErr := drv.login(loginCtx, resolved, apiKey)
+	loginErr := drv.login(loginCtx, resolved, apiKey, method)
 	s.invalidateStatus(id)
 	drv.release() // a long-lived CLI process (Codex app-server) still holds the previous credentials
 	if loginErr != nil {
@@ -303,6 +341,15 @@ func (s *Service) buildInfoLocked(spec domainagent.ProviderSpec, resolved string
 		}
 	}
 
+	authMode := s.authModes[spec.ID]
+	if authMode == "" && spec.Supported {
+		if s.driver(spec.ID).hasIsolatedAPIKey() {
+			authMode = domainagent.AuthModeAPIKey
+		} else {
+			authMode = domainagent.AuthModeSubscription
+		}
+	}
+
 	info := domainagent.ProviderInfo{
 		ID:                 spec.ID,
 		Name:               spec.Name,
@@ -315,6 +362,7 @@ func (s *Service) buildInfoLocked(spec domainagent.ProviderSpec, resolved string
 		Supported:          spec.Supported,
 		UnsupportedReason:  spec.UnsupportedReason,
 		AuthState:          authState,
+		AuthMode:           authMode,
 		AccountInfo:        s.accountInfos[spec.ID],
 		IsolatedProfileDir: s.profileDirFor(spec.ID),
 		LastError:          errText(s.lastErrors[spec.ID]),
@@ -363,11 +411,13 @@ func (s *Service) resolveWithPaths(ctx context.Context, spec domainagent.Provide
 	if err != nil {
 		return "", domainagent.SourceNone, "", err
 	}
+	// 1:1 with the computer's official CLI: prefer custom path, then the host's installed CLI,
+	// falling back to DezuxkStudio's managed official download when not installed on the machine.
 	path, src, ok := lookup.First(
 		lookup.Candidate[domainagent.Source]{Source: domainagent.SourceCustom, Find: lookup.File(customPath)},
-		lookup.Candidate[domainagent.Source]{Source: domainagent.SourceManaged, Find: s.managedFinder(spec.ID)},
 		lookup.Candidate[domainagent.Source]{Source: domainagent.SourceSystem, Find: lookup.OnPath(spec.CandidateExecutables...)},
 		lookup.Candidate[domainagent.Source]{Source: domainagent.SourceSystem, Find: lookup.Files(expandKnownPath, spec.KnownPaths...)},
+		lookup.Candidate[domainagent.Source]{Source: domainagent.SourceManaged, Find: s.managedFinder(spec.ID)},
 	)
 	if !ok {
 		return "", domainagent.SourceNone, customPath, nil

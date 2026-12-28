@@ -1,50 +1,39 @@
-# Agent CLIs: the app's own copy, updates and sign-in
+# Agent CLIs: 1:1 host integration, updates, and sign-in
 
-The three agents (claude, codex, agy) are run from a **private copy the app keeps itself**. Nothing
-installed elsewhere on the machine is read, changed or replaced.
+DezuxkStudio connects **1:1** to each vendor's official, unmodified CLI (`agy`, `codex`, `claude`) so
+subscription sign-in, sign-out, and quota work identically to the CLI on the user's computer — while
+also supporting an explicit, isolated **API Key** mode via **Settings → Providers** (with zero
+auto-fallback between modes).
 
 ## Where things live
 
 | What | Where |
 |---|---|
-| Managed CLI copies | `<data>/agent-cli/<provider>/versions/<version>/` + `current.json` (the version in use) |
-| Accounts / sessions / settings | `<data>/agent-profiles/<provider>/` (isolated: `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, agy profile) |
-
-Executable order: **custom path (user's choice) → managed copy → a CLI found on the machine**. A CLI on
-the machine is only a fallback until the managed copy has been downloaded.
-
-Not done on purpose: running the vendors' `install` commands (they edit `PATH` and shell setup), writing
-to `~/.claude`, `~/.codex`, `%LOCALAPPDATA%\agy`, or signing the user's own CLI out. The CLIs' own updaters
-are switched off for the app's copy (`InstallSpec.Env`).
+| Executable resolution order | **Custom path → Official CLI installed on this computer (PATH / KnownPaths) → Managed official copy** (`<data>/agent-cli/<provider>/`) |
+| Subscription auth (Desktop) | Owned directly by the vendor CLI on this computer (Antigravity OS keyring, `~/.codex`, `~/.claude`) — DezuxkStudio never scrapes, copies, or proxies OAuth tokens. |
+| API Key mode & ephemeral files | `<data>/agent-profiles/<provider>/` (isolated `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `HOME`/`--gemini-dir` when using an API key; ephemeral MCP/instruction files in subscription mode so host CLI config files are never modified). |
 
 ## Install and update
 
-`internal/service/agentcli` downloads the newest release from the vendor's official channel, verifies its
-checksum (SHA-256 or SHA-512 as the channel publishes), unpacks it next to the old version and only then
-switches `current.json`. A failed or tampered download never becomes current; the previous version stays on
-disk for rollback (`Keep`, default 2).
-
-The facts of each channel are declared once in `domain/agent/agent.go` (`ProviderSpec.Install`): scheme,
-base URL, platform tokens, executable path. To add a CLI, add its spec; to add a new kind of channel, add a
-scheme in `agentcli/release.go`.
+If a provider CLI is not yet installed on the computer, `internal/service/agentcli` downloads the newest
+official release from the vendor's channel, verifies its checksum (SHA-256 or SHA-512), unpacks it next
+to any old version, and atomically switches `current.json`. If the user already has the official CLI
+installed on the machine, DezuxkStudio uses it directly instead of downloading a duplicate copy.
 
 Config (`agent.*`): `auto_install_cli`, `auto_update_cli` (auto-update defaults on only for release builds).
-`Service.ProvisionCLIs` runs once in the background at start-up (never periodically while the app is open); progress reaches the UI
-as `ProviderInfo.Installing` / `InstallPercent`.
-In `--mode server`, `agent:set_path` is locked (`ERR_UNAVAILABLE`) unless `server.allow_host_admin` is `true`, so remote clients cannot redirect host CLI binaries.
+`Service.ProvisionCLIs` runs once in the background at start-up; progress reaches the UI as
+`ProviderInfo.Installing` / `InstallPercent`.
 
-Live check against the real channels (network, several hundred MB):
-`AGENTCLI_LIVE=1 go test ./internal/service/agentcli -run Live -v`
+## Sign-in, Sign-out, and ToS Compliance
 
-## Sign-in
+`ProviderSpec.Login` declares the official vendor sign-in command and optional fallback:
 
-`ProviderSpec.Login` declares the sign-in command and whether it waits for a pasted code.
+- **Google Antigravity (`agy`)** — `agy login` (browser OAuth; fallback `agy login --no-browser`), probed via `agy login --status`, runs over official `agy acp` with DezuxkStudio's HTTP MCP server passed via ACP `session/new`.
+- **OpenAI Codex (`codex`)** — `codex login` (browser PKCE OAuth; fallback `codex login --device-auth`), probed via `codex login status`, runs over `codex app-server --forced-login-method chatgpt|api`.
+- **Anthropic Claude (`claude`)** — `claude auth login --claudeai` (browser callback with optional paste-code fallback), probed via `claude auth status --json`, runs with strict per-turn MCP & tool isolation flags (`--restricted --tools "" --setting-sources "" --strict-mcp-config`).
 
-- **codex** — `codex login --device-auth`: the UI shows the page and the one-time code to type there.
-- **claude** — `claude auth login`: the CLI opens the page; the UI shows a field for the code the page shows.
-- **agy** — Google sign-in over ACP, or a separate Gemini API key. agy keeps its Google token in the OS
-  credential store, which the CLI controls and the app cannot isolate; signing out in the app only forgets
-  the app's own marker and never signs the user's agy out.
+Signing in or out in Subscription mode operates 1:1 on the host CLI (sign-out prompts for explicit user
+confirmation before running `agy logout` / `codex logout` / `claude auth logout`).
 
-`login_interactive.go` parses the CLI's output for the page and code (`agent:login_prompt` event), writes a
-pasted code to the CLI's stdin (`agent:login_code`), and cancels (`agent:login_cancel`).
+In remote `--mode server`, consumer subscriptions are blocked (`ERR_UNAVAILABLE`); remote clients must
+use an explicit **API Key** configured in **Settings → Providers**.

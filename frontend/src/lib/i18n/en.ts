@@ -697,7 +697,7 @@ export const en = {
   "agent.tool.workspace_move_file": "Moved a file",
   "agent.tool.workspace_delete_file": "Deleted a file",
   "agent.connections.subtitle":
-    "Each provider runs in an isolated DezuxkStudio profile, separate from your personal CLI configs and history.",
+    "Connects 1:1 to each vendor's official CLI (sharing your subscription login on this computer) or an isolated API key from Settings → Providers.",
   "agent.connections.refresh": "Refresh",
   "agent.connections.connect": "Connect",
   "agent.connections.disconnect": "Disconnect",
@@ -709,7 +709,8 @@ export const en = {
   "agent.connections.geminiApiKeyPlaceholder":
     "Gemini API key (isolated from OS Antigravity account)",
   "agent.connections.apiKeySubmit": "Save & Sign in",
-  "agent.connections.auth": "Isolated Account",
+  "agent.connections.auth": "Account",
+  "agent.connections.authModeApiKey": "API Key (Isolated)",
   "agent.connections.authAuthenticated": "Signed in",
   "agent.connections.authUnauthenticated": "Not signed in",
   "agent.connections.authUnknown": "Ready (verified on connect)",
@@ -725,6 +726,8 @@ export const en = {
   "agent.model.unavailable": "Could not read the model list from the CLI.",
   "agent.login.title": "Sign in to {name}",
   "agent.login.waiting": "Starting the sign-in…",
+  "agent.login.waitingBrowser":
+    "Complete sign-in in the browser window that opened. This dialog closes automatically once authenticated.",
   "agent.login.openPage": "Open the sign-in page and sign in with your account.",
   "agent.login.openButton": "Open sign-in page",
   "agent.login.copyLink": "Copy link",
@@ -732,21 +735,29 @@ export const en = {
   "agent.login.enterCode": "Enter this one-time code on that page:",
   "agent.login.copyCode": "Copy code",
   "agent.login.pasteCode": "After signing in, the page shows a code. Paste it here:",
+  "agent.login.pasteCodeOptional":
+    "If the browser shows a code instead of redirecting automatically, paste it here:",
+  "agent.login.useDeviceCode": "Use device code instead",
+  "agent.login.useManualCode": "No browser? Paste code",
   "agent.login.confirm": "Confirm",
   "agent.login.confirming": "Checking…",
   "agent.login.cancel": "Cancel",
+  "agent.logoutConfirm.title": "Sign out of {name}?",
+  "agent.logoutConfirm.desc":
+    "Signing out of {name} will also sign out the {executable} CLI session on this computer. Are you sure you want to continue?",
+  "agent.logoutConfirm.confirm": "Sign out",
   "agent.provider.antigravity.description":
-    "Runs through agy in the app's own profile, with its own tools, settings and history. Sign in with Google or use a separate Gemini API key.",
+    "Runs through the official agy CLI (1:1 with this computer's Antigravity login) via ACP, or with an isolated Gemini API key.",
   "agent.provider.antigravity.signInHint":
-    "Sign in with Google (the page may ask for a code) or add a Gemini API key.",
+    "Sign in with your Google Antigravity account in the browser, or link/enter a Gemini API key.",
   "agent.provider.codex.description":
-    "Runs through the official codex CLI in the app's own account folder, read-only, with the app's tools.",
+    "Runs through the official codex CLI (1:1 with this computer's ChatGPT Codex login), or with an isolated OpenAI API key.",
   "agent.provider.codex.signInHint":
-    "Sign in with your ChatGPT account: the app shows a code to enter on the sign-in page.",
+    "Sign in with your ChatGPT account in the browser (or switch to device code), or link/enter an OpenAI API key.",
   "agent.provider.claude.description":
-    "Runs through the official claude CLI in the app's own account folder, restricted, with the app's tools.",
+    "Runs through the official claude CLI (1:1 with this computer's Claude login), or with an isolated Anthropic API key.",
   "agent.provider.claude.signInHint":
-    "Sign in with your Claude account, then paste the code the page shows.",
+    "Sign in with your Claude subscription in the browser, or link/enter an Anthropic API key.",
   "agent.model.alias.fable.name": "Claude Fable (latest)",
   "agent.model.alias.fable.description": "Most capable model family",
   "agent.model.alias.opus.name": "Claude Opus (latest)",
@@ -788,6 +799,8 @@ export const en = {
   "agent.err.processExited": "The agent stopped unexpectedly: {detail}",
   "agent.err.superseded": "Another connection attempt replaced this one.",
   "agent.err.signInFailed": "Sign-in failed: {detail}",
+  "agent.err.serverModeAPIKeyOnly":
+    "Remote server mode requires an API key for {name} (Settings → Providers). Personal subscriptions can only be used locally in the desktop app.",
   "agent.tool.skill_read": "Loaded a skill",
   "agent.tool.subagent_run": "Delegated to subagent",
   "agent.subagent.running": "Running {name}…",

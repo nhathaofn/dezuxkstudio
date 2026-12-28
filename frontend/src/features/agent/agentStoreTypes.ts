@@ -99,7 +99,7 @@ export interface AgentState {
   probeProvider: (id: AgentProviderID) => Promise<void>;
   setCustomPath: (id: AgentProviderID, customPath: string) => Promise<void>;
   setModel: (id: AgentProviderID, model: string, effort: string) => Promise<void>;
-  loginProvider: (id: AgentProviderID, apiKey?: string) => Promise<void>;
+  loginProvider: (id: AgentProviderID, apiKey?: string, method?: string) => Promise<void>;
   logoutProvider: (id: AgentProviderID) => Promise<void>;
   submitLoginCode: (id: AgentProviderID, code: string) => Promise<void>;
   cancelLogin: (id: AgentProviderID) => Promise<void>;

@@ -40,6 +40,9 @@ export type AgentConnectionState = (typeof AgentConnectionStateValues)[number];
 export const AgentAuthStateValues = ["unknown", "authenticated", "unauthenticated", "unsupported"] as const;
 export type AgentAuthState = (typeof AgentAuthStateValues)[number];
 
+export const AgentAuthModeValues = ["subscription", "api_key"] as const;
+export type AgentAuthMode = (typeof AgentAuthModeValues)[number];
+
 export const AgentSourceValues = ["custom", "managed", "system", "none"] as const;
 export type AgentSource = (typeof AgentSourceValues)[number];
 
@@ -292,6 +295,7 @@ export interface AgentLoginCodePayload {
 export interface AgentLoginPayload {
   id: AgentProviderID;
   api_key: string;
+  method?: string;
 }
 
 export interface AgentLoginPrompt {
@@ -300,6 +304,9 @@ export interface AgentLoginPrompt {
   code: string;
   paste_code: boolean;
   open_url: boolean;
+  waiting_browser?: boolean;
+  has_alternate?: boolean;
+  method?: string;
 }
 
 export interface AgentPromptResult {
@@ -324,6 +331,7 @@ export interface AgentProviderInfo {
   supported: boolean;
   unsupported_reason: string;
   auth_state: AgentAuthState;
+  auth_mode?: AgentAuthMode;
   account_info: string;
   isolated_profile_dir: string;
   protocol_version: number;
@@ -3077,13 +3085,13 @@ export const Actions = {
   AGENT_PROBE: "agent:probe",
   /** Sets or clears a custom executable path for an agent provider. */
   AGENT_SET_PATH: "agent:set_path",
-  /** Authenticates the isolated DezuxkStudio profile for an agent provider. */
+  /** Authenticates an agent provider via its official CLI sign-in or an isolated API key. */
   AGENT_LOGIN: "agent:login",
   /** Gives a running agent sign-in the code the user copied from the sign-in page. */
   AGENT_LOGIN_CODE: "agent:login_code",
   /** Cancels a running agent sign-in. */
   AGENT_LOGIN_CANCEL: "agent:login_cancel",
-  /** Clears isolated DezuxkStudio credentials for an agent provider. */
+  /** Signs out an agent provider (clears isolated API key or signs out the system CLI session). */
   AGENT_LOGOUT: "agent:logout",
   /** Starts and initializes an isolated agent connection with DezuxkStudio MCP tools. */
   AGENT_CONNECT: "agent:connect",

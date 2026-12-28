@@ -698,7 +698,7 @@ export const vi: Record<MessageKey, string> = {
   "agent.tool.workspace_move_file": "Di chuyển file",
   "agent.tool.workspace_delete_file": "Xoá file",
   "agent.connections.subtitle":
-    "Mỗi Agent chạy trong profile riêng của DezuxkStudio, tách biệt hoàn toàn với cấu hình và lịch sử CLI cá nhân.",
+    "Liên kết 1:1 với CLI chính thức của từng hãng (dùng chung phiên đăng nhập gói thuê bao trên máy tính này) hoặc dùng khóa API tách biệt từ Cài đặt → Nhà cung cấp.",
   "agent.connections.refresh": "Làm mới",
   "agent.connections.connect": "Kết nối",
   "agent.connections.disconnect": "Ngắt kết nối",
@@ -710,7 +710,8 @@ export const vi: Record<MessageKey, string> = {
   "agent.connections.geminiApiKeyPlaceholder":
     "Gemini API key (tách biệt khỏi Antigravity hệ thống)",
   "agent.connections.apiKeySubmit": "Lưu & Đăng nhập",
-  "agent.connections.auth": "Tài khoản riêng",
+  "agent.connections.auth": "Tài khoản",
+  "agent.connections.authModeApiKey": "Khóa API (Tách biệt)",
   "agent.connections.authAuthenticated": "Đã đăng nhập",
   "agent.connections.authUnauthenticated": "Chưa đăng nhập",
   "agent.connections.authUnknown": "Sẵn sàng (kiểm tra khi kết nối)",
@@ -726,6 +727,8 @@ export const vi: Record<MessageKey, string> = {
   "agent.model.unavailable": "Chưa lấy được danh sách model từ CLI.",
   "agent.login.title": "Đăng nhập {name}",
   "agent.login.waiting": "Đang bắt đầu đăng nhập…",
+  "agent.login.waitingBrowser":
+    "Hãy hoàn tất đăng nhập trong cửa sổ trình duyệt vừa mở. Hộp thoại này sẽ tự đóng khi xác thực xong.",
   "agent.login.openPage": "Mở trang đăng nhập và đăng nhập bằng tài khoản của bạn.",
   "agent.login.openButton": "Mở trang đăng nhập",
   "agent.login.copyLink": "Sao chép liên kết",
@@ -733,21 +736,29 @@ export const vi: Record<MessageKey, string> = {
   "agent.login.enterCode": "Nhập mã dùng một lần này vào trang đó:",
   "agent.login.copyCode": "Sao chép mã",
   "agent.login.pasteCode": "Sau khi đăng nhập, trang sẽ hiện một mã. Dán mã đó vào đây:",
+  "agent.login.pasteCodeOptional":
+    "Nếu trình duyệt hiển thị mã thay vì tự chuyển hướng, hãy dán mã vào đây:",
+  "agent.login.useDeviceCode": "Dùng mã thiết bị (Device Code)",
+  "agent.login.useManualCode": "Không mở được trình duyệt? Dán mã",
   "agent.login.confirm": "Xác nhận",
   "agent.login.confirming": "Đang kiểm tra…",
   "agent.login.cancel": "Hủy",
+  "agent.logoutConfirm.title": "Đăng xuất khỏi {name}?",
+  "agent.logoutConfirm.desc":
+    "Đăng xuất khỏi {name} cũng sẽ đăng xuất phiên {executable} gốc trên máy tính của bạn. Bạn có chắc muốn tiếp tục không?",
+  "agent.logoutConfirm.confirm": "Đăng xuất",
   "agent.provider.antigravity.description":
-    "Chạy qua agy trong hồ sơ riêng của ứng dụng, có công cụ, cài đặt và lịch sử riêng. Đăng nhập bằng Google hoặc dùng khóa API Gemini riêng.",
+    "Chạy qua agy chính thức qua giao thức ACP (đồng bộ 1:1 với Antigravity trên máy), hoặc dùng khóa API Gemini tách biệt.",
   "agent.provider.antigravity.signInHint":
-    "Đăng nhập bằng Google (trang đăng nhập có thể yêu cầu nhập mã) hoặc thêm khóa API Gemini.",
+    "Đăng nhập tài khoản Google Antigravity trên trình duyệt, hoặc liên kết/nhập khóa API Gemini.",
   "agent.provider.codex.description":
-    "Chạy qua codex chính thức trong thư mục tài khoản riêng của ứng dụng, chỉ đọc, kèm công cụ của ứng dụng.",
+    "Chạy qua codex chính thức (đồng bộ 1:1 với phiên ChatGPT Codex trên máy), hoặc dùng khóa API OpenAI tách biệt.",
   "agent.provider.codex.signInHint":
-    "Đăng nhập bằng tài khoản ChatGPT: ứng dụng hiện mã để bạn nhập vào trang đăng nhập.",
+    "Đăng nhập tài khoản ChatGPT trên trình duyệt (hoặc chuyển sang mã thiết bị), hoặc liên kết/nhập khóa API OpenAI.",
   "agent.provider.claude.description":
-    "Chạy qua claude chính thức trong thư mục tài khoản riêng của ứng dụng, bị giới hạn quyền, kèm công cụ của ứng dụng.",
+    "Chạy qua claude chính thức (đồng bộ 1:1 với phiên Claude trên máy), hoặc dùng khóa API Anthropic tách biệt.",
   "agent.provider.claude.signInHint":
-    "Đăng nhập bằng tài khoản Claude, rồi dán mã mà trang đăng nhập hiển thị.",
+    "Đăng nhập gói Claude trên trình duyệt, hoặc liên kết/nhập khóa API Anthropic.",
   "agent.model.alias.fable.name": "Claude Fable (mới nhất)",
   "agent.model.alias.fable.description": "Dòng model mạnh nhất",
   "agent.model.alias.opus.name": "Claude Opus (mới nhất)",
@@ -790,6 +801,8 @@ export const vi: Record<MessageKey, string> = {
   "agent.err.processExited": "Agent dừng đột ngột: {detail}",
   "agent.err.superseded": "Một lần kết nối khác đã thay thế lần này.",
   "agent.err.signInFailed": "Đăng nhập thất bại: {detail}",
+  "agent.err.serverModeAPIKeyOnly":
+    "Chế độ server từ xa yêu cầu dùng khóa API cho {name} (Cài đặt → Nhà cung cấp). Gói thuê bao cá nhân chỉ được dùng cục bộ trong ứng dụng desktop.",
   "agent.tool.skill_read": "Đọc hướng dẫn skill",
   "agent.tool.subagent_run": "Giao việc cho subagent",
   "agent.subagent.running": "Đang chạy {name}…",

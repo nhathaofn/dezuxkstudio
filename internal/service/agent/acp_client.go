@@ -95,6 +95,8 @@ type ACPClient struct {
 	// ownTools are DezuxkStudio's MCP tools: the only tools whose permission requests are granted in assistant mode.
 	ownTools            map[string]bool
 	allowAllPermissions atomic.Bool
+	mcpURL              string
+	mcpToken            string
 
 	nextID  atomic.Int64
 	writeMu sync.Mutex
@@ -254,11 +256,35 @@ func (c *ACPClient) Authenticate(ctx context.Context, methodID string) (string, 
 	return strings.TrimSpace(res.Meta.Antigravity.Tier.Name), nil
 }
 
-// NewSession starts an isolated ACP session with DezuxkStudio's system instructions appended.
+// SetMCPServer configures DezuxkStudio's loopback HTTP MCP server passed directly in ACP session/new,
+// avoiding any mutation of the user's host ~/.gemini/config/mcp_config.json.
+func (c *ACPClient) SetMCPServer(url, token string) {
+	c.writeMu.Lock()
+	c.mcpURL = strings.TrimSpace(url)
+	c.mcpToken = strings.TrimSpace(token)
+	c.writeMu.Unlock()
+}
+
+// NewSession starts an ACP session with DezuxkStudio's HTTP MCP server and system instructions appended.
 func (c *ACPClient) NewSession(ctx context.Context, cwd, systemPrompt string) (string, error) {
+	c.writeMu.Lock()
+	mcpURL, mcpToken := c.mcpURL, c.mcpToken
+	c.writeMu.Unlock()
+
+	mcpServers := []any{}
+	if mcpURL != "" && mcpToken != "" {
+		mcpServers = append(mcpServers, map[string]any{
+			"type": "http",
+			"name": mcpServerName,
+			"url":  mcpURL,
+			"headers": []map[string]string{
+				{"name": "Authorization", "value": "Bearer " + mcpToken},
+			},
+		})
+	}
 	params := map[string]any{
 		"cwd":        cwd,
-		"mcpServers": []any{},
+		"mcpServers": mcpServers,
 	}
 	if strings.TrimSpace(systemPrompt) != "" {
 		params["_meta"] = map[string]any{

@@ -45,6 +45,9 @@ func TestRestoreForgetsProviderThatCannotConnect(t *testing.T) {
 	repo.remembered = id
 	repo.paths[id] = filepath.Join(t.TempDir(), "missing-cli.exe") // custom path that does not exist
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
 	newRestoreService(t, repo).RestoreConnection(context.Background())
 	if repo.remembered != "" {
 		t.Fatalf("a provider that no longer connects must be forgotten, got %q", repo.remembered)

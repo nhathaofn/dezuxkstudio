@@ -626,6 +626,7 @@ func (c *Core) modules(ctx context.Context, o Options, ticketSigner *security.Ti
 		CustomizationsDir:   o.Paths.AgentCustomizations(),
 		ProtectedDirs:       []string{o.Paths.Config, o.Paths.Logs},
 		DeveloperMode:       cfg.DeveloperMode(),
+		ServerMode:          cfg.Mode == config.ModeServer,
 		AppVersion:          buildinfo.Version,
 		Secrets:             secretStore,
 		Limits:              agentsvc.LimitsFrom(cfg),

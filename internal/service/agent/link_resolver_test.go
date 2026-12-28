@@ -84,16 +84,19 @@ type fakeDriver struct {
 	account   string
 }
 
-func (d *fakeDriver) cheapAuthProbe() bool { return d.cheap }
+func (d *fakeDriver) cheapAuthProbe() bool    { return d.cheap }
+func (d *fakeDriver) hasIsolatedAPIKey() bool { return false }
 func (d *fakeDriver) probeAuth(_ context.Context, _ string) (domainagent.AuthState, string) {
 	return d.authState, d.account
 }
-func (d *fakeDriver) login(_ context.Context, _, _ string) error { return nil }
-func (d *fakeDriver) logout(_ context.Context, _ string) error   { return nil }
-func (d *fakeDriver) release()                                   {}
-func (d *fakeDriver) toolCallHint() string                       { return "" }
-func (d *fakeDriver) sessionEnv(_, _ string) ([]string, error)   { return []string{"BASE_ENV=1"}, nil }
-func (d *fakeDriver) prepare() error                             { return nil }
+func (d *fakeDriver) login(_ context.Context, _, _, _ string) error { return nil }
+func (d *fakeDriver) logout(_ context.Context, _ string) error      { return nil }
+func (d *fakeDriver) release()                                      {}
+func (d *fakeDriver) toolCallHint() string                          { return "" }
+func (d *fakeDriver) sessionEnv(_, _ string, _ bool) ([]string, bool, error) {
+	return []string{"BASE_ENV=1"}, false, nil
+}
+func (d *fakeDriver) prepare() error { return nil }
 func (d *fakeDriver) loadModels(_ context.Context, _ string) ([]domainagent.ModelOption, error) {
 	return nil, nil
 }

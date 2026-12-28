@@ -278,7 +278,7 @@ func TestProviderAPIKeysLiveInCredentialStore(t *testing.T) {
 	if got := svc.secrets.loadAgyAPIKey(profile); got != "AIza-new" {
 		t.Fatalf("got %q", got)
 	}
-	svc.secrets.clearAgyAuth(profile)
+	svc.secrets.clearAgyAPIKey(profile)
 	if got := svc.secrets.loadAgyAPIKey(profile); got != "" {
 		t.Fatalf("key must be gone after sign-out, got %q", got)
 	}
@@ -517,12 +517,15 @@ func TestAuthProbeTimeoutIsUnknown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	exe, _ := os.Executable()
-	if got, _ := probeCodexAuth(ctx, exe, t.TempDir()); got != domainagent.AuthUnknown {
+	ps := profileSecrets{store: secrets.NewMemory()}
+	if got, _ := ps.probeCodexAuth(ctx, exe, t.TempDir()); got != domainagent.AuthUnknown {
 		t.Fatalf("codex: %s, want unknown", got)
 	}
-	ps := profileSecrets{store: secrets.NewMemory()}
 	if got, _ := ps.probeClaudeAuth(ctx, exe, t.TempDir()); got != domainagent.AuthUnknown {
 		t.Fatalf("claude: %s, want unknown", got)
+	}
+	if got, _ := ps.probeAgyAuthCLI(ctx, exe, t.TempDir()); got != domainagent.AuthUnknown {
+		t.Fatalf("antigravity: %s, want unknown", got)
 	}
 }
 

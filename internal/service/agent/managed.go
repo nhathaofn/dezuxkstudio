@@ -49,9 +49,24 @@ func (s *Service) provisionRound(ctx context.Context) {
 		if !s.managed.Supported(id) {
 			continue
 		}
-		_, has := s.managed.Current(id)
-		if (has && !s.autoUpdate) || (!has && !s.autoInstall) {
-			continue
+		_, hasManaged := s.managed.Current(id)
+		if hasManaged {
+			if !s.autoUpdate {
+				continue
+			}
+		} else {
+			if !s.autoInstall {
+				continue
+			}
+			// If the user already has the official CLI installed on this machine (PATH / KnownPaths),
+			// use it 1:1 instead of downloading a duplicate managed copy.
+			spec := domainagent.Registry[id]
+			if _, _, ok := lookup.First(
+				lookup.Candidate[domainagent.Source]{Source: domainagent.SourceSystem, Find: lookup.OnPath(spec.CandidateExecutables...)},
+				lookup.Candidate[domainagent.Source]{Source: domainagent.SourceSystem, Find: lookup.Files(expandKnownPath, spec.KnownPaths...)},
+			); ok {
+				continue
+			}
 		}
 		wg.Add(1)
 		safego.Go("agent-provision-"+string(id), func() {

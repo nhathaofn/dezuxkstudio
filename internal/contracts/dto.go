@@ -340,6 +340,7 @@ type AgentProviderInfo struct {
 	Supported           bool                  `json:"supported"`
 	UnsupportedReason   string                `json:"unsupported_reason"`
 	AuthState           agent.AuthState       `json:"auth_state"`
+	AuthMode            agent.AuthMode        `json:"auth_mode,omitempty"`
 	AccountInfo         string                `json:"account_info"`
 	IsolatedProfileDir  string                `json:"isolated_profile_dir"`
 	ProtocolVersion     int                   `json:"protocol_version"`
@@ -386,6 +387,7 @@ func NewAgentProviderInfo(in agent.ProviderInfo) AgentProviderInfo {
 		Supported:           in.Supported,
 		UnsupportedReason:   in.UnsupportedReason,
 		AuthState:           in.AuthState,
+		AuthMode:            in.AuthMode,
 		AccountInfo:         in.AccountInfo,
 		IsolatedProfileDir:  in.IsolatedProfileDir,
 		ProtocolVersion:     in.ProtocolVersion,
@@ -423,15 +425,24 @@ func (p AgentProviderIDPayload) Validate() error {
 	return agent.ValidateProviderID(p.ID)
 }
 
-// AgentLoginPayload authenticates an isolated provider profile (with optional API key).
+// AgentLoginPayload authenticates a provider via official CLI sign-in or an isolated API key.
 type AgentLoginPayload struct {
 	ID     agent.ProviderID `json:"id"`
 	APIKey string           `json:"api_key"`
+	Method string           `json:"method,omitempty"`
 }
 
-// Validate checks the provider identifier.
+// Validate checks the provider identifier and optional login method.
 func (p AgentLoginPayload) Validate() error {
-	return agent.ValidateProviderID(p.ID)
+	if err := agent.ValidateProviderID(p.ID); err != nil {
+		return err
+	}
+	switch p.Method {
+	case "", "browser", "device", "manual":
+		return nil
+	default:
+		return apperr.Validation("unsupported login method: " + p.Method)
+	}
 }
 
 // AgentLoginCodePayload carries the code the user copied from a sign-in page.
@@ -447,11 +458,14 @@ func (p AgentLoginCodePayload) Validate() error {
 
 // AgentLoginPrompt tells the UI what the user must do to finish a running sign-in.
 type AgentLoginPrompt struct {
-	ProviderID agent.ProviderID `json:"provider_id"`
-	URL        string           `json:"url"`
-	Code       string           `json:"code"`
-	PasteCode  bool             `json:"paste_code"`
-	OpenURL    bool             `json:"open_url"`
+	ProviderID     agent.ProviderID `json:"provider_id"`
+	URL            string           `json:"url"`
+	Code           string           `json:"code"`
+	PasteCode      bool             `json:"paste_code"`
+	OpenURL        bool             `json:"open_url"`
+	WaitingBrowser bool             `json:"waiting_browser,omitempty"`
+	HasAlternate   bool             `json:"has_alternate,omitempty"`
+	Method         string           `json:"method,omitempty"`
 }
 
 // NewAgentLoginPrompt converts the domain prompt into the wire DTO.

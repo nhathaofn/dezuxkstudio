@@ -15,8 +15,10 @@ import (
 type providerDriver interface {
 	// cheapAuthProbe reports whether probeAuth only reads local files (no status cache needed).
 	cheapAuthProbe() bool
+	// hasIsolatedAPIKey reports whether an isolated (non-linked) API key is stored for this provider.
+	hasIsolatedAPIKey() bool
 	probeAuth(ctx context.Context, executable string) (domainagent.AuthState, string)
-	login(ctx context.Context, executable, apiKey string) error
+	login(ctx context.Context, executable, apiKey, method string) error
 	logout(ctx context.Context, executable string) error
 	// release frees long-lived resources (processes, tokens) after disconnect, sign-in or sign-out.
 	release()
@@ -29,7 +31,7 @@ type providerDriver interface {
 // turnDriver runs every chat turn as its own CLI invocation (Codex, Claude).
 type turnDriver interface {
 	providerDriver
-	// prepare readies the isolated profile before the provider is marked connected.
+	// prepare readies the provider directory before the provider is marked connected.
 	prepare() error
 	// loadModels reads the models the CLI offers to the signed-in account.
 	loadModels(ctx context.Context, executable string) ([]domainagent.ModelOption, error)
@@ -39,9 +41,9 @@ type turnDriver interface {
 // sessionDriver runs turns over a long-lived ACP connection (Antigravity).
 type sessionDriver interface {
 	providerDriver
-	// sessionEnv prepares the isolated profile wired to DezuxkStudio's MCP server and returns the
-	// environment of the ACP process.
-	sessionEnv(mcpURL, mcpToken string) ([]string, error)
+	// sessionEnv prepares the environment of the ACP process and reports whether it runs in an
+	// isolated API-key profile (true) or shares the host subscription session (false).
+	sessionEnv(mcpURL, mcpToken string, useLinked bool) (env []string, isolated bool, err error)
 }
 
 func newDrivers(s *Service) map[domainagent.ProviderID]providerDriver {
@@ -72,9 +74,10 @@ func (s *Service) isPerTurn(id domainagent.ProviderID) bool {
 
 type codexDriver struct{ s *Service }
 
-func (d codexDriver) profile() string    { return d.s.profileDirFor(domainagent.ProviderCodex) }
-func (codexDriver) cheapAuthProbe() bool { return false }
-func (d codexDriver) release()           { d.s.closeCodexAppServer() }
+func (d codexDriver) profile() string         { return d.s.profileDirFor(domainagent.ProviderCodex) }
+func (codexDriver) cheapAuthProbe() bool      { return false }
+func (d codexDriver) hasIsolatedAPIKey() bool { return d.s.secrets.loadCodexAPIKey(d.profile()) != "" }
+func (d codexDriver) release()                { d.s.closeCodexAppServer() }
 
 // toolCallHint depends on the selected model: code-mode models (GPT-5.6/GPT-6 today) only reach MCP tools
 // through the code runner, other models get them as regular tool definitions and need no <tools> layer.
@@ -92,20 +95,17 @@ func (d codexDriver) loadModels(ctx context.Context, exe string) ([]domainagent.
 	return d.s.loadCodexModels(ctx, exe)
 }
 func (d codexDriver) prepare() error { _, err := prepareCodexProfile(d.profile()); return err }
-func (d codexDriver) login(ctx context.Context, exe, apiKey string) error {
+func (d codexDriver) login(ctx context.Context, exe, apiKey, method string) error {
 	if strings.TrimSpace(apiKey) == "" {
-		return d.s.loginCodexInteractive(ctx, exe, d.profile())
+		return d.s.loginCodexInteractive(ctx, exe, d.profile(), method)
 	}
-	return loginCodex(ctx, exe, d.profile(), apiKey)
+	return d.s.secrets.loginCodex(ctx, exe, d.profile(), apiKey)
 }
 func (d codexDriver) probeAuth(ctx context.Context, exe string) (domainagent.AuthState, string) {
 	return d.s.probeCodex(ctx, exe, d.profile())
 }
 func (d codexDriver) logout(ctx context.Context, exe string) error {
-	if exe == "" {
-		return nil
-	}
-	return logoutCodex(ctx, exe, d.profile())
+	return d.s.secrets.logoutCodex(ctx, exe, d.profile())
 }
 func (d codexDriver) runTurn(ctx context.Context, exe, workDir, mcpURL, mcpToken, messageID, prompt string) error {
 	return d.s.runCodex(ctx, exe, d.profile(), workDir, mcpURL, mcpToken, messageID, prompt)
@@ -115,6 +115,9 @@ type claudeDriver struct{ s *Service }
 
 func (d claudeDriver) profile() string    { return d.s.profileDirFor(domainagent.ProviderClaude) }
 func (claudeDriver) cheapAuthProbe() bool { return false }
+func (d claudeDriver) hasIsolatedAPIKey() bool {
+	return d.s.secrets.loadClaudeAPIKey(d.profile()) != ""
+}
 func (claudeDriver) release()             {}
 func (claudeDriver) toolCallHint() string { return "" }
 func (d claudeDriver) prepare() error {
@@ -124,9 +127,9 @@ func (d claudeDriver) prepare() error {
 func (claudeDriver) loadModels(ctx context.Context, exe string) ([]domainagent.ModelOption, error) {
 	return loadClaudeModels(ctx, exe)
 }
-func (d claudeDriver) login(ctx context.Context, exe, apiKey string) error {
+func (d claudeDriver) login(ctx context.Context, exe, apiKey, method string) error {
 	if strings.TrimSpace(apiKey) == "" {
-		return d.s.loginClaudeInteractive(ctx, exe, d.profile())
+		return d.s.loginClaudeInteractive(ctx, exe, d.profile(), method)
 	}
 	return d.s.secrets.loginClaude(ctx, exe, d.profile(), apiKey)
 }
@@ -134,7 +137,7 @@ func (d claudeDriver) probeAuth(ctx context.Context, exe string) (domainagent.Au
 	return d.s.probeClaude(ctx, exe, d.profile())
 }
 
-// logout always runs: it also removes the isolated API key, which needs no executable.
+// logout always runs: clears the isolated API key or signs out the host Claude session.
 func (d claudeDriver) logout(ctx context.Context, exe string) error {
 	return d.s.secrets.logoutClaude(ctx, exe, d.profile())
 }
@@ -144,41 +147,46 @@ func (d claudeDriver) runTurn(ctx context.Context, exe, workDir, mcpURL, mcpToke
 
 type agyDriver struct{ s *Service }
 
-func (d agyDriver) profile() string    { return d.s.profileDirFor(domainagent.ProviderAntigravity) }
-func (agyDriver) cheapAuthProbe() bool { return true }
-func (d agyDriver) release()           { cleanupAgyProfileToken(d.profile()) }
-func (agyDriver) toolCallHint() string { return "" }
-func (d agyDriver) probeAuth(context.Context, string) (domainagent.AuthState, string) {
-	return d.s.secrets.probeAgyAuth(d.profile())
+func (d agyDriver) profile() string         { return d.s.profileDirFor(domainagent.ProviderAntigravity) }
+func (agyDriver) cheapAuthProbe() bool      { return false }
+func (d agyDriver) hasIsolatedAPIKey() bool { return d.s.secrets.loadAgyAPIKey(d.profile()) != "" }
+func (d agyDriver) release()                { cleanupAgyProfileToken(d.profile()) }
+func (agyDriver) toolCallHint() string      { return "" }
+func (d agyDriver) probeAuth(ctx context.Context, exe string) (domainagent.AuthState, string) {
+	return d.s.probeAgy(ctx, exe, d.profile())
 }
-func (d agyDriver) login(ctx context.Context, exe, apiKey string) error {
+func (d agyDriver) login(ctx context.Context, exe, apiKey, method string) error {
 	if strings.TrimSpace(apiKey) != "" {
 		return d.s.secrets.saveAgyAPIKey(d.profile(), apiKey)
 	}
-	return d.s.loginAgyOAuth(ctx, domainagent.Registry[domainagent.ProviderAntigravity], exe)
+	return d.s.loginAgyInteractive(ctx, exe, d.profile(), method)
 }
-func (d agyDriver) logout(context.Context, string) error {
-	d.s.secrets.clearAgyAuth(d.profile())
-	cleanupAgyProfileToken(d.profile())
-	return nil
+func (d agyDriver) logout(ctx context.Context, exe string) error {
+	return d.s.secrets.logoutAgy(ctx, exe, d.profile())
 }
-func (d agyDriver) sessionEnv(mcpURL, mcpToken string) ([]string, error) {
-	_, env, err := d.s.secrets.prepareAgyProfileMode(d.profile(), mcpURL, mcpToken, d.s.developerMode)
-	if err != nil {
-		return nil, err
+func (d agyDriver) sessionEnv(mcpURL, mcpToken string, useLinked bool) ([]string, bool, error) {
+	if d.s.agyUsesIsolatedAPIKey(d.profile(), useLinked) {
+		_, env, err := d.s.secrets.prepareAgyIsolatedProfile(d.profile(), mcpURL, mcpToken, d.s.developerMode)
+		if err != nil {
+			return nil, true, err
+		}
+		return providerEnv(domainagent.ProviderAntigravity, env), true, nil
 	}
-	return providerEnv(domainagent.ProviderAntigravity, env), nil
+	// Subscription mode: run on the real host environment (1:1 with the computer's Antigravity CLI)
+	// with GEMINI_API_KEY/GOOGLE_API_KEY stripped and MCP passed directly over ACP session/new.
+	return providerEnv(domainagent.ProviderAntigravity, nil), false, nil
 }
 
 type unsupportedDriver struct{ id domainagent.ProviderID }
 
-func (unsupportedDriver) cheapAuthProbe() bool { return true }
-func (unsupportedDriver) release()             {}
-func (unsupportedDriver) toolCallHint() string { return "" }
+func (unsupportedDriver) cheapAuthProbe() bool    { return true }
+func (unsupportedDriver) hasIsolatedAPIKey() bool { return false }
+func (unsupportedDriver) release()                {}
+func (unsupportedDriver) toolCallHint() string    { return "" }
 func (unsupportedDriver) probeAuth(context.Context, string) (domainagent.AuthState, string) {
 	return domainagent.AuthUnknown, ""
 }
-func (d unsupportedDriver) login(context.Context, string, string) error {
+func (d unsupportedDriver) login(context.Context, string, string, string) error {
 	return fmt.Errorf("unsupported provider %s", d.id)
 }
 func (unsupportedDriver) logout(context.Context, string) error { return nil }

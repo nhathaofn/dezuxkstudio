@@ -312,7 +312,15 @@ func (s *Service) ensureCodexAppServer(ctx context.Context, executable, profileR
 	// language, installed features) starts a new process.
 	instructions := s.systemPrompt(ctx, domainagent.ProviderCodex)
 	linked := s.activeLinkedSecret()
-	key := strings.Join([]string{executable, profileRoot, mcpURL, mcpToken, instructions, linkedSecretCacheKey(linked)}, "|")
+	envMap, useAPIKey, err := s.codexTurnEnv(profileRoot, linked)
+	if err != nil {
+		return nil, err
+	}
+	authMode := "chatgpt"
+	if useAPIKey {
+		authMode = "api"
+	}
+	key := strings.Join([]string{executable, profileRoot, mcpURL, mcpToken, instructions, authMode, linkedSecretCacheKey(linked)}, "|")
 	s.mu.Lock()
 	srv := s.codexServer
 	if srv != nil && srv.key == key && srv.alive() {
@@ -325,10 +333,6 @@ func (s *Service) ensureCodexAppServer(ctx context.Context, executable, profileR
 		srv.close()
 	}
 
-	envMap, err := prepareCodexProfile(profileRoot)
-	if err != nil {
-		return nil, err
-	}
 	envMap[mcpTokenEnvVar] = mcpToken
 	baseFile, err := writeCodexBaseInstructions(profileRoot, instructions)
 	if err != nil {
@@ -337,7 +341,8 @@ func (s *Service) ensureCodexAppServer(ctx context.Context, executable, profileR
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	args := append([]string{"app-server"}, codexPolicyArgsForMode(mcpURL, baseFile, s.limits.MCPToolTimeout, s.developerMode)...)
+	// Pin Codex's login method explicitly to match DezuxkStudio's active mode (NO AUTO-FALLBACK).
+	args := append([]string{"app-server", "--forced-login-method", authMode}, codexPolicyArgsForMode(mcpURL, baseFile, s.limits.MCPToolTimeout, s.developerMode)...)
 	srv, err = s.spawnCodexAppServer(key, executable, args, envWithLinkedSecret(domainagent.ProviderCodex, envMap, linked), workspaceDir)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -403,16 +408,40 @@ func (s *Service) runCodexTurn(ctx context.Context, executable, profileRoot, wor
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		// Remember per executable, so an old CLI does not pay the failed start on every turn.
+		// Only permanently disable app-server when the CLI genuinely does not support the subcommand
+		// or flag; transient start/init hiccups fall back for this turn without poisoning future turns.
 		s.log.Warn("agent: codex app-server unavailable, falling back to codex exec", "error", err)
-		s.mu.Lock()
-		s.codexAppServerBroken[executable] = true
-		s.mu.Unlock()
+		if isCodexAppServerUnsupported(err) {
+			s.mu.Lock()
+			s.codexAppServerBroken[executable] = true
+			s.mu.Unlock()
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	return s.runCodexExecTurn(ctx, executable, profileRoot, workspaceDir, mcpURL, mcpToken, messageID, prompt)
+}
+
+// isCodexAppServerUnsupported reports whether err indicates an older CLI that lacks app-server
+// or one of its required flags (as opposed to a transient crash or timeout).
+func isCodexAppServerUnsupported(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	for _, phrase := range []string{
+		"unrecognized subcommand",
+		"unknown subcommand",
+		"unexpected argument",
+		"unknown option",
+		"invalid option",
+	} {
+		if strings.Contains(msg, phrase) {
+			return true
+		}
+	}
+	return false
 }
 
 // codexTurnState accumulates one streamed turn.

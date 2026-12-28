@@ -70,21 +70,45 @@ func newManagedService(t *testing.T, m ManagedCLIs, install, update bool, repo *
 	return svc
 }
 
-func TestManagedCopyIsPreferredButCustomPathStillWins(t *testing.T) {
+func isolateHostCLIs(t *testing.T) {
+	t.Helper()
+	empty := t.TempDir()
+	t.Setenv("PATH", empty)
+	t.Setenv("LOCALAPPDATA", empty)
+	t.Setenv("APPDATA", empty)
+	t.Setenv("USERPROFILE", empty)
+}
+
+func TestHostCLIIsPreferredOverManagedAndCustomPathStillWins(t *testing.T) {
+	isolateHostCLIs(t)
 	repo := newFakeRepo()
 	fm := newFakeManaged(t)
 	svc := newManagedService(t, fm, false, false, repo)
 	spec := domainagent.Registry[domainagent.ProviderCodex]
 	ctx := context.Background()
 
+	// Without a system or custom CLI, the managed copy is used as the official fallback.
 	if _, _, err := fm.Install(ctx, domainagent.ProviderCodex); err != nil {
 		t.Fatal(err)
 	}
 	path, src, _, err := svc.resolveExecutable(ctx, spec)
 	if err != nil || src != domainagent.SourceManaged || path != fm.have[domainagent.ProviderCodex].Path {
-		t.Fatalf("the app's own copy must be used: %q %v %v", path, src, err)
+		t.Fatalf("the managed copy must be used when no system CLI exists: %q %v %v", path, src, err)
 	}
 
+	// Once a system CLI is present on PATH, it takes precedence (1:1 with the computer's installation).
+	sysDir := t.TempDir()
+	sysCLI := filepath.Join(sysDir, "codex.cmd")
+	if err := os.WriteFile(sysCLI, []byte("@echo off\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", sysDir)
+	path, src, _, err = svc.resolveExecutable(ctx, spec)
+	if err != nil || src != domainagent.SourceSystem || path != sysCLI {
+		t.Fatalf("the system CLI must outrank the managed copy: %q %v %v", path, src, err)
+	}
+
+	// An explicit custom path still outranks both system and managed copies.
 	custom := filepath.Join(t.TempDir(), "my-codex.cmd")
 	if err := os.WriteFile(custom, []byte("@echo off\r\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -92,11 +116,12 @@ func TestManagedCopyIsPreferredButCustomPathStillWins(t *testing.T) {
 	repo.paths[domainagent.ProviderCodex] = custom
 	path, src, _, _ = svc.resolveExecutable(ctx, spec)
 	if src != domainagent.SourceCustom || path != custom {
-		t.Fatalf("an explicit custom path outranks the managed copy: %q %v", path, src)
+		t.Fatalf("an explicit custom path must outrank system and managed copies: %q %v", path, src)
 	}
 }
 
 func TestProvisionInstallsMissingAndReportsProgress(t *testing.T) {
+	isolateHostCLIs(t)
 	repo := newFakeRepo()
 	fm := newFakeManaged(t)
 	svc := newManagedService(t, fm, true, false, repo)
@@ -127,7 +152,26 @@ func TestProvisionInstallsMissingAndReportsProgress(t *testing.T) {
 	}
 }
 
+func TestProvisionSkipsDownloadWhenSystemCLIIsInstalled(t *testing.T) {
+	isolateHostCLIs(t)
+	sysDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(sysDir, "codex.cmd"), []byte("@echo off\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", sysDir)
+
+	fm := newFakeManaged(t)
+	newManagedService(t, fm, true, false, newFakeRepo()).ProvisionCLIs(context.Background())
+	if fm.calls[domainagent.ProviderCodex] != 0 {
+		t.Fatalf("expected codex install skipped when system CLI exists, got calls=%v", fm.calls)
+	}
+	if fm.calls[domainagent.ProviderClaude] != 1 {
+		t.Fatalf("expected missing claude CLI to be installed, got calls=%v", fm.calls)
+	}
+}
+
 func TestProvisionRespectsInstallAndUpdateSwitches(t *testing.T) {
+	isolateHostCLIs(t)
 	ctx := context.Background()
 	// Off/off: nothing is downloaded at all.
 	fm := newFakeManaged(t)
@@ -159,6 +203,7 @@ func TestProvisionRespectsInstallAndUpdateSwitches(t *testing.T) {
 }
 
 func TestFailedDownloadKeepsWorkingCopyAndShowsNoStuckProgress(t *testing.T) {
+	isolateHostCLIs(t)
 	repo := newFakeRepo()
 	fm := newFakeManaged(t)
 	good := filepath.Join(fm.dir, "codex-old.cmd")

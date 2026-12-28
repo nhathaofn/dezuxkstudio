@@ -9,8 +9,8 @@ import { useT } from "../../lib/i18n";
 import { COPY_FEEDBACK_MS, useAgentStore } from "./useAgentStore";
 
 /**
- * Finishes a sign-in that the CLI started: shows the page to open, the one-time code to type there,
- * and (when the CLI waits for it) a field for the code the page shows afterwards.
+ * Finishes a sign-in that the official CLI started: handles browser callback waiting, one-time
+ * device codes, optional manual code pasting, and switching to a fallback sign-in method.
  */
 export function LoginPromptDialog({
   provider,
@@ -23,12 +23,13 @@ export function LoginPromptDialog({
   const id = useId();
   const submit = useAgentStore((s) => s.submitLoginCode);
   const cancel = useAgentStore((s) => s.cancelLogin);
+  const loginProvider = useAgentStore((s) => s.loginProvider);
   const [pasted, setPasted] = useState("");
   const [sent, setSent] = useState(false);
   const [copiedCode, flashCopiedCode] = useFlash(COPY_FEEDBACK_MS);
   const [copiedLink, flashCopiedLink] = useFlash(COPY_FEEDBACK_MS);
 
-  // The CLI opens the page itself for some providers; for the others the app does, once per page.
+  // The CLI opens the page itself for browser PKCE flows; for device/manual flows the app opens it.
   useEffect(() => {
     if (prompt.open_url && prompt.url) openExternal(prompt.url);
   }, [prompt.open_url, prompt.url]);
@@ -42,6 +43,15 @@ export function LoginPromptDialog({
     }
   };
 
+  const altMethod = provider.id === "codex" ? "device" : "manual";
+  const altLabel =
+    provider.id === "codex" ? t("agent.login.useDeviceCode") : t("agent.login.useManualCode");
+
+  const handleSwitchAlternate = async () => {
+    await cancel(provider.id);
+    void loginProvider(provider.id, "", altMethod);
+  };
+
   return (
     <Dialog
       title={t("agent.login.title", { name: provider.name })}
@@ -49,6 +59,11 @@ export function LoginPromptDialog({
       onClose={() => void cancel(provider.id)}
       footer={
         <>
+          {prompt.has_alternate && (
+            <Button type="button" onClick={() => void handleSwitchAlternate()}>
+              {altLabel}
+            </Button>
+          )}
           <Button type="button" onClick={() => void cancel(provider.id)}>
             {t("agent.login.cancel")}
           </Button>
@@ -75,6 +90,8 @@ export function LoginPromptDialog({
           void submit(provider.id, pasted.trim());
         }}
       >
+        {prompt.waiting_browser && <p role="status">{t("agent.login.waitingBrowser")}</p>}
+
         {prompt.url ? (
           <section className="agent-login__step">
             <p>{t("agent.login.openPage")}</p>
@@ -95,7 +112,7 @@ export function LoginPromptDialog({
             </div>
           </section>
         ) : (
-          <p role="status">{t("agent.login.waiting")}</p>
+          !prompt.waiting_browser && <p role="status">{t("agent.login.waiting")}</p>
         )}
 
         {prompt.code && (
@@ -120,7 +137,9 @@ export function LoginPromptDialog({
         {prompt.paste_code && (
           <section className="agent-login__step">
             <label htmlFor={`${id}-code`} className="agent-login__label">
-              {t("agent.login.pasteCode")}
+              {prompt.waiting_browser
+                ? t("agent.login.pasteCodeOptional")
+                : t("agent.login.pasteCode")}
             </label>
             <input
               id={`${id}-code`}
